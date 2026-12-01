@@ -1926,14 +1926,21 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
                 {
                     string name = product.parameter["id"].sval;
                     bool hasRelationship = false;
+                    // Several representations of a product may share one context, and a representation may take part in several
+                    // relationships (e.g. a SHAPE_REPRESENTATION_RELATIONSHIP and a CONSTRUCTIVE_GEOMETRY_REPRESENTATION_RELATIONSHIP),
+                    // each of which adds its items to the context again. Take each context and each item only once (issue #575).
+                    HashSet<Item> visitedContexts = new HashSet<Item>();
+                    HashSet<Item> addedItems = new HashSet<Item>();
                     for (int j = 0; j < context.lval.Count; j++)
                     {
+                        if (!visitedContexts.Add(context.lval[j])) continue;
                         if (context.lval[j].parameter.TryGetValue("_relationship", out Item rel))
                         {
                             hasRelationship = true;
                             bool found = false;
                             for (int k = 0; k < rel.lval.Count; k++)
                             {
+                                if (!addedItems.Add(rel.lval[k])) continue;
                                 Object o = CreateEntity(rel.lval[k]);
                                 if (o is IGeoObject)
                                 {
@@ -1961,7 +1968,7 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
                                     if (o is Shell shl) shl.Name = name; // && string.IsNullOrWhiteSpace(shl.Name)
                                 }
                             }
-                            if (!found && namedGeoObjects.TryGetValue(name, out IGeoObject go)) res.Add(go);
+                            if (!found && namedGeoObjects.TryGetValue(name, out IGeoObject go)) res.AddUnique(go);
                         }
                     }
                     if (!hasRelationship && product.parameter.TryGetValue("_association", out Item assoc))

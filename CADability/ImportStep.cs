@@ -594,7 +594,7 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
             Hyperbolic_Arc,
             Unspecified
         };
-        enum BSplineSurfaceForm
+        internal enum BSplineSurfaceForm
         {
             Plane_Surf,
             Cylindrical_Surf,
@@ -5066,7 +5066,30 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
             }
         }
 
-        private ISurface MakeNurbsSurface(GeoPoint[,] poles, double[,] weights, double[] uKnots, double[] vKnots,
+        /// <summary>
+        /// The parameter range of one period of a B-spline with an unclamped (periodic) knot vector, given as distinct
+        /// <paramref name="knots"/> with their <paramref name="mults"/>: with the expanded knot vector t(0) .. t(m) a B-spline of
+        /// degree p is only defined on [t(p), t(m-p)] (issue #576).
+        /// </summary>
+        internal static (double start, double end) PeriodicDomain(double[] knots, int[] mults, int degree)
+        {
+            int first = 0, count = 0;
+            for (; first < knots.Length - 1; first++)
+            {
+                count += mults[first];
+                if (count > degree) break;
+            }
+            int last = knots.Length - 1;
+            count = 0;
+            for (; last > 0; last--)
+            {
+                count += mults[last];
+                if (count > degree) break;
+            }
+            return (knots[first], knots[last]);
+        }
+
+        internal ISurface MakeNurbsSurface(GeoPoint[,] poles, double[,] weights, double[] uKnots, double[] vKnots,
             int[] uMults, int[] vMults, int uDegree, int vDegree, bool uClosed, bool vClosed, BSplineSurfaceForm form)
         {
             // some NURBS surfaces come with extreme small uKnots or vKnots span. For better numerical behavior we normalize it here
@@ -5121,27 +5144,24 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
                     if (uClosed)
                     {
                         if (uMults[0] <= uDegree)
-                        {   // the same should be here for vClosed, but TrimmV must be implemented
-                            // this is an self-overlapping surface
-                            BSpline crv = res.FixedV((vKnots[0] + vKnots[vKnots.Length - 1]) / 2, uKnots[0], uKnots[uKnots.Length - 1]) as BSpline;
-                            GeoPoint k1 = crv.PointAtParam(crv.Knots[crv.Knots.Length - 2]);
-                            GeoPoint k2 = crv.PointAtParam(crv.Knots[1]);
-                            if (Precision.IsEqual(k1, k2))
-                                res = res.TrimmU(uKnots[1], uKnots[uKnots.Length - 2]);
-                            else
-                            { }
+                        {   // an unclamped (periodic) knot vector: the surface is only defined on [t(p), t(m-p)], and that is one period.
+                            // Before, the points at the second and second last distinct knot were compared, which lie outside this
+                            // domain, and the surface was trimmed to them: that could keep more than one period, so the surface
+                            // overlapped itself and the edges did not fit (issue #576)
+                            (double u0, double u1) = PeriodicDomain(uKnots, uMults, uDegree);
+                            double v = (vKnots[0] + vKnots[vKnots.Length - 1]) / 2;
+                            if (u1 > u0 && Precision.IsEqual(res.PointAt(new GeoPoint2D(u0, v)), res.PointAt(new GeoPoint2D(u1, v))))
+                                res = res.TrimmU(u0, u1);
                         }
                     }
                     if (vClosed)
                     {
                         if (vMults[0] <= vDegree)
-                        {   // the same should be here for vClosed, but TrimmV must be implemented
-                            // this is an self-overlapping surface
-                            BSpline crv = res.FixedU((uKnots[0] + uKnots[uKnots.Length - 1]) / 2, vKnots[0], vKnots[vKnots.Length - 1]) as BSpline;
-                            GeoPoint k1 = crv.PointAtParam(crv.Knots[crv.Knots.Length - 2]);
-                            GeoPoint k2 = crv.PointAtParam(crv.Knots[1]);
-                            if (Precision.IsEqual(k1, k2))
-                                res = res.TrimmV(vKnots[1], vKnots[vKnots.Length - 2]);
+                        {   // see uClosed above
+                            (double v0, double v1) = PeriodicDomain(vKnots, vMults, vDegree);
+                            double u = (res.UKnots[0] + res.UKnots[res.UKnots.Length - 1]) / 2;
+                            if (v1 > v0 && Precision.IsEqual(res.PointAt(new GeoPoint2D(u, v0)), res.PointAt(new GeoPoint2D(u, v1))))
+                                res = res.TrimmV(v0, v1);
                         }
                     }
                     res.SetPeriodic(uClosed, vClosed); // set periodic now for all closed surfaces, was only for non trimmed surfaces before

@@ -92,10 +92,12 @@ namespace CADability.ImportTests
         public void import_step_with_representations_that_map_each_other()
         {
             string file = WriteVariant(MutuallyMappingRepresentations);
-            // the solid, once for each of the three shape definition representations of its product
-            Assert.AreEqual(75, ImportFaceCount(file, false), "sequential import");
+            // the solid once: the other two shape definition representations of its product share its context, but only map
+            // each other, and that cycle is cut. Before #575 the shared context was evaluated once per representation, which
+            // gave the solid three times (75 faces).
+            Assert.AreEqual(25, ImportFaceCount(file, false), "sequential import");
             // whether the threads really enter the cycle at the same time depends on the timing, so try several times
-            for (int i = 0; i < 20; i++) Assert.AreEqual(75, ImportFaceCount(file, true), "parallel import");
+            for (int i = 0; i < 20; i++) Assert.AreEqual(25, ImportFaceCount(file, true), "parallel import");
         }
 
         private static int CountFaces(IGeoObject go)

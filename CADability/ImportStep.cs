@@ -410,7 +410,17 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
         private int numFaces, createdFaces;
 
         //StepEdgeCollection edgeCollection; // collects the edges during face and shell construction to reuse already created edges
-        private context context; // convert angle to radian, usually angles are provided as radian, so this factor is 1.0
+        /// <summary>
+        /// The units and the uncertainty of the representation whose items are being made: <see cref="GetContext"/> sets it at the
+        /// start of every representation. With StepImport.Parallel several representations are made at the same time, one on each
+        /// thread, so every thread has its own (issue #579).
+        /// </summary>
+        private readonly ThreadLocal<context> threadContext = new ThreadLocal<context>();
+        private context context
+        {
+            get => threadContext.Value;
+            set => threadContext.Value = value;
+        }
         HashSet<Item> products = new HashSet<Item>();
         HashSet<Item> mappedItems = new HashSet<Item>();
         private Dictionary<int, string> importProblems;
@@ -1769,7 +1779,7 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
 #if DEBUG
                     System.Diagnostics.Trace.WriteLine(e.Message);
 #endif
-                    importProblems[0] = "SyntaxError: " + e.Message;
+                    ReportProblem(0, "SyntaxError: " + e.Message);
                 }
             }
             FrameImpl.MainFrame?.UIService.ShowProgressBar(false);
@@ -2774,7 +2784,7 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
                             {
                                 // Edge[] openEdges = shell.OpenEdgesExceptPoles;
                                 item.val = shell;
-                                importProblems[item.definingIndex] = "closedShell with open edges";
+                                ReportProblem(item.definingIndex, "closedShell with open edges");
 #if DEBUG
                                 System.Diagnostics.Trace.WriteLine("closedShell with open edges: " + item.definingIndex.ToString());
 #endif
@@ -2840,7 +2850,7 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
                                         if (!(item.val as Face[])[i].CheckConsistency())
                                         {
                                             System.Diagnostics.Trace.WriteLine("invalid Face: " + item.definingIndex.ToString());
-                                            importProblems[item.definingIndex] = "inconsistent face";
+                                            ReportProblem(item.definingIndex, "inconsistent face");
                                         }
                                         if (93129 == item.definingIndex)
                                         {
@@ -2850,7 +2860,7 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
 #else
                                         if (!(item.val as Face[])[i].CheckConsistency())
                                         {
-                                            importProblems[item.definingIndex] = "inconsistent face";
+                                            ReportProblem(item.definingIndex, "inconsistent face");
                                         }
 #endif
                                     }
@@ -2860,7 +2870,7 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
 #if DEBUG
                                     System.Diagnostics.Trace.WriteLine("Face not imported: " + item.definingIndex.ToString());
 #endif
-                                    importProblems[item.definingIndex] = "face not imported";
+                                    ReportProblem(item.definingIndex, "face not imported");
                                     item.val = bounds; // save the bounds, maybe we can reconstruct the face later
                                 }
                             }
@@ -2870,8 +2880,8 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
 #if DEBUG
                                 System.Diagnostics.Trace.WriteLine("Exception on Face import: " + item.definingIndex.ToString());
 #endif
-                                if (ex == null) importProblems[item.definingIndex] = "exception on face import: null";
-                                else importProblems[item.definingIndex] = "exception on face import: " + ex.Message;
+                                if (ex == null) ReportProblem(item.definingIndex, "exception on face import: null");
+                                else ReportProblem(item.definingIndex, "exception on face import: " + ex.Message);
                                 item.val = bounds; // save the bounds, maybe we can reconstruct the face later
                             }
                         }
@@ -2939,7 +2949,7 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
                                         if (!(item.val as Face[])[i].CheckConsistency())
                                         {
                                             System.Diagnostics.Trace.WriteLine("invalid Face: " + item.definingIndex.ToString());
-                                            importProblems[item.definingIndex] = "inconsistent face";
+                                            ReportProblem(item.definingIndex, "inconsistent face");
                                         }
                                         ++faceCount;
                                         //if (2859 == item.definingIndex || 3219 == item.definingIndex)
@@ -2953,7 +2963,7 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
 #else
                                         if (!(item.val as Face[])[i].CheckConsistency())
                                         {
-                                            importProblems[item.definingIndex] = "inconsistent face";
+                                            ReportProblem(item.definingIndex, "inconsistent face");
                                         }
 #endif
                                     }
@@ -2963,8 +2973,8 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
 #if DEBUG
                                     System.Diagnostics.Trace.WriteLine("Face not imported: " + item.definingIndex.ToString());
 #endif
-                                    importProblems[item.definingIndex] = "face not imported";
-                                    notImportedFaces.Add(item);
+                                    ReportProblem(item.definingIndex, "face not imported");
+                                    lock (notImportedFaces) notImportedFaces.Add(item);
                                     item.val = bounds; // save the bounds, maybe we can reconstruct the face later
                                 }
                             }
@@ -2978,10 +2988,10 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
 
                                 System.Diagnostics.Trace.WriteLine("Exception on Face import: " + item.definingIndex.ToString());
 #endif
-                                if (ex == null) importProblems[item.definingIndex] = "exception on face import: null";
+                                if (ex == null) ReportProblem(item.definingIndex, "exception on face import: null");
                                 else
-                                    importProblems[item.definingIndex] = "exception on face import: " + ex.Message;
-                                notImportedFaces.Add(item);
+                                    ReportProblem(item.definingIndex, "exception on face import: " + ex.Message);
+                                lock (notImportedFaces) notImportedFaces.Add(item);
                             }
                         }
                         break;
@@ -4611,7 +4621,7 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
 #if DEBUG
                             System.Diagnostics.Trace.WriteLine("STEP: not imported. " + item.type.ToString());
 #endif
-                            importProblems[item.definingIndex] = "item not imported: " + item.type.ToString();
+                            ReportProblem(item.definingIndex, "item not imported: " + item.type.ToString());
                             break;
                         }
                 }
@@ -4668,7 +4678,7 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
 
         private void ReportCyclicReference(Item item)
         {
-            lock (importProblems) importProblems[item.definingIndex] = "cyclic reference";
+            ReportProblem(item.definingIndex, "cyclic reference");
         }
 
         private void AvoidDuplicateColorNames(ColorDef cd)
@@ -4865,6 +4875,14 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
         }
 
         /// <summary>
+        /// Records a problem of the import. With StepImport.Parallel the entities are made on several threads.
+        /// </summary>
+        private void ReportProblem(int definingIndex, string problem)
+        {
+            lock (importProblems) importProblems[definingIndex] = problem;
+        }
+
+        /// <summary>
         /// The size of the length unit <paramref name="unit"/> in millimetres: an SI_UNIT METRE with its prefix, or a
         /// CONVERSION_BASED_UNIT, whose conversion factor is expressed in the unit_component of its measure (the inch that
         /// SolidWorks writes is 0.0254 of a METRE, issue #573). Returns NaN if the unit is not a length unit or cannot be resolved.
@@ -4939,12 +4957,18 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
         private void GetContext(Item item)
         {
             if (item == null) return;
-            if (context == null)
+            // Always a new object: an object that another representation or thread holds must never change (issue #579).
+            // A context that assigns units starts from the defaults (millimetre, radian, no uncertainty), so that nothing of the
+            // previous context is carried over, e.g. a DEGREE where this context has SI_UNIT(.RADIAN.), which has no conversion
+            // factor (issue #580). Only a context without units keeps the values of the previous one.
+            context previous = context;
+            bool assignsUnits = item.parameter.TryGetValue("units", out Item assignedUnits) && assignedUnits.type == Item.ItemType.list;
+            context = new context
             {
-                context = new context();
-                context.toRadian = 1.0;
-                context.factor = 1.0;
-            }
+                toRadian = assignsUnits || previous == null ? 1.0 : previous.toRadian,
+                factor = assignsUnits || previous == null ? 1.0 : previous.factor,
+                uncertainty = assignsUnits || previous == null ? 0.0 : previous.uncertainty
+            };
 
             if (item.parameter.TryGetValue("uncertainty", out Item uncertainty) && uncertainty.type == Item.ItemType.list)
             {

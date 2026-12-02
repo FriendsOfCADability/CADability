@@ -4864,6 +4864,54 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
             */
         }
 
+        /// <summary>
+        /// The size of the length unit <paramref name="unit"/> in millimetres: an SI_UNIT METRE with its prefix, or a
+        /// CONVERSION_BASED_UNIT, whose conversion factor is expressed in the unit_component of its measure (the inch that
+        /// SolidWorks writes is 0.0254 of a METRE, issue #573). Returns NaN if the unit is not a length unit or cannot be resolved.
+        /// </summary>
+        private double LengthUnitInMillimetres(Item unit, int depth = 0)
+        {
+            if (unit != null && unit.type == Item.ItemType.index) unit = DereferenceItem(unit);
+            if (unit?.parameter == null || depth > 8) return double.NaN; // depth: protection against cyclic references
+            if (unit.parameter.TryGetValue("conversion_factor", out Item cf))
+            {
+                if (cf != null && cf.type == Item.ItemType.index) cf = DereferenceItem(cf);
+                if (cf?.parameter != null &&
+                    (cf.type == Item.ItemType.lengthMeasureWithUnit || cf.type == Item.ItemType.positiveLengthMeasure) &&
+                    cf.parameter.TryGetValue("value_component", out Item vc) &&
+                    vc.val is List<Item> vcList && vcList.Count > 0 && vcList[0].type == Item.ItemType.floatval &&
+                    cf.parameter.TryGetValue("unit_component", out Item uc))
+                {
+                    return vcList[0].fval * LengthUnitInMillimetres(uc, depth + 1);
+                }
+                return double.NaN;
+            }
+            if (unit.parameter.TryGetValue("name", out Item name) && name != null &&
+                name.type == Item.ItemType.keyword && name.sval == "METRE")
+            {
+                string prefix = null;
+                if (unit.parameter.TryGetValue("prefix", out Item prefixItem) && prefixItem != null) prefix = prefixItem.sval;
+                switch (prefix)
+                {
+                    case null: return 1000.0;
+                    case "KILO": return 1e6;
+                    case "HECTO": return 1e5;
+                    case "DECA": return 1e4;
+                    case "DECI": return 100.0;
+                    case "CENTI": return 10.0;
+                    case "MILLI": return 1.0;
+                    case "MICRO": return 1e-3;
+                    case "NANO": return 1e-6;
+                    default: return double.NaN;
+                }
+            }
+            return double.NaN;
+        }
+
+        /// <summary>
+        /// The factor that converts lengths of the representation context <paramref name="item"/> to millimetres. Used for the
+        /// locations of the placements in an assembly, so it must be the same factor that scales the geometry (see <see cref="GetContext"/>).
+        /// </summary>
         private double GetContextLengthFactor(Item item)
         {
             Item units = item.parameter["units"];
@@ -4871,18 +4919,15 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
             {
                 foreach (Item it in units.val as List<Item>)
                 {
+                    double millimetres = LengthUnitInMillimetres(it);
+                    if (!double.IsNaN(millimetres) && millimetres > 0.0) return millimetres;
                     if (it.parameter.TryGetValue("conversion_factor", out Item cf))
                     {
                         if (cf.parameter.TryGetValue("value_component", out Item vc))
                         {
                             if (cf.type == Item.ItemType.lengthMeasureWithUnit && vc.val is List<Item> && (vc.val as List<Item>)[0].type == Item.ItemType.floatval)
-                            {
-                                double f = (vc.val as List<Item>)[0].fval;
-                                if (cf.parameter.TryGetValue("unit_component", out Item uc))
-                                {
-
-                                }
-                                return f; // * 1000; // why * 1000.0 ??? definitely wrong with AM3024-0x00.stp
+                            {   // the unit of the conversion factor could not be resolved: use the bare factor as before
+                                return (vc.val as List<Item>)[0].fval;
                             }
                         }
                     }
@@ -4928,13 +4973,10 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
                         }
                         else if (cf.type == Item.ItemType.positiveLengthMeasure || cf.type == Item.ItemType.lengthMeasureWithUnit)
                         {
-                            context.factor = value;
-
-                            if (it.parameter.TryGetValue("name", out Item name) &&
-                                name.type == Item.ItemType.stringval && name.sval == "METRE")
-                            {
-                                context.factor *= 1000; // Handle "METRE" case
-                            }
+                            // the value is expressed in the unit_component of the measure, e.g. an inch is 0.0254 of a METRE
+                            double millimetres = LengthUnitInMillimetres(it);
+                            if (!double.IsNaN(millimetres) && millimetres > 0.0) context.factor = millimetres;
+                            else context.factor = value; // the unit of the factor could not be resolved: use the bare factor as before
                         }
                     }
                     else if (it.parameter.TryGetValue("name", out Item name))

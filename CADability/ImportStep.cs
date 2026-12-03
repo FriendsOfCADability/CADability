@@ -2398,6 +2398,17 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
                             List<Item> usedrep = item.parameter["used_representation"].parameter["items"].lval;
                             Item context = item.parameter["used_representation"].parameter["context_of_items"];
                             Item product = prodDef.parameter["formation"].parameter["of_product"];
+                            // remember the product this representation belongs to: contextDependentShapeRepresentation needs it to
+                            // find out which side of a representation relationship is the component and which is the assembly
+                            Item usedRepresentation = item.parameter["used_representation"];
+                            lock (usedRepresentation)
+                            {
+                                if (!usedRepresentation.parameter.TryGetValue("_ofProducts", out Item ofProducts))
+                                {
+                                    usedRepresentation.parameter["_ofProducts"] = ofProducts = new Item(Item.ItemType.created, new List<Item>());
+                                }
+                                if (!ofProducts.lval.Contains(product)) ofProducts.lval.Add(product);
+                            }
                             Item assoc, _context;
                             lock (product)
                             {
@@ -4049,7 +4060,8 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
                                 {
                                     Item rep1 = repRel.parameter["rep_1"];
                                     Item rep2 = repRel.parameter["rep_2"];
-                                    transformation = GetTransformation(transform.parameter["transform_item_1"], transform.parameter["transform_item_2"], rep1, rep2);
+                                    bool? rep1IsComponent = RepresentationIsComponent(rep1, rep2, relatedProduct, relatingProduct);
+                                    transformation = GetTransformation(transform.parameter["transform_item_1"], transform.parameter["transform_item_2"], rep1, rep2, rep1IsComponent);
                                 }
                                 else
                                 {
@@ -4717,7 +4729,41 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
             FrameImpl.MainFrame?.UIService.ShowProgressBar(true, 100.0 * createdFaces / numFaces);
         }
 
-        private ModOp GetTransformation(Item origin, Item target, Item origContext, Item targContext)
+        /// <summary>
+        /// Finds out which side of the representation relationship of a context dependent shape representation is the
+        /// component: usually rep_1 is the representation of the component (the related product of the
+        /// NEXT_ASSEMBLY_USAGE_OCCURRENCE) and rep_2 the one of the assembly (the relating product), but SolidWorks, for
+        /// example, writes it the other way round. Analogous to OpenCascade: STEPConstruct_Assembly::CheckSRRReversesNAUO.
+        /// </summary>
+        /// <returns>true, if rep_1 is the component, false, if rep_1 is the assembly, null, if it cannot be decided</returns>
+        private static bool? RepresentationIsComponent(Item rep1, Item rep2, Item relatedProduct, Item relatingProduct)
+        {
+            Item product1 = ProductOfRepresentation(rep1);
+            Item product2 = ProductOfRepresentation(rep2);
+            bool component = (product1 != null && product1 == relatedProduct) || (product2 != null && product2 == relatingProduct);
+            bool assembly = (product1 != null && product1 == relatingProduct) || (product2 != null && product2 == relatedProduct);
+            if (component == assembly) return null; // unknown or contradictory
+            return component;
+        }
+
+        /// <summary>
+        /// The product a shape representation belongs to via its SHAPE_DEFINITION_REPRESENTATION, null if there is none
+        /// or more than one
+        /// </summary>
+        private static Item ProductOfRepresentation(Item representation)
+        {
+            if (representation?.parameter == null) return null;
+            lock (representation)
+            {
+                if (representation.parameter.TryGetValue("_ofProducts", out Item ofProducts) && ofProducts.lval.Count == 1) return ofProducts.lval[0];
+            }
+            return null;
+        }
+
+        /// <param name="rep1IsComponent">true, if <paramref name="origContext"/> (rep_1) is the representation of the
+        /// component and <paramref name="targContext"/> (rep_2) the one of the assembly, false if it is the other way round,
+        /// null, if that is not known</param>
+        private ModOp GetTransformation(Item origin, Item target, Item origContext, Item targContext, bool? rep1IsComponent = null)
         {   // implemented analogous to OpenCascade: STEPControl_ActorRead::ComputeTransformation 
             FreeCoordSys org = (FreeCoordSys)CreateEntity(origin);
             FreeCoordSys trg = (FreeCoordSys)CreateEntity(target);
@@ -4781,6 +4827,14 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
             //CultureInfo c = CultureInfo.CreateSpecificCulture("en-US");
             //System.Diagnostics.Trace.WriteLine("ax3Orig (" + org.Location.x.ToString("F3", c) + ", " + org.Location.y.ToString("F3", c) + ", " + org.Location.z.ToString("F3", c) + ") (" + org.DirectionZ.x.ToString("F3", c) + ", " + org.DirectionZ.y.ToString("F3", c) + ", " + org.DirectionZ.z.ToString("F3", c) + ") (" + org.DirectionX.x.ToString("F3", c) + ", " + org.DirectionX.y.ToString("F3", c) + ", " + org.DirectionX.z.ToString("F3", c) + ") (" + org.DirectionY.x.ToString("F3", c) + ", " + org.DirectionY.y.ToString("F3", c) + ", " + org.DirectionY.z.ToString("F3", c) + ")");
             //System.Diagnostics.Trace.WriteLine("ax3Targ (" + trg.Location.x.ToString("F3", c) + ", " + trg.Location.y.ToString("F3", c) + ", " + trg.Location.z.ToString("F3", c) + ") (" + trg.DirectionZ.x.ToString("F3", c) + ", " + trg.DirectionZ.y.ToString("F3", c) + ", " + trg.DirectionZ.z.ToString("F3", c) + ") (" + trg.DirectionX.x.ToString("F3", c) + ", " + trg.DirectionX.y.ToString("F3", c) + ", " + trg.DirectionX.z.ToString("F3", c) + ") (" + trg.DirectionY.x.ToString("F3", c) + ", " + trg.DirectionY.y.ToString("F3", c) + ", " + trg.DirectionY.z.ToString("F3", c) + ")");
+            if (rep1IsComponent.HasValue && !transformationMode)
+            {
+                // org is now the placement in rep_1, trg the one in rep_2. The item defined transformation moves the placement
+                // in the component onto the placement in the assembly, whichever of the two representations is rep_1.
+                FreeCoordSys component = rep1IsComponent.Value ? org : trg;
+                FreeCoordSys assembly = rep1IsComponent.Value ? trg : org;
+                return ModOp.Fit(component, assembly);
+            }
             ModOp res;
             {   // gp_Trsf::SetTransformation 
                 FreeCoordSys FromA1 = trg;

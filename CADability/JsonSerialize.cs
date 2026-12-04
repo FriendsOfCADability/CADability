@@ -2057,11 +2057,12 @@ namespace CADability
             dict = new Dictionary<string, object>();
         }
         /// <summary>
-        /// Whether <paramref name="key"/> is written by the serializer itself and not part of the object's data.
+        /// Whether <paramref name="key"/> is written by the serializer itself and not part of the object's data. "§Index" is
+        /// the position of the entity in the file, which the reader adds in DEBUG builds.
         /// </summary>
         private static bool IsTypeProperty(string key)
         {
-            return key == "$Type" || key == "$TypeIndex" || key == "$TypeVersion" || key == "$Assembly";
+            return key == "$Type" || key == "$TypeIndex" || key == "$TypeVersion" || key == "$Assembly" || key == "§Index";
         }
         public void GetObjectData(IJsonWriteData data)
         {

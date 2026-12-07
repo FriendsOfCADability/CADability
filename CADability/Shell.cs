@@ -7855,11 +7855,11 @@ namespace CADability.GeoObject
             int cs;
             if (HasOpenEdgesExceptPoles())
             {
-                cs = export.WriteDefinition("OPEN_SHELL('" + NameOrEmpty + "',(" + faceList.ToString() + "))");
+                cs = export.WriteDefinition("OPEN_SHELL(" + ExportStep.StepString(NameOrEmpty) + ",(" + faceList.ToString() + "))");
             }
             else
             {
-                cs = export.WriteDefinition("CLOSED_SHELL('" + NameOrEmpty + "',(" + faceList.ToString() + "))");
+                cs = export.WriteDefinition("CLOSED_SHELL(" + ExportStep.StepString(NameOrEmpty) + ",(" + faceList.ToString() + "))");
             }
             if (Owner == null || (Owner is IColorDef && (Owner as IColorDef).ColorDef != colorDef))
             {
@@ -7869,11 +7869,11 @@ namespace CADability.GeoObject
             if (topLevel)
             {   // SHELL_BASED_SURFACE_MODEL is a Geometric_Representation_Item
                 int sbsm = export.WriteDefinition("SHELL_BASED_SURFACE_MODEL('',(#" + cs.ToString() + "))");
-                int product = export.WriteDefinition("PRODUCT( '" + NameOrEmpty + "','" + NameOrEmpty + "','',(#2))");
+                int product = export.WriteDefinition("PRODUCT( " + ExportStep.StepString(NameOrEmpty) + "," + ExportStep.StepString(NameOrEmpty) + ",'',(#2))");
                 int pdf = export.WriteDefinition("PRODUCT_DEFINITION_FORMATION_WITH_SPECIFIED_SOURCE( ' ', 'NONE', #" + product.ToString() + ", .NOT_KNOWN. )");
                 int pd = export.WriteDefinition("PRODUCT_DEFINITION( 'NONE', 'NONE', #" + pdf.ToString() + ", #3 )");
                 int pds = export.WriteDefinition("PRODUCT_DEFINITION_SHAPE( 'NONE', 'NONE', #" + pd.ToString() + " )");
-                int sr = export.WriteDefinition("ADVANCED_BREP_SHAPE_REPRESENTATION('" + NameOrEmpty + "', ( #" + sbsm.ToString() + "), #4 )");
+                int sr = export.WriteDefinition("ADVANCED_BREP_SHAPE_REPRESENTATION(" + ExportStep.StepString(NameOrEmpty) + ", ( #" + sbsm.ToString() + "), #4 )");
                 export.WriteDefinition("SHAPE_DEFINITION_REPRESENTATION( #" + pds.ToString() + ", #" + sr.ToString() + ")");
                 return sr;
             }

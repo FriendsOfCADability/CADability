@@ -31,7 +31,7 @@ namespace CADability
     /// <see cref="ProjectedCurve"/> class.
     /// </summary>
     [Serializable()]
-    public class InterpolatedDualSurfaceCurve : GeneralCurve, IDualSurfaceCurve, IJsonSerialize, IExportStep, IJsonSerializeDone, IDeserializationCallback, IOrientation
+    public class InterpolatedDualSurfaceCurve : GeneralCurve, IDualSurfaceCurve, IJsonSerialize, IJsonSerializeDone, IDeserializationCallback, IOrientation
     {
         ISurface surface1;
         ISurface surface2;
@@ -1482,7 +1482,7 @@ namespace CADability
             c2trimmed = new ProjectedCurve(res, c2);
             return res;
         }
-        public BSpline ToBSpline(double precision)
+        public override BSpline ToBSpline(double precision)
         {
             List<GeoPoint> throughPoints = new List<GeoPoint>();
             for (int i = 0; i < basePoints.Length; i++)
@@ -3135,11 +3135,6 @@ namespace CADability
                     simpl2.usedArea = ext;
                 }
             }
-        }
-
-        int IExportStep.Export(ExportStep export, bool topLevel)
-        {
-            return (ToBSpline(export.Precision) as IExportStep).Export(export, topLevel);
         }
 
         IDualSurfaceCurve[] IDualSurfaceCurve.Split(double v)

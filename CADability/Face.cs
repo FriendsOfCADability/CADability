@@ -300,6 +300,39 @@ namespace CADability.GeoObject
         }
 
         /// <summary>
+        /// The sphere <paramref name="original"/> with the axis <paramref name="axdir"/>, used to keep the poles away from the
+        /// bounds of a face. The orientation (outward or inward normals) depends on the handedness of the axes, it must be the
+        /// orientation of the original sphere, which already reflects the same_sense flag of the face.
+        /// (dirx, diry, axdir) as constructed by the caller is left-handed, which would always make an inward oriented sphere.
+        /// </summary>
+        private static SphericalSurface RotatedSphere(SphericalSurface original, GeoPoint loc, double radius, GeoVector dirx, GeoVector diry, GeoVector axdir)
+        {
+            SphericalSurface res = new SphericalSurface(loc, radius * dirx, radius * diry, radius * axdir);
+            if (res.OutwardOriented != original.OutwardOriented) res = new SphericalSurface(loc, radius * dirx, -radius * diry, radius * axdir);
+            return res;
+        }
+        /// <summary>
+        /// True, if the edge curves of <paramref name="loops"/> are on <paramref name="surface"/>: no sample point deviates more
+        /// than <paramref name="maxDist"/>. 32 points per curve, so that an outlier pole near the end of a long curve is noticed.
+        /// Only meant to detect gross defects: the distance to a NURBS surface outside of its domain is not reliable.
+        /// </summary>
+        private static bool EdgesAreOnSurface(ISurface surface, List<List<StepEdgeDescriptor>> loops, double maxDist)
+        {
+            foreach (List<StepEdgeDescriptor> loop in loops)
+            {
+                foreach (StepEdgeDescriptor sed in loop)
+                {
+                    if (sed.curve == null) continue;
+                    for (int k = 1; k < 32; k++)
+                    {
+                        double d = Math.Abs(surface.GetDistance(sed.curve.PointAt(k / 32.0)));
+                        if (!(d <= maxDist)) return false; // also NaN
+                    }
+                }
+            }
+            return true;
+        }
+        /// <summary>
         /// Make a face (or maybe multiple faces in case of periodic surfaces) from the definition in a step file
         /// </summary>
         /// <param name="surface">the surface as defined in the step file</param>
@@ -880,6 +913,12 @@ namespace CADability.GeoObject
                 {
                     if (ts.MinorRadius > ts.XAxis.Length * 10) canonical = null; // torus with poles are not very stable, especially when they almost resemble a sphere
                 }
+                if (canonical != null && !EdgesAreOnSurface(surface, loops, vertexExtent.Size * 0.1))
+                {   // a defective edge curve (e.g. an outlier pole) is far away from the original surface. It may still be close to the
+                    // (unbounded) analytic surface, e.g. along the axis of a cylinder, and wrap around its axis, then the face seems to
+                    // cover the whole period and is split. On the original surface the face is inconsistent but complete.
+                    canonical = null;
+                }
                 if (canonical != null)
                 {
                     surface = canonical; // they have different uv systems, but this doesn't matter here
@@ -1009,7 +1048,7 @@ namespace CADability.GeoObject
                             GeoVector diry = dirx ^ axdir;
                             dirx.Norm();
                             diry.Norm();
-                            surface = new SphericalSurface(loc, radius * dirx, radius * diry, radius * axdir);
+                            surface = RotatedSphere(sphericalSurface, loc, radius, dirx, diry, axdir);
                             done = true;
                         }
                     }
@@ -1044,13 +1083,13 @@ namespace CADability.GeoObject
                         GeoVector diry = dirx ^ axdir;
                         dirx.Norm();
                         diry.Norm();
-                        surface = new SphericalSurface(loc, radius * dirx, radius * diry, radius * axdir);
+                        surface = RotatedSphere(sphericalSurface, loc, radius, dirx, diry, axdir);
                     }
                 }
                 {
                     if (surface is ConicalSurface cs) cs.MakeCanonicalForm(); // remove v-offset here, before 2d curves are calculated
                 }
-                if (surface is CylindricalSurface || surface is ConicalSurface || surface is ToroidalSurface || surface is SurfaceOfRevolution)
+                if (surface is CylindricalSurface || surface is ConicalSurface || surface is ToroidalSurface || surface is SurfaceOfRevolution || (surface is SphericalSurface rsph && rsph.IsRealSphere))
                 {   // avoid vertices close to 0 or 180°, because here the surface might be split and cause very short edges which might make problems
                     List<double> uvalues = new List<double>();
                     foreach (Vertex vtx in allVertices)
@@ -1096,6 +1135,11 @@ namespace CADability.GeoObject
                         {
                             location = (surface as SurfaceOfRevolution).Location;
                             axis = (surface as SurfaceOfRevolution).Axis;
+                        }
+                        if (surface is SphericalSurface sphs)
+                        {   // rotating a sphere around its axis keeps the poles, which have been chosen above
+                            location = sphs.Location;
+                            axis = sphs.ZAxis;
                         }
                         ModOp rotation = ModOp.Rotate(location, axis, new SweepAngle(bestu));
                         surface.Modify(rotation);
@@ -1566,15 +1610,39 @@ namespace CADability.GeoObject
                 {
                     // only a single open loop (like the equator on the sphere): there must be a pole which belongs to the surface
                     // we must assume that the surface and loops are correct oriented, otherwise it is not possible to decide which pole to use
+                    // The open loop together with the pole line encloses the face: close the loop along the pole line (from the end of
+                    // the loop perpendicular to the pole line, along the pole line back to the start). If this area is positive (ccw),
+                    // the pole is on the left side of the loop and belongs to the face. The area from the pole point itself is not
+                    // reliable, because the pole point may lie outside the u (or v) range of the loop, and when the loop is not
+                    // parallel to the pole line (e.g. a great circle on a sphere with a different axis) the sign may be wrong.
                     int poleIndex = -1;
+                    double maxArea = 0.0;
+                    GeoPoint2D loopStart = loops[0][0].curve2d.StartPoint;
+                    GeoPoint2D loopEnd = loops[0][loops[0].Count - 1].curve2d.EndPoint;
                     for (int i = 0; i < poles2d.Count; i++)
                     {
-                        double area = 0.0;
+                        GeoPoint2D onPoleAtStart, onPoleAtEnd;
+                        if (poleIsInU[i])
+                        {
+                            onPoleAtStart = new GeoPoint2D(loopStart.x, poles2d[i].y);
+                            onPoleAtEnd = new GeoPoint2D(loopEnd.x, poles2d[i].y);
+                        }
+                        else
+                        {
+                            onPoleAtStart = new GeoPoint2D(poles2d[i].x, loopStart.y);
+                            onPoleAtEnd = new GeoPoint2D(poles2d[i].x, loopEnd.y);
+                        }
+                        // measured from onPoleAtStart, the closing segments on the pole line and back to the start contribute nothing
+                        double area = new Line2D(loopEnd, onPoleAtEnd).GetAreaFromPoint(onPoleAtStart);
                         for (int j = 0; j < loops[0].Count; j++)
                         {
-                            area += loops[0][j].curve2d.GetAreaFromPoint(poles2d[i]);
+                            area += loops[0][j].curve2d.GetAreaFromPoint(onPoleAtStart);
                         }
-                        if (area > 0) poleIndex = i;
+                        if (area > maxArea)
+                        {
+                            maxArea = area;
+                            poleIndex = i;
+                        }
                     }
                     if (poleIndex < 0 && poles2d.Count == 1)
                     {   // e.g. conical, we reverse the loop and use the only pole
@@ -1803,6 +1871,11 @@ namespace CADability.GeoObject
                                 {
                                     loops[i][j].curve2d = loops[i][j].curve2d.GetModified(mreverse);
                                 }
+                                // the projected curves are in the standard period, the modified curves are mirrored: the curves must
+                                // be connected again, as when they were created, otherwise the loop seems to span the whole period
+                                // and the face would be split
+                                if (j > 0) SurfaceHelper.AdjustPeriodicStartPoint(surface, loops[i][j - 1].curve2d.EndPoint, loops[i][j].curve2d);
+                                else if (i > 0) SurfaceHelper.AdjustPeriodic(surface, loopExt[0], loops[i][j].curve2d);
                                 loopExt[i].MinMax(loops[i][j].curve2d.GetExtent());
                             }
                             ext.MinMax(loopExt[i]);

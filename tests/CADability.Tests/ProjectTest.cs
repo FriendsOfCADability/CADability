@@ -813,8 +813,12 @@ BLOCK
 
   0
 LINE
+100
+AcDbEntity
   8
 0
+100
+AcDbLine
  10
 10.0
  20
@@ -997,7 +1001,7 @@ EOF
             // OCS→WCS via Arbitrary Axis Algorithm flips the X component for Normal=(0,0,-1).
             // OCS (-1000,-500,0) with Normal=(0,0,-1) → WCS (1000,-500,0).
             // Without the fix the center was imported at the raw OCS coordinate (-1000,-500).
-            const string dxf = "  0\r\nSECTION\r\n  2\r\nHEADER\r\n  9\r\n$ACADVER\r\n  1\r\nAC1015\r\n  0\r\nENDSEC\r\n  0\r\nSECTION\r\n  2\r\nBLOCKS\r\n  0\r\nBLOCK\r\n  8\r\n0\r\n  2\r\n*Model_Space\r\n 10\r\n0.0\r\n 20\r\n0.0\r\n 30\r\n0.0\r\n  3\r\n*Model_Space\r\n  4\r\n\r\n  0\r\nARC\r\n  8\r\n0\r\n 10\r\n-1000.0\r\n 20\r\n-500.0\r\n 30\r\n0.0\r\n 40\r\n100.0\r\n 50\r\n0.0\r\n 51\r\n90.0\r\n210\r\n0.0\r\n220\r\n0.0\r\n230\r\n-1.0\r\n  0\r\nENDBLK\r\n  8\r\n0\r\n  0\r\nENDSEC\r\n  0\r\nSECTION\r\n  2\r\nENTITIES\r\n  0\r\nENDSEC\r\n  0\r\nEOF\r\n";
+            const string dxf = "  0\r\nSECTION\r\n  2\r\nHEADER\r\n  9\r\n$ACADVER\r\n  1\r\nAC1015\r\n  0\r\nENDSEC\r\n  0\r\nSECTION\r\n  2\r\nBLOCKS\r\n  0\r\nBLOCK\r\n  8\r\n0\r\n  2\r\n*Model_Space\r\n 10\r\n0.0\r\n 20\r\n0.0\r\n 30\r\n0.0\r\n  3\r\n*Model_Space\r\n  4\r\n\r\n  0\r\nARC\r\n100\r\nAcDbEntity\r\n  8\r\n0\r\n100\r\nAcDbCircle\r\n 10\r\n-1000.0\r\n 20\r\n-500.0\r\n 30\r\n0.0\r\n 40\r\n100.0\r\n210\r\n0.0\r\n220\r\n0.0\r\n230\r\n-1.0\r\n100\r\nAcDbArc\r\n 50\r\n0.0\r\n 51\r\n90.0\r\n  0\r\nENDBLK\r\n  8\r\n0\r\n  0\r\nENDSEC\r\n  0\r\nSECTION\r\n  2\r\nENTITIES\r\n  0\r\nENDSEC\r\n  0\r\nEOF\r\n";
             var file = this.TestContext.TestName + ".dxf";
             File.WriteAllText(file, dxf);
             var project = Project.ReadFromFile(file, "dxf");

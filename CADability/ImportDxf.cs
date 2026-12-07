@@ -1633,7 +1633,7 @@ namespace CADability.DXF
                 var row = table.Rows[r];
                 for (int c = 0; c < numCols && c < row.Cells.Count; c++)
                 {
-                    if (row.Cells[c].MergedValue != 0 && !mergedSpan.ContainsKey((r, c)))
+                    if (row.Cells[c].MergedValue && !mergedSpan.ContainsKey((r, c)))
                         mergedNonPrimary.Add((r, c));
                 }
             }

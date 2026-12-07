@@ -5471,6 +5471,82 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
             return new Item(Item.ItemType.list, lst);
         }
 
+        /// <summary>
+        /// Decodes the content of a STEP string literal (ISO 10303-21, 6.4.3): '' is an apostrophe, \\ a backslash,
+        /// \S\c a character of the upper half of ISO 8859-1, \X\hh a character of ISO 8859-1, \X2\...\X0\ and \X4\...\X0\
+        /// sequences of UTF-16 or UCS-4 hex codes. The code page switch \Px\ is ignored. A backslash which does not start
+        /// one of these sequences is kept, because many files contain unescaped backslashes (e.g. in paths).
+        /// <see cref="ExportStep.StepString"/> writes such strings.
+        /// </summary>
+        /// <param name="s">the content of the string literal without the enclosing apostrophes</param>
+        /// <returns>the decoded text</returns>
+        public static string DecodeString(string s)
+        {
+            if (s.IndexOf('\\') < 0 && s.IndexOf("''") < 0) return s;
+            StringBuilder res = new StringBuilder(s.Length);
+            bool IsHex(int start, int count)
+            {
+                if (start + count > s.Length) return false;
+                for (int k = start; k < start + count; k++) if (!Uri.IsHexDigit(s[k])) return false;
+                return true;
+            }
+            int i = 0;
+            while (i < s.Length)
+            {
+                char c = s[i];
+                if (c == '\'' && i + 1 < s.Length && s[i + 1] == '\'')
+                {
+                    res.Append('\'');
+                    i += 2;
+                    continue;
+                }
+                if (c == '\\' && i + 1 < s.Length)
+                {
+                    if (s[i + 1] == '\\')
+                    {
+                        res.Append('\\');
+                        i += 2;
+                        continue;
+                    }
+                    if (string.CompareOrdinal(s, i, "\\X2\\", 0, 4) == 0 || string.CompareOrdinal(s, i, "\\X4\\", 0, 4) == 0)
+                    {
+                        int digits = s[i + 2] == '2' ? 4 : 8;
+                        int end = s.IndexOf("\\X0\\", i + 4, StringComparison.Ordinal);
+                        if (end > 0)
+                        {
+                            for (int j = i + 4; j + digits <= end && IsHex(j, digits); j += digits)
+                            {
+                                int code = int.Parse(s.Substring(j, digits), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+                                if (digits == 4) res.Append((char)code);
+                                else if (code >= 0 && code <= 0x10FFFF) res.Append(char.ConvertFromUtf32(code));
+                            }
+                            i = end + 4;
+                            continue;
+                        }
+                    }
+                    if (string.CompareOrdinal(s, i, "\\X\\", 0, 3) == 0 && IsHex(i + 3, 2))
+                    {
+                        res.Append((char)int.Parse(s.Substring(i + 3, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture));
+                        i += 5;
+                        continue;
+                    }
+                    if (string.CompareOrdinal(s, i, "\\S\\", 0, 3) == 0 && i + 3 < s.Length)
+                    {
+                        res.Append((char)(s[i + 3] + 128));
+                        i += 4;
+                        continue;
+                    }
+                    if (s[i + 1] == 'P' && i + 3 < s.Length && s[i + 3] == '\\')
+                    {
+                        i += 4;
+                        continue;
+                    }
+                }
+                res.Append(c);
+                ++i;
+            }
+            return res.ToString();
+        }
         private Item GetItem(string line, int start, int length)
         {
             if (char.IsNumber(line[start]) || line[start] == '.' || line[start] == '+' || line[start] == '-')
@@ -5491,7 +5567,7 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
                     }
                     break;
                 case '\'':
-                    string stringval = line.Substring(start + 1, length - 2);
+                    string stringval = DecodeString(line.Substring(start + 1, length - 2));
                     return new Item(Item.ItemType.stringval, stringval);
                 case '.':
                     string keyword = line.Substring(start + 1, length - 2);

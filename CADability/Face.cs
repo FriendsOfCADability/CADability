@@ -11736,7 +11736,13 @@ namespace CADability.GeoObject
                     int holenr = StepBound(export, holes[i], false);
                     boundList.Append(",#" + holenr.ToString());
                 }
-                int surfacenr = (Surface as IExportStep).Export(export, topLevel);
+                int surfacenr;
+                if (ISurfaceImpl.IsExportedAsApproximation(Surface))
+                {   // STEP has no entity for this surface (e.g. a HelicalSurface of a screw thread): write a NURBS surface,
+                    // which approximates it in the bounds of this face
+                    surfacenr = ISurfaceImpl.ExportApproximation(Surface, export, Area.GetExtent());
+                }
+                else surfacenr = (Surface as IExportStep).Export(export, topLevel);
                 // STEP cannot write cylinders etc. in inverse orientation. So these surfaces return a negative number if the surface is oriented to the inside, while they write a
                 // normal surface, which is always oriented to the outside.
                 string orient;
@@ -11749,7 +11755,7 @@ namespace CADability.GeoObject
 #if DEBUG
                 int af = export.WriteDefinition("ADVANCED_FACE('" + iv.ToString() + "',(" + boundList.ToString() + "),#" + surfacenr.ToString() + "," + orient + ")");
 #else
-                int af = export.WriteDefinition("ADVANCED_FACE('" + this.NameOrEmpty + "',(" + boundList.ToString() + "),#" + surfacenr.ToString() + "," + orient + ")");
+                int af = export.WriteDefinition("ADVANCED_FACE(" + ExportStep.StepString(this.NameOrEmpty) + ",(" + boundList.ToString() + "),#" + surfacenr.ToString() + "," + orient + ")");
 #endif
                 if (colorDef != null && Owner is IColorDef && (Owner as IColorDef).ColorDef != colorDef)
                 {

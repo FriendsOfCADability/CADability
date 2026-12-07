@@ -67,7 +67,7 @@ namespace CADability
 @"ISO-10303-21;
 HEADER;
 FILE_DESCRIPTION(('CADability STEP Exchange'),'2;1');
-FILE_NAME('%0','%1', ('none'),('none'),'CADability Version %2','CADability STEP AP214','none');
+FILE_NAME(%0,%1, ('none'),('none'),'CADability Version %2','CADability STEP AP214','none');
  FILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }'));
 ENDSEC;
 /* file written by CADability (see http://www.cadability.de) */
@@ -132,7 +132,7 @@ END-ISO-10303-21;"; // %0: filename, %1: date, %2: version, %3: List of MANIFOLD
         {
             var memoryStream = new MemoryStream();
             stream = new StreamWriter(memoryStream);
-            stream.WriteLine(header.Replace("%0", pr.FileName).Replace("%1", DateTime.Now.ToString("O")));
+            stream.WriteLine(Header(pr));
             currentItem = 25;
             StringBuilder lst = new StringBuilder();
             int mainAxis = WriteAxis2Placement3d(GeoPoint.Origin, GeoVector.ZAxis, GeoVector.XAxis);
@@ -155,8 +155,8 @@ END-ISO-10303-21;"; // %0: filename, %1: date, %2: version, %3: List of MANIFOLD
             representationItems.Add(mainAxis);
             string Name = pr.FileName;
             Name = "";
-            int sr = WriteDefinition("SHAPE_REPRESENTATION('" + Name + "',(" + ToString(representationItems.ToArray(), true) + "),#4)");
-            int product = WriteDefinition("PRODUCT( '" + Name + "','" + Name + "','',(#2))");
+            int sr = WriteDefinition("SHAPE_REPRESENTATION(" + StepString(Name) + ",(" + ToString(representationItems.ToArray(), true) + "),#4)");
+            int product = WriteDefinition("PRODUCT( " + StepString(Name) + "," + StepString(Name) + ",'',(#2))");
             int pdf = WriteDefinition("PRODUCT_DEFINITION_FORMATION_WITH_SPECIFIED_SOURCE( ' ', 'NONE', #" + product.ToString() + ", .NOT_KNOWN. )");
             int pd = WriteDefinition("PRODUCT_DEFINITION( 'NONE', 'NONE', #" + pdf.ToString() + ", #3 )");
             int pds = WriteDefinition("PRODUCT_DEFINITION_SHAPE( 'NONE', 'NONE', #" + pd.ToString() + " )");
@@ -185,7 +185,7 @@ END-ISO-10303-21;"; // %0: filename, %1: date, %2: version, %3: List of MANIFOLD
         {
 
             stream = File.CreateText(fileName);
-            stream.WriteLine(header.Replace("%0", pr.FileName).Replace("%1", DateTime.Now.ToString("O")));
+            stream.WriteLine(Header(pr));
             currentItem = 25;
             StringBuilder lst = new StringBuilder();
             int mainAxis = WriteAxis2Placement3d(GeoPoint.Origin, GeoVector.ZAxis, GeoVector.XAxis);
@@ -208,8 +208,8 @@ END-ISO-10303-21;"; // %0: filename, %1: date, %2: version, %3: List of MANIFOLD
             representationItems.Add(mainAxis);
             string Name = pr.FileName;
             Name = "";
-            int sr = WriteDefinition("SHAPE_REPRESENTATION('" + Name + "',(" + ToString(representationItems.ToArray(), true) + "),#4)");
-            int product = WriteDefinition("PRODUCT( '" + Name + "','" + Name + "','',(#2))");
+            int sr = WriteDefinition("SHAPE_REPRESENTATION(" + StepString(Name) + ",(" + ToString(representationItems.ToArray(), true) + "),#4)");
+            int product = WriteDefinition("PRODUCT( " + StepString(Name) + "," + StepString(Name) + ",'',(#2))");
             int pdf = WriteDefinition("PRODUCT_DEFINITION_FORMATION_WITH_SPECIFIED_SOURCE( ' ', 'NONE', #" + product.ToString() + ", .NOT_KNOWN. )");
             int pd = WriteDefinition("PRODUCT_DEFINITION( 'NONE', 'NONE', #" + pdf.ToString() + ", #3 )");
             int pds = WriteDefinition("PRODUCT_DEFINITION_SHAPE( 'NONE', 'NONE', #" + pd.ToString() + " )");
@@ -224,6 +224,81 @@ END-ISO-10303-21;"; // %0: filename, %1: date, %2: version, %3: List of MANIFOLD
             }
             stream.WriteLine(footer); //.Replace("%3", lst.ToString()).Replace("%5", ssi.ToString()));
             stream.Close();
+        }
+        /// <summary>
+        /// The header of the file with the name of the project's file and the current date, written as STEP strings.
+        /// </summary>
+        private string Header(Project pr)
+        {   // %1 first: a file name containing "%1" must not be changed
+            return header.Replace("%1", StepString(DateTime.Now.ToString("O"))).Replace("%0", StepString(pr.FileName));
+        }
+        /// <summary>
+        /// Returns <paramref name="s"/> as a STEP string literal including the quotes (ISO 10303-21): apostrophe and backslash
+        /// are doubled, characters outside of the printable ASCII range are encoded as \X2\...\X0\ (or \X4\...\X0\ for
+        /// characters outside of the basic multilingual plane). Names must be written this way, an apostrophe in a name
+        /// would end the string and break the file. <see cref="ImportStep.DecodeString"/> decodes it.
+        /// </summary>
+        /// <param name="s">the text, null is written as an empty string</param>
+        /// <returns>the quoted and escaped string</returns>
+        public static string StepString(string s)
+        {
+            StringBuilder res = new StringBuilder("'");
+            if (s != null)
+            {
+                int i = 0;
+                while (i < s.Length)
+                {
+                    char c = s[i];
+                    if (c == '\'')
+                    {
+                        res.Append("''");
+                        ++i;
+                    }
+                    else if (c == '\\')
+                    {
+                        res.Append("\\\\");
+                        ++i;
+                    }
+                    else if (c >= ' ' && c <= '~')
+                    {
+                        res.Append(c);
+                        ++i;
+                    }
+                    else
+                    {   // a sequence of characters which must be encoded
+                        int start = i;
+                        bool surrogates = false;
+                        while (i < s.Length && (s[i] < ' ' || s[i] > '~'))
+                        {
+                            if (char.IsSurrogate(s[i])) surrogates = true;
+                            ++i;
+                        }
+                        if (surrogates)
+                        {
+                            res.Append("\\X4\\");
+                            for (int j = start; j < i; j++)
+                            {
+                                int codePoint;
+                                if (char.IsHighSurrogate(s[j]) && j + 1 < i && char.IsLowSurrogate(s[j + 1]))
+                                {
+                                    codePoint = char.ConvertToUtf32(s[j], s[j + 1]);
+                                    ++j;
+                                }
+                                else codePoint = s[j];
+                                res.Append(codePoint.ToString("X8"));
+                            }
+                        }
+                        else
+                        {
+                            res.Append("\\X2\\");
+                            for (int j = start; j < i; j++) res.Append(((int)s[j]).ToString("X4"));
+                        }
+                        res.Append("\\X0\\");
+                    }
+                }
+            }
+            res.Append("'");
+            return res.ToString();
         }
         /// <summary>
         /// Writes one entity instance <c>#n=s;</c> to the file and returns its number n. The numbers are assigned in sequence;

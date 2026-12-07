@@ -2,6 +2,7 @@ using CADability.GeoObject;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace CADability.Tests
@@ -75,6 +76,33 @@ namespace CADability.Tests
             return json.Replace(firstName, "Missing.FirstPayload").Replace(secondName, "Missing.SecondPayload");
         }
 
+        /// <summary>
+        /// The objects of the unknown types in a saved file, each as type name, assembly, type version and its own properties,
+        /// sorted. Independent of the order of the entities and of their type indices, which follow the order in which hash
+        /// tables (attribute lists, user data) are enumerated, and that order may change from one save to the next.
+        /// </summary>
+        private static List<string> UnknownTypeObjects(string json)
+        {
+            using JsonDocument document = JsonDocument.Parse(json);
+            Dictionary<int, string> types = new Dictionary<int, string>(); // type index -> name, assembly and version
+            List<string> res = new List<string>();
+            foreach (JsonElement entity in document.RootElement.GetProperty("Entities").EnumerateArray())
+            {
+                if (entity.ValueKind != JsonValueKind.Object || !entity.TryGetProperty("$TypeIndex", out JsonElement typeIndex)) continue;
+                if (entity.TryGetProperty("$Type", out JsonElement typeName))
+                {
+                    string assembly = entity.TryGetProperty("$Assembly", out JsonElement a) ? a.GetString() : "";
+                    string version = entity.TryGetProperty("$TypeVersion", out JsonElement v) ? v.GetRawText() : "";
+                    types[typeIndex.GetInt32()] = typeName.GetString() + ", " + assembly + ", version " + version;
+                }
+                if (!types.TryGetValue(typeIndex.GetInt32(), out string type) || !type.StartsWith("Missing.")) continue;
+                IEnumerable<string> properties = entity.EnumerateObject().Where(p => !p.Name.StartsWith("$")).Select(p => p.Name + "=" + p.Value.GetRawText());
+                res.Add(type + ": " + string.Join(", ", properties));
+            }
+            res.Sort(StringComparer.Ordinal);
+            return res;
+        }
+
         [TestMethod]
         public void ProjectWithUnknownTypesCanBeSavedAndReadAgain()
         {
@@ -89,7 +117,11 @@ namespace CADability.Tests
 
             Project readAgain = Read(saved);
             Assert.AreEqual(Describe(read), Describe(readAgain));
-            Assert.AreEqual(saved, Write(readAgain), "saving again gives the same file");
+            // saving again writes the objects of the unknown types unchanged. The files themselves are not compared: the order
+            // of the entries of a hash table, like the attribute lists of the project, is not defined
+            List<string> unknown = UnknownTypeObjects(saved);
+            Assert.AreEqual(6, unknown.Count, "objects of unknown types: " + string.Join(" | ", unknown));
+            CollectionAssert.AreEqual(unknown, UnknownTypeObjects(Write(readAgain)), "saving again keeps the objects of unknown types");
         }
 
         [TestMethod]

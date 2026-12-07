@@ -1022,8 +1022,8 @@ namespace CADability.GeoObject
                 }
             }
             representationItems.Add(mainAxis);
-            int sr = export.WriteDefinition("SHAPE_REPRESENTATION('" + Name + "',(" + export.ToString(representationItems.ToArray(), true) + "),#4)");
-            int product = export.WriteDefinition("PRODUCT( '" + Name + "','" + Name + "','',(#2))");
+            int sr = export.WriteDefinition("SHAPE_REPRESENTATION(" + ExportStep.StepString(Name) + ",(" + export.ToString(representationItems.ToArray(), true) + "),#4)");
+            int product = export.WriteDefinition("PRODUCT( " + ExportStep.StepString(Name) + "," + ExportStep.StepString(Name) + ",'',(#2))");
             int pdf = export.WriteDefinition("PRODUCT_DEFINITION_FORMATION_WITH_SPECIFIED_SOURCE( ' ', 'NONE', #" + product.ToString() + ", .NOT_KNOWN. )");
             int pd = export.WriteDefinition("PRODUCT_DEFINITION( 'NONE', 'NONE', #" + pdf.ToString() + ", #3 )");
             int pds = export.WriteDefinition("PRODUCT_DEFINITION_SHAPE( 'NONE', 'NONE', #" + pd.ToString() + " )");

@@ -379,6 +379,85 @@ Compared again on 2026-11-23 with ShapeIt 570d479 (master 29b4c21 plus
   (9de7ec9) has the same pattern in master's `PolygonRegion`, which is not
   used. The extreme positions of `PlaneSurface` stay as described above.
 
+Compared again on 2026-12-07 with ShapeIt 9036b1e (34 commits since
+570d479, master 85a40e6). Nothing of it is a speed improvement for master.
+
+- [x] Port now, small and verified: `BSpline` kept stale cached data (52937f9
+  and the `MakeNurbsHelper` part of a5f9fd3). In master `Trim` keeps the old
+  extent, hull, approximation and extrema, `Modify`/`Reverse` keep the old
+  explicit polynomial form, `GetExplicitPCurve3D` returns null for a fresh
+  spline, `MakeNurbsHelper` can evaluate a stale `nurbs2d` of the old plane,
+  and `FromNurbs` calls `nurbs3d.InitDeriv1()` in the `nubs2d` branch.
+  ShapeIt's `BSplineCacheTests` (4 tests) all fail on master and pass with
+  the fix; the whole suite stays green (995 passed). Done in
+  `claude/shapeit-port-step-fixes` (4f2f7f0).
+- [x] Port now, small: STEP import faces of `Face.MakeFacesFromStepAdvancedFace`
+  share the code with ShapeIt: the seam rotation of real spheres (9e25609),
+  the orientation of the rotated sphere and the choice of the pole of a
+  single open loop (`RotatedSphere`, area relative to the pole line, from
+  6222fb6), no canonical form when an edge curve is far off the surface and
+  reconnecting the 2d curves of reversed periodic loops (08e317b). Needs the
+  test files of these commits. Done in `claude/shapeit-port-step-fixes`
+  (3cb08da) with `MoveSeamAway` of 08e317b in master's `GetCanonicalForm`,
+  ShapeIt's `StepFaceTests` and a test of the seam of the canonical form
+  (sphere and cone; master's torus fit throws for a quarter torus before the
+  seam is moved).
+- [x] Port with adaptation: the STEP export of a solid with a surface that
+  does not implement `IExportStep` throws a NullReferenceException in
+  `Face.IExportStep.Export` (reproduced with `Make3D.MakeHelicalSolid`, i.e.
+  a screw thread from `Constr3DScrewPath`; also `GeneralSweptCurve`,
+  `NonPeriodicSurface` and the `*SurfaceNP` classes). 4c8ca2f exports such
+  curves and surfaces as approximating BSplines/NURBS (`ISurfaceImpl.Approximate`
+  is still `NotImplementedException` in master). Together with it the
+  escaping of names in the export (`ExportStep.StepString` from dc50dbd):
+  master writes names unescaped, an apostrophe breaks the file. Done in
+  `claude/shapeit-port-step-fixes` (e79f7bc). Deviation: master has no
+  `ISurface.Domain`, so a face approximates its surface over the extent of
+  its 2d area (`ISurfaceImpl.ExportApproximation`), a surface exported on its
+  own over its natural bounds. Edges already wrote such curves as BSplines
+  through `ExportStep.WriteCurve`. Strings are decoded on import
+  (`ImportStep.DecodeString`).
+- [x] Port with adaptation: assembly placement per occurrence (92a68c9,
+  `OccurrenceTransformation`) instead of the global setting
+  `StepImport.Transformation`, which is only right for one group of
+  exporters (SolidWorks writes the parent first, Inventor, Creo, CATIA the
+  child first); `CARTESIAN_TRANSFORMATION_OPERATOR_3D` (7c71046, master
+  places such occurrences at the identity); one failing item no longer
+  aborts the import (392c7c0). The units part of 10afa3d is done in master
+  (#574, #581) and must not be taken twice. Done in
+  `claude/shapeit-port-step-fixes` (41af6de, 39d1215, 0719fca), with
+  `GetContextLengthFactor` for the placements and `ReportProblem` for the
+  problems. Not taken over: the tests of the product structure (shared
+  contexts, root block, occurrence names) and those of mapped items in other
+  units than the outer representation (`box_mapped_inch`,
+  `box_mapped_outer_m`, `box_mapped_cto_scaled`); a millimetre variant of the
+  last one is added.
+- [ ] Found while porting: master imports a mapped item at a wrong place or
+  size when the mapped representation or the representation with the
+  `MAPPED_ITEM` is not in millimetres (ShapeIt's `box_mapped_inch.stp`,
+  `box_mapped_outer_m.stp` and `box_mapped_cto_scaled.stp` fail, before and
+  after this port; the latter gives x from -6.06 instead of 90): the
+  placements of the mapping are fitted in the units of the file without
+  conversion. ShapeIt solved this with its units rework (10afa3d,
+  `FitPlacements`), which overlaps with #574 and #581.
+- [ ] Wait: the rewrite of `NurbsSurface.Init`/`GetCanonicalForm` (6222fb6,
+  master still widens the precision to 1e-3 of the size), the exact clamping
+  of unclamped closed NURBS surfaces (8b65733, master trims to one period
+  since #578), the product structure of the import (fd8c81c, 9f8a724) and
+  the single-part export (dc50dbd). Large, overlapping with master's own
+  STEP fixes; worth it only with a STEP corpus comparison.
+- [ ] Wait: the offset of the inner part of a spindle torus
+  (`ToroidalSurface.GetOffsetSurface`, 727d583) is wrong in master too, but
+  the fix needs the face domain, which master's `ToroidalSurface` has not.
+- Not needed: trimming closed circles across the start point (04fd6c2,
+  master's `Ellipse.Trim` already runs in curve direction), the
+  `RuledSurface` plane intersection (a5f9fd3, master already uses `SameDirection`
+  in `ConstantVPlaneIntersection`; only the check that the plane is inside the v range is
+  missing), picking hidden feature axes (c9a4615, master hides them with
+  `IsVisible`), the fillet and chamfer changes (bbcf5cf, a0ceb51), the
+  feature axis and `PositionAction` UI (617fa71 to 6505eff), the version
+  block in JSON files (7aa8def) and the Avalonia changes (75062cc, 9036b1e).
+
 ## Documentation
 
 - [x] The about 440 broken doc comments (wrong `param` names, unresolved

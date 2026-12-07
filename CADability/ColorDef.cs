@@ -388,7 +388,7 @@ namespace CADability.Attribute
             //#63 = MECHANICAL_DESIGN_GEOMETRIC_PRESENTATION_REPRESENTATION('',(#64),
             if (!export.StyledItems.TryGetValue(this, out int psa))
             {
-                int clr = export.WriteDefinition("COLOUR_RGB('" + Name + "'," + export.ToString(color.R / 255.0) + ","
+                int clr = export.WriteDefinition("COLOUR_RGB(" + ExportStep.StepString(Name) + "," + export.ToString(color.R / 255.0) + ","
                     + export.ToString(color.G / 255.0) + "," + export.ToString(color.B / 255.0) + ")");
                 int cnt = export.WriteDefinition("DRAUGHTING_PRE_DEFINED_CURVE_FONT('continuous')");
                 int cs = export.WriteDefinition("CURVE_STYLE(' ',#" + cnt.ToString() + ",POSITIVE_LENGTH_MEASURE(0.1),#" + clr.ToString() + ")");

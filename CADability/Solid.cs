@@ -1114,9 +1114,9 @@ namespace CADability.GeoObject
                     if (voids.Length > 0) voids.Append(",");
                     voids.Append("#" + oriented.ToString());
                 }
-                msb = export.WriteDefinition("BREP_WITH_VOIDS('" + NameOrEmpty + "',#" + shellnr.ToString() + ",(" + voids.ToString() + "))");
+                msb = export.WriteDefinition("BREP_WITH_VOIDS(" + ExportStep.StepString(NameOrEmpty) + ",#" + shellnr.ToString() + ",(" + voids.ToString() + "))");
             }
-            else msb = export.WriteDefinition("MANIFOLD_SOLID_BREP('" + NameOrEmpty + "',#" + shellnr.ToString() + ")");
+            else msb = export.WriteDefinition("MANIFOLD_SOLID_BREP(" + ExportStep.StepString(NameOrEmpty) + ",#" + shellnr.ToString() + ")");
             if (colorDef != null)
             {
                 colorDef.MakeStepStyle(msb, export);
@@ -1127,11 +1127,11 @@ namespace CADability.GeoObject
             //#253 = PRODUCT_DEFINITION_SHAPE( 'NONE', 'NONE', #732 );
             //#254 = ADVANCED_BREP_SHAPE_REPRESENTATION( 'A0501_SASIL_plus_00_50_185_3_polig', ( #733 ), #4 );
             //#9 = SHAPE_DEFINITION_REPRESENTATION( #253, #254 );
-            int product = export.WriteDefinition("PRODUCT( '" + NameOrEmpty + "','" + NameOrEmpty + "','',(#2))");
+            int product = export.WriteDefinition("PRODUCT( " + ExportStep.StepString(NameOrEmpty) + "," + ExportStep.StepString(NameOrEmpty) + ",'',(#2))");
             int pdf = export.WriteDefinition("PRODUCT_DEFINITION_FORMATION_WITH_SPECIFIED_SOURCE( ' ', 'NONE', #" + product.ToString() + ", .NOT_KNOWN. )");
             int pd = export.WriteDefinition("PRODUCT_DEFINITION( 'NONE', 'NONE', #" + pdf.ToString() + ", #3 )");
             int pds = export.WriteDefinition("PRODUCT_DEFINITION_SHAPE( 'NONE', 'NONE', #" + pd.ToString() + " )");
-            int brep = export.WriteDefinition("ADVANCED_BREP_SHAPE_REPRESENTATION('" + NameOrEmpty + "', ( #" + msb.ToString() + "), #4 )");
+            int brep = export.WriteDefinition("ADVANCED_BREP_SHAPE_REPRESENTATION(" + ExportStep.StepString(NameOrEmpty) + ", ( #" + msb.ToString() + "), #4 )");
             export.WriteDefinition("SHAPE_DEFINITION_REPRESENTATION( #" + pds.ToString() + ", #" + brep.ToString() + ")");
             return brep;
         }

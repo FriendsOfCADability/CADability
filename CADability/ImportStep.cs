@@ -402,8 +402,8 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
 #endif
         long elapsedMs = 0;
         int defIndex = 0;
-        private bool transformationMode;
         private bool makeBlocks = false;
+        private Dictionary<Item, HashSet<Item>> representationsOfProductDefinition; // see RepresentationsOf
 
         Tokenizer tk;
         List<Item> definitions;
@@ -682,7 +682,7 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
                 definitionalRepresentation, parametricRepresentationContext, boundedCurve, bSplineCurve, curve, geometricRepresentationItem, rationalBSplineCurve,
                 representationItem, axis2Placement_2d, curveStyle, draughtingPreDefinedCurveFont, surfaceOfLinearExtrusion, ellipse, manifoldSurfaceShapeRepresentation,
                 faceSurface, mappedItem, brepWithVoids, shellBasedSurfaceModel, boundedSurface, bSplineSurface, rationalBSplineSurface, surface, offsetSurface,
-                representationMap, orientedClosedShell, vertexLoop, draughtingPreDefinedColour, quasiUniformCurve, nextAssemblyUsageOccurrence, itemDefinedTransformation,
+                representationMap, orientedClosedShell, vertexLoop, draughtingPreDefinedColour, quasiUniformCurve, nextAssemblyUsageOccurrence, itemDefinedTransformation, cartesianTransformationOperator_3d,
                 representationRelationship, representationRelationshipWithTransformation, contextDependentShapeRepresentation, group, appliedGroupAssignment, openShell,
                 seamCurve, productType, overRidingStyledItem, geometricCurveSet, geometricallyBoundedWireframeShapeRepresentation, pointStyle, trimmedCurve, compositeCurve,
                 compositeCurveSegment, preDefinedMarker, outerBoundaryCurve, curveBoundedSurface, boundaryCurve, quasiUniformSurface, propertyDefinitionRepresentation,
@@ -883,6 +883,7 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
                 TypeOfName["QUASI_UNIFORM_CURVE"] = ItemType.quasiUniformCurve;
                 TypeOfName["NEXT_ASSEMBLY_USAGE_OCCURRENCE"] = ItemType.nextAssemblyUsageOccurrence;
                 TypeOfName["ITEM_DEFINED_TRANSFORMATION"] = ItemType.itemDefinedTransformation;
+                TypeOfName["CARTESIAN_TRANSFORMATION_OPERATOR_3D"] = ItemType.cartesianTransformationOperator_3d;
                 TypeOfName["REPRESENTATION_RELATIONSHIP"] = ItemType.representationRelationship;
                 TypeOfName["REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION"] = ItemType.representationRelationshipWithTransformation;
                 TypeOfName["CONTEXT_DEPENDENT_SHAPE_REPRESENTATION"] = ItemType.contextDependentShapeRepresentation;
@@ -1278,14 +1279,6 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
             allNames = new SortedDictionary<string, int>();
             entityPattern = new Dictionary<string, HashSet<string>>();
 #endif
-            transformationMode = Settings.GlobalSettings.GetBoolValue("StepImport.Transformation", false);  // one of two ways to make the transformation, I cannot distinguish the cases when to use which
-
-            // transformationMode = true;
-            // for most files, transformationMode is not important.
-            // files, for which transformationMode must be false: ?? FILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }'));
-            // ATTREZZATURA + GIRANTE.stp, AL_1180775_AL_1180775.stp, SSSS4912PCAM.stp
-
-            // Assembly2.step doesn't work correctly with both methods!
         }
 
         private void MakeRelations(List<int> cdsr)
@@ -1386,7 +1379,15 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
                         if (definitions[i] != null)
                         {
                             definitions[i].definingIndex = i;
-                            definitions[i].Resolve(definitions, roots);
+                            try
+                            {
+                                definitions[i].Resolve(definitions, roots);
+                            }
+                            catch (Exception ex) when (!(ex is OutOfMemoryException))
+                            {   // e.g. fewer parameters than the entity has or a reference to a missing entity: creating this item will fail
+                                // later and is reported there, the other items are still imported
+                                ReportProblem(i, "cannot resolve " + definitions[i].type.ToString() + ": " + ex.Message);
+                            }
                             if (definitions[i].type == Item.ItemType.productDefinition) productDefinitions.Add(definitions[i]);
                             if (definitions[i].type == Item.ItemType.advancedFace || definitions[i].type == Item.ItemType.faceSurface
                                 || definitions[i].type == Item.ItemType.curveBoundedSurface) ++numFaces; // for progress
@@ -1467,13 +1468,13 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
                         Parallel.For(0, roots[Item.ItemType.shapeDefinitionRepresentation].Count, i =>
                         {
                             Item item = definitions[roots[Item.ItemType.shapeDefinitionRepresentation][i]];
-                            if (item.parameter.TryGetValue("used_representation", out Item usedRepresentation)) CreateEntity(usedRepresentation);
+                            if (item.parameter.TryGetValue("used_representation", out Item usedRepresentation)) CreateEntitySafe(usedRepresentation);
                         });
                     }
                     for (int i = 0; i < roots[Item.ItemType.shapeDefinitionRepresentation].Count; i++)
                     {
                         Item item = definitions[roots[Item.ItemType.shapeDefinitionRepresentation][i]];
-                        object so = CreateEntity(item);
+                        object so = CreateEntitySafe(item);
                     }
                     for (int i = 0; i < roots[Item.ItemType.representationRelationship].Count; i++)
                     {
@@ -1481,14 +1482,14 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
                         ModOp tranMop = ModOp.Identity;
                         if (item.parameter.TryGetValue("transformation_operator", out Item transformation))
                         {
-                            object o = CreateEntity(transformation);
+                            object o = CreateEntitySafe(transformation);
                             if (o is ModOp t) tranMop = t;
                         }
-                        GeoObjectList go = CreateEntity(item) as GeoObjectList;
+                        GeoObjectList go = CreateEntitySafe(item) as GeoObjectList;
                         string name = null;
                         if (item.parameter["rep_1"].parameter.TryGetValue("name", out Item shapeRepresentation)) name = shapeRepresentation.sval;
-                        object dbg1 = CreateEntity(item.parameter["rep_1"]);
-                        object dbg2 = CreateEntity(item.parameter["rep_2"]);
+                        object dbg1 = CreateEntitySafe(item.parameter["rep_1"]);
+                        object dbg2 = CreateEntitySafe(item.parameter["rep_2"]);
                         if (item.parameter["rep_2"].val is GeoObjectList gol)
                         {
                             if (gol.Count > 1)
@@ -1539,12 +1540,12 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
                     for (int i = 0; i < roots[Item.ItemType.mechanicalDesignGeometricPresentationRepresentation].Count; i++)
                     {   // we do this before we do the shapeRepresentationRelationship iteration, because here the colors are set and in the next loop the objects are cloned
                         Item item = definitions[roots[Item.ItemType.mechanicalDesignGeometricPresentationRepresentation][i]];
-                        GeoObjectList go = CreateEntity(item) as GeoObjectList;
+                        GeoObjectList go = CreateEntitySafe(item) as GeoObjectList;
                     }
                     for (int i = 0; i < roots[Item.ItemType.constructiveGeometryRepresentationRelationship].Count; i++)
                     {   // we do this before we do the shapeRepresentationRelationship iteration, because here the colors are set and in the next loop the objects are cloned
                         Item item = definitions[roots[Item.ItemType.constructiveGeometryRepresentationRelationship][i]];
-                        GeoObjectList go = CreateEntity(item) as GeoObjectList;
+                        GeoObjectList go = CreateEntitySafe(item) as GeoObjectList;
 #if DEBUG
                         //System.Diagnostics.Trace.WriteLine(SubTree(item.definingIndex, 5));
 #endif
@@ -1563,7 +1564,7 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
                         }
                         if (transformation != null)
                         {
-                            object o = CreateEntity(transformation);
+                            object o = CreateEntitySafe(transformation);
                             if (o is ModOp)
                             {
                                 tranMop = (ModOp)o;
@@ -1580,7 +1581,7 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
                                 if (!tranMop.IsIdentity(0.0)) blk.Modify(tranMop);
                                 res.Add(blk);
                             }
-                            else
+                            else if (gol.Count == 1) // empty, when the items could not be created
                             {   // we could also make a block here with a single solid
                                 if (!string.IsNullOrWhiteSpace(name))
                                 {
@@ -1597,12 +1598,12 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
                     {   // in most cases the styled items are already created (e.g. as part of mechanicalDesignGeometricPresentationRepresentation), but in some files (e.g. SSSS4912PCAM.stp) 
                         // there are unreferenced styledItems. Upon creation the objects referenced by the styled item are styled (color set)
                         Item item = definitions[roots[Item.ItemType.styledItem][i]];
-                        object o = CreateEntity(item);
+                        object o = CreateEntitySafe(item);
                     }
                     for (int i = 0; i < roots[Item.ItemType.shapeRepresentationRelationship].Count; i++)
                     {
                         Item item = definitions[roots[Item.ItemType.shapeRepresentationRelationship][i]];
-                        GeoObjectList go = CreateEntity(item) as GeoObjectList;
+                        GeoObjectList go = CreateEntitySafe(item) as GeoObjectList;
 #if DEBUG
                         //System.Diagnostics.Trace.WriteLine(SubTree(item.definingIndex, 5));
 #endif
@@ -1621,7 +1622,7 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
                         }
                         if (transformation != null)
                         {
-                            object o = CreateEntity(transformation);
+                            object o = CreateEntitySafe(transformation);
                             if (o is ModOp)
                             {
                                 tranMop = (ModOp)o;
@@ -1638,7 +1639,7 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
                                 if (!tranMop.IsIdentity(0.0)) blk.Modify(tranMop);
                                 res.Add(blk);
                             }
-                            else
+                            else if (gol.Count == 1) // empty, when the items could not be created
                             {   // we could also make a block here with a single solid
                                 if (!string.IsNullOrWhiteSpace(name))
                                 {
@@ -1654,12 +1655,12 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
                     for (int i = 0; i < roots[Item.ItemType.contextDependentShapeRepresentation].Count; i++)
                     {
                         Item item = definitions[roots[Item.ItemType.contextDependentShapeRepresentation][i]];
-                        GeoObjectList go = CreateEntity(item) as GeoObjectList;
+                        GeoObjectList go = CreateEntitySafe(item) as GeoObjectList;
                     }
                     for (int i = 0; i < roots[Item.ItemType.presentationLayerAssignment].Count; i++)
                     {
                         Item item = definitions[roots[Item.ItemType.presentationLayerAssignment][i]];
-                        object o = CreateEntity(item);
+                        object o = CreateEntitySafe(item);
                         // A boxed tuple has to be tested as ValueTuple<,>: naming the elements inside the
                         // pattern would make it a positional pattern and ask the type for Deconstruct.
                         if (o is ValueTuple<Layer, GeoObjectList> layerAndList)
@@ -1675,12 +1676,12 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
                     for (int i = 0; i < roots[Item.ItemType.draughtingModel].Count; i++)
                     {
                         Item item = definitions[roots[Item.ItemType.draughtingModel][i]];
-                        object o = CreateEntity(item);
+                        object o = CreateEntitySafe(item);
                     }
                     for (int i = 0; i < roots[Item.ItemType.itemDefinedTransformation].Count; i++)
                     {
                         Item item = definitions[roots[Item.ItemType.itemDefinedTransformation][i]];
-                        object o = CreateEntity(item);
+                        object o = CreateEntitySafe(item);
                     }
 
                     // there is the concept of "mappedItem", which is not respected with the "products" concept.
@@ -1704,7 +1705,7 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
                     {
                         foreach (Item mi in mappedItemsInFileOrder.Where(rootMappedItems.Contains))
                         {
-                            object l = CreateEntity(mi);
+                            object l = CreateEntitySafe(mi);
                             if (l is GeoObjectList) rmiList.AddRange(l as GeoObjectList);
                             if (l is IGeoObject) rmiList.Add(l as IGeoObject); // must be a Block 
                         }
@@ -1881,6 +1882,52 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
             }
             return blk;
         }
+        /// <summary>
+        /// A copy of <paramref name="original"/> placed by <paramref name="placement"/>, null if a broken object (e.g. a face with
+        /// an invalid outline) fails when it is cloned or placed: this copy is skipped and reported in <see cref="Problems"/>.
+        /// </summary>
+        private IGeoObject PlacedCopy(IGeoObject original, ModOp placement, Item product)
+        {
+            try
+            {
+                IGeoObject sub = original.Clone();
+                sub.Modify(placement);
+                return sub;
+            }
+            catch (Exception ex) when (!(ex is OutOfMemoryException))
+            {
+                ReportProblem(product.definingIndex, "cannot place an object of product " + product.definingIndex.ToString() + ": " + ex.GetType().Name + ": " + ex.Message);
+                return null;
+            }
+        }
+        /// <summary>
+        /// Creates the CADability object of a STEP item like <see cref="CreateEntity"/>, but an exception does not abort the
+        /// import: it is recorded in <see cref="Problems"/> and the item is regarded as created without a result, so it is not
+        /// tried again when other items refer to it. Used where the import creates independent items (shapes, occurrences,
+        /// styles, layers).
+        /// </summary>
+        private object CreateEntitySafe(Item item)
+        {
+            try
+            {
+                return CreateEntity(item);
+            }
+            catch (Exception ex) when (!(ex is OutOfMemoryException))
+            {
+                if (item.type == Item.ItemType.index) item = definitions[(int)item.val];
+                lock (item)
+                {
+                    if (item.val is List<Item>) item.val = null;
+                }
+                Exception inner = ex;
+                while (inner is AggregateException ae && ae.InnerExceptions.Count > 0) inner = ae.InnerExceptions[0];
+                ReportProblem(item.definingIndex, "exception on " + item.type.ToString() + ": " + inner.GetType().Name + ": " + inner.Message);
+#if DEBUG
+                System.Diagnostics.Trace.WriteLine("STEP: exception on item " + item.definingIndex.ToString() + ": " + ex.ToString());
+#endif
+                return null;
+            }
+        }
         private void CreateProduct(Item product)
         {
             //System.Diagnostics.Trace.WriteLine(SubTree(product.definingIndex, 5));
@@ -1911,8 +1958,8 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
                             {
                                 if (alreadyAdded.Contains((list[j], m))) continue; // avoid adding the same object at the same position multiple times
                                 alreadyAdded.Add((list[j], m));
-                                IGeoObject sub = list[j].Clone();
-                                sub.Modify(m);
+                                IGeoObject sub = PlacedCopy(list[j], m, children.lval[i].parameter["_referred"]);
+                                if (sub == null) continue;
                                 if (Settings.GlobalSettings.GetBoolValue("StepImport.AddLocation", true)) sub.UserData.Add("STEP.Location", m);
                                 blk.Add(sub);
                             }
@@ -1924,8 +1971,8 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
                             {
                                 if (alreadyAdded.Contains((list[j], m))) continue; // avoid adding the same object at the same position multiple times
                                 alreadyAdded.Add((list[j], m));
-                                IGeoObject sub = list[j].Clone();
-                                sub.Modify(m);
+                                IGeoObject sub = PlacedCopy(list[j], m, children.lval[i].parameter["_referred"]);
+                                if (sub == null) continue;
                                 if (Settings.GlobalSettings.GetBoolValue("StepImport.AddLocation", true)) sub.UserData.Add("STEP.Location", m);
                                 res.Add(sub);
                             }
@@ -1951,7 +1998,7 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
                             for (int k = 0; k < rel.lval.Count; k++)
                             {
                                 if (!addedItems.Add(rel.lval[k])) continue;
-                                Object o = CreateEntity(rel.lval[k]);
+                                Object o = CreateEntitySafe(rel.lval[k]);
                                 if (o is IGeoObject)
                                 {
                                     res.Add(o as IGeoObject);
@@ -1985,7 +2032,7 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
                     {
                         for (int k = 0; k < assoc.lval.Count; k++)
                         {
-                            Object o = CreateEntity(assoc.lval[k]);
+                            Object o = CreateEntitySafe(assoc.lval[k]);
                             if (o is IGeoObject) res.AddUnique(o as IGeoObject);
                             else if (o is GeoObjectList) res.AddRange(o as GeoObjectList);
                             if (!string.IsNullOrWhiteSpace(name))
@@ -2398,17 +2445,6 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
                             List<Item> usedrep = item.parameter["used_representation"].parameter["items"].lval;
                             Item context = item.parameter["used_representation"].parameter["context_of_items"];
                             Item product = prodDef.parameter["formation"].parameter["of_product"];
-                            // remember the product this representation belongs to: contextDependentShapeRepresentation needs it to
-                            // find out which side of a representation relationship is the component and which is the assembly
-                            Item usedRepresentation = item.parameter["used_representation"];
-                            lock (usedRepresentation)
-                            {
-                                if (!usedRepresentation.parameter.TryGetValue("_ofProducts", out Item ofProducts))
-                                {
-                                    usedRepresentation.parameter["_ofProducts"] = ofProducts = new Item(Item.ItemType.created, new List<Item>());
-                                }
-                                if (!ofProducts.lval.Contains(product)) ofProducts.lval.Add(product);
-                            }
                             Item assoc, _context;
                             lock (product)
                             {
@@ -3995,6 +4031,11 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
                             }
                         }
                         break;
+                    case Item.ItemType.cartesianTransformationOperator_3d: // name, name, description, axis1, axis2, local_origin, scale, axis3
+                        // the units of the local origin are those of the representation the operator maps into, which only the
+                        // user of the operator knows, see CartesianTransformation
+                        item.val = null;
+                        break;
                     case Item.ItemType.itemDefinedTransformation: // name, description, transform_item_1, transform_item_2
                         {
                             object o1 = CreateEntity(item.parameter["transform_item_1"]);
@@ -4051,25 +4092,16 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
                             {
                                 CreateEntity(repProdRel);
                                 CreateEntity(repRel);
-                                Item relatingProduct = repProdRel.parameter["definition"].parameter["relating_product_definition"].parameter["formation"].parameter["of_product"];
-                                Item relatedProduct = repProdRel.parameter["definition"].parameter["related_product_definition"].parameter["formation"].parameter["of_product"];
+                                Item relatingDefinition = repProdRel.parameter["definition"].parameter["relating_product_definition"];
+                                Item relatedDefinition = repProdRel.parameter["definition"].parameter["related_product_definition"];
+                                Item relatingProduct = relatingDefinition.parameter["formation"].parameter["of_product"];
+                                Item relatedProduct = relatedDefinition.parameter["formation"].parameter["of_product"];
                                 if (!relatingProduct.parameter.ContainsKey("_children")) relatingProduct.parameter["_children"] = new Item(Item.ItemType.created, new List<Item>());
                                 Item child = new Item(Item.ItemType.created, null);
                                 ModOp transformation = ModOp.Identity;
                                 if (repRel.parameter.TryGetValue("transformation_operator", out Item transform))
                                 {
-                                    Item rep1 = repRel.parameter["rep_1"];
-                                    Item rep2 = repRel.parameter["rep_2"];
-                                    bool? rep1IsComponent = RepresentationIsComponent(rep1, rep2, relatedProduct, relatingProduct);
-                                    transformation = GetTransformation(transform.parameter["transform_item_1"], transform.parameter["transform_item_2"], rep1, rep2, rep1IsComponent);
-                                }
-                                else
-                                {
-
-                                }
-                                if (repRel.parameter["rep_1"].parameter["context_of_items"] == repRel.parameter["rep_2"].parameter["context_of_items"])
-                                {
-
+                                    transformation = OccurrenceTransformation(repRel, transform, relatingDefinition, relatedDefinition);
                                 }
                                 child.parameter["_transformation"] = new Item(Item.ItemType.created, transformation);
                                 child.parameter["_referred"] = relatedProduct;
@@ -4593,9 +4625,17 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
                             object mo = CreateEntity(item.parameter["mapping_source"].parameter["mapping_origin"]);
                             object mr = CreateEntity(item.parameter["mapping_source"].parameter["mapped_representation"]);
                             object mt = CreateEntity(item.parameter["mapping_target"]);
-                            if (mo is FreeCoordSys && mt is FreeCoordSys)
+                            bool targetIsOperator = item.parameter["mapping_target"].type == Item.ItemType.cartesianTransformationOperator_3d;
+                            if (mo is FreeCoordSys && (mt is FreeCoordSys || targetIsOperator))
                             {
-                                ModOp trsf = ModOp.Fit((FreeCoordSys)mo, (FreeCoordSys)mt);
+                                ModOp trsf;
+                                if (targetIsOperator)
+                                {   // the mapping origin is moved onto the standard placement, which the operator then transforms. Like the
+                                    // placements here, the local origin of the operator is used in the units of the file.
+                                    FreeCoordSys standard = new FreeCoordSys(GeoPoint.Origin, GeoVector.XAxis, GeoVector.YAxis, GeoVector.ZAxis);
+                                    trsf = CartesianTransformation(item.parameter["mapping_target"], 1.0) * ModOp.Fit((FreeCoordSys)mo, standard);
+                                }
+                                else trsf = ModOp.Fit((FreeCoordSys)mo, (FreeCoordSys)mt);
                                 if (mr is IGeoObject)
                                 {
                                     IGeoObject modified = (mr as IGeoObject).Clone();
@@ -4730,209 +4770,175 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
         }
 
         /// <summary>
-        /// Finds out which side of the representation relationship of a context dependent shape representation is the
-        /// component: usually rep_1 is the representation of the component (the related product of the
-        /// NEXT_ASSEMBLY_USAGE_OCCURRENCE) and rep_2 the one of the assembly (the relating product), but SolidWorks, for
-        /// example, writes it the other way round. Analogous to OpenCascade: STEPConstruct_Assembly::CheckSRRReversesNAUO.
+        /// Returns the shape representations of a product definition: the representations assigned by
+        /// SHAPE_DEFINITION_REPRESENTATION, together with all representations linked to them by a representation
+        /// relationship without transformation (e.g. SHAPE_REPRESENTATION -> ADVANCED_BREP_SHAPE_REPRESENTATION),
+        /// which share the same coordinate system.
         /// </summary>
-        /// <returns>true, if rep_1 is the component, false, if rep_1 is the assembly, null, if it cannot be decided</returns>
-        private static bool? RepresentationIsComponent(Item rep1, Item rep2, Item relatedProduct, Item relatingProduct)
+        private HashSet<Item> RepresentationsOf(Item productDefinition)
         {
-            Item product1 = ProductOfRepresentation(rep1);
-            Item product2 = ProductOfRepresentation(rep2);
-            bool component = (product1 != null && product1 == relatedProduct) || (product2 != null && product2 == relatingProduct);
-            bool assembly = (product1 != null && product1 == relatingProduct) || (product2 != null && product2 == relatedProduct);
-            if (component == assembly) return null; // unknown or contradictory
-            return component;
+            lock (definitions)
+            {
+                if (representationsOfProductDefinition == null)
+                {
+                    Dictionary<Item, HashSet<Item>> direct = new Dictionary<Item, HashSet<Item>>();
+                    Dictionary<Item, List<Item>> linked = new Dictionary<Item, List<Item>>();
+                    void Link(Item a, Item b)
+                    {
+                        if (!linked.TryGetValue(a, out List<Item> l)) linked[a] = l = new List<Item>();
+                        l.Add(b);
+                    }
+                    foreach (Item item in definitions)
+                    {
+                        if (item?.parameter == null) continue;
+                        if (item.type == Item.ItemType.shapeDefinitionRepresentation)
+                        {
+                            if (!item.parameter.TryGetValue("definition", out Item shape) || shape?.parameter == null) continue;
+                            if (!item.parameter.TryGetValue("used_representation", out Item rep) || rep == null) continue;
+                            if (!shape.parameter.TryGetValue("definition", out Item pd) || pd == null) continue;
+                            if (pd.type == Item.ItemType.shapeAspect && pd.parameter != null && pd.parameter.TryGetValue("of_shape", out Item ofShape) && ofShape?.parameter != null)
+                            {
+                                ofShape.parameter.TryGetValue("definition", out pd);
+                                if (pd == null) continue;
+                            }
+                            if (!direct.TryGetValue(pd, out HashSet<Item> reps)) direct[pd] = reps = new HashSet<Item>();
+                            reps.Add(rep);
+                        }
+                        else if (item.parameter.TryGetValue("rep_1", out Item rep1) && item.parameter.TryGetValue("rep_2", out Item rep2)
+                            && rep1 != null && rep2 != null && !item.parameter.ContainsKey("transformation_operator"))
+                        {   // a relationship without transformation: both representations use the same coordinate system
+                            Link(rep1, rep2);
+                            Link(rep2, rep1);
+                        }
+                    }
+                    representationsOfProductDefinition = new Dictionary<Item, HashSet<Item>>();
+                    foreach (KeyValuePair<Item, HashSet<Item>> kv in direct)
+                    {
+                        HashSet<Item> all = new HashSet<Item>(kv.Value);
+                        Stack<Item> todo = new Stack<Item>(kv.Value);
+                        while (todo.Count > 0)
+                        {
+                            if (linked.TryGetValue(todo.Pop(), out List<Item> l))
+                            {
+                                foreach (Item r in l) if (all.Add(r)) todo.Push(r);
+                            }
+                        }
+                        representationsOfProductDefinition[kv.Key] = all;
+                    }
+                }
+                if (productDefinition != null && representationsOfProductDefinition.TryGetValue(productDefinition, out HashSet<Item> res)) return res;
+                return new HashSet<Item>();
+            }
+        }
+
+        private static bool ContainsItem(Item representation, Item item)
+        {
+            if (representation?.parameter == null || !representation.parameter.TryGetValue("items", out Item items) || items?.lval == null) return false;
+            return items.lval.Contains(item);
         }
 
         /// <summary>
-        /// The product a shape representation belongs to via its SHAPE_DEFINITION_REPRESENTATION, null if there is none
-        /// or more than one
+        /// Computes the placement of an assembly occurrence, i.e. the transformation of the child geometry into the
+        /// coordinate system of the parent (assembly). <paramref name="relationship"/> is the
+        /// REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION of a CONTEXT_DEPENDENT_SHAPE_REPRESENTATION, the product
+        /// definitions are relating (parent) and related (child) of the NEXT_ASSEMBLY_USAGE_OCCURRENCE.
+        /// Exporters do not agree on the order of rep_1 and rep_2: most of them (Inventor, Creo, CATIA, ...) write the
+        /// child representation as rep_1, SolidWorks writes the parent as rep_1. So we decide by the product structure
+        /// which representation belongs to the child (like OpenCascade's CheckSRRReversesNAUO), and by the items of the
+        /// representations which axis placement of the ITEM_DEFINED_TRANSFORMATION belongs to the child.
+        /// The result maps the child placement C onto the parent placement P: P * inverse(C). Before, one of two formulas
+        /// was chosen by the global setting "StepImport.Transformation", each of them right only for one group of exporters.
         /// </summary>
-        private static Item ProductOfRepresentation(Item representation)
+        private ModOp OccurrenceTransformation(Item relationship, Item transform, Item parentDefinition, Item childDefinition)
         {
-            if (representation?.parameter == null) return null;
-            lock (representation)
+            Item rep1 = relationship.parameter["rep_1"];
+            Item rep2 = relationship.parameter["rep_2"];
+            HashSet<Item> parentReps = RepresentationsOf(parentDefinition);
+            HashSet<Item> childReps = RepresentationsOf(childDefinition);
+            // rep_1 is the child according to the recommended practices, this is also the default when the product
+            // structure doesn't tell
+            bool childFirst = !(parentReps.Contains(rep1) && childReps.Contains(rep2) && !(childReps.Contains(rep1) && parentReps.Contains(rep2)));
+            Item childRep = childFirst ? rep1 : rep2;
+            Item parentRep = childFirst ? rep2 : rep1;
+            if (transform.type == Item.ItemType.itemDefinedTransformation)
             {
-                if (representation.parameter.TryGetValue("_ofProducts", out Item ofProducts) && ofProducts.lval.Count == 1) return ofProducts.lval[0];
+                Item item1 = transform.parameter["transform_item_1"];
+                Item item2 = transform.parameter["transform_item_2"];
+                // transform_item_1 should be an item of rep_1 and transform_item_2 an item of rep_2, but some exporters swap them
+                Item childItem = childFirst ? item1 : item2;
+                Item parentItem = childFirst ? item2 : item1;
+                if (!ContainsItem(childRep, childItem) && ContainsItem(childRep, parentItem))
+                {
+                    Item tmp = childItem;
+                    childItem = parentItem;
+                    parentItem = tmp;
+                }
+                if (CreateEntity(childItem) is FreeCoordSys c && CreateEntity(parentItem) is FreeCoordSys p)
+                {   // the geometry is already in millimetres, the placements are in the length unit of their representation
+                    double cf = GetContextLengthFactor(childRep.parameter["context_of_items"]);
+                    double pf = GetContextLengthFactor(parentRep.parameter["context_of_items"]);
+                    GeoPoint cloc = GeoPoint.Origin + cf * (c.Location - GeoPoint.Origin);
+                    GeoPoint ploc = GeoPoint.Origin + pf * (p.Location - GeoPoint.Origin);
+                    return ModOp.Fit(cloc, new GeoVector[] { c.DirectionX, c.DirectionY, c.DirectionZ }, ploc, new GeoVector[] { p.DirectionX, p.DirectionY, p.DirectionZ });
+                }
+                return ModOp.Identity;
             }
-            return null;
+            // a functionally defined transformation (e.g. CARTESIAN_TRANSFORMATION_OPERATOR_3D) maps the context of rep_1 into the context of rep_2
+            ModOp? functional = null;
+            if (transform.type == Item.ItemType.cartesianTransformationOperator_3d) functional = CartesianTransformation(transform, GetContextLengthFactor(rep2.parameter["context_of_items"]));
+            else if (CreateEntity(transform) is ModOp fdt) functional = fdt;
+            if (functional is ModOp m)
+            {
+                if (childFirst) return m;
+                try
+                {
+                    return m.GetInverse();
+                }
+                catch (ModOpException)
+                {
+                    return ModOp.Identity;
+                }
+            }
+            return ModOp.Identity;
         }
 
-        /// <param name="rep1IsComponent">true, if <paramref name="origContext"/> (rep_1) is the representation of the
-        /// component and <paramref name="targContext"/> (rep_2) the one of the assembly, false if it is the other way round,
-        /// null, if that is not known</param>
-        private ModOp GetTransformation(Item origin, Item target, Item origContext, Item targContext, bool? rep1IsComponent = null)
-        {   // implemented analogous to OpenCascade: STEPControl_ActorRead::ComputeTransformation 
-            FreeCoordSys org = (FreeCoordSys)CreateEntity(origin);
-            FreeCoordSys trg = (FreeCoordSys)CreateEntity(target);
-            int code1 = 0, code2 = 0;
-            foreach (Item item in origContext.parameter["items"].lval)
+        /// <summary>
+        /// The transformation of a CARTESIAN_TRANSFORMATION_OPERATOR_3D: a point p is mapped to
+        /// local_origin + scale * (p.x * u1 + p.y * u2 + p.z * u3), where u1, u2, u3 are the axes normalized as in base_axis
+        /// of ISO 10303-42: u3 is axis3 (default z), u1 is axis1 (default x) made perpendicular to u3, u2 is axis2 (default
+        /// u3 x u1) made perpendicular to both. The geometry is already in millimetres, so only the local origin, which is
+        /// given in the units of the representation the operator maps into (<paramref name="targetFactor"/>), is converted.
+        /// The scale is a plain ratio.
+        /// </summary>
+        private ModOp CartesianTransformation(Item cto, double targetFactor)
+        {
+            GeoVector Axis(string name)
             {
-                if (item == origin) code1 = 1;
-                else if (item == target) code1 = -1;
-                if (code1 != 0) break;
+                if (cto.parameter.TryGetValue(name, out Item a) && a != null && CreateEntity(a) is GeoVector v && !v.IsNullVector()) return v.Normalized;
+                return GeoVector.NullVector;
             }
-            foreach (Item item in targContext.parameter["items"].lval)
+            GeoVector u3 = Axis("axis3");
+            if (u3.IsNullVector()) u3 = GeoVector.ZAxis;
+            GeoVector u1 = Axis("axis1");
+            if (u1.IsNullVector()) u1 = Precision.SameDirection(u3, GeoVector.XAxis, false) ? GeoVector.ZAxis : GeoVector.XAxis;
+            u1 = u1 - (u1 * u3) * u3;
+            if (u1.IsNullVector()) u1 = Precision.SameDirection(u3, GeoVector.XAxis, false) ? GeoVector.YAxis : (u3 ^ GeoVector.XAxis) ^ u3;
+            u1.Norm();
+            GeoVector u2 = Axis("axis2");
+            if (u2.IsNullVector()) u2 = u3 ^ u1;
+            u2 = u2 - (u2 * u3) * u3 - (u2 * u1) * u1;
+            if (u2.IsNullVector()) u2 = u3 ^ u1;
+            u2.Norm();
+            double scale = 1.0;
+            if (cto.parameter.TryGetValue("scale", out Item sc) && sc != null && (sc.type == Item.ItemType.floatval || sc.type == Item.ItemType.intval))
             {
-                if (item == origin) code2 = -1;
-                else if (item == target) code2 = 1;
-                if (code2 != 0) break;
+                scale = Convert.ToDouble(sc.val);
             }
-            if (code1 != 1 && code2 != 1)
-            {
-                if (code1 == -1 && code2 == -1)
-                {
-                    // swap origin and target
-                    FreeCoordSys tmp = org;
-                    org = trg;
-                    trg = tmp;
-                }
-                else
-                {   // this should not happen, since a axis2Placement_3d has not been found neither in origin nor in target
-                    // it is an error in the step file
-                }
-            }
-#if DEBUG
-            //DebuggerContainer dc = new DebuggerContainer();
-            //ColorDef cdr = new ColorDef("from", Color.Red);
-            //ColorDef cdb = new ColorDef("to", Color.Blue);
-            //{
-            //    Polyline pl = Polyline.Construct();
-            //    pl.SetPoints(new GeoPoint[] { org.Location, org.Location + 5 * org.DirectionX, org.Location + 5 * org.DirectionY }, true);
-            //    pl.ColorDef = cdr;
-            //    dc.Add(pl);
-            //    pl = Polyline.Construct();
-            //    pl.SetPoints(new GeoPoint[] { trg.Location, trg.Location + 5 * trg.DirectionX, trg.Location + 5 * trg.DirectionY }, true);
-            //    pl.ColorDef = cdb;
-            //    dc.Add(pl);
-            //}
-#endif
-            // von blau nach rot gem. axis drehen (um axis^axis), dann in rot refax blau nach refax rot drehen um axis rot.
-            double lfo = GetContextLengthFactor(origContext.parameter["context_of_items"]);
-            double lft = GetContextLengthFactor(targContext.parameter["context_of_items"]);
-            if (lfo != 1.0)
-            {
-                org.Location.x = lfo * org.Location.x;
-                org.Location.y = lfo * org.Location.y;
-                org.Location.z = lfo * org.Location.z;
-            }
-            if (lft != 1.0)
-            {
-                trg.Location.x = lft * trg.Location.x;
-                trg.Location.y = lft * trg.Location.y;
-                trg.Location.z = lft * trg.Location.z;
-            }
-            //CultureInfo c = CultureInfo.CreateSpecificCulture("en-US");
-            //System.Diagnostics.Trace.WriteLine("ax3Orig (" + org.Location.x.ToString("F3", c) + ", " + org.Location.y.ToString("F3", c) + ", " + org.Location.z.ToString("F3", c) + ") (" + org.DirectionZ.x.ToString("F3", c) + ", " + org.DirectionZ.y.ToString("F3", c) + ", " + org.DirectionZ.z.ToString("F3", c) + ") (" + org.DirectionX.x.ToString("F3", c) + ", " + org.DirectionX.y.ToString("F3", c) + ", " + org.DirectionX.z.ToString("F3", c) + ") (" + org.DirectionY.x.ToString("F3", c) + ", " + org.DirectionY.y.ToString("F3", c) + ", " + org.DirectionY.z.ToString("F3", c) + ")");
-            //System.Diagnostics.Trace.WriteLine("ax3Targ (" + trg.Location.x.ToString("F3", c) + ", " + trg.Location.y.ToString("F3", c) + ", " + trg.Location.z.ToString("F3", c) + ") (" + trg.DirectionZ.x.ToString("F3", c) + ", " + trg.DirectionZ.y.ToString("F3", c) + ", " + trg.DirectionZ.z.ToString("F3", c) + ") (" + trg.DirectionX.x.ToString("F3", c) + ", " + trg.DirectionX.y.ToString("F3", c) + ", " + trg.DirectionX.z.ToString("F3", c) + ") (" + trg.DirectionY.x.ToString("F3", c) + ", " + trg.DirectionY.y.ToString("F3", c) + ", " + trg.DirectionY.z.ToString("F3", c) + ")");
-            if (rep1IsComponent.HasValue && !transformationMode)
-            {
-                // org is now the placement in rep_1, trg the one in rep_2. The item defined transformation moves the placement
-                // in the component onto the placement in the assembly, whichever of the two representations is rep_1.
-                FreeCoordSys component = rep1IsComponent.Value ? org : trg;
-                FreeCoordSys assembly = rep1IsComponent.Value ? trg : org;
-                return ModOp.Fit(component, assembly);
-            }
-            ModOp res;
-            {   // gp_Trsf::SetTransformation 
-                FreeCoordSys FromA1 = trg;
-                FreeCoordSys ToA2 = org;
-                Matrix matrix = DenseMatrix.OfRowArrays(ToA2.DirectionX, ToA2.DirectionY, ToA2.DirectionZ);
-                Vector loc = new DenseVector(new double[] { ToA2.Location.x, ToA2.Location.y, ToA2.Location.z });
-                //matrix.Transpose();
-                loc = (Vector)(matrix * loc);
-                loc[0] = -loc[0]; loc[1] = -loc[1]; loc[2] = -loc[2];
-
-                Matrix MA1 = DenseMatrix.OfRowArrays(FromA1.DirectionX, FromA1.DirectionY, FromA1.DirectionZ);
-                MA1.Transpose();
-                Vector MA1loc = new DenseVector(new double[] { FromA1.Location.x, FromA1.Location.y, FromA1.Location.z });
-                MA1loc = (Vector)(matrix * MA1loc);
-                loc = (Vector)(loc + MA1loc);
-                matrix = (Matrix)(MA1 * matrix).Transpose(); // introduced ".Transpose()" because of "FMC1_Rev2.0.stp"
-                res = new ModOp(matrix.ToArray(), new GeoVector(loc[0], loc[1], loc[2]));
-            }
-            if (transformationMode) //trg.Location == GeoPoint.Origin)
-            {
-                res = ModOp.Translate(org.Location - trg.Location) * ModOp.Fit(new GeoVector[] { trg.DirectionX, trg.DirectionY, trg.DirectionZ }, new GeoVector[] { org.DirectionX, org.DirectionY, org.DirectionZ });
-            }
-            else
-            {
-                //res = ModOp.Fit(org, trg);
-            }
-            //System.Diagnostics.Trace.WriteLine("Trsf (" + res.Item(0, 0).ToString("F3", c) + ", " + res.Item(0, 1).ToString("F3", c) + ", " + res.Item(0, 2).ToString("F3", c) + ", " + res.Item(0, 3).ToString("F3", c) + ")");
-            //System.Diagnostics.Trace.WriteLine("     (" + res.Item(1, 0).ToString("F3", c) + ", " + res.Item(1, 1).ToString("F3", c) + ", " + res.Item(1, 2).ToString("F3", c) + ", " + res.Item(1, 3).ToString("F3", c) + ")");
-            //System.Diagnostics.Trace.WriteLine("     (" + res.Item(2, 0).ToString("F3", c) + ", " + res.Item(2, 1).ToString("F3", c) + ", " + res.Item(2, 2).ToString("F3", c) + ", " + res.Item(2, 3).ToString("F3", c) + ")");
-            return res;
-
-            //Unreachable code
-            /*
-            // according to pdmug_release4_3.pdf, page 52, but not used
-            GeoVector zo = (GeoVector)origin.parameter["axis"].val;
-            GeoVector ao = (GeoVector)origin.parameter["ref_direction"].val;
-            GeoVector xo = ao - (ao * zo) * zo;
-            GeoVector yo = zo ^ xo;
-            Matrix A = DenseMatrix.OfRowArrays(xo, yo, zo);
-            GeoVector zt = (GeoVector)target.parameter["axis"].val;
-            GeoVector at = (GeoVector)target.parameter["ref_direction"].val;
-            GeoVector xt = at - (at * zt) * zt;
-            GeoVector yt = zt ^ xt;
-            Matrix B = DenseMatrix.OfRowArrays(xt, yt, zt);
-            B = (Matrix)B.Transpose();
-            Matrix C = (Matrix)(B * A);
-            GeoPoint t = (GeoPoint)origin.parameter["location"].val;
-            GeoPoint u = (GeoPoint)target.parameter["location"].val;
-            t.x *= lfo;
-            t.y *= lfo;
-            t.z *= lfo;
-            u.x *= lft;
-            u.y *= lft;
-            u.z *= lft;
-            Vector v = (Vector)(C * new DenseVector(new double[] { t.x, t.y, t.z }));
-            GeoVector trs = new GeoVector(u.x - v[0], u.y - v[1], u.z - v[2]);
-            res = new ModOp(C.ToArray(), trs);
-            // return res;
-
-            //int code1 = 0, code2 = 0;
-            foreach (Item item in origContext.parameter["items"].lval)
-            {
-                if (item == origin) code1 = 1;
-                else if (item == target) code1 = -1;
-                if (code1 != 0) break;
-            }
-            foreach (Item item in targContext.parameter["items"].lval)
-            {
-                if (item == origin) code2 = -1;
-                else if (item == target) code2 = 1;
-                if (code2 != 0) break;
-            }
-            if (code1 != 1 && code2 != 1)
-            {
-                if (code1 == -1 && code2 == -1)
-                {
-                    // swap origin and target
-                    FreeCoordSys tmp = org;
-                    org = trg;
-                    trg = tmp;
-                }
-                else
-                {   // this should not happen, since a axis2Placement_3d has not been found neither in origin nor in target
-                    // it is an error in the step file
-                }
-            }
-            if (lft != lfo)
-            {
-
-            }
-            GeoVector cross = trg.DirectionZ ^ org.DirectionZ;
-            if (cross.IsNullVector()) return ModOp.Fit(org, trg);
-            GeoVector orgperp = cross ^ org.DirectionZ;
-            GeoVector trgperp = cross ^ trg.DirectionZ;
-            ModOp rot = ModOp.Fit(new GeoVector[] { org.DirectionZ, cross, -orgperp }, new GeoVector[] { trg.DirectionZ, cross, trgperp });
-            ModOp trans = ModOp.Translate(org.Location - trg.Location);
-            return trans * rot;
-            */
+            GeoPoint origin = GeoPoint.Origin;
+            if (cto.parameter.TryGetValue("local_origin", out Item lo) && lo != null && CreateEntity(lo) is GeoPoint o) origin = o;
+            return new ModOp(scale * u1.x, scale * u2.x, scale * u3.x, targetFactor * origin.x,
+                scale * u1.y, scale * u2.y, scale * u3.y, targetFactor * origin.y,
+                scale * u1.z, scale * u2.z, scale * u3.z, targetFactor * origin.z);
         }
 
         /// <summary>
@@ -5525,6 +5531,82 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
             return new Item(Item.ItemType.list, lst);
         }
 
+        /// <summary>
+        /// Decodes the content of a STEP string literal (ISO 10303-21, 6.4.3): '' is an apostrophe, \\ a backslash,
+        /// \S\c a character of the upper half of ISO 8859-1, \X\hh a character of ISO 8859-1, \X2\...\X0\ and \X4\...\X0\
+        /// sequences of UTF-16 or UCS-4 hex codes. The code page switch \Px\ is ignored. A backslash which does not start
+        /// one of these sequences is kept, because many files contain unescaped backslashes (e.g. in paths).
+        /// <see cref="ExportStep.StepString"/> writes such strings.
+        /// </summary>
+        /// <param name="s">the content of the string literal without the enclosing apostrophes</param>
+        /// <returns>the decoded text</returns>
+        public static string DecodeString(string s)
+        {
+            if (s.IndexOf('\\') < 0 && s.IndexOf("''") < 0) return s;
+            StringBuilder res = new StringBuilder(s.Length);
+            bool IsHex(int start, int count)
+            {
+                if (start + count > s.Length) return false;
+                for (int k = start; k < start + count; k++) if (!Uri.IsHexDigit(s[k])) return false;
+                return true;
+            }
+            int i = 0;
+            while (i < s.Length)
+            {
+                char c = s[i];
+                if (c == '\'' && i + 1 < s.Length && s[i + 1] == '\'')
+                {
+                    res.Append('\'');
+                    i += 2;
+                    continue;
+                }
+                if (c == '\\' && i + 1 < s.Length)
+                {
+                    if (s[i + 1] == '\\')
+                    {
+                        res.Append('\\');
+                        i += 2;
+                        continue;
+                    }
+                    if (string.CompareOrdinal(s, i, "\\X2\\", 0, 4) == 0 || string.CompareOrdinal(s, i, "\\X4\\", 0, 4) == 0)
+                    {
+                        int digits = s[i + 2] == '2' ? 4 : 8;
+                        int end = s.IndexOf("\\X0\\", i + 4, StringComparison.Ordinal);
+                        if (end > 0)
+                        {
+                            for (int j = i + 4; j + digits <= end && IsHex(j, digits); j += digits)
+                            {
+                                int code = int.Parse(s.Substring(j, digits), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+                                if (digits == 4) res.Append((char)code);
+                                else if (code >= 0 && code <= 0x10FFFF) res.Append(char.ConvertFromUtf32(code));
+                            }
+                            i = end + 4;
+                            continue;
+                        }
+                    }
+                    if (string.CompareOrdinal(s, i, "\\X\\", 0, 3) == 0 && IsHex(i + 3, 2))
+                    {
+                        res.Append((char)int.Parse(s.Substring(i + 3, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture));
+                        i += 5;
+                        continue;
+                    }
+                    if (string.CompareOrdinal(s, i, "\\S\\", 0, 3) == 0 && i + 3 < s.Length)
+                    {
+                        res.Append((char)(s[i + 3] + 128));
+                        i += 4;
+                        continue;
+                    }
+                    if (s[i + 1] == 'P' && i + 3 < s.Length && s[i + 3] == '\\')
+                    {
+                        i += 4;
+                        continue;
+                    }
+                }
+                res.Append(c);
+                ++i;
+            }
+            return res.ToString();
+        }
         private Item GetItem(string line, int start, int length)
         {
             if (char.IsNumber(line[start]) || line[start] == '.' || line[start] == '+' || line[start] == '-')
@@ -5545,7 +5627,7 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
                     }
                     break;
                 case '\'':
-                    string stringval = line.Substring(start + 1, length - 2);
+                    string stringval = DecodeString(line.Substring(start + 1, length - 2));
                     return new Item(Item.ItemType.stringval, stringval);
                 case '.':
                     string keyword = line.Substring(start + 1, length - 2);

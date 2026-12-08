@@ -143,7 +143,11 @@ namespace CADability.UserInterface
         }
 
         /// <summary>
-        /// Gets or sets the active language
+        /// Gets or sets the active language, the id of a language of the string table such as "deutsch" or "english".
+        /// By default CADability takes it from the "Language" setting of the global settings
+        /// (<see cref="Settings.GlobalSettings"/>) whenever they are loaded, which overrides a value set here. An
+        /// application that determines the language itself sets <see cref="LanguageFromGlobalSettings"/> to false before
+        /// it first uses <see cref="Settings"/>.
         /// </summary>
         public static string ActiveLanguage
         {
@@ -157,6 +161,20 @@ namespace CADability.UserInterface
                 if (ActiveLanguageChangedEvent != null) ActiveLanguageChangedEvent(activeLanguage);
             }
         }
+        /// <summary>
+        /// Whether the <see cref="ActiveLanguage"/> is a global setting (default true): loading the global settings
+        /// (<see cref="Settings.GlobalSettings"/>) sets the active language from their "Language" setting, adds that setting
+        /// when it is missing, and the user chooses the language there in the control center.
+        /// <para>
+        /// Set it to false when the application determines the language itself by setting <see cref="ActiveLanguage"/>,
+        /// e.g. from the user logged into the application. Set it before the first access to <see cref="Settings"/>,
+        /// because that access loads the global settings. Then loading the global settings leaves the active language
+        /// as it is, the "Language" setting is neither added nor shown in the control center, and changing it does not
+        /// change the active language. A "Language" setting that is already in the global settings file is kept and
+        /// saved unchanged, because other CADability applications of the same user may share the file.
+        /// </para>
+        /// </summary>
+        public static bool LanguageFromGlobalSettings { get; set; } = true;
         /// <summary>
         /// Delegate definition for the <see cref="ActiveLanguageChangedEvent"/>.
         /// </summary>
@@ -394,22 +412,35 @@ namespace CADability.UserInterface
             }
             return res.ToArray();
         }
+        /// <summary>
+        /// Sets the <see cref="ActiveLanguage"/> to the language with the given index in the order of
+        /// <see cref="GetLanguageNames"/>. An index outside that list, e.g. -1 for "no language setting", leaves the active
+        /// language unchanged.
+        /// </summary>
+        /// <param name="index">Index of the language</param>
         public static void SetActiveLanguage(int index)
         {
-            int i = 0;
-            foreach (KeyValuePair<string, string> lan in allLanguages)
-            {
-                if (i >= index) // index kann auch -1 sein
-                {
-                    ActiveLanguage = lan.Key;
-                    break;
-                }
-                ++i;
-            }
+            string language = LanguageAt(index);
+            if (language != null) ActiveLanguage = language;
             // darf nur einmal aufgerufen werden. Es wird genau beim Laden der GlobalSettings aufgerufen
             // damit der event nicht zweimal drinsteht wird er zuerst entfernt. Wenn er noch nicht drin war, so macht das nichts
             Settings.GlobalSettings.SettingChangedEvent -= new SettingChangedDelegate(OnGlobalSettingsChanged);
             Settings.GlobalSettings.SettingChangedEvent += new SettingChangedDelegate(OnGlobalSettingsChanged);
+        }
+        /// <summary>
+        /// Returns the id of the language with the given index in the order of <see cref="GetLanguageNames"/>, or null if
+        /// the index is outside that list.
+        /// </summary>
+        private static string LanguageAt(int index)
+        {
+            if (index < 0) return null;
+            int i = 0;
+            foreach (KeyValuePair<string, string> lan in allLanguages)
+            {
+                if (i == index) return lan.Key;
+                ++i;
+            }
+            return null;
         }
         internal static int GetActiveLanguage()
         {
@@ -452,25 +483,11 @@ namespace CADability.UserInterface
 
         static void OnGlobalSettingsChanged(string Name, object NewValue)
         {
-            if (Name == "Language")
+            // The new value is the index of the selected language. RemoveSetting reports null, other values are ignored.
+            if (Name == "Language" && LanguageFromGlobalSettings && NewValue is int index)
             {
-                try
-                {
-                    int index = (int)NewValue;
-                    int i = 0;
-                    foreach (KeyValuePair<string, string> lan in allLanguages)
-                    {
-                        if (i >= index) // index kann auch -1 sein
-                        {
-                            ActiveLanguage = lan.Key;
-                            string msg = StringTable.GetString("Language.ChangeMessage");
-                            //System.Windows.Forms.MessageBox.Show(msg, System.Windows.Forms.Application.ProductName, System.Windows.Forms.MessageBoxButtons.OK);
-                            break;
-                        }
-                        ++i;
-                    }
-                }
-                catch (InvalidCastException) { } // NewValue muss int sein
+                string language = LanguageAt(index);
+                if (language != null) ActiveLanguage = language;
             }
         }
     }

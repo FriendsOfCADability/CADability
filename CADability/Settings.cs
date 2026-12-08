@@ -138,7 +138,8 @@ namespace CADability
     /// with default settings instead of reading the file, e.g. when the application stores the settings itself. Without a
     /// handler the file "CADability.GlobalSettings.json" in the current directory is used if it exists there and the
     /// directory is writable, otherwise the same file in the local application data folder (or in "My Documents" if that
-    /// is not available).
+    /// is not available). The active language of the user interface is one of the global settings, unless the application
+    /// sets <see cref="StringTable.LanguageFromGlobalSettings"/> to false to determine it itself.
     /// </summary>
     public class SettingsGlobalFileName
     {
@@ -225,6 +226,10 @@ namespace CADability
         /// The global settings contain many different settings or configurations for the program execution.
         /// The settings are displayed in the "global" tab of the controlcenter. User code may add or remove settings.
         /// <see cref="Settings.AddSetting"/>.
+        /// Loading them sets <see cref="StringTable.ActiveLanguage"/> from the "Language" setting, which the user chooses
+        /// in the control center. An application that determines the language itself sets
+        /// <see cref="StringTable.LanguageFromGlobalSettings"/> to false before the first access; see
+        /// <see cref="SettingsGlobalFileName"/> for where the settings are stored.
         /// </summary>
         public static Settings GlobalSettings
         {
@@ -267,7 +272,8 @@ namespace CADability
         /// <summary>
         /// Reads the global settings from the given JSON file and makes them the <see cref="GlobalSettings"/>, disposing the
         /// previous ones. The active language of the <see cref="StringTable"/> is set from the "Language" setting of the file
-        /// before the file is read a second time, so that language dependent choices are built correctly. Exceptions (file
+        /// before the file is read a second time, so that language dependent choices are built correctly; if
+        /// <see cref="StringTable.LanguageFromGlobalSettings"/> is false, the active language is left as it is. Exceptions (file
         /// not found, invalid content) are propagated. Normally the settings are loaded automatically when
         /// <see cref="GlobalSettings"/> is first used, which falls back to default settings if the file cannot be read and
         /// adds settings that are missing in the file; this method alone does not add them.
@@ -282,9 +288,13 @@ namespace CADability
                 JsonSerialize jsonSerialize = new JsonSerialize();
                 if (globalSettings != null) globalSettings.Dispose();
                 GlobalSettings = (Settings)jsonSerialize.FromStream(stream);
-                // die Sprache muss vor DeserializationDone gesetzt sein, denn dort werden bereits Comboboxen generiert
-                int lid = GlobalSettings.GetLanguageId();
-                StringTable.SetActiveLanguage(lid);
+                // The language must be set before DeserializationDone, because the choices are already built there.
+                // If the application determines the language, the choices are built in the active language.
+                if (StringTable.LanguageFromGlobalSettings)
+                {
+                    int lid = GlobalSettings.GetLanguageId();
+                    StringTable.SetActiveLanguage(lid);
+                }
                 //finishDeserialization.DeserializationDone();
                 GlobalSettings.resourceIdInternal = "GlobalSettings";
                 GlobalSettings.modified = false;
@@ -356,9 +366,17 @@ namespace CADability
             // für die Darstellung im ControlCenter
             GlobalSettings.resourceIdInternal = "GlobalSettings";
 
-            // die Sprache muss als erstes stehen, da einige der folgenden properties schon auf die Stringtable
-            // zurückgreifen und dazu die activelanguage gesetzt sein muss
-            if (!GlobalSettings.ContainsSetting("Language"))
+            // The language must come first, because some of the following settings already use the StringTable, which
+            // needs the active language. If the application determines the language, no "Language" setting is added and
+            // an existing one is not applied, but kept unchanged for other applications sharing the file.
+            if (!StringTable.LanguageFromGlobalSettings)
+            {
+                if (GlobalSettings.GetValue("Language") is MultipleChoiceSetting mcs)
+                {
+                    mcs.choices = StringTable.GetLanguageNames();
+                }
+            }
+            else if (!GlobalSettings.ContainsSetting("Language"))
             {
                 string[] values = StringTable.GetLanguageNames();
                 MultipleChoiceSetting mcs = new MultipleChoiceSetting("Language.Selected", "Language", values);
@@ -1371,6 +1389,8 @@ namespace CADability
                     {
                         if (p.Value is IShowProperty value)
                         {
+                            // the language is not offered to the user if the application determines it
+                            if (p.Name == "Language" && this == globalSettings && !StringTable.LanguageFromGlobalSettings) continue;
                             if (value is Settings settings)
                             {
                                 if (settings.resourceIdInternal == null) continue;

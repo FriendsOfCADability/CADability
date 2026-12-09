@@ -1633,7 +1633,7 @@ namespace CADability.DXF
                 var row = table.Rows[r];
                 for (int c = 0; c < numCols && c < row.Cells.Count; c++)
                 {
-                    if (row.Cells[c].MergedValue != 0 && !mergedSpan.ContainsKey((r, c)))
+                    if (row.Cells[c].MergedValue && !mergedSpan.ContainsKey((r, c)))
                         mergedNonPrimary.Add((r, c));
                 }
             }
@@ -1728,7 +1728,9 @@ namespace CADability.DXF
                     if (content == null) continue;
 
                     string cellText = content.CadValue?.FormattedValue;
-                    if (string.IsNullOrEmpty(cellText))
+                    // A block cell holds its block record as the value; ToString() of a CadObject
+                    // gives its object name (e.g. "BLOCK_RECORD:my_block"), which is not cell text
+                    if (string.IsNullOrEmpty(cellText) && !(content.CadValue?.Value is ACadSharp.CadObject))
                         cellText = content.CadValue?.Value?.ToString();
                     if (string.IsNullOrWhiteSpace(cellText)) continue;
 

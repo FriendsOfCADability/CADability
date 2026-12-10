@@ -1924,7 +1924,7 @@ namespace CADability.DXF
 
         private string processAcadString(string acstr)
         {
-            var sb = new StringBuilder(acstr);
+            var sb = new StringBuilder(DecodeUnicodeEscapes(acstr));
             sb.Replace("%%153", "Ø"); sb.Replace("%%127", "°"); sb.Replace("%%214", "Ö");
             sb.Replace("%%220", "Ü"); sb.Replace("%%228", "ä"); sb.Replace("%%246", "ö");
             sb.Replace("%%223", "ß"); sb.Replace("%%u", ""); sb.Replace("%%U", "");
@@ -1932,6 +1932,58 @@ namespace CADability.DXF
             sb.Replace("%%p", "±"); sb.Replace("%%C", "Ø"); sb.Replace("%%c", "Ø");
             sb.Replace("%%%", "%");
             return sb.ToString();
+        }
+
+        /// <summary>
+        /// Replaces the escape \U+XXXX, which DXF uses in any string for a character by its
+        /// UTF-16 code (four hex digits), with that character. Some writers encode every
+        /// character of a text this way, e.g. "\U+0035\U+0034\U+0039" for "549". ACadSharp
+        /// passes the escapes through unchanged.
+        /// </summary>
+        internal static string DecodeUnicodeEscapes(string value)
+        {
+            if (string.IsNullOrEmpty(value) || value.IndexOf('\\') < 0) return value;
+            var sb = new StringBuilder(value.Length);
+            int i = 0;
+            while (i < value.Length)
+            {
+                if (TryReadUnicodeEscape(value, i, out char c))
+                {
+                    sb.Append(c);
+                    i += 7;
+                }
+                else sb.Append(value[i++]);
+            }
+            return sb.ToString();
+        }
+
+        /// <summary>
+        /// True if <paramref name="value"/> holds an escape \U+XXXX at <paramref name="index"/>;
+        /// <paramref name="c"/> is then the character it stands for.
+        /// </summary>
+        private static bool TryReadUnicodeEscape(string value, int index, out char c)
+        {
+            c = '\0';
+            if (index + 7 > value.Length || value[index] != '\\'
+                || (value[index + 1] != 'U' && value[index + 1] != 'u') || value[index + 2] != '+')
+                return false;
+            int code = 0;
+            for (int k = index + 3; k < index + 7; k++)
+            {
+                int digit = HexDigit(value[k]);
+                if (digit < 0) return false;
+                code = code * 16 + digit;
+            }
+            c = (char)code;
+            return true;
+        }
+
+        private static int HexDigit(char c)
+        {
+            if (c >= '0' && c <= '9') return c - '0';
+            if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+            if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+            return -1;
         }
 
         /// <summary>
@@ -2515,12 +2567,24 @@ namespace CADability.DXF
                 if (value[i] == '\\' && i + 1 < value.Length)
                 {
                     char next = value[i + 1];
-                    if (next == 'P' || next == 'p') { sb.Append('\n'); i += 2; }
+                    // \U+XXXX is a character, not a format code: without this branch the code
+                    // below dropped "\U" and left "+XXXX" as text.
+                    if (TryReadUnicodeEscape(value, i, out char unicode)) { sb.Append(unicode); i += 7; }
+                    else if (next == 'P' || next == 'p') { sb.Append('\n'); i += 2; }
                     else if (next == '~') { sb.Append(' '); i += 2; }
                     else if (next == 'n' || next == 'N') { sb.Append('\n'); i += 2; }
                     else if (next == '\\') { sb.Append('\\'); i += 2; }
                     else if (next == '{') { sb.Append('{'); i += 2; }
                     else if (next == '}') { sb.Append('}'); i += 2; }
+                    else if ("HWQTACc".IndexOf(next) >= 0 && SkipNumericParameter(value, i + 2) > i + 2)
+                    {
+                        // Codes with a number (\H2.5x;, \W0.8;, \Q15;, \C1;): some writers leave
+                        // out the semicolon ("\Q10Text"), so read the number and take a
+                        // semicolon after it if there is one, instead of searching for the next
+                        // semicolon, which left "10Text" or swallowed text up to a later one.
+                        i = SkipNumericParameter(value, i + 2);
+                        if (i < value.Length && value[i] == ';') i++;
+                    }
                     else
                     {
                         // Parameterized codes (\H, \W, \A, \C, \T, \Q, \S, \f, \p, etc.)
@@ -2558,6 +2622,22 @@ namespace CADability.DXF
                     sb.Append(value[i++]);
             }
             return sb.ToString();
+        }
+
+        /// <summary>
+        /// The index after the number of an MTEXT format code that starts at
+        /// <paramref name="start"/>, including a trailing "x" (a height or width relative to the
+        /// current one). Returns <paramref name="start"/> if no number starts there.
+        /// </summary>
+        private static int SkipNumericParameter(string value, int start)
+        {
+            int i = start;
+            if (i < value.Length && (value[i] == '+' || value[i] == '-')) i++;
+            int digitsStart = i;
+            while (i < value.Length && (char.IsDigit(value[i]) || value[i] == '.')) i++;
+            if (i == digitsStart) return start;
+            if (i < value.Length && (value[i] == 'x' || value[i] == 'X')) i++;
+            return i;
         }
 
         private IGeoObject CreateMText(ACadSharp.Entities.MText mText)

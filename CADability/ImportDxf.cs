@@ -1906,11 +1906,14 @@ namespace CADability.DXF
         }
 
         /// <summary>
-        /// The font a DXF text style names. A TrueType style carries the file it was loaded
-        /// from, which is not what a font is called, so the style name wins where there is one.
+        /// The font a DXF text style names. AutoCAD keeps the family of a TrueType style in the
+        /// style's extended data (see <see cref="TryGetTrueTypeFace"/>), and that wins. Otherwise a
+        /// TrueType style carries the file it was loaded from, which is not what a font is called,
+        /// so the style name wins where there is one.
         /// </summary>
         private static string FontNameFromStyle(ACadSharp.Tables.TextStyle style)
         {
+            if (TryGetTrueTypeFace(style, out string family, out _, out _)) return family;
             string filename = style?.Filename ?? "";
             string name = style?.Name ?? "";
             if (filename.EndsWith(".shx", StringComparison.OrdinalIgnoreCase)) filename = filename.Substring(0, filename.Length - 4);
@@ -1920,6 +1923,30 @@ namespace CADability.DXF
                 else filename = filename.Substring(0, filename.Length - 4);
             }
             return string.IsNullOrEmpty(filename) ? "Arial" : filename;
+        }
+
+        /// <summary>
+        /// The TrueType face AutoCAD stores in the extended data of a text style (application
+        /// ACAD): group 1000 is the font family, e.g. "Century Gothic", group 1071 flags with
+        /// 0x1000000 for italic and 0x2000000 for bold. The style's file name (group 3) is then
+        /// often empty, and without this the text fell back to Arial. ACadSharp passes the
+        /// extended data through without reading it.
+        /// </summary>
+        private static bool TryGetTrueTypeFace(ACadSharp.Tables.TextStyle style, out string family, out bool bold, out bool italic)
+        {
+            family = null;
+            bold = italic = false;
+            if (style == null || !style.ExtendedData.TryGet("ACAD", out ACadSharp.XData.ExtendedData acad)) return false;
+            foreach (ACadSharp.XData.ExtendedDataRecord record in acad.Records)
+            {
+                if (record is ACadSharp.XData.ExtendedDataString name && family == null) family = name.Value?.Trim();
+                else if (record is ACadSharp.XData.ExtendedDataInteger32 flags)
+                {
+                    italic = (flags.Value & 0x1000000) != 0;
+                    bold = (flags.Value & 0x2000000) != 0;
+                }
+            }
+            return !string.IsNullOrEmpty(family);
         }
 
         private string processAcadString(string acstr)
@@ -1998,9 +2025,10 @@ namespace CADability.DXF
             if (txtstring.Trim().Length == 0) return null;
 
             long trueType = (long)(txt.Style?.TrueType ?? 0);
+            TryGetTrueTypeFace(txt.Style, out _, out bool xdataBold, out bool xdataItalic);
             text.Font = FontNameFromStyle(txt.Style);
-            text.Bold = (trueType & 2L) != 0;
-            text.Italic = (trueType & 1L) != 0;
+            text.Bold = (trueType & 2L) != 0 || xdataBold;
+            text.Italic = (trueType & 1L) != 0 || xdataItalic;
             text.TextString = txtstring;
 
             double h = txt.Height;

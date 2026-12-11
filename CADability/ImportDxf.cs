@@ -2640,6 +2640,28 @@ namespace CADability.DXF
             return i;
         }
 
+        /// <summary>
+        /// How much wider than the MTEXT column a paragraph may be and still stay on one line, as a fraction of the
+        /// column width. See <see cref="MTextColumnWidth"/>.
+        /// </summary>
+        internal const double MTextWrapTolerance = 0.15;
+
+        /// <summary>
+        /// The column width for an imported MTEXT. Many programs write group 41 as the width the text has in their
+        /// font, which means "one line". Measured with another font (the one of the style is often not installed,
+        /// or the style names none and the text falls back to Arial) the line comes out a few percent wider, and
+        /// wrapping at group 41 would push its last word onto a line of its own, on top of the text below. A text
+        /// that is at most <see cref="MTextWrapTolerance"/> wider than the column therefore gets its own width as the
+        /// column width; a text that needs wrapping beyond that wraps at group 41 as before.
+        /// </summary>
+        private static double MTextColumnWidth(GeoObject.Text text, double rectangleWidth)
+        {
+            double unwrapped = text.UnwrappedWidth();
+            if (unwrapped > rectangleWidth && unwrapped <= rectangleWidth * (1.0 + MTextWrapTolerance))
+                return unwrapped * (1.0 + 1e-9); // the same sums the wrapping adds up, plus room for rounding
+            return rectangleWidth;
+        }
+
         private IGeoObject CreateMText(ACadSharp.Entities.MText mText)
         {
             string plainText = StripMTextFormatCodes(mText.Value ?? "");
@@ -2712,7 +2734,7 @@ namespace CADability.DXF
             if (geo is GeoObject.Text text)
             {
                 // Automatic word wrap at the MTEXT column width (DXF group code 41)
-                if (mText.RectangleWidth > 0) text.ColumnWidth = mText.RectangleWidth;
+                if (mText.RectangleWidth > 0) text.ColumnWidth = MTextColumnWidth(text, mText.RectangleWidth);
                 // AutoCAD spaces MTEXT baselines 5/3 of the text height apart, scaled by the
                 // file's line spacing factor (DXF group code 44, default 1.0). The text height
                 // is that of the capital letters, LineSpacing a factor of the em height.

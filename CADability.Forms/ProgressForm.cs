@@ -45,49 +45,99 @@ namespace CADability.Forms
             label.TextAlign = ContentAlignment.MiddleCenter;
             label.AutoEllipsis = true;
         }
+        // The state last requested by ShowProgressBar. Calls from other threads do not post their own arguments to the
+        // UI thread, but only a request to apply this state: a posted call could otherwise run after a later call made
+        // directly on the UI thread and undo it. This happened with the multithreaded step import, where the faces are
+        // reported from worker threads and the import itself hides the progress on the UI thread when it is done: the
+        // posted progress updates were processed afterwards and showed the form again, without title, for good (#591).
+        private readonly object requestLock = new object();
+        private bool requestedShow;
+        private double requestedPercent;
+        private string requestedTitle; // a new title that has not been shown yet, null: keep the current one
+        private bool applyPending; // a request to apply the state has been posted to the UI thread and has not run yet
+
+        /// <summary>
+        /// Shows, updates or hides the progress. May be called from any thread; the calls take effect in the order they were made.
+        /// </summary>
+        /// <param name="show">true: show the progress, false: hide it</param>
+        /// <param name="percent">the progress in percent (0 to 100)</param>
+        /// <param name="title">the text above the progress bar, null: keep the current text</param>
         public void ShowProgressBar(bool show, double percent, string title)
         {
             Form owner = Owner;
             if (owner == null || owner.IsDisposed) return; // has been killed
-            if (owner.InvokeRequired)
+            bool post = false;
+            lock (requestLock)
+            {
+                requestedShow = show;
+                requestedPercent = percent;
+                if (!show) requestedTitle = null;
+                else if (title != null) requestedTitle = title;
+                if (owner.InvokeRequired && !applyPending)
+                {
+                    applyPending = true;
+                    post = true;
+                }
+            }
+            if (!owner.InvokeRequired)
+            {
+                ApplyRequestedState();
+            }
+            else if (post)
             {
                 try
                 {
-                    owner.BeginInvoke(new Action<bool, double, string>(ShowProgressBar), show, percent, title);
+                    owner.BeginInvoke(new Action(ApplyRequestedState));
                 }
                 catch (InvalidOperationException)
                 {
                     // the owner was closed after the check above: there is nothing left to show the progress on,
                     // and the caller (e.g. saving the project) must not fail because of the progress display
+                    lock (requestLock) applyPending = false;
                 }
             }
-            else
+        }
+        /// <summary>
+        /// Brings the form to the state last requested by <see cref="ShowProgressBar"/>. Runs on the UI thread.
+        /// </summary>
+        private void ApplyRequestedState()
+        {
+            bool show;
+            double percent;
+            string title;
+            lock (requestLock)
             {
-                if (show && !Visible)
+                applyPending = false;
+                show = requestedShow;
+                percent = requestedPercent;
+                title = requestedTitle;
+                requestedTitle = null;
+            }
+            if (IsDisposed) return;
+            if (show && !Visible)
+            {
+                // show it
+                Init(title);
+                this.Show();
+                Cursor.Current = Cursors.WaitCursor;
+            }
+            else if (!show && Visible)
+            {
+                this.Hide();
+                Cursor.Current = Cursors.Default;
+            }
+            if (show)
+            {
+                if (title != null)
                 {
-                    // show it
-                    Init(title);
-                    this.Show();
-                    Cursor.Current = Cursors.WaitCursor;
+                    label.Text = title;
+                    Update();
                 }
-                else if (!show && Visible)
+                int val = Math.Max(0, Math.Min(1000, (int)(percent * 10))); // minimum, maximum = 0, 1000
+                if (val != progressBar.Value)
                 {
-                    this.Hide();
-                    Cursor.Current = Cursors.Default;
-                }
-                if (show)
-                {
-                    if (title != null)
-                    {
-                        label.Text = title;
-                        Update();
-                    }
-                    int val = Math.Max(0, Math.Min(1000, (int)(percent * 10))); // minimum, maximum = 0, 1000
-                    if (val != progressBar.Value)
-                    {
-                        progressBar.Value = val;
-                        Update();
-                    }
+                    progressBar.Value = val;
+                    Update();
                 }
             }
         }

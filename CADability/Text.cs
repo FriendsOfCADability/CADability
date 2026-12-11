@@ -1249,58 +1249,27 @@ namespace CADability.GeoObject
             displayString = res;
             return res;
         }
-        private double MeasureWord(string word, int fs)
-        {
-            double total = 0.0;
-            int[] w = CodePoints(word);
-            for (int i = 0; i < w.Length; i++)
-            {
-                FontCache.GlobalFontCache.Get(fontName, fs, w[i], out double cw, null);
-                total += cw;
-                if (i > 0) total += FontCache.GlobalFontCache.GetKerning(fontName, fs, w[i - 1], w[i]);
-            }
-            return total;
-        }
-        /// <summary>
-        /// The width of the widest paragraph of <see cref="TextString"/> without automatic wrapping, measured the way
-        /// <see cref="ColumnWidth"/> wraps: a <see cref="ColumnWidth"/> of at least this value leaves every paragraph on
-        /// one line. 0.0 if the font cannot be measured.
-        /// </summary>
-        internal double UnwrappedWidth()
-        {
-            if (string.IsNullOrEmpty(textString)) return 0.0;
-            int fs = 0;
-            if (Underline) fs |= (int)FontStyle.Underline;
-            if (Italic) fs |= (int)FontStyle.Italic;
-            if (Bold) fs |= (int)FontStyle.Bold;
-            if (Strikeout) fs |= (int)FontStyle.Strikeout;
-            try
-            {
-                FontCache.GlobalFontCache.Get(fontName, fs, ' ', out double spaceWidth, null);
-                double widest = 0.0;
-                foreach (string paragraph in textString.Replace("\r", "").Split('\n'))
-                {
-                    string[] words = paragraph.Split(' ');
-                    double width = (words.Length - 1) * spaceWidth;
-                    foreach (string word in words) width += MeasureWord(word, fs);
-                    widest = Math.Max(widest, width);
-                }
-                return widest * lineDirection.Length;
-            }
-            catch
-            {
-                return 0.0;
-            }
-        }
         private void AppendWrappedParagraph(System.Text.StringBuilder result, string paragraph, double normalizedWidth, int fs)
         {
+            double MeasureWord(string word)
+            {
+                double total = 0.0;
+                int[] w = CodePoints(word);
+                for (int i = 0; i < w.Length; i++)
+                {
+                    FontCache.GlobalFontCache.Get(fontName, fs, w[i], out double cw, null);
+                    total += cw;
+                    if (i > 0) total += FontCache.GlobalFontCache.GetKerning(fontName, fs, w[i - 1], w[i]);
+                }
+                return total;
+            }
             FontCache.GlobalFontCache.Get(fontName, fs, ' ', out double spaceWidth, null);
             string[] words = paragraph.Split(' ');
             double lineWidth = 0.0;
             bool firstOnLine = true;
             foreach (string word in words)
             {
-                double wordWidth = MeasureWord(word, fs);
+                double wordWidth = MeasureWord(word);
                 if (firstOnLine)
                 {
                     result.Append(word);

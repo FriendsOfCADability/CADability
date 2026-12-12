@@ -51,7 +51,7 @@ namespace CADability.GeoObject
             public ParEpi()
             {
 #if DEBUG
-                id = idCounter++;
+                id = System.Threading.Interlocked.Increment(ref idCounter) - 1; // atomic: hulls are built on several threads (#416)
 #endif
             }
             #region IOctTreeInsertable Members
@@ -2172,7 +2172,9 @@ namespace CADability.GeoObject
                 static int hashCodeCounter = 0;
                 public IntersectionPoint()
                 {
-                    hashCode = ++hashCodeCounter;
+                    // atomic: ++ is not, and intersections run on several threads at the same time, which gave two
+                    // intersection points the same hash code now and then (#389)
+                    hashCode = System.Threading.Interlocked.Increment(ref hashCodeCounter);
                 }
 
                 public void AddPatch(UVPatch uvPatch)
@@ -4244,7 +4246,7 @@ namespace CADability.GeoObject
             public GeoPoint2D uv1, uv2;
             public GeoVector cross; // cross product of the normal vectors at this point: direction of the curve, NullVector if tangential
             public GeoVector2D dir1, dir2; // directions in the respective uv system
-            public LinkedIntersectionPoint next1, next2, prev1, prev2, next, prev; // linked lists in uv1, uv2, mixed together
+            public LinkedIntersectionPoint next1, next2, prev1, prev2, next; // linked lists in uv1, uv2, mixed together
             public int ui1, vi1, ui2, vi2; // index of the fixedu/v line, for linking
             public Tuple<int, int> enterOnSurf1, enterOnSurf2; // remember the field number where this point is an entry point
             [Flags]
@@ -4255,7 +4257,7 @@ namespace CADability.GeoObject
             public int id;
             public LinkedIntersectionPoint()
             {
-                id = idCounter++;
+                id = System.Threading.Interlocked.Increment(ref idCounter) - 1; // atomic, see #416
             }
             public override int GetHashCode()
             {
@@ -5216,7 +5218,6 @@ namespace CADability.GeoObject
                 foreach (LinkedIntersectionPoint lip in allIps)
                 {
                     lip.next = null;
-                    lip.prev = null;
                 }
 #endif
                 List<LinkedIntersectionPoint> startPointOn1 = new List<LinkedIntersectionPoint>(); // not used any further, right?

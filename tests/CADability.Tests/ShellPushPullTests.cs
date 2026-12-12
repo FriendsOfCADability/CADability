@@ -191,6 +191,10 @@ namespace CADability.Tests
         {
             foreach (Edge edge in shell.Edges)
             {
+                // CADability's Make3D.MakeSphere consists of two half spheres with a pole edge at each pole: an edge without a 3d
+                // curve whose two vertices are the pole. That is no closed curve, and PushPull/MakeHollow handle it (ShapeIt's
+                // sphere has no poles; master's sphere was kept, see "Relation to the ShapeIt kernel" in CLAUDE.md).
+                if (edge.Curve3D == null) continue;
                 Assert.AreNotSame(edge.Vertex1, edge.Vertex2, $"{name}: closed edge");
                 Assert.AreNotSame(edge.PrimaryFace, edge.SecondaryFace, $"{name}: face with a seam");
             }

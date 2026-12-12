@@ -192,6 +192,15 @@ namespace CADability.GeoObject
             return (v - curveStartParameter) / (curveEndParameter - curveStartParameter);
         }
         /// <summary>
+        /// The parameter v of the position (0..1) <paramref name="position"/> on the curve, the inverse of <see cref="GetPos"/>.
+        /// For the range the public constructor makes this is <see cref="ICurve.PositionToParameter"/>, which is linear for all
+        /// curves; a surface converted from the old 2d representation may have a different range.
+        /// </summary>
+        private double ToV(double position)
+        {
+            return curveStartParameter + position * (curveEndParameter - curveStartParameter);
+        }
+        /// <summary>
         /// The point of <see cref="curveToRotate"/> at the parameter <paramref name="v"/> and its first and second
         /// derivative with respect to v. <see cref="ICurve.TryPointDeriv2At"/> differentiates by the position;
         /// curves which don't implement it are differenced numerically. <see cref="ICurve.DirectionAt"/> is not used:
@@ -276,7 +285,7 @@ namespace CADability.GeoObject
                 foreach (double u in new[] { angle, -angle })
                 {
                     GeoPoint back = ModOp.Rotate(axisLocation, axisDirection, (SweepAngle)(-u)) * p;
-                    double v = curveToRotate.PositionToParameter(curveToRotate.PositionOf(back));
+                    double v = ToV(curveToRotate.PositionOf(back));
                     GeoPoint2D uv = new GeoPoint2D(u, v);
                     double d = PointAt(uv) | p;
                     if (d < mindist) { res = uv; mindist = d; }
@@ -305,7 +314,7 @@ namespace CADability.GeoObject
                             GeoPoint2D op = perp.Project(curveToRotate.PointAt(ip[0]));
                             GeoPoint2D org = perp.Project(p);
                             SweepAngle sa1 = new SweepAngle(op.ToVector(), org.ToVector());
-                            double vpar = curveToRotate.PositionToParameter(ip[0]);
+                            double vpar = ToV(ip[0]);
                             GeoPoint2D inPlane = (PointAt(new GeoPoint2D(-sa1.Radian, vpar)) | p) < (PointAt(new GeoPoint2D(sa1.Radian, vpar)) | p)
                                 ? new GeoPoint2D(-sa1.Radian, vpar)
                                 : new GeoPoint2D(sa1.Radian, vpar);
@@ -341,7 +350,7 @@ namespace CADability.GeoObject
                     // measured at the first intersection, which for a CLOSED profile - the cross section of a
                     // torus, where the perpendicular plane meets the curve twice - returned the point on the
                     // outer equator for every point of the inner one.
-                    double y = curveToRotate.PositionToParameter(ipar[i]);
+                    double y = ToV(ipar[i]);
                     double d = PointAt(new GeoPoint2D(sa, y)) | p;
                     if (d < mindist) { res = new GeoPoint2D(sa, y); mindist = d; }
                     d = PointAt(new GeoPoint2D(-sa, y)) | p;
@@ -569,8 +578,8 @@ namespace CADability.GeoObject
         {
             umin = 0.0;
             umax = Math.PI * 2.0;
-            vmin = curveToRotate.PositionToParameter(0.0);
-            vmax = curveToRotate.PositionToParameter(1.0);
+            vmin = curveStartParameter;
+            vmax = curveEndParameter;
         }
         /// <inheritdoc/>
         public override ICurve2D GetProjectedCurve(ICurve curve, double precision)
@@ -699,7 +708,13 @@ namespace CADability.GeoObject
         public override ISurface Clone()
         {
             SurfaceOfRevolution res;
-            if (curveToRotate != null) res = new SurfaceOfRevolution(curveToRotate, Location, Axis);
+            if (curveToRotate != null)
+            {
+                res = new SurfaceOfRevolution(curveToRotate, Location, Axis);
+                // the constructor takes the v range from the curve; keep this one, which may differ (e.g. converted from the old 2d representation)
+                res.curveStartParameter = curveStartParameter;
+                res.curveEndParameter = curveEndParameter;
+            }
             else res = new SurfaceOfRevolution(basisCurve2D.Clone(), toSurface, curveStartParameter, curveEndParameter, curveParameterOffset);
             res.usedArea = usedArea; // as the other surfaces do: the BoxedSurfaceEx of the clone must cover the faces, see ReverseOrientation
             return res;
@@ -779,7 +794,7 @@ namespace CADability.GeoObject
         {
             get
             {
-                if (IsVPeriodic) return Math.Abs(curveToRotate.PositionToParameter(1.0) - curveToRotate.PositionToParameter(0.0));
+                if (IsVPeriodic) return Math.Abs(curveEndParameter - curveStartParameter);
                 else return 0.0;
             }
         }
@@ -1467,7 +1482,7 @@ namespace CADability.GeoObject
                 vsteps.Add(vmax);
                 for (int i = 0; i < intv.Length; ++i)
                 {
-                    double v = curveToRotate.PositionToParameter(intv[i]);
+                    double v = ToV(intv[i]);
                     if (v > vmin && v < vmax) vsteps.Add(v);
                 }
                 vsteps.Sort();
@@ -1737,7 +1752,7 @@ namespace CADability.GeoObject
                 {
                     if (ippars[i] > -Precision.eps && ippars[i] < 1 + Precision.eps)
                     {
-                        res.Add(curveToRotate.PositionToParameter(ippars[i]));
+                        res.Add(ToV(ippars[i]));
                     }
                 }
                 return res.ToArray();

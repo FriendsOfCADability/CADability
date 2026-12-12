@@ -378,11 +378,15 @@ Compared again on 2026-11-17 with ShapeIt 282ea58 (27 commits since
   face is right in master too. `RevolvedBSplineBooleanTests` (7 boxes,
   all four operations, a JSON round trip) and a sweep variant
   `revolved-bspline-box` (22 of 44 cases failed before).
-  Left: `Clone` builds the surface from the curve, so a v range that is
-  not the parameter range of the curve (a surface converted from the old
-  2d representation) is lost in the clone; the used area of other surfaces
-  is not moved by `Face.ReverseOrientation` either (harmless for them so
-  far, their intersections with planes do not use the `BoxedSurfaceEx`).
+  Also fixed in 1.9.3: `Clone` built the surface from the curve, so a v
+  range that is not the parameter range of the curve (a surface converted
+  from the old 2d representation) was lost in the clone; `PositionOf`, the
+  natural bounds, `VPeriod`, the safe parameter steps and the v
+  singularities took the parameter of the curve for v as well
+  (`SurfaceOfRevolutionCloneTests`). Left: the used area of other surfaces
+  is not moved by `Face.ReverseOrientation` (harmless for them so far,
+  their intersections with planes do not use the `BoxedSurfaceEx`;
+  ShapeIt's kernel moves the `Domain` there for all surfaces).
 - [x] Found while checking the file compatibility of the ShapeIt merge
   (2026-12-12): reading a `SurfaceOfRevolution` left its v range empty
   (0 to 0), because neither the JSON nor the binary format contained it and

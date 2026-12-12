@@ -472,6 +472,12 @@ namespace CADability
                     double tmp = startParam;
                     startParam = endParam;
                     endParam = tmp;
+                    // The callers have just reversed the 3d curve, which this curve shares (the STEP import and
+                    // Edge.ReverseCurve3D): the curve stays where it is in the parameter plane, but the 3d parameter of
+                    // every point is mirrored, also that of the anchor. Otherwise the anchor names the point at the
+                    // other end and the curve may be moved by a period: a half circle on a periodic surface ending at
+                    // the seam jumped back and forth by two periods on Move and the face was not imported.
+                    if (hasAnchor && !ofIntersection) anchor3d = 1.0 - anchor3d;
                     InvalidateSecondaryData();
                 }
             }

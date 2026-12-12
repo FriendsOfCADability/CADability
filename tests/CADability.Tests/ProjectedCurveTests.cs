@@ -95,5 +95,29 @@ namespace CADability.Tests
             AssertContinuous(c2d, 4.5 * Math.PI, 3.5 * Math.PI, "reversed");
             AssertContinuous(c2d.Clone(), 4.5 * Math.PI, 3.5 * Math.PI, "a clone");
         }
+
+        /// <summary>
+        /// The STEP import and Edge.ReverseCurve3D reverse the 3d curve which a projected curve shares and then mark the
+        /// projected curve as reversed: the 2d curve stays as it is. The anchor, a parameter of the 3d curve, has to follow,
+        /// otherwise it names the point at the other end. For an arc ending at the seam that point is a whole period away
+        /// from the anchor value, and moving the curve by one period moved it by two (a face of the battery holder in the
+        /// FreeCAD library was not imported).
+        /// </summary>
+        [TestMethod]
+        public void reversing_the_shared_3d_curve_keeps_the_curve_and_its_moves()
+        {
+            Ellipse arc = Arc(Math.PI, Math.PI); // from the angle pi to the seam at 2 pi
+            ProjectedCurve c2d = new ProjectedCurve(arc, Cylinder(), true, BoundingRect.EmptyBoundingRect);
+            GeoPoint2D start = c2d.StartPoint, end = c2d.EndPoint;
+            (arc as ICurve).Reverse();
+            c2d.IsReverse = true;
+            Assert.AreEqual(start.x, c2d.StartPoint.x, 1e-9, "the start stays");
+            Assert.AreEqual(end.x, c2d.EndPoint.x, 1e-9, "the end stays");
+            double middle = c2d.PointAt(0.5).x;
+            c2d.Move(-2.0 * Math.PI, 0.0);
+            Assert.AreEqual(middle - 2.0 * Math.PI, c2d.PointAt(0.5).x, 1e-9, "moved by one period");
+            c2d.Move(2.0 * Math.PI, 0.0);
+            Assert.AreEqual(middle, c2d.PointAt(0.5).x, 1e-9, "and back");
+        }
     }
 }

@@ -37,7 +37,7 @@ namespace CADability.Tests
                 double v = z / 10;
                 GeoPoint start = surface.PointAt(new GeoPoint2D(0, v));
                 GeoPoint end = surface.PointAt(new GeoPoint2D(1, v));
-                ICurve[] curves = surface.BoxedSurfaceEx.Intersect(new BoundingRect(0, 0, 1, 1), PlaneAt(z), new BoundingRect(0, 0, 1, 1), new List<GeoPoint> { start, end });
+                ICurve[] curves = surface.ParallelepipedHull.Intersect(new BoundingRect(0, 0, 1, 1), PlaneAt(z), new BoundingRect(0, 0, 1, 1), new List<GeoPoint> { start, end });
                 Assert.AreEqual(1, curves.Length, $"z = {z}");
                 GeoPoint[] ends = { curves[0].StartPoint, curves[0].EndPoint };
                 Assert.IsTrue(ends.Any(p => (p | start) < 1e-6) && ends.Any(p => (p | end) < 1e-6),

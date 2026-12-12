@@ -1,6 +1,7 @@
 ﻿using CADability.Curve2D;
 using CADability.GeoObject;
 using System;
+using System.Collections.Generic;
 using System.Runtime.Serialization;
 
 namespace CADability
@@ -490,6 +491,45 @@ namespace CADability
             PointDirAt(Position, out loc, out res);
             return res;
         }
+        /// <summary>
+        /// For the curve of an intersection: the positions on this curve where <see cref="SmoothPointAt"/> may have a kink,
+        /// the inner base points of the 3d curve, sorted. Empty for the other projected curves. For an integral along the
+        /// curve, see ShellMetrics.
+        /// </summary>
+        internal double[] SmoothSegmentBreaks
+        {
+            get
+            {
+                InterpolatedDualSurfaceCurve idsc = IntersectionCurve;
+                if (idsc == null || startParam == endParam) return new double[0];
+                List<double> res = new List<double>();
+                foreach (double b in idsc.SmoothSegmentBreaks)
+                {
+                    double t = (b - startParam) / (endParam - startParam);
+                    if (t > 0.0 && t < 1.0) res.Add(t);
+                }
+                res.Sort();
+                return res.ToArray();
+            }
+        }
+        /// <summary>
+        /// The point of this curve at <paramref name="par"/> like <see cref="PointAt"/>, but exactly on both surfaces and a smooth
+        /// function of the position between two of the <see cref="SmoothSegmentBreaks"/> (see
+        /// <see cref="InterpolatedDualSurfaceCurve.SmoothPosition"/>), while <see cref="PointAt"/> is the approximating spline.
+        /// For the other projected curves the same as <see cref="PointAt"/>.
+        /// </summary>
+        internal GeoPoint2D SmoothPointAt(double par)
+        {
+            InterpolatedDualSurfaceCurve idsc = IntersectionCurve;
+            GeoPoint2D near = PointAt(par);
+            if (idsc == null) return near;
+            idsc.SmoothPosition(startParam + par * (endParam - startParam), out GeoPoint2D uv1, out GeoPoint2D uv2);
+            GeoPoint2D res = IsOnSurface1 ? uv1 : uv2;
+            // the same period as the rest of this curve
+            if (surface.IsUPeriodic) res.x += Math.Round((near.x - res.x) / surface.UPeriod) * surface.UPeriod;
+            if (surface.IsVPeriodic) res.y += Math.Round((near.y - res.y) / surface.VPeriod) * surface.VPeriod;
+            return res;
+        }
         public override GeoPoint2D PointAt(double Position)
         {
             return ApproxBSpline2D.PointAt(Position); // it is synchronous with parameters too!
@@ -499,9 +539,35 @@ namespace CADability
         /// be given in another period than the one this curve runs through, e.g. a point in the domain of a face when
         /// the curve crosses the seam of that domain.
         /// </summary>
+        /// <remarks>
+        /// For a point of the curve the position follows exactly from the 3d curve; interpolating the 2d points was up to a
+        /// few 1e-6 off, more than <see cref="Precision.eps"/>, and the boolean operations trim the 2d curves of intersection
+        /// edges at the positions of their vertices (master #525). On a closed 3d curve the parameter closest to this part
+        /// is taken. Points that are not on the curve use the base implementation.
+        /// </remarks>
         public override double PositionOf(GeoPoint2D p)
         {
-            return Get2dParameter(curve3D.PositionOf(surface.PointAt(p)));
+            GeoPoint p3d = surface.PointAt(p);
+            double par3d = curve3D.PositionOf(p3d);
+            if (!double.IsNaN(par3d) && !double.IsInfinity(par3d) && (curve3D.PointAt(par3d) | p3d) < Precision.eps)
+            {
+                double res = Get2dParameter(par3d);
+                if (curve3D.IsClosed)
+                {   // the start point of a closed 3d curve is also its end point: take the parameter which is closest to this part
+                    foreach (double other in new[] { Get2dParameter(par3d - 1.0), Get2dParameter(par3d + 1.0) })
+                    {
+                        if (DistanceToUnitInterval(other) < DistanceToUnitInterval(res)) res = other;
+                    }
+                }
+                return res;
+            }
+            return base.PositionOf(p);
+        }
+        private static double DistanceToUnitInterval(double t)
+        {
+            if (t < 0.0) return -t;
+            if (t > 1.0) return t - 1.0;
+            return 0.0;
         }
         /// <summary>
         /// The uv value at the start or at the end of a curve of an intersection which runs along the whole 3d curve: the value

@@ -2,7 +2,6 @@
 using System;
 using System.Drawing;
 using System.Runtime.Serialization;
-using CADability.Substitutes;
 
 namespace CADability
 {
@@ -76,7 +75,7 @@ namespace CADability
             }
             catch (Exception)
             {
-                color = Color.FromArgb(0);
+                color = Color.Black;
             }
             resourceIdInternal = (string)info.GetValue("ResourceIdLabel", typeof(string));
             settingName = (string)info.GetValue("SettingName", typeof(string));

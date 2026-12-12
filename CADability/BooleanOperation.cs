@@ -14,6 +14,12 @@ using System.Threading;
 using Point = CADability.GeoObject.Point;
 
 
+#if WEBASSEMBLY
+using CADability.WebDrawing;
+#else
+using Color = System.Drawing.Color;
+#endif
+
 namespace CADability
 {
     /* This is the attempt to simplify the implementation of BRepIntersection/BRepOperation
@@ -901,8 +907,6 @@ namespace CADability
                     crvsOnSurface2[i] = fc2.Surface.GetProjectedCurve(c3ds[i], 0.0);
                     SurfaceHelper.AdjustPeriodic(fc1.Surface, fc1.Domain, crvsOnSurface1[i]);
                     SurfaceHelper.AdjustPeriodic(fc2.Surface, fc2.Domain, crvsOnSurface2[i]);
-                    // TODO: InterpolatedDualSurfaceCurves don't easily adjust to the required domain
-                    // we must somehow force them to do so
                     for (int j = 0; j < points.Count; j++) // fill the parameter arrays
                     {
                         double d = c3ds[i].DistanceTo(points[j]);
@@ -2019,7 +2023,7 @@ namespace CADability
                 {
                     dcfcs.Add(fce.Clone(), fce.GetHashCode()); // the faces will be destroyed, so keep clones here
                     double ll = fce.GetExtent(0.0).Size * 0.01;
-                    ColorDef cd = new ColorDef("debug", Color.FromString("blue"));
+                    ColorDef cd = new ColorDef("debug", Color.Blue);
                     SimpleShape ss = fce.Area;
                     GeoPoint2D c = ss.GetExtent().GetCenter();
                     GeoPoint pc = fce.Surface.PointAt(c);

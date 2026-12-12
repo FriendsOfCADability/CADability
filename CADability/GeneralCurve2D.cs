@@ -1,7 +1,6 @@
 ﻿// #define DEBUGCURVE
 
 using CADability.GeoObject;
-using CADability.Substitutes;
 using MathNet.Numerics.LinearAlgebra;
 using MathNet.Numerics.LinearAlgebra.Double;
 using MathNet.Numerics.Optimization;

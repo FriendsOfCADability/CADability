@@ -3,6 +3,7 @@ using CADability.GeoObject;
 using CADability.Shapes;
 using CADability.Substitutes;
 using System;
+using Color = System.Drawing.Color;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;

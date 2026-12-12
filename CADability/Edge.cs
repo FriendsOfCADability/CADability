@@ -200,6 +200,7 @@ namespace CADability
         private bool forwardOnSecondaryFace;
         private IGeoObject owner; // es gibt nur einen Besitzer, wenn sie zu zwei Faces gehört, dann ist es mindestens ein Shell
         private Edge isPartOf;
+        internal BRepOperation.EdgeInfo edgeInfo; // only used for BRepOperation
         private double startAtOriginal, endAtOriginal; // start und endparameter auf dem originaledge (wenn isPartOf true ist)
         internal static int hashCodeCounter = 0; // jedes Face bekommt eine Nummer, damit ist es für den HasCode Algorithmus einfach
         private int hashCode;

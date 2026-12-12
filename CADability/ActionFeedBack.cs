@@ -403,7 +403,7 @@ namespace CADability.Actions
         {
             CADability.GeoObject.Point gPoint = CADability.GeoObject.Point.Construct();
             gPoint.Symbol = pointSymbol;
-            Color backColor = frame.GetColorSetting("Colors.Feedback", Color.FromArgb(unchecked((int)0xFFA3A3A3)));
+            Color backColor = frame.GetColorSetting("Colors.Feedback", Color.DarkGray);
             gPoint.ColorDef = new ColorDef("", backColor);
             return gPoint;
         }

@@ -2030,7 +2030,7 @@ namespace CADability.GeoObject
 
         BoundingCube IOctTreeInsertable.GetExtent(double precision)
         {
-            return BoundingCube.InfiniteBoundingBox; // stimmt nicht unbedingt
+            return BoundingCube.InfiniteBoundingCube; // stimmt nicht unbedingt
         }
 
         bool IOctTreeInsertable.HitTest(ref BoundingCube cube, double precision)

@@ -1,6 +1,7 @@
 using CADability.Curve2D;
 using CADability.Substitutes;
 using System;
+using Color = System.Drawing.Color;
 using System.Collections.Generic;
 using System.Diagnostics;
 

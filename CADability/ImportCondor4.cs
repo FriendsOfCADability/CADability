@@ -6,7 +6,7 @@ using CADability.UserInterface;
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using CADability.Substitutes;
+using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Threading;
 

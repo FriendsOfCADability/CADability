@@ -144,30 +144,5 @@ namespace CADability.Tests
             TestContext.WriteLine($"RESULT faces={res.Faces.Length} (before {shell.Faces.Length}) consistent={res.CheckConsistency()} open={res.OpenEdgesExceptPoles.Length} vol={res.Volume(0.01)} (before {before}) swept={res.Faces.Count(f => f.Surface is SweptCircleSurface)}");
         }
 
-        [TestMethod]
-        public void DifferenceBug13()
-        {
-            string file = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(typeof(ScratchRoundEdges5).Assembly.Location)!, "Files", "BRep", "DifferenceBug13.cdb.json");
-            var c = ShapeIt.BRepCaseReader.Read(file);
-            Shell shell = c.Operands[0];
-            foreach (Face f in shell.Faces)
-            {
-                if (f.Surface is not SweptCircleSurface sw) continue;
-                ICurve eval = (ICurve)typeof(SweptCircleSurface).GetProperty("PreciseSpine", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(sw)!;
-                TestContext.WriteLine($"face {f.GetHashCode()} spine={sw.Spine.GetType().Name} tangential={(sw.Spine as InterpolatedDualSurfaceCurve)?.IsTangential} eval={eval.GetType().Name} consistent={f.CheckConsistency()} radius={sw.Radius}");
-                if (sw.Spine is InterpolatedDualSurfaceCurve idsc) TestContext.WriteLine($"   spine surfaces {idsc.Surface1.GetType().Name}/{idsc.Surface2.GetType().Name} len={idsc.Length}");
-                double maxd = 0, maxAt = 0;
-                for (int i = 0; i <= 200; i++) { double u = i / 200.0; double d = eval.PointAt(u) | sw.Spine.PointAt(u); if (d > maxd) { maxd = d; maxAt = u; } }
-                TestContext.WriteLine($"   max |eval - spine| = {maxd:E2} at {maxAt}");
-                foreach (double u in new double[] { 0.0, 5.66429135845003E-06, 1e-4, 1e-3, 0.999, 0.9999, 0.999990747297435, 1.0 })
-                    TestContext.WriteLine($"   u={u:R} |eval-spine|={eval.PointAt(u) | sw.Spine.PointAt(u):E2} angle(dir)={new SweepAngle(eval.DirectionAt(u), sw.Spine.DirectionAt(u)).Radian:E2}");
-                foreach (Edge e in f.AllEdges)
-                {
-                    ICurve2D c2d = e.Curve2D(f);
-                    double ds = f.Surface.PointAt(c2d.StartPoint) | e.StartVertex(f).Position, de = f.Surface.PointAt(c2d.EndPoint) | e.EndVertex(f).Position;
-                    TestContext.WriteLine($"   edge {e.Curve3D?.GetType().Name} startDev={ds:E2} endDev={de:E2} uvStart={c2d.StartPoint} uvEnd={c2d.EndPoint}");
-                }
-            }
-        }
     }
 }

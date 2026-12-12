@@ -2149,11 +2149,6 @@ namespace CADability.GeoObject
             deriv2 = (n * n) * d2;
             return true;
         }
-        /// <inheritdoc/>
-        public IReadOnlyList<GeoVector> PointAndDerivativesAt(double position, int grad)
-        {
-            return GeneralCurve.PointAndDerivativesAt(this, position, grad);
-        }
         /// <summary>
         /// Returns the index of the subcurve at the given position. Position must be between 0.0 and this.Length
         /// </summary>

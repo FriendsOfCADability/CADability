@@ -1304,8 +1304,6 @@ namespace CADability
                 {
                     if (progress != null) progress.SetCompleted();
                 }
-                stream.Close();
-                isModified = false; // the JSON path (js.ToStream) does not reset the flag, only WriteToStream does
             }
             return true;
         }

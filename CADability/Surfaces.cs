@@ -10,7 +10,7 @@ using System.Collections.Generic;
 using MathNet.Numerics.LinearAlgebra.Factorization;
 using System.Linq;
 using MathNet.Numerics;
-using CADability.Substitutes;
+using Color = System.Drawing.Color;
 
 namespace CADability.GeoObject
 {
@@ -294,6 +294,34 @@ namespace CADability.GeoObject
             }
             //return null;
         }
+        /// <summary>
+        /// At a singularity of <paramref name="surface"/>, e.g. a pole of a sphere, one parameter of <paramref name="uv"/> is
+        /// arbitrary: PositionOf returns whatever the rounding errors of the point give. Such a value must not widen the bounds
+        /// of a face, which <see cref="Intersect(ISurface, BoundingRect, ISurface, BoundingRect, List{GeoPoint}, out ICurve[], out ICurve2D[], out ICurve2D[], out double[,], out double[,], out double[,], out GeoPoint2D[], out GeoPoint2D[], double, IList{double})"/>
+        /// does for every point: a half sphere with the bounds u = pi..2pi, whose pole came out at u = pi/2, got the
+        /// intersection curve of the other half as well. When <paramref name="p"/> is at a singularity (within
+        /// <paramref name="precision"/>), the arbitrary parameter is moved into <paramref name="bounds"/>.
+        /// </summary>
+        private static void ClampAtSingularity(ISurface surface, BoundingRect bounds, GeoPoint p, double precision, ref GeoPoint2D uv)
+        {
+            if (bounds.IsEmpty() || bounds.IsInfinite) return;
+            foreach (double vs in surface.GetVSingularities())
+            {   // along v = vs, u does not change the point
+                if ((surface.PointAt(new GeoPoint2D(uv.x, vs)) | p) < precision)
+                {
+                    uv.x = Math.Max(bounds.Left, Math.Min(bounds.Right, uv.x));
+                    break;
+                }
+            }
+            foreach (double us in surface.GetUSingularities())
+            {
+                if ((surface.PointAt(new GeoPoint2D(us, uv.y)) | p) < precision)
+                {
+                    uv.y = Math.Max(bounds.Bottom, Math.Min(bounds.Top, uv.y));
+                    break;
+                }
+            }
+        }
         internal static IDualSurfaceCurve[] TestTangentialIntersections(ISurface surface1, BoundingRect bounds1, ISurface surface2, BoundingRect bounds2, IList<GeoPoint> points, IList<GeoPoint2D> uvon1, IList<GeoPoint2D> uvon2)
         {
             bool isTangential = true;
@@ -332,8 +360,11 @@ namespace CADability.GeoObject
         }
         internal static bool Intersect(ISurface surface1, BoundingRect bounds1, ISurface surface2, BoundingRect bounds2, List<GeoPoint> points,
             out ICurve[] crvs3d, out ICurve2D[] crvsOnSurface1, out ICurve2D[] crvsOnSurface2, out double[,] params3d, out double[,] params2dsurf1, out double[,] params2dsurf2,
-            out GeoPoint2D[] paramsuvsurf1, out GeoPoint2D[] paramsuvsurf2, double precision)
+            out GeoPoint2D[] paramsuvsurf1, out GeoPoint2D[] paramsuvsurf2, double precision, IList<double> pointPrecision = null)
         {   // vor allem für BRepOperation.
+            // pointPrecision: optional, a larger precision for individual points, e.g. for a point on an imported edge, which deviates from its surfaces.
+            // Such a point belongs to the intersection curve, if it is that close to it.
+            double PrecisionOf(int j) => pointPrecision != null && j < pointPrecision.Count ? Math.Max(precision, pointPrecision[j]) : precision;
             // es dient z.Z. vor allem dafür, einfache Schnitte schnell zu berechnen und das Ergebnis in 3d und 2d mit allen u und uv Werten für die gegebenen Punkte zu liefern,
             // damit diese nicht hinterher mehrfach neu berechnet werden müssen.
             // ein Schnitt zweier surfaces kann auch mehrere Schnittlinien liefern (vor allem bei NURBS, aber auch Zylinder/Ebene, Zylinder Kugel u.s.w.)
@@ -351,14 +382,15 @@ namespace CADability.GeoObject
                 paramsuvsurf2[j] = surface2.PositionOf(points[j]);
                 SurfaceHelper.AdjustPeriodic(surface1, bounds1, ref paramsuvsurf1[j]);
                 SurfaceHelper.AdjustPeriodic(surface2, bounds2, ref paramsuvsurf2[j]);
+                ClampAtSingularity(surface1, bounds1, points[j], PrecisionOf(j), ref paramsuvsurf1[j]);
+                ClampAtSingularity(surface2, bounds2, points[j], PrecisionOf(j), ref paramsuvsurf2[j]);
                 bounds1.MinMax(paramsuvsurf1[j]);
                 bounds2.MinMax(paramsuvsurf2[j]);
             }
-            bounds1.InflateRelative(1.01);
-            bounds2.InflateRelative(1.01);
-            // maybe we are tangential here, special case: a swept circle where the spine is on an offset surface
-            //IDualSurfaceCurve[] dbg = TestTangentialIntersections(surface1, bounds1, surface2, bounds2, points, paramsuvsurf1, paramsuvsurf2);
-            IDualSurfaceCurve[] dscs = surface1.GetDualSurfaceCurves(bounds1, surface2, bounds2, points, null);
+            // crossing cylinders, whose radii differ by less than the precision, are taken as cylinders of the same radius (issue #458)
+            IDualSurfaceCurve[] dscs = null;
+            if (surface1 is CylindricalSurface cyl1 && surface2 is CylindricalSurface cyl2) dscs = cyl1.CrossingWithSameRadius(bounds1, cyl2, bounds2, points, precision);
+            if (dscs == null) dscs = surface1.GetDualSurfaceCurves(bounds1, surface2, bounds2, points, null);
 
             if (points.Count > paramsuvsurf1.Length)
             {   // there were points added by GetDualSurfaceCurves
@@ -370,6 +402,8 @@ namespace CADability.GeoObject
                     paramsuvsurf2[j] = surface2.PositionOf(points[j]);
                     SurfaceHelper.AdjustPeriodic(surface1, bounds1, ref paramsuvsurf1[j]);
                     SurfaceHelper.AdjustPeriodic(surface2, bounds2, ref paramsuvsurf2[j]);
+                    ClampAtSingularity(surface1, bounds1, points[j], PrecisionOf(j), ref paramsuvsurf1[j]);
+                    ClampAtSingularity(surface2, bounds2, points[j], PrecisionOf(j), ref paramsuvsurf2[j]);
                 }
             }
             // if there are closed curves in the result we try to split them
@@ -383,7 +417,7 @@ namespace CADability.GeoObject
                     SortedList<double, GeoPoint> pointsOnCurve = new SortedList<double, GeoPoint>();
                     for (int j = 0; j < points.Count; j++)
                     {
-                        if (dscs[i].Curve3D.DistanceTo(points[j]) < precision)
+                        if (dscs[i].Curve3D.DistanceTo(points[j]) < PrecisionOf(j))
                         {
                             pointsOnCurve[dscs[i].Curve3D.PositionOf(points[j])] = points[j];
                         }
@@ -436,7 +470,7 @@ namespace CADability.GeoObject
                 for (int j = 0; j < points.Count; j++)
                 {
                     double d = cv.DistanceTo(points[j]);
-                    if (d < 10 * precision) // auf die nächstgelegene Kurve mappen
+                    if (d < PrecisionOf(j)) // auf die nächstgelegene Kurve mappen
                     {
                         params3d[i, j] = cv.PositionOf(points[j]);
                         params2dsurf1[i, j] = cvons1.PositionOf(paramsuvsurf1[j]);
@@ -1186,6 +1220,100 @@ namespace CADability.GeoObject
         }
 
         /// <summary>
+        /// Master's version, used by <see cref="BRepOperation"/>; <see cref="IntersectInner"/> is ShapeIt's, used by
+        /// <see cref="BooleanOperation"/>. The closed intersection curves of two surfaces inside the bounds, which cross no edge. Each loop is a single closed
+        /// curve or consecutive parts of one, as e.g. the exact intersection of two spheres returns the circle in halves.
+        /// </summary>
+        internal static IDualSurfaceCurve[][] IntersectInnerLoops(ISurface surface1, BoundingRect ext1, ISurface surface2, BoundingRect ext2)
+        {
+            int ep = surface1.GetExtremePositions(ext1, surface2, ext2, out List<Tuple<double, double, double, double>> extremePositions);
+            List<IDualSurfaceCurve[]> res = new List<IDualSurfaceCurve[]>();
+            if (extremePositions != null && extremePositions.Count > 0)
+            {   // lets calculate some seeds from the fixed curves on one of the surfaces
+                List<GeoPoint> seeds = new List<GeoPoint>();
+                for (int i = 0; i < extremePositions.Count; i++)
+                {
+                    ICurve crv = null;
+                    if (!double.IsNaN(extremePositions[i].Item1) && ext1.Left <= extremePositions[i].Item1 && ext1.Right >= extremePositions[i].Item1) crv = surface1.FixedU(extremePositions[i].Item1, ext2.Bottom, ext2.Top);
+                    else if (!double.IsNaN(extremePositions[i].Item2) && ext1.Bottom <= extremePositions[i].Item2 && ext1.Top >= extremePositions[i].Item2) crv = surface1.FixedV(extremePositions[i].Item2, ext2.Left, ext2.Right);
+                    if (!double.IsNaN(extremePositions[i].Item3) && ext2.Left <= extremePositions[i].Item3 && ext2.Right >= extremePositions[i].Item3) crv = surface2.FixedU(extremePositions[i].Item3, ext1.Bottom, ext1.Top);
+                    else if (!double.IsNaN(extremePositions[i].Item4) && ext2.Bottom <= extremePositions[i].Item4 && ext2.Top >= extremePositions[i].Item4) crv = surface2.FixedV(extremePositions[i].Item4, ext1.Left, ext1.Right);
+                    if (crv != null)
+                    {
+                        if (!double.IsNaN(extremePositions[i].Item1) && !double.IsNaN(extremePositions[i].Item2))
+                        {
+                            // crv is on surface1
+                            surface2.Intersect(crv, ext2, out GeoPoint[] ips, out GeoPoint2D[] uvOnFaces, out double[] uOnCurve3Ds);
+                            for (int j = 0; j < ips.Length; j++)
+                            {
+                                if (ext2.Contains(uvOnFaces[j]) && uOnCurve3Ds[j] >= 0.0 && uOnCurve3Ds[j] <= 1.0) seeds.Add(ips[j]);
+                            }
+
+                        }
+                        else
+                        {
+                            // crv is on surface2
+                            surface1.Intersect(crv, ext1, out GeoPoint[] ips, out GeoPoint2D[] uvOnFaces, out double[] uOnCurve3Ds);
+                            for (int j = 0; j < ips.Length; j++)
+                            {
+                                if (ext1.Contains(uvOnFaces[j]) && uOnCurve3Ds[j] >= 0.0 && uOnCurve3Ds[j] <= 1.0) seeds.Add(ips[j]);
+                            }
+                        }
+                    }
+                }
+                // seeds are not sorted. The curve must be closed. We simply repeat the first seed as the last seed
+                if (seeds.Count > 1)
+                {   // seeds are not sorted. But if we have 4 seeds, two curves have been used , the first curve created seed 0 and 1, the second 2 and 3
+                    // so we better exchange 1 and 2
+                    if (seeds.Count == 4)
+                    {
+                        GeoPoint tmp = seeds[1];
+                        seeds[1] = seeds[2];
+                        seeds[2] = tmp;
+                    }
+                    seeds.Add(seeds.First());
+                    IDualSurfaceCurve[] candidates = surface1.GetDualSurfaceCurves(ext1, surface2, ext2, seeds, null);
+                    List<IDualSurfaceCurve> open = new List<IDualSurfaceCurve>();
+                    for (int i = 0; i < candidates.Length; i++)
+                    {
+                        if (candidates[i].Curve3D.IsClosed) res.Add(new IDualSurfaceCurve[] { candidates[i] });
+                        else if (Precision.Equals(candidates[i].Curve3D.StartPoint, candidates[i].Curve3D.EndPoint)) res.Add(new IDualSurfaceCurve[] { candidates[i] });
+                        else open.Add(candidates[i]);
+                    }
+                    res.AddRange(ChainToLoops(open));
+                }
+            }
+            if (res.Count == 0 && ep == -1)
+            {
+                // GetExtremePositions is not implemented for all surface combinations. If it fails (returns -1) and GetDualSurfaceCurves didnt return anything
+                // then we have to use burte force to get a seed point
+                // problem with helicalsurface in "Stativgewinde1.cdb.json"
+                //GeoPoint seed = IntersectionSeedPoint(surface1, ext1, surface2, ext2);
+                //if (seed.IsValid)
+                //{
+                //    GeoPoint2D uv1 = surface1.PositionOf(seed);
+                //    SurfaceHelper.AdjustPeriodic(surface1, ext1, ref uv1);
+                //    GeoPoint2D uv2 = surface1.PositionOf(seed);
+                //    SurfaceHelper.AdjustPeriodic(surface2, ext2, ref uv2);
+                //    if (!ext1.Contains(uv1)) uv1 = GeoPoint2D.Invalid;
+                //    if (!ext2.Contains(uv2)) uv2 = GeoPoint2D.Invalid;
+                //    if (uv1.IsValid || uv2.IsValid)
+                //    {
+                //        extremePositions = new List<Tuple<double, double, double, double>>();
+                //        extremePositions.Add(new Tuple<double, double, double, double>(uv1.x, uv1.y, uv2.x, uv2.y));
+                //        candidates = surface1.GetDualSurfaceCurves(ext1, surface2, ext2, null, extremePositions);
+                //        res = new List<IDualSurfaceCurve>();
+                //        for (int i = 0; i < candidates.Length; i++)
+                //        {
+                //            if (candidates[i].Curve3D.IsClosed) res.Add(candidates[i]);
+                //            else if (Precision.Equals(candidates[i].Curve3D.StartPoint, candidates[i].Curve3D.EndPoint)) res.Add(candidates[i]);
+                //        }
+                //    }
+                //}
+            }
+            return res.ToArray();
+        }
+        /// <summary>
         /// Whether the inner intersection of the two surfaces is traced as loops (see <see cref="GetIntersectionLoops"/>)
         /// instead of <see cref="ISurface.GetDualSurfaceCurves"/>: when a NURBS surface is involved there is no analytic
         /// solution and GetDualSurfaceCurves would march from seed to seed anyway. A pipe touching the other surface has
@@ -1357,6 +1485,27 @@ namespace CADability.GeoObject
                 //}
             }
             return res.ToArray();
+        }
+        /// <summary>
+        /// Chains the open curves, where each one ends where the next one starts, and returns the chains that are closed.
+        /// </summary>
+        private static List<IDualSurfaceCurve[]> ChainToLoops(List<IDualSurfaceCurve> open)
+        {
+            List<IDualSurfaceCurve[]> res = new List<IDualSurfaceCurve[]>();
+            while (open.Count > 0)
+            {
+                List<IDualSurfaceCurve> loop = new List<IDualSurfaceCurve>() { open[0] };
+                open.RemoveAt(0);
+                while (!Precision.IsEqual(loop[loop.Count - 1].Curve3D.EndPoint, loop[0].Curve3D.StartPoint))
+                {
+                    int next = open.FindIndex(c => Precision.IsEqual(c.Curve3D.StartPoint, loop[loop.Count - 1].Curve3D.EndPoint));
+                    if (next < 0) break;
+                    loop.Add(open[next]);
+                    open.RemoveAt(next);
+                }
+                if (Precision.IsEqual(loop[loop.Count - 1].Curve3D.EndPoint, loop[0].Curve3D.StartPoint)) res.Add(loop.ToArray());
+            }
+            return res;
         }
         private static GeoPoint IntersectionSeedPoint(ISurface surface1, BoundingRect ext1, ISurface surface2, BoundingRect ext2)
         {

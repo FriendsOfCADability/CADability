@@ -2638,7 +2638,11 @@ namespace CADability.GeoObject
                 }
                 else
                 {
+#if WEBASSEMBLY
+                    paintTo3D.PrepareText(fontName, textString, CADability.WebDrawing.FontStyle.Regular);
+#else
                     paintTo3D.PrepareText(fontName, textString, fontStyle);
+#endif
                 }
             }
         }

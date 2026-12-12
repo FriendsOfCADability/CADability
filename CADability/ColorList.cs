@@ -1,6 +1,5 @@
 ﻿using CADability.GeoObject;
 using CADability.UserInterface;
-using CADability.Substitutes;
 using System;
 using System.Collections;
 using System.Drawing;
@@ -309,7 +308,7 @@ namespace CADability.Attribute
         public Color GetColor(int Index)
         {
             if (Index < 0 || Index >= namedColors.Count)
-                return Color.FromArgb(unchecked((int)0xFF0000FF));
+                return Color.Blue;
             return ((ColorDef)namedColors[Index]).Color;
         }
         /// <summary>
@@ -572,7 +571,7 @@ namespace CADability.Attribute
         private void OnNewColor()
         {
             string NewColorName = GetNewName();
-            AddColor(NewColorName, Color.FromArgb(unchecked((int)0xFF000000)));
+            AddColor(NewColorName, Color.Black);
             subItems = null;
             propertyPage.Refresh(this);
             propertyPage.OpenSubEntries(this, true);

@@ -5,7 +5,7 @@ using MathNet.Numerics.Optimization;
 using MathNet.Numerics.Optimization.TrustRegion;
 using System;
 using System.Collections.Generic;
-using CADability.Substitutes;
+using System.Drawing;
 using System.Runtime.Serialization;
 using System.Threading;
 

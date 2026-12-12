@@ -1,6 +1,5 @@
 ﻿using CADability.Curve2D;
 using CADability.Shapes;
-using CADability.Substitutes;
 using CADability.UserInterface;
 using MathNet.Numerics;
 using MathNet.Numerics.Optimization;

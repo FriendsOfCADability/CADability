@@ -4,7 +4,9 @@ using CADability.GeoObject;
 using CADability.Shapes;
 using System;
 using System.Collections.Generic;
-using CADability.Substitutes;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Printing;
 
 
 namespace CADability
@@ -1718,7 +1720,7 @@ namespace CADability
                             foreach (IGeoObject go in lp.Model)
                             {
                                 // Sammeln der Geoobjekte
-                                //HashSet<Layer> visibleLayers = new HashSet<Layer>();
+                                //Set<Layer> visibleLayers = new Set<Layer>();
                                 //foreach (Layer layer in lp.visibleLayers.Keys)
                                 //{
                                 //    visibleLayers.Add(layer);
@@ -2290,7 +2292,7 @@ namespace CADability
             }
         }
 
-        Color IPaintTo3D.SelectColor
+        System.Drawing.Color IPaintTo3D.SelectColor
         {
             get
             {
@@ -2362,7 +2364,7 @@ namespace CADability
             throw new NotImplementedException("The method or operation is not implemented.");
         }
 
-        void IPaintTo3D.SetColor(Color color, int lockColor)
+        void IPaintTo3D.SetColor(System.Drawing.Color color, int lockColor)
         {
             currentColor = color;
         }
@@ -2461,12 +2463,12 @@ namespace CADability
             }
         }
 
-        void IPaintTo3D.PrepareText(string fontName, string textString, object fontStyle)
+        void IPaintTo3D.PrepareText(string fontName, string textString, System.Drawing.FontStyle fontStyle)
         {
             throw new NotImplementedException("The method or operation is not implemented.");
         }
 
-        void IPaintTo3D.PrepareIcon(object icon)
+        void IPaintTo3D.PrepareIcon(System.Drawing.Bitmap icon)
         {
             throw new NotImplementedException("The method or operation is not implemented.");
         }
@@ -2474,7 +2476,7 @@ namespace CADability
         {
 
         }
-        void IPaintTo3D.Text(GeoVector lineDirection, GeoVector glyphDirection, GeoPoint location, string fontName, string textString, object fontStyle, CADability.GeoObject.Text.AlignMode alignment, CADability.GeoObject.Text.LineAlignMode lineAlignment)
+        void IPaintTo3D.Text(GeoVector lineDirection, GeoVector glyphDirection, GeoPoint location, string fontName, string textString, System.Drawing.FontStyle fontStyle, CADability.GeoObject.Text.AlignMode alignment, CADability.GeoObject.Text.LineAlignMode lineAlignment)
         {
             if (print2D)
             {
@@ -2546,7 +2548,7 @@ namespace CADability
             }
             else
             {
-                PrintText pt = new PrintText(projection * lineDirection, projection * glyphDirection, projection * location, fontName, textString, (FontStyle)fontStyle, alignment, lineAlignment, currentColor);
+                PrintText pt = new PrintText(projection * lineDirection, projection * glyphDirection, projection * location, fontName, textString, fontStyle, alignment, lineAlignment, currentColor);
                 //currentCollection.AddObject(pt);
                 currentCollectionList.Add(pt);
                 currentCollectionQuad.AddObject(pt);
@@ -2588,20 +2590,20 @@ namespace CADability
             throw new NotImplementedException("The method or operation is not implemented.");
         }
 
-        void IPaintTo3D.DisplayIcon(GeoPoint p, object icon)
+        void IPaintTo3D.DisplayIcon(GeoPoint p, System.Drawing.Bitmap icon)
         {
             //throw new NotImplementedException("The method or operation is not implemented.");
         }
-        void IPaintTo3D.DisplayBitmap(GeoPoint p, object bitmap)
+        void IPaintTo3D.DisplayBitmap(GeoPoint p, System.Drawing.Bitmap bitmap)
         {
         }
-        void IPaintTo3D.PrepareBitmap(object bitmap, int xoffset, int yoffset)
+        void IPaintTo3D.PrepareBitmap(System.Drawing.Bitmap bitmap, int xoffset, int yoffset)
         {
         }
-        void IPaintTo3D.PrepareBitmap(object bitmap)
+        void IPaintTo3D.PrepareBitmap(System.Drawing.Bitmap bitmap)
         {
         }
-        void IPaintTo3D.RectangularBitmap(object bitmap, GeoPoint location, GeoVector directionWidth, GeoVector directionHeight)
+        void IPaintTo3D.RectangularBitmap(System.Drawing.Bitmap bitmap, GeoPoint location, GeoVector directionWidth, GeoVector directionHeight)
         {
             if (print2D)
             {
@@ -2613,11 +2615,11 @@ namespace CADability
                 destPoints[1] = (loc + yDirection + xDirection).ToPointF();
                 destPoints[2] = (loc).ToPointF();
                 // System.Diagnostics.Trace.WriteLine("PrintBitmap: " + destPoints[0].ToString() + ", " + destPoints[1].ToString() + ", " + destPoints[2].ToString());
-                currentGraphics.DrawImage((Bitmap)bitmap, destPoints);
+                currentGraphics.DrawImage(bitmap, destPoints);
             }
             else
             {
-                PrintBitmap pb = new PrintBitmap((Bitmap)bitmap, projection * location, projection * directionWidth, projection * directionHeight);
+                PrintBitmap pb = new PrintBitmap(bitmap, projection * location, projection * directionWidth, projection * directionHeight);
                 currentCollectionList.Add(pb);
                 currentCollectionQuad.AddObject(pb);
             }

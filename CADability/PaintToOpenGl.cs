@@ -1,7 +1,6 @@
 ﻿// #define DEBUG_OPENGL
 using CADability.Attribute;
 using CADability.GeoObject;
-using CADability.Substitutes;
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -178,7 +177,7 @@ namespace CADability
         /// <param name="fontName">Name of the font</param>
         /// <param name="textString">String to be painted</param>
         /// <param name="fontStyle">Additional font style (bold, italic, etc.)</param>
-        void PrepareText(string fontName, string textString, object fontStyle);
+        void PrepareText(string fontName, string textString, FontStyle fontStyle);
         /// <summary>
         /// Assure that the point symbol is loaded
         /// </summary>
@@ -189,7 +188,7 @@ namespace CADability
         /// (Some implementations cache the icon or transform it into an convenient format)
         /// </summary>
         /// <param name="icon">The icon</param>
-        void PrepareIcon(object icon);
+        void PrepareIcon(Bitmap icon);
         /// <summary>
         /// Assure that the <paramref name="bitmap"/> will be available when <see cref="DisplayIcon"/> will subsequently be called.
         /// (Some implementations cache the bitmap or transform it into an convenient format)
@@ -197,12 +196,12 @@ namespace CADability
         /// <param name="bitmap">The bitmap</param>
         /// <param name="xoffset">x-component of the origin that defines the insertion point (e.g. to center the bitmap)</param>
         /// <param name="yoffset">y-component of the origin</param>
-        void PrepareBitmap(object bitmap, int xoffset, int yoffset);
+        void PrepareBitmap(Bitmap bitmap, int xoffset, int yoffset);
         /// <summary>
-        /// Similar to <see cref="PrepareBitmap(object , int , int )"/> with origin set to (0,0)
+        /// Similar to <see cref="PrepareBitmap(Bitmap , int , int )"/> with origin set to (0,0)
         /// </summary>
         /// <param name="bitmap">The bitmap.</param>
-        void PrepareBitmap(object bitmap);
+        void PrepareBitmap(Bitmap bitmap);
         /// <summary>
         /// Draws a rectangular bitmap at the provided <paramref name="location"/> with <paramref name="directionWidth"/>
         /// specifying the direction of the lower edge of the bitmap and <paramref name="directionHeight"/>
@@ -213,7 +212,7 @@ namespace CADability
         /// <param name="location">Location of the lower left corner of the bitmap</param>
         /// <param name="directionWidth">Direction of the lower edge of the bitmap</param>
         /// <param name="directionHeight">Direction of the left edge of the bitmap</param>
-        void RectangularBitmap(object bitmap, GeoPoint location, GeoVector directionWidth, GeoVector directionHeight);
+        void RectangularBitmap(Bitmap bitmap, GeoPoint location, GeoVector directionWidth, GeoVector directionHeight);
         /// <summary>
         /// Draw a text with the provided parameters and the current color.
         /// </summary>
@@ -225,7 +224,7 @@ namespace CADability
         /// <param name="fontStyle">Style of the font (e.g. bold)</param>
         /// <param name="alignment">Left, right or center (horizontal) alignement</param>
         /// <param name="lineAlignment">Vertical alignement</param>
-        void Text(GeoVector lineDirection, GeoVector glyphDirection, GeoPoint location, string fontName, string textString, object fontStyle, CADability.GeoObject.Text.AlignMode alignment, CADability.GeoObject.Text.LineAlignMode lineAlignment);
+        void Text(GeoVector lineDirection, GeoVector glyphDirection, GeoPoint location, string fontName, string textString, FontStyle fontStyle, CADability.GeoObject.Text.AlignMode alignment, CADability.GeoObject.Text.LineAlignMode lineAlignment);
         /// <summary>
         /// Paint the provided display list.
         /// </summary>
@@ -278,14 +277,14 @@ namespace CADability
         /// </summary>
         /// <param name="p">Where to draw the icon (world coordinates)</param>
         /// <param name="icon">The icon to draw</param>
-        void DisplayIcon(GeoPoint p, object icon);
+        void DisplayIcon(GeoPoint p, Bitmap icon);
         /// <summary>
         /// Displays the provided bitmap at the provided location. The bitmap always faces the viewer.
         /// <see cref="PrepareBitmap(Bitmap, int, int)"/> has been called or must be called prior to this method.
         /// </summary>
         /// <param name="p">Where to Paint</param>
         /// <param name="bitmap">Th ebitmap to paint</param>
-        void DisplayBitmap(GeoPoint p, object bitmap);
+        void DisplayBitmap(GeoPoint p, Bitmap bitmap);
         /// <summary>
         /// Sets the projection to use in subsequent calls to paint methods.
         /// </summary>
@@ -455,11 +454,11 @@ namespace CADability
 
         public static void PointSymbol(IPaintTo3D paintTo3D, GeoPoint location, double size, GeoObject.PointSymbol symbol)
         {
-            Bitmap bmp = Bitmap.Empty;
+            Bitmap bmp = null;
             if ((symbol & CADability.GeoObject.PointSymbol.Select) != 0)
             {
                 bmp = BitmapList[12];
-                if (!bmp.IsEmpty)
+                if (bmp != null)
                 {
                     paintTo3D.DisplayIcon(location, bmp);
                 }
@@ -472,7 +471,7 @@ namespace CADability
             switch ((GeoObject.PointSymbol)((int)symbol & 0x07))
             {
                 case CADability.GeoObject.PointSymbol.Empty:
-                    bmp = Bitmap.Empty;
+                    bmp = null;
                     break;
                 case CADability.GeoObject.PointSymbol.Dot:
                     {
@@ -495,11 +494,11 @@ namespace CADability
                     }
                     break;
             }
-            if (!bmp.IsEmpty)
+            if (bmp != null)
             {
                 paintTo3D.DisplayIcon(location, bmp);
             }
-            bmp = Bitmap.Empty;
+            bmp = null;
             if ((symbol & CADability.GeoObject.PointSymbol.Circle) != 0)
             {
                 bmp = BitmapList[5 + offset];
@@ -508,7 +507,7 @@ namespace CADability
             {
                 bmp = BitmapList[4 + offset];
             }
-            if (!bmp.IsEmpty)
+            if (bmp != null)
             {
                 paintTo3D.DisplayIcon(location, bmp);
             }
@@ -543,11 +542,11 @@ namespace CADability
             int offset = 0;
             if (paintTo3D.UseLineWidth) offset = 6; // so wird gesteuert dass bei nur dünn die dünnen Punkte und bei
             // mit Linienstärke ggf. die dicken Punkte angezeigt werden (Forderung PFOCAD)
-            Bitmap bmp = Bitmap.Empty;
+            Bitmap bmp = null;
             switch ((GeoObject.PointSymbol)((int)symbol & 0x07))
             {
                 case CADability.GeoObject.PointSymbol.Empty:
-                    bmp = Bitmap.Empty;
+                    bmp = null;
                     break;
                 case CADability.GeoObject.PointSymbol.Dot:
                     {
@@ -570,11 +569,11 @@ namespace CADability
                     }
                     break;
             }
-            if (!bmp.IsEmpty)
+            if (bmp != null)
             {
                 paintTo3D.PrepareIcon(bmp);
             }
-            bmp = Bitmap.Empty;
+            bmp = null;
             if ((symbol & CADability.GeoObject.PointSymbol.Circle) != 0)
             {
                 bmp = BitmapList[5 + offset];
@@ -587,7 +586,7 @@ namespace CADability
             {
                 bmp = BitmapList[12];
             }
-            if (!bmp.IsEmpty)
+            if (bmp != null)
             {
                 paintTo3D.PrepareIcon(bmp);
             }

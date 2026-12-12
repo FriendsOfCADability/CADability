@@ -1152,41 +1152,6 @@ namespace CADability
         }
         #endregion
     }
-    internal class DoubleVertexKey : IComparable<DoubleVertexKey>
-    {
-        public Vertex vertex1, vertex2;
-        public DoubleVertexKey(Vertex f1, Vertex f2)
-        {
-            if (f1.GetHashCode() < f2.GetHashCode())
-            {
-                vertex1 = f1;
-                vertex2 = f2;
-            }
-            else
-            {
-                vertex1 = f2;
-                vertex2 = f1;
-            }
-        }
-        public override int GetHashCode()
-        {
-            return vertex1.GetHashCode() + vertex2.GetHashCode();
-        }
-        public override bool Equals(object obj)
-        {
-            DoubleVertexKey other = obj as DoubleVertexKey;
-            if (other == null) return false;
-            return this.vertex1.GetHashCode() == other.vertex1.GetHashCode() && this.vertex2.GetHashCode() == other.vertex2.GetHashCode();
-        }
-        #region IComparable<DoubleVertexKey> Members
-        int IComparable<DoubleVertexKey>.CompareTo(DoubleVertexKey other)
-        {
-            int res = vertex1.GetHashCode().CompareTo(other.vertex1.GetHashCode());
-            if (res == 0) res = vertex2.GetHashCode().CompareTo(other.vertex2.GetHashCode());
-            return res;
-        }
-        #endregion
-    }
     internal class OrderedDoubleVertexKey : IComparable<OrderedDoubleVertexKey>
     {
         public Vertex vertex1, vertex2;
@@ -1353,7 +1318,7 @@ namespace CADability
                 {
                     ICurve2D tmp = hole[i];
                     Edge edg = hole[i].UserData.GetData("edge") as Edge;
-                    edg.ReplaceFace(otherFace, thisFace, otherToThis);
+                    edg.ReplaceFace(otherFace, thisFace, otherToThis, thisFace.Domain);
                     hole[i] = edg.Curve2D(thisFace);
                     hole[i].UserData.CloneFrom(tmp.UserData); // nicht sicher, was davon gebraucht wird
                 }
@@ -3574,7 +3539,7 @@ namespace CADability
                 BoundingRect ext1, ext2;
                 ext1 = df.face1.Area.GetExtent();
                 ext2 = df.face2.Area.GetExtent();
-                IDualSurfaceCurve[][] innerLoops = Surfaces.IntersectInner(df.face1.Surface, ext1, df.face2.Surface, ext2);
+                IDualSurfaceCurve[][] innerLoops = Surfaces.IntersectInnerLoops(df.face1.Surface, ext1, df.face2.Surface, ext2);
                 foreach (IDualSurfaceCurve[] loop in innerLoops)
                 {   // es handelt sich immer um geschlossene Kurven
                     // Da es sich um echte innere Kurven handeln muss, also keine Schnitte mit den Kanten, genügt es, auf einen inneren Punkt zu testen
@@ -6878,8 +6843,8 @@ namespace CADability
                         bool onSurface1 = false;
                         if ((clone.Curve3D as InterpolatedDualSurfaceCurve).Surface1 == face2.Surface) onSurface1 = true;
                         else if ((clone.Curve3D as InterpolatedDualSurfaceCurve).Surface2 == face2.Surface) onSurface1 = false;
-                        else if ((clone.Curve3D as InterpolatedDualSurfaceCurve).Surface1.SameGeometry(((clone.Curve3D as InterpolatedDualSurfaceCurve).Surface1 as ISurfaceImpl).usedArea, face2.Surface, (face2.Surface as ISurfaceImpl).usedArea, precision, out ModOp2D dumy)) onSurface1 = true;
-                        else if ((clone.Curve3D as InterpolatedDualSurfaceCurve).Surface2.SameGeometry(((clone.Curve3D as InterpolatedDualSurfaceCurve).Surface2 as ISurfaceImpl).usedArea, face2.Surface, (face2.Surface as ISurfaceImpl).usedArea, precision, out dumy)) onSurface1 = false;
+                        else if ((clone.Curve3D as InterpolatedDualSurfaceCurve).Surface1.SameGeometry(((clone.Curve3D as InterpolatedDualSurfaceCurve).Surface1 as ISurfaceImpl).Domain, face2.Surface, (face2.Surface as ISurfaceImpl).Domain, precision, out ModOp2D dumy)) onSurface1 = true;
+                        else if ((clone.Curve3D as InterpolatedDualSurfaceCurve).Surface2.SameGeometry(((clone.Curve3D as InterpolatedDualSurfaceCurve).Surface2 as ISurfaceImpl).Domain, face2.Surface, (face2.Surface as ISurfaceImpl).Domain, precision, out dumy)) onSurface1 = false;
                         (clone.Curve3D as InterpolatedDualSurfaceCurve).ReplaceSurface(face2.Surface, face1.Surface, secondToFirst);
                         if (onSurface1) c2d = (clone.Curve3D as InterpolatedDualSurfaceCurve).CurveOnSurface1;
                         else c2d = (clone.Curve3D as InterpolatedDualSurfaceCurve).CurveOnSurface2;
@@ -10143,12 +10108,12 @@ namespace CADability
                             // hier am Besten aus InterpolatedDualSurfaceCurve BSplines machen, sowohl in 2d, als auch in 3d und ganz am Ende
                             // wieder zu InterpolatedDualSurfaceCurve machen. GGf mit Flag, damit das klar ist
                             // Problme wäre die Genauigkeit, wenn beim BRepOperation.generateCycles die Richtung genommen wird...
-                            if (con1 is InterpolatedDualSurfaceCurve.ProjectedCurve && con2 is InterpolatedDualSurfaceCurve.ProjectedCurve &&
-                                tr is InterpolatedDualSurfaceCurve)
-                            {   // con1 und con2 müssen auf tr verweisen, sonst kann man das Face später nicht mit "ReverseOrientation" umdrehen. Dort wird nämlich die 
-                                // surface verändert, und die muss bei allen Kurven die selbe sein
-                                (con1 as InterpolatedDualSurfaceCurve.ProjectedCurve).SetCurve3d(tr as InterpolatedDualSurfaceCurve);
-                                (con2 as InterpolatedDualSurfaceCurve.ProjectedCurve).SetCurve3d(tr as InterpolatedDualSurfaceCurve);
+                            if (con1 is ProjectedCurve pon1 && pon1.IsCurveOfIntersection && con2 is ProjectedCurve pon2 && pon2.IsCurveOfIntersection &&
+                                tr is InterpolatedDualSurfaceCurve idsc)
+                            {   // con1 and con2 must refer to tr, otherwise the face cannot be reversed later by ReverseOrientation: that modifies
+                                // the surface, and it must be the same surface for all curves
+                                pon1.SetCurve3D(idsc);
+                                pon2.SetCurve3D(idsc);
                             }
                             // das Kreuzprodukt im Start (oder End oder Mittel) -Punkt hat die selbe Reichung wie die 3d Kurve: con1 umdrehen
                             // andere Richtung: con2 umdrehen
@@ -10303,9 +10268,9 @@ namespace CADability
 #if DEBUG
                             tr.UserData.Add("DebugIntersectionBy1", item.Key.face1.GetHashCode());
                             tr.UserData.Add("DebugIntersectionBy2", item.Key.face2.GetHashCode());
-                            if (con2 is InterpolatedDualSurfaceCurve.ProjectedCurve)
+                            if (con2 is ProjectedCurve)
                             {
-                                BSpline2D dbgbsp2d = (con2 as InterpolatedDualSurfaceCurve.ProjectedCurve).ToBspline(0.0);
+                                BSpline2D dbgbsp2d = (con2 as ProjectedCurve).ToBSpline(0.0);
                             }
 #endif
                             if (dirs1) // the trimming of BSplines is sometimes not very exact

@@ -10,6 +10,7 @@ using CADability.Curve2D;
 using System.Runtime.InteropServices.ComTypes;
 using CADability.Attribute;
 using MathNet.Numerics.LinearAlgebra.Factorization;
+using static CADability.PrintToGDI;
 using System.Numerics;
 using CADability.Shapes;
 

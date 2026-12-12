@@ -332,7 +332,7 @@ namespace CADability.Attribute
             }
             catch (Exception)
             {
-                color = Color.FromArgb(unchecked((int)0xFF000000));
+                color = Color.Black;
             }
 
         }

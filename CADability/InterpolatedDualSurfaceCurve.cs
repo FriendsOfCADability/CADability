@@ -1,7 +1,6 @@
 ﻿using CADability.Curve2D;
 using CADability.GeoObject;
 using CADability.Shapes;
-using CADability.Substitutes;
 using CADability.UserInterface;
 using MathNet.Numerics.LinearAlgebra;
 using MathNet.Numerics.LinearAlgebra.Double;
@@ -10,6 +9,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.Serialization;
 using static CADability.InterpolatedDualSurfaceCurve.SurfacePoint;
+using Color = System.Drawing.Color;
 
 namespace CADability
 {
@@ -776,13 +776,13 @@ namespace CADability
                     GeoVector v = surface1.VDirection(basePoints[i].psurface1);
                     PlaneSurface pls = new PlaneSurface(pnts[i], u, v, u ^ v);
                     Face fc = Face.MakeFace(pls, new SimpleShape(new BoundingRect(-1, -1, 1, 1)));
-                    fc.ColorDef = new CADability.Attribute.ColorDef("Surface1", Color.Red);
+                    fc.ColorDef = new CADability.Attribute.ColorDef("Surface1", System.Drawing.Color.Red);
                     res.Add(fc);
                     u = surface2.UDirection(basePoints[i].psurface2);
                     v = surface2.VDirection(basePoints[i].psurface2);
                     pls = new PlaneSurface(pnts[i], u, v, u ^ v);
                     fc = Face.MakeFace(pls, new SimpleShape(new BoundingRect(-1, -1, 1, 1)));
-                    fc.ColorDef = new CADability.Attribute.ColorDef("Surface1", Color.Green);
+                    fc.ColorDef = new CADability.Attribute.ColorDef("Surface1", System.Drawing.Color.Green);
                     res.Add(fc);
                 }
                 pl.SetPoints(pnts, false);
@@ -834,7 +834,7 @@ namespace CADability
                     pnts[i] = basePoints[i].p3d;
                 }
                 pl.SetPoints(pnts, false);
-                pl.ColorDef = new Attribute.ColorDef("org", Color.Red);
+                pl.ColorDef = new Attribute.ColorDef("org", System.Drawing.Color.Red);
                 res.Add(pl);
                 pl = Polyline.Construct();
                 pnts = new GeoPoint[basePoints.Length];
@@ -843,7 +843,7 @@ namespace CADability
                     pnts[i] = surface1.PointAt(basePoints[i].psurface1);
                 }
                 pl.SetPoints(pnts, false);
-                pl.ColorDef = new Attribute.ColorDef("surf1", Color.Green);
+                pl.ColorDef = new Attribute.ColorDef("surf1", System.Drawing.Color.Green);
                 res.Add(pl);
                 pl = Polyline.Construct();
                 pnts = new GeoPoint[basePoints.Length];
@@ -852,7 +852,7 @@ namespace CADability
                     pnts[i] = surface2.PointAt(basePoints[i].psurface2);
                 }
                 pl.SetPoints(pnts, false);
-                pl.ColorDef = new Attribute.ColorDef("surf1", Color.Blue);
+                pl.ColorDef = new Attribute.ColorDef("surf1", System.Drawing.Color.Blue);
                 res.Add(pl);
                 return res;
             }
@@ -1416,6 +1416,20 @@ namespace CADability
             expected = low.p3d + d * (high.p3d - low.p3d);
             reach = (low.p3d | high.p3d) + 100 * Precision.eps;
             return true;
+        }
+        /// <summary>
+        /// Debug check that the uv values of the base points lie on both surfaces at their 3d points (used by the debug code
+        /// of <see cref="BRepOperation"/>).
+        /// </summary>
+        [System.Diagnostics.Conditional("DEBUG")]
+        internal void CheckSurfaceParameters()
+        {
+            for (int i = 0; i < basePoints.Length; i++)
+            {
+                double d1 = surface1.PointAt(basePoints[i].psurface1) | basePoints[i].p3d;
+                double d2 = surface2.PointAt(basePoints[i].psurface2) | basePoints[i].p3d;
+                System.Diagnostics.Debug.Assert(d1 < Precision.eps * 100 && d2 < Precision.eps * 100, "InterpolatedDualSurfaceCurve: base point not on its surfaces");
+            }
         }
         /// <summary>
         /// The point of the curve at <paramref name="position"/> as a smooth function of the position, for an integral along

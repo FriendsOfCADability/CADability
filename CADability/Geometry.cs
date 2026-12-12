@@ -1343,8 +1343,6 @@ namespace CADability
             try
             {
                 GeoVector xdir = l1Dir ^ l2Dir;
-            if (!xdir.IsNullVector())
-            {
                 xdir.Norm();
                 Matrix m = DenseMatrix.OfRowArrays(l1Dir, l2Dir, xdir);
                 Vector b = new DenseVector(l2Start - l1Start);
@@ -1362,7 +1360,7 @@ namespace CADability
                     return Geometry.DistPL(l2Start, l1Start, l1Dir);
                 }
             }
-            else
+            catch (GeoVectorException)
             {
                 par1 = double.MaxValue;
                 par2 = double.MaxValue;
@@ -2320,9 +2318,9 @@ namespace CADability
 #if DEBUG
                     DebuggerContainer dc = new DebuggerContainer();
                     Circle2D c2d = new Circle2D(new GeoPoint2D(x0, y0), Radius);
-                    dc.Add(c2d, Color.Red, 0);
+                    dc.Add(c2d, System.Drawing.Color.Red, 0);
                     Ellipse2D e2d = new Ellipse2D(GeoPoint2D.Origin, a * GeoVector2D.XAxis, b * GeoVector2D.YAxis);
-                    dc.Add(e2d, Color.Blue, 1);
+                    dc.Add(e2d, System.Drawing.Color.Blue, 1);
 #endif
                     List<GeoPoint2D> res = new List<GeoPoint2D>();
                     for (int i = 0; i < roots.Count; ++i)
@@ -3389,27 +3387,6 @@ namespace CADability
         //    }
         //    return erg;
         //}
-        public static bool CircleFit(GeoPoint2D p1, GeoPoint2D p2, GeoPoint2D p3, out GeoPoint2D center, out double radius)
-        {
-            // Verschiebung relativ zu Punkt p1 (numerisch stabiler)
-            double ax = p2.x - p1.x, ay = p2.y - p1.y;
-            double bx = p3.x - p1.x, by = p3.y - p1.y;
-
-            double D = 2 * (ax * by - ay * bx);
-            if (Math.Abs(D) < 1e-10)
-            {
-                radius = 0.0;
-                center = GeoPoint2D.Invalid;
-                return false;
-            }
-
-            double ux = (by * (ax * ax + ay * ay) - ay * (bx * bx + by * by)) / D;
-            double uy = (ax * (bx * bx + by * by) - bx * (ax * ax + ay * ay)) / D;
-
-            center = new GeoPoint2D(p1.x + ux, p1.y + uy);
-            radius = p1 | center;
-            return true;
-        }
         /// <summary>
         /// The circle through three points. Unlike <see cref="CircleFitLs"/>, which minimizes over any
         /// number of points, this is the exact solution and needs no iteration. The computation is done
@@ -3618,25 +3595,6 @@ namespace CADability
                 if (double.IsNaN(t) || t < 0.0) { t = 0.0; break; }
                 if (t != 0.0 && Math.Abs((t - tOld) / t) < 1e-12) break;
                 yPrev = y;
-            }
-
-            double det = t * t - t * Mz + covXY;
-            if (det == 0.0 || double.IsNaN(det)) return double.MaxValue; // collinear points, no unique circle
-            double cx = (Mxz * (Myy - t) - Myz * Mxy) / det / 2.0;
-            double cy = (Myz * (Mxx - t) - Mxz * Mxy) / det / 2.0;
-            double rsqr = cx * cx + cy * cy + Mz;
-            if (rsqr < 0.0 || double.IsNaN(rsqr)) return double.MaxValue;
-
-            c.x = cx + meanX; // undo the centering
-            c.y = cy + meanY;
-            r = Math.Sqrt(rsqr);
-
-            double residual = 0.0;
-            for (int i = 0; i < n; i++)
-            {
-                residual += Math.Abs((p[i].x - c.x) * (p[i].x - c.x) + (p[i].y - c.y) * (p[i].y - c.y) - r * r);
-            }
-            return residual;
             }
 
             double det = t * t - t * Mz + covXY;
@@ -3879,6 +3837,13 @@ namespace CADability
         public static GeoVector ReBase(GeoVector toRebase, GeoVector sysDirx, GeoVector sysDiry, GeoVector sysDirz)
         {
             return new GeoVector(toRebase * sysDirx / sysDirx.LengthSqared, toRebase * sysDiry / sysDiry.LengthSqared, toRebase * sysDirz / sysDirz.LengthSqared);
+            //Matrix m = new Matrix(sysDirx, sysDiry, sysDirz);
+            //Matrix s = m.SaveSolveTranspose(new Matrix(toRebase));
+            //if (s != null)
+            //{
+            //    return new GeoVector(s[0, 0], s[1, 0], s[2, 0]);
+            //}
+            //else throw new GeometryException("no solution: linear dependent coordinate system");
         }
         /// <summary>
         /// Expresses the vector <paramref name="toRebase"/> in the base given by the three vectors, i.e. finds (a,b,c) with

@@ -490,7 +490,7 @@ namespace CADability.GeoObject
                 double[] breaks;
                 // The DirectionAt of a projected curve (the plain one and the one of an intersection curve) comes from the
                 // 3d curve, normalized and in another parametrization - not the derivative of PointAt.
-                if (segment is InterpolatedDualSurfaceCurve.ProjectedCurve onIntersection)
+                if (segment is ProjectedCurve onIntersection && onIntersection.IsCurveOfIntersection)
                 {   // exact points of the intersection curve, smooth between two base points of the 3d curve: integrated
                     // directly, with the derivative from differences and the base points as breaks, see DifferencedDerivative
                     double[] smoothPieces = onIntersection.SmoothSegmentBreaks;

@@ -653,7 +653,7 @@ namespace CADability
                 //ImageList imageList = new ImageList();
                 //imageList.ImageSize = new Size(16, 16);
 
-                //Bitmap bmp = BitmapTable.GetBitmap("Icons.bmp");
+                //System.Drawing.Bitmap bmp = BitmapTable.GetBitmap("Icons.bmp");
                 //Color clr = bmp.GetPixel(0, 0);
                 //if (clr.A != 0) bmp.MakeTransparent(clr);
                 //imageList.Images.AddStrip(bmp);

@@ -5,7 +5,6 @@ using DragEventArgs = CADability.Substitutes.DragEventArgs;
 using MouseButtons = CADability.Substitutes.MouseButtons;
 using DragDropEffects = CADability.Substitutes.DragDropEffects;
 using Keys = CADability.Substitutes.Keys;
-using Color = CADability.Substitutes.Color;
 
 namespace CADability.Actions
 {

@@ -1,5 +1,4 @@
 ﻿using CADability.GeoObject;
-using CADability.Substitutes;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -244,7 +243,7 @@ namespace CADability
             private bool EqualsAt(string value, StringComparison cmp = StringComparison.Ordinal)
             {
                 if ((uint)actind > (uint)currentline.Length) return false;
-                if (currentline.Length - actind < value.Length) return false;
+                if (currentline.Length - actind< value.Length) return false;
                 return currentline.AsSpan(actind, value.Length).Equals(value.AsSpan(), cmp);
             }
             public etoken NextToken(out string line, out int start, out int length)
@@ -1077,7 +1076,7 @@ namespace CADability
         }
         public bool IsWriting
         {
-            get { return outStream != null; }
+            get { return outStream!=null; }   
         }
         public Version FileVersion { get { return new Version(fileVersion); } }
         /// <summary>
@@ -2494,7 +2493,7 @@ namespace CADability
         {
             base.GetObjectData(info, context);
         }
-        protected JsonProxyType(SerializationInfo info, StreamingContext context) : base(info, context)
+        protected JsonProxyType(SerializationInfo info, StreamingContext context): base(info, context)
         {
         }
 

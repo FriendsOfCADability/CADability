@@ -30,6 +30,10 @@ namespace CADability.GeoObject
         }
     }
 
+    /* NURBS aus OpenCascade übernehmen:
+     * BSplCLib::D0 in BSplCLib_CurveComputation.gxx ist die gesuchte Funktion. Verzeichnis C:\OpenCASCADE5.2\ros\inc
+     * in C:\OpenCASCADE5.2\ros\src\BSplCLib befinden sich offensichtlich die wichtigen Unterfunktionen
+     */
 
     /// <summary>
     /// A BSpline is a smooth curve defined by a set of control points. It is implemented as a NURBS - non uniform rational b-spline.
@@ -529,6 +533,10 @@ namespace CADability.GeoObject
                 }
             }
         }
+        // private CndOCas.Edge oCasBuddy; in GeneralCurve implementiert.
+        // Wenn alles von GeneralCurve implementiert ist, dann kann man diese Klasse
+        // auch überspringen und IGeoObjectImpl als Basis nehmen. Hier also erstmal
+        // die quick-and-dirty Implementierung.
         #region polymorph construction
         /// <summary>
         /// Signature of the <see cref="Constructor"/> hook: creates a new, still undefined <see cref="BSpline"/> or an object of
@@ -4848,25 +4856,6 @@ namespace CADability.GeoObject
                     return res;
                 }
                 else return null;
-            }
-        }
-        internal DebuggerContainer Debug100DirPoints
-        {
-            get
-            {
-                DebuggerContainer dc = new DebuggerContainer();
-                GeoPoint lastGeoPoint = GeoPoint.Invalid;
-                double l = (this as ICurve).Length;
-                for (int i = 0; i < 100; i++)
-                {
-                    GeoPoint p = (this as ICurve).PointAt(i / 99.0);
-                    GeoVector dir = (this as ICurve).DirectionAt(i / 99.0);
-                    dir.Length = l / 100;
-                    dc.Add(Line.TwoPoints(p, p + dir), Color.Red, i);
-                    //if (i>0) dc.Add(Line.TwoPoints(lastGeoPoint, p), Color.Green, i);
-                    lastGeoPoint = p;
-                }
-                return dc;
             }
         }
 #endif

@@ -1,7 +1,6 @@
 ﻿using CADability.Attribute;
 using CADability.Curve2D;
 using CADability.Shapes;
-using CADability.Substitutes;
 using MathNet.Numerics.Distributions;
 using System;
 using System.Collections;
@@ -1084,11 +1083,6 @@ namespace CADability.GeoObject
                     }
                     if (pos >= 0.0)
                     {   // position the face at the beginning of the curve
-                        GeoVector normal;
-                        if (along.StartDirection != along.EndDirection)
-                            normal = (along.StartDirection ^ along.EndDirection).Normalized;
-                        else
-                            along.StartDirection.ArbitraryNormals(out normal, out _);
                         GeoVector dir = along.DirectionAt(pos).Normalized;
                         GeoVector normal;
                         if (along.GetPlanarState() == PlanarState.Planar)

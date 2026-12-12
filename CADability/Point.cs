@@ -236,9 +236,9 @@ namespace CADability.GeoObject
         //		public override void Paint(PaintToGDI PaintTo)
         //		{
         //			if (!PaintTo.AcceptLayer(this.Layer)) return;
-        //			Color color;
+        //			System.Drawing.Color color;
         //			if (colorDef!=null) color = colorDef.Color;
-        //			else color = Color.Black;
+        //			else color = System.Drawing.Color.Black;
         //			PaintTo.DisplaySymbolW(location,size,symbol,color);
         //		}
         /// <inheritdoc/>

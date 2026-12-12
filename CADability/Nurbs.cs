@@ -1,5 +1,4 @@
-﻿using MathNet.Numerics.LinearAlgebra;
-using MathNet.Numerics.LinearAlgebra.Double;
+﻿using MathNet.Numerics.LinearAlgebra.Double;
 using MathNet.Numerics.LinearAlgebra.Factorization;
 using System;
 using System.Collections.Generic;
@@ -553,7 +552,6 @@ namespace CADability
                 k[i] = lastk + calc.Dist(throughpoints[i + 1], throughpoints[i]);
                 lastk = k[i];
             }
-            //for (int i = 0; i < k.Length; i++) k[i] /= lastk;
             // 2. daraus den Knotenvektor
             uknots = new double[2 * throughpoints.Length + degree + 1];
             for (int i = 0; i < degree + 1; ++i)

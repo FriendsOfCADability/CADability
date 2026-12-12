@@ -1,8 +1,6 @@
 ﻿using CADability.Curve2D;
 using CADability.GeoObject;
 using CADability.UserInterface;
-using CADability.Substitutes;
-using Point = CADability.Substitutes.Point;
 using System;
 using System.Collections;
 using System.Drawing;
@@ -733,7 +731,7 @@ namespace CADability.Actions
             void OnActionDone(); // die Aktion wird explizit abgeschlossen
             bool HasHotspot { get; }
             GeoPoint HotspotPosition { get; }
-            object HotSpotIcon { get; }
+            Image HotSpotIcon { get; }
             bool IsFixed();
             void SetFixed(bool isFixed);
         }
@@ -955,7 +953,7 @@ namespace CADability.Actions
                 get { return GeoPoint.Origin; }
             }
 
-            object IInputObject.HotSpotIcon
+            Image IInputObject.HotSpotIcon
             {
                 get { return null; }
             }
@@ -1091,7 +1089,7 @@ namespace CADability.Actions
                 get { return GeoPoint.Origin; }
             }
 
-            object IInputObject.HotSpotIcon
+            Image IInputObject.HotSpotIcon
             {
                 get { return null; }
             }
@@ -1112,7 +1110,6 @@ namespace CADability.Actions
 
             #endregion
         }
-        public class InputContainer : InputObject, IInputObject
         /// <summary>
         /// An input object that groups other property entries under one expandable node in the property page of the
         /// action. It does not take input itself; the entries to show are provided with <see cref="SetShowProperties"/>
@@ -1241,7 +1238,7 @@ namespace CADability.Actions
                 get { return GeoPoint.Origin; }
             }
 
-            object IInputObject.HotSpotIcon
+            Image IInputObject.HotSpotIcon
             {
                 get { return null; }
             }
@@ -1621,7 +1618,7 @@ namespace CADability.Actions
                     return GeoPoint.Origin;
                 }
             }
-            object IInputObject.HotSpotIcon { get { return null; } }
+            Image IInputObject.HotSpotIcon { get { return null; } }
 
             void IInputObject.OnActionDone()
             {
@@ -2049,7 +2046,7 @@ namespace CADability.Actions
                     return GeoPoint.Origin;
                 }
             }
-            object IInputObject.HotSpotIcon { get { return null; } }
+            Image IInputObject.HotSpotIcon { get { return null; } }
             void IInputObject.OnActionDone()
             {   // versuchsweise defaultLength setzen, wenn die Aktion zu ende geht
                 // das müsste noch in den anderen Fällen berücksichtigt werden
@@ -2386,7 +2383,7 @@ namespace CADability.Actions
                     return GeoPoint.Origin;
                 }
             }
-            object IInputObject.HotSpotIcon { get { return null; } }
+            Image IInputObject.HotSpotIcon { get { return null; } }
 
             void IInputObject.OnActionDone()
             {
@@ -2884,7 +2881,7 @@ namespace CADability.Actions
                     return Point;
                 }
             }
-            object IInputObject.HotSpotIcon
+            Image IInputObject.HotSpotIcon
             {
                 get
                 {
@@ -3317,7 +3314,7 @@ namespace CADability.Actions
                     return GeoPoint.Origin;
                 }
             }
-            object IInputObject.HotSpotIcon { get { return null; } }
+            Image IInputObject.HotSpotIcon { get { return null; } }
 
             void IInputObject.OnActionDone() { }
             IPropertyEntry IInputObject.GetShowProperty()
@@ -3656,7 +3653,7 @@ namespace CADability.Actions
                     return GeoPoint.Origin;
                 }
             }
-            object IInputObject.HotSpotIcon { get { return null; } }
+            Image IInputObject.HotSpotIcon { get { return null; } }
             void IInputObject.OnActionDone()
             {
             }
@@ -3988,7 +3985,7 @@ namespace CADability.Actions
                     return GeoPoint.Origin;
                 }
             }
-            object IInputObject.HotSpotIcon { get { return null; } }
+            Image IInputObject.HotSpotIcon { get { return null; } }
             void IInputObject.OnActionDone() { }
 
             IPropertyEntry IInputObject.GetShowProperty()
@@ -4321,7 +4318,7 @@ namespace CADability.Actions
                     return GeoPoint.Origin;
                 }
             }
-            object IInputObject.HotSpotIcon { get { return null; } }
+            Image IInputObject.HotSpotIcon { get { return null; } }
             void IInputObject.OnActionDone() { }
             IPropertyEntry IInputObject.GetShowProperty()
             {
@@ -4531,7 +4528,7 @@ namespace CADability.Actions
                     return GeoPoint.Origin;
                 }
             }
-            object IInputObject.HotSpotIcon { get { return null; } }
+            Image IInputObject.HotSpotIcon { get { return null; } }
             void IInputObject.OnActionDone()
             {   // der Anwender hat auf "fertig" gedrückt.
                 // wenn der aktive Index ein neuer Punkt ist, dann müssen wir den entfernen
@@ -5066,7 +5063,7 @@ namespace CADability.Actions
                     return GeoPoint.Origin;
                 }
             }
-            object IInputObject.HotSpotIcon { get { return null; } }
+            Image IInputObject.HotSpotIcon { get { return null; } }
 
             void IInputObject.OnActionDone()
             {
@@ -5410,7 +5407,7 @@ namespace CADability.Actions
                     return GeoPoint.Origin;
                 }
             }
-            object IInputObject.HotSpotIcon { get { return null; } }
+            Image IInputObject.HotSpotIcon { get { return null; } }
             void IInputObject.OnActionDone()
             {
                 if (selectedGeoObject != null) constructAction.feedBack.RemoveSelected(selectedGeoObject);
@@ -5714,7 +5711,7 @@ namespace CADability.Actions
                     return GeoPoint.Origin;
                 }
             }
-            object IInputObject.HotSpotIcon { get { return null; } }
+            Image IInputObject.HotSpotIcon { get { return null; } }
             void IInputObject.OnActionDone()
             {
                 if (selectedBRepObject != null) constructAction.feedBack.RemoveSelected(BRepObjectToGeoObject(selectedBRepObject));
@@ -6008,7 +6005,7 @@ namespace CADability.Actions
                 }
             }
 
-            object IInputObject.HotSpotIcon
+            Image IInputObject.HotSpotIcon
             {
                 get
                 {
@@ -6284,7 +6281,7 @@ namespace CADability.Actions
                 }
             }
 
-            object IInputObject.HotSpotIcon
+            Image IInputObject.HotSpotIcon
             {
                 get
                 {
@@ -6577,7 +6574,7 @@ namespace CADability.Actions
                     return new GeoPoint();
                 }
             }
-            object IInputObject.HotSpotIcon
+            Image IInputObject.HotSpotIcon
             {
                 get
                 {
@@ -7931,12 +7928,12 @@ namespace CADability.Actions
                 {
                     GeoPoint p = InputDefinitions[i].HotspotPosition;
                     PointF pf = View.Projection.ProjectF(p);
-                    object hsi = InputDefinitions[i].HotSpotIcon;
+                    Image hsi = InputDefinitions[i].HotSpotIcon;
                     if (hsi != null)
                     {
                         paintTo3D.SetColor(infocolor);
-                        paintTo3D.PrepareIcon(hsi); // das ist ja nicht in einer Displayliste
-                        paintTo3D.DisplayIcon(p, hsi);
+                        paintTo3D.PrepareIcon(hsi as Bitmap); // not inside a display list
+                        paintTo3D.DisplayIcon(p, hsi as Bitmap);
                     }
                     else
                     {
@@ -8119,10 +8116,6 @@ namespace CADability.Actions
             get
             {
                 return StringTable.GetString(TitleId + ".Label");
-            }
-            set
-            {
-                // no way to change the label currently
             }
         }
         string IPropertyEntry.Value => null;

@@ -1054,15 +1054,14 @@ namespace CADability.Shapes
             }
             return new SimpleShape(o, h);
         }
-        // Remvoved: not used anywhere and would need System.Drawing reference
-        //internal void AddToGraphicsPath(Drawing2D.GraphicsPath path)
-        //{
-        //    outline.AddToGraphicsPath(path, true);
-        //    for (int i = 0; i < holes.Length; ++i)
-        //    {
-        //        holes[i].AddToGraphicsPath(path, false);
-        //    }
-        //}
+        internal void AddToGraphicsPath(System.Drawing.Drawing2D.GraphicsPath path)
+        {
+            outline.AddToGraphicsPath(path, true);
+            for (int i = 0; i < holes.Length; ++i)
+            {
+                holes[i].AddToGraphicsPath(path, false);
+            }
+        }
         internal void Flatten()
         {
             outline.flatten();

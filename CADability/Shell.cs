@@ -2463,7 +2463,7 @@ namespace CADability.GeoObject
         /// <summary>
         /// The axes of the rotationally symmetric parts of this shell (cylindrical holes, bosses, fillets etc.): for each
         /// group of connected faces on a surface of revolution an invisible <see cref="Line"/> along the axis of that surface,
-        /// a little longer than the faces. The user data "CADability.AxisOf" of each line holds the face it was derived from.
+        /// a little longer than the faces. The user data "CADability.AxisOf" of each line holds the faces it was derived from (a Face[]).
         /// The lines are computed on first access and cached; the context menu uses them to show the axes, the parametric
         /// actions as reference objects.
         /// </summary>

@@ -84,9 +84,12 @@ namespace CADability
         public Shell[] Read(Stream stream)
         {
             long startPosition = stream.Position;
-            byte[] head = new byte[5];
-            if (stream.Read(head, 0, 5) != 5) throw new ApplicationException("cannot read from stream");
-            isASCII = head[0] == 's' && head[1] == 'o' && head[2] == 'l' && head[3] == 'i' && head[4] == 'd';
+            byte[] head = new byte[8];
+            int headLength = stream.Read(head, 0, 8);
+            if (headLength < 5) throw new ApplicationException("cannot read from stream");
+            // an ASCII file may start with a UTF-8 byte order mark (the StreamReader in ReadMesh skips it)
+            int s = (headLength >= 8 && head[0] == 0xEF && head[1] == 0xBB && head[2] == 0xBF) ? 3 : 0;
+            isASCII = head[s] == 's' && head[s + 1] == 'o' && head[s + 2] == 'l' && head[s + 3] == 'i' && head[s + 4] == 'd';
             stream.Position = startPosition;
             StlTriangleMesh mesh = ReadMesh(stream);
             if (mesh.TriangleCount == 0 && isASCII)

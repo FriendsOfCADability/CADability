@@ -9556,9 +9556,9 @@ namespace CADability.GeoObject
         }
         internal void IntersectAndPosition(Edge edg, out GeoPoint[] ip, out GeoPoint2D[] uvOnFace, out double[] uOnCurve3D, out Border.Position[] position, double prec = 0.0)
         {
-#if DEBUG
-            DebugShowEdgeIntersection(edg);
-#endif
+            // DebugShowEdgeIntersection(edg) is a place for a breakpoint, not to be called always: it triangulates the
+            // face (changing its state compared to a release build) and threw a PlaneException for the degenerate
+            // triangles at the pole of a sphere
             if (prec == 0.0) prec = Precision.eps;
             RawEdgeIntersection(surface, GetUVBounds(), Domain, edg.Curve3D, prec, out GeoPoint[] ips, out GeoPoint2D[] uvOnFaces, out double[] uOnCurve3Ds);
             ClassifyEdgeIntersections(ips, uvOnFaces, uOnCurve3Ds, prec, out ip, out uvOnFace, out uOnCurve3D, out position, edg.Curve3D.Length);

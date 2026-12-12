@@ -2564,6 +2564,14 @@ namespace CADability.GeoObject
             // Two surfaces which are rotationally symmetric about the same axis intersect in circles, and those
             // are found in one meridian section. This covers cylinder, cone, torus, surfaces of revolution and a
             // sphere centered on the axis in one place; it returns null when there is no common axis.
+            if (other is SphericalSurface commonAxisSphere && commonAxisSphere.IsRealSphere && Surfaces.GetCommonAxis(this, other, out Axis _))
+            {   // a sphere whose center is on the axis: the sphere splits the circles at its seam, its bounds and the seeds
+                // (SphericalSurface.CircleIntersection). The full circles of IntersectOnCommonAxis were split later at the
+                // seeds only, and a part crossing the seam got the 2d curve of the other part (master).
+                IDualSurfaceCurve[] fromSphere = other.GetDualSurfaceCurves(otherBounds, this, thisBounds, seeds, null);
+                for (int i = 0; i < fromSphere.Length; i++) fromSphere[i].SwapSurfaces();
+                return fromSphere;
+            }
             IDualSurfaceCurve[] onCommonAxis = Surfaces.IntersectOnCommonAxis(this, thisBounds, other, otherBounds);
             if (onCommonAxis != null) return onCommonAxis;
             if (other is ToroidalSurface)

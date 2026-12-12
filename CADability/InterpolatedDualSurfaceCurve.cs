@@ -1441,11 +1441,70 @@ namespace CADability
         /// plane perpendicular to the approximating spline at <paramref name="position"/> (which is smooth), starting from the
         /// neighbouring known points, so it is smooth as soon as the spline exists. This method only makes sure of that.
         /// </para>
+        /// <para>
+        /// ApproximatePosition starts from the neighbouring known points, so which point of the normal plane it finds depends
+        /// on the points computed before; where the curve turns sharply (crossing cylinders of almost equal radius) the plane
+        /// meets the curve more than once and the volume integrated along the curve was 2e-4 off. As on master (#459), the
+        /// point is therefore taken by Newton's method on that plane, starting at the point of the spline, and only accepted
+        /// when it is within the distance of the neighbouring base points; otherwise the result of ApproximatePosition is
+        /// returned. The result is not cached.
+        /// </para>
         /// </summary>
         internal void SmoothPosition(double position, out GeoPoint2D uv1, out GeoPoint2D uv2)
         {
-            _ = ApproxBSpline; // the exact points are calculated in the normal planes of this spline, so it must exist
-            ApproximatePosition(position, out uv1, out uv2, out GeoPoint _);
+            BSpline spline = ApproxBSpline; // the exact points are calculated in the normal planes of this spline, so it must exist
+            ApproximatePosition(position, out uv1, out uv2, out GeoPoint _); // the period for the result below
+            if (spline == null || isTangential || position <= 0.0 || position >= 1.0) return;
+            double[] fractions = ChordFractions();
+            int ind = 0;
+            while (ind < fractions.Length - 2 && fractions[ind + 1] <= position) ++ind;
+            if (ind + 1 >= basePoints.Length) return;
+            double chord = basePoints[ind].p3d | basePoints[ind + 1].p3d;
+            GeoPoint onPlane = (spline as ICurve).PointAt(position);
+            Plane pln;
+            try { pln = new Plane(onPlane, (spline as ICurve).DirectionAt(position)); }
+            catch (PlaneException) { return; }
+            GeoPoint2D s1 = NearestPeriod(surface1, surface1.PositionOf(onPlane), uv1);
+            GeoPoint2D s2 = NearestPeriod(surface2, surface2.PositionOf(onPlane), uv2);
+            GeoPoint p1 = surface1.PointAt(s1), p2 = surface2.PointAt(s2);
+            double tolerance = Math.Max(chord, Precision.eps) * 1e-12;
+            bool converged = false;
+            for (int i = 0; i < 32 && !converged; i++)
+            {   // the tangent planes of both surfaces at p1 and p2 and the plane pln meet in one point
+                GeoVector du1 = surface1.UDirection(s1), dv1 = surface1.VDirection(s1);
+                GeoVector du2 = surface2.UDirection(s2), dv2 = surface2.VDirection(s2);
+                GeoVector du3 = pln.DirectionX, dv3 = pln.DirectionY;
+                Matrix m = DenseMatrix.OfArray(new double[,]
+                {
+                    {du1.x,dv1.x,0,0,du3.x,dv3.x},
+                    {du1.y,dv1.y,0,0,du3.y,dv3.y},
+                    {du1.z,dv1.z,0,0,du3.z,dv3.z},
+                    {0,0,du2.x,dv2.x,du3.x,dv3.x},
+                    {0,0,du2.y,dv2.y,du3.y,dv3.y},
+                    {0,0,du2.z,dv2.z,du3.z,dv3.z},
+                });
+                Matrix sol = (Matrix)m.Solve(DenseMatrix.OfArray(new double[,] { { onPlane.x - p1.x }, { onPlane.y - p1.y }, { onPlane.z - p1.z },
+                    { onPlane.x - p2.x }, { onPlane.y - p2.y }, { onPlane.z - p2.z } }));
+                if (!sol.IsValid()) return;
+                s1 = new GeoPoint2D(s1.x + sol[0, 0], s1.y + sol[1, 0]);
+                s2 = new GeoPoint2D(s2.x + sol[2, 0], s2.y + sol[3, 0]);
+                GeoPoint q1 = surface1.PointAt(s1), q2 = surface2.PointAt(s2);
+                if (!q1.IsValid || !q2.IsValid) return;
+                converged = (q1 | p1) < tolerance && (q2 | p2) < tolerance;
+                p1 = q1;
+                p2 = q2;
+            }
+            if (!converged || (p1 | p2) > Precision.eps || Math.Abs(pln.Distance(p1)) > Precision.eps) return;
+            if ((p1 | onPlane) > chord || (p1 | basePoints[ind].p3d) > 2 * chord || (p1 | basePoints[ind + 1].p3d) > 2 * chord) return;
+            uv1 = NearestPeriod(surface1, s1, uv1);
+            uv2 = NearestPeriod(surface2, s2, uv2);
+        }
+        /// <summary><paramref name="uv"/> moved by whole periods of <paramref name="surface"/> as close as possible to <paramref name="near"/>.</summary>
+        private static GeoPoint2D NearestPeriod(ISurface surface, GeoPoint2D uv, GeoPoint2D near)
+        {
+            if (surface.IsUPeriodic) uv.x += surface.UPeriod * Math.Round((near.x - uv.x) / surface.UPeriod);
+            if (surface.IsVPeriodic) uv.y += surface.VPeriod * Math.Round((near.y - uv.y) / surface.VPeriod);
+            return uv;
         }
         /// <summary>
         /// The positions of the inner base points on this curve (estimated by <see cref="ChordFractions"/>), sorted. Breaks for

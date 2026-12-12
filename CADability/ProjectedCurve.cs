@@ -67,6 +67,7 @@ namespace CADability
         private int debugCount; // to identify instance when debugging
 #endif
         private BSpline2D approxBSpline2D = null;
+        private double approxPrecision; // the precision in uv approxBSpline2D was made with, see UvPrecision
         public BSpline2D ApproxBSpline2D
         {
             get
@@ -74,6 +75,7 @@ namespace CADability
                 if (approxBSpline2D == null)
                 {
                     double prec = UvPrecision();
+                    approxPrecision = prec;
                     if (ofIntersection) approxBSpline2D = ApproximateCurveOfIntersection(prec);
                     else
                     {
@@ -530,9 +532,31 @@ namespace CADability
             if (surface.IsVPeriodic) res.y += Math.Round((near.y - res.y) / surface.VPeriod) * surface.VPeriod;
             return res;
         }
+        /// <summary>
+        /// The point at <paramref name="Position"/>. For a curve of an intersection this is the point of the approximation,
+        /// which keeps the curves on both surfaces in step. For the other projected curves it is the exact projection of the
+        /// 3d curve, in the period of the approximation (master #525): the approximation is a few 1e-8 off, and a point at a
+        /// position found by <see cref="PositionOf(GeoPoint2D)"/> has to be on the 3d curve, e.g. a vertex where the boolean
+        /// operation trims an edge. Where the exact projection is not close to the approximation - at a pole, where the
+        /// parameter of the point is arbitrary - the approximation is returned.
+        /// </summary>
         public override GeoPoint2D PointAt(double Position)
         {
-            return ApproxBSpline2D.PointAt(Position); // it is synchronous with parameters too!
+            GeoPoint2D approx = ApproxBSpline2D.PointAt(Position); // it is synchronous with parameters too!
+            if (ofIntersection || curve3D == null || surface == null) return approx;
+            try
+            {
+                GeoPoint2D uv = surface.PositionOf(curve3D.PointAt(Get3dParameter(Position)));
+                if (!uv.IsValid) return approx;
+                MoveNextTo(ref uv, approx);
+                double tolerance = Math.Max(100 * approxPrecision, 1e-9);
+                if (Math.Abs(uv.x - approx.x) < tolerance && Math.Abs(uv.y - approx.y) < tolerance) return uv;
+            }
+            catch (Exception e)
+            {
+                if (e is System.Threading.ThreadAbortException) throw;
+            }
+            return approx;
         }
         /// <summary>
         /// The position of <paramref name="p"/> on this curve, found on the 3d curve: on a periodic surface a point may

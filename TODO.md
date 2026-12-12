@@ -524,13 +524,20 @@ two new limitations are a sphere touching the bottom of a box from inside within
   got closed edges from `CombineConnectedFaces` again (master combines two halves of a circle into one edge, ShapeIt's
   boolean operation cannot handle that; now only `BRepOperation` and the parametrics get them), and two 20-fold slowdowns
   from master's exact arc lengths (`ProjectedCurve.Length`, `InterpolatedDualSurfaceCurve.ApproximateLength`). Open:
-  - master's `BRepOperation` regressed by the merge on DifferenceBug2, DifferenceBug7, DifferenceTest4 and UniteBug10
-    (master 3f59b15 gives the baseline volume): tangential circles of coaxial cones and of a cylinder touching a torus
-    come out duplicated or on the wrong face, so the ShapeIt intersection code that `BRepOperation` calls now does not
-    respect the face bounds the way master's did. Nine more boolean cases fail with master's engine as before the merge.
-  - ShapeIt's `BooleanOperation` no longer reproduces UniteBug1 (+5.2e-4 volume, euler 2 instead of 1, maybe better),
-    ChamferBug2 (-0.12 % volume), DifferenceTest3 (exception) and DifferenceTest4 (no shell); the last three may come
-    from the conversion of the files to the 1.9.2 format, ShapeIt itself cannot read the converted NURBS files.
+  - [x] master's `BRepOperation` regressed by the merge on DifferenceBug2, DifferenceBug7, DifferenceTest4 and UniteBug10;
+    fixed 2026-12-12. ShapeIt's surfaces intersect coaxial surfaces in full circles (`Surfaces.IntersectOnCommonAxis`),
+    `Surfaces.Intersect` splits them at the intersection points, and `BRepOperation` made edges of both halves:
+    it now drops a trimmed part whose middle is outside of a face, as `BooleanOperation` does (also fixes DifferenceBug18,
+    which master never did). A line touching a torus in exactly one point (master found two) was dropped as a grazing
+    contact across a vertex, because the edge lies in a face overlapping the other shell all the way to the vertex:
+    `DropGrazingIntersections` no longer takes such an edge for a grazing contact. A clone of a `NurbsSurface` took over
+    the `ParallelepipedHull` of the original built for a provisional domain (a single point while a face without stored
+    domain is read): it now takes it over only when it covers the extent it needs (also a ShapeIt bug).
+  - [x] The six cases marked "MasterUnstable" (UniteBug8, 17, 20, 24, 25, 27) are not unstable: the same result alone,
+    repeated, after other cases and in repeated full runs, before and after the merge. They are master's limitations
+    ("MasterStatus": "KnownFail"), UniteBug17 and UniteBug20 give what master 3f59b15 gave again.
+  - ShapeIt's `BooleanOperation` no longer reproduces UniteBug1 (+5.2e-4 volume, euler 2 instead of 1, maybe better)
+    and ChamferBug2 (-0.12 % volume). DifferenceTest3 and DifferenceTest4 pass again since the `NurbsSurface` hull fix.
 - [ ] Minor: an intersection 2d curve moved by a period or trimmed reaches 1.9.2 as a plain projection, a plane
   projection with a non-isometric modification as a BSpline2D; the binary (BinaryFormatter) writer does not
   substitute. `Shell.GetOffset` of ruled solids and solids of revolution returns nothing or takes minutes.

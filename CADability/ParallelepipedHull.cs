@@ -1588,7 +1588,11 @@ namespace CADability.GeoObject
             if (cubes.Length == 0)
             {
                 double size = octtree.Extend.Size / 10000;
-                while (cubes.Length == 0)
+                if (!(size > 0.0)) size = Precision.eps; // a hull of a surface degenerated to a point has an extent of size 0
+                // The search box grows until it contains a cube. It can only fail to do so, when there are no cubes at all
+                // (or the extent is invalid), then the doubling would never end: give up when the box is far beyond the tree.
+                double maxSize = Math.Max((octtree.Extend.GetCenter() | p3d) + octtree.Extend.Size, size) * 4.0;
+                while (cubes.Length == 0 && size < maxSize)
                 {
                     cubes = octtree.GetObjectsFromBox(new BoundingCube(p3d, size));
                     size *= 2.0;

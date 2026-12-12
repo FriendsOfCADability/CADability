@@ -501,19 +501,28 @@ two new limitations are a sphere touching the bottom of a box from inside within
 `Face.AddCurveEndsOnSurface` counts as touching). New: `Shell.RoundEdges` for cylinder and concave edges,
 `ChamferEdges`, `PushPull`, `MakeHollow` give the exact volumes in all cases measured (master returned null).
 
-- [ ] Before a release: release notes with the binary breaks - the public nested class
-  `InterpolatedDualSurfaceCurve.ProjectedCurve` is gone (one `ProjectedCurve`), `ISurface` got `Domain`,
-  `HasDomain`, `IsCurveOnSurface`, `IDualSurfaceCurve` got `Trim(GeoPoint, GeoPoint)` and `Reverse()` (external
-  implementers must add them), `Plane.Intersect(point, dir)` returns `GeoPoint.Invalid` instead of throwing, new public
-  API (`ImportSTL.RecognizeSurfaces`, `SurfaceExtension`, `Shell` extensions, swept surfaces, ...). A minor version.
-- [ ] Decide: BSpline is now written as JSON with ShapeIt's properties; CADability 1.9.x probably cannot read
-  BSplines from files written by the merged version. Keep, or write master's format.
-- [ ] Decide: `Make3D.MakeSphere` stays master's (two half spheres with poles); ShapeIt's has no poles.
-  `RoundEdges` builds ShapeIt's sphere itself (`Face.MakeNonPolarSphere`).
-- [ ] Not taken over: ShapeIt's `System.Drawing` removal (needed for WebAssembly/Avalonia; a major version), the
-  single part STEP export and product structure of the import, `CDTriangulation` for display, the ShapeIt
-  application and its tests (RPC, BRep runner). ShapeIt's BRep regression cases (`tests/CADability.Tests/Files/BRep`)
-  have no runner in this repository yet.
+- [ ] Before a release (1.10.0, first as a preview tested with an application): release notes. Breaking for
+  implementers of interfaces: `ISurface` got `Domain`, `HasDomain`, `IsCurveOnSurface`, `IDualSurfaceCurve` got
+  `Trim(GeoPoint, GeoPoint)` and `Reverse()`. `InterpolatedDualSurfaceCurve.ProjectedCurve` is kept as an
+  `[Obsolete]` subclass of the one `ProjectedCurve`. New API: `Shell.RoundEdges`/`ChamferEdges`/`PushPull`/
+  `MakeHollow`, `Make3D.MakeSphereWithoutPoles`, `ImportSTL.Read(Stream)`, the swept surfaces, ...
+- [x] Decided 2026-12-12: files stay exchangeable with 1.9.x in both directions, ShapeIt's file format is not read.
+  Every type known to 1.9.2 is written in its format (BSpline, ProjectedCurve, NurbsSurface, RuledSurface,
+  OffsetSurface, ... are ISerializable-only again; intersection 2d curves are written as the nested class);
+  reading 1.9.2 files keeps the stored uv periods of intersection curves (they came back a period off). Test files
+  written by ShapeIt were converted once. `FileFormatCompatibilityTests` and `Files/Compat192` check both directions.
+- [ ] Found with it: CADability 1.9.2 misreads its own files with a surface of revolution from a BSpline profile
+  (942.35 instead of 3529.23) and hangs on such a solid minus a box. Needs a fix in 1.9.x if files are exchanged.
+- [x] Decided 2026-12-12: `Make3D.MakeSphere` stays (two half spheres with poles); `Make3D.MakeSphereWithoutPoles`
+  is ShapeIt's sphere, used by `RoundEdges`. `Plane.Intersect` throws for a parallel line as in 1.9. The STL surface
+  recognition of ShapeIt is internal and off by default (30 to 60 times slower).
+- [ ] Not taken over: ShapeIt's `System.Drawing` removal (needed for WebAssembly/Avalonia; for 2.0), the single
+  part STEP export and product structure of the import, `CDTriangulation` for display, the ShapeIt application and
+  its tests (RPC, BRep runner). ShapeIt's BRep regression cases (`tests/CADability.Tests/Files/BRep`) have no
+  runner in this repository yet.
+- [ ] Minor: an intersection 2d curve moved by a period or trimmed reaches 1.9.2 as a plain projection, a plane
+  projection with a non-isometric modification as a BSpline2D; the binary (BinaryFormatter) writer does not
+  substitute. `Shell.GetOffset` of ruled solids and solids of revolution returns nothing or takes minutes.
 
 ## Documentation
 

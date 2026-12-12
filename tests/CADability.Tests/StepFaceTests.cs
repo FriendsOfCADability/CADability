@@ -75,8 +75,10 @@ namespace CADability.Tests
         }
 
         /// <summary>
-        /// A pin (radius 0.4, an oblique cylinder like a wire of the battery holder in the FreeCAD library) whose mantle is a
-        /// SURFACE_OF_LINEAR_EXTRUSION of a circle with a seam edge, closed by two planar discs. The periodic face is split
+        /// A pin (radius 0.4, the circle in the plane z = 0 around (0, 10, 0), extruded 4.5 along the slightly inclined
+        /// direction (0.02, 0, 1)) whose mantle is a SURFACE_OF_LINEAR_EXTRUSION of the circle with a seam edge, closed by
+        /// two planar discs. The file is written by hand for this test; the case was found with a wire of the battery holder
+        /// in the FreeCAD library. The periodic face is split
         /// into two halves; the 2d curve of a reversed half circle ending at the seam was moved by a whole period, because
         /// reversing its 3d curve (which the ProjectedCurve shares) left the anchor of the ProjectedCurve at the point of the
         /// other end. The moves to bring it into the period then jumped by two periods and the face was not imported.
@@ -89,7 +91,7 @@ namespace CADability.Tests
             Assert.AreEqual(0, import.Problems.Count, "import problems: " + string.Join("; ", import.Problems.Select(p => $"#{p.Key} {p.Value}")));
             Solid solid = imported.OfType<Solid>().Single();
             Assert.AreEqual(0, solid.Shells[0].OpenEdgesExceptPoles.Length, "closed");
-            Assert.AreEqual(Math.PI * 0.4 * 0.4 * 4.55379160996, solid.Volume(1e-4), 1e-3, "the volume of the oblique cylinder");
+            Assert.AreEqual(Math.PI * 0.4 * 0.4 * 4.5 / Math.Sqrt(1.0004), solid.Volume(1e-4), 1e-3, "the volume of the oblique cylinder");
         }
     }
 }

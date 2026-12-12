@@ -1560,13 +1560,41 @@ namespace CADability
         {   // FindSnapPoint uses this
             return (ApproxBSpline as ICurve).PositionOf(p, pl);
         }
+        // the length of the curve, valid as long as approxBSpline is the spline it was measured with
+        private double cachedLength = double.NaN;
+        private BSpline lengthOfSpline;
+        /// <summary>
+        /// The arc length of the intersection curve itself, measured from its exact points (on both surfaces), not the
+        /// length of the approximating spline: that one depends on the base points, so the parts of a split curve, each
+        /// with its own spline, did not add up to the length of the whole curve (about 1e-8 relative). The exact points
+        /// are found in the planes perpendicular to the approximating spline, which is a smooth parametrization.
+        /// </summary>
         public override double Length
         {
             get
-            {   // The approximating spline is what PointAt and DirectionAt return, and its length is the integrated
-                // arc length. The chord sum of the base points is up to a few 1e-3 too short.
+            {
+                BSpline spline = ApproxBSpline;
+                if (spline != null && ReferenceEquals(spline, lengthOfSpline) && !double.IsNaN(cachedLength)) return cachedLength;
                 try
                 {
+                    double l = ArcLength.FromPoints(pos =>
+                    {
+                        ApproximatePosition(pos, out GeoPoint2D _, out GeoPoint2D _, out GeoPoint p);
+                        return p;
+                    }, 0.0, 1.0, SmoothSegmentBreaks);
+                    if (l > 0.0 && !double.IsNaN(l) && !double.IsInfinity(l))
+                    {
+                        cachedLength = l;
+                        lengthOfSpline = approxBSpline;
+                        return l;
+                    }
+                }
+                catch (Exception e)
+                {
+                    if (e is System.Threading.ThreadAbortException) throw;
+                }
+                try
+                {   // the approximating spline is what PointAt and DirectionAt return
                     double l = (ApproxBSpline as ICurve).Length;
                     if (l > 0.0 && !double.IsNaN(l) && !double.IsInfinity(l)) return l;
                 }

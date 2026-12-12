@@ -1,0 +1,1160 @@
+{
+  "Description": "feature.chamfer (distance 3) at vertices where convex and concave edges meet. A boss 20x10x10 on a 40x30x20 base: bossFoot chamfers the four concave foot edges. bossFootAndVertical selects the foot, the four vertical and the four top edges of the boss (the selection box reaches z=30.5), lTopAndConcave the six top edges of an L shaped prism and its concave vertical edge, lAllEdges every edge of the L - these three are mixed selections. Two step versions: bossVerticalThenFoot chamfers the four vertical boss edges (bossVertical) and then the eight concave foot edges of the result; lTopThenConcave the six top edges of the L (lTop), then its concave edge; lConvexThenConcave all convex edges of the L (lConvex), then its concave edge. lApartMixed: one convex top edge (y=0) and the concave vertical edge of the L in one call, they share no vertex. Since 2026-09-30 a feature.chamfer / feature.fillet call is rejected when a selected convex and a selected concave edge meet in a common vertex (BlendEdges.CheckSelection): blending one kind first changes or removes the edges of the other kind, so the result would depend on an order the selection does not state. The same bodies are then built in two steps, convex edges first, then the concave edges of the result selected with isConvex=false. lApartMixed selects a convex top edge and the concave vertical edge of an L, which do not touch: that stays allowed. Since 2026-10-04 such selections are blended in stages (BlendEdges.PlanStages): at a vertex of three faces with two edges of one kind and one odd edge of the other kind, the odd edge is blended first; then the two other edges together with the new bridge edges between their common face and the first blend, a tangent chain of one kind. bossFootAndVertical (call id 10): convex group (vertical and top edges of the boss) first, then the foot; lTopAndConcave (15) and lAllEdges (20): the concave vertical edge first, then the convex edges. bossOnePair: one vertical boss edge (10,10) and only one of the two foot edges at its lower end (y=10); lOnePair: the concave vertical edge of the L and only one of the two top edges at its upper end (y=10). The odd edge is blended first, there is no bridge: the pair edge ends at the first blend.",
+  "Expected": "bossFoot: ChamferEdges sweeps the chamfer triangle around the convex boss corners (a quarter cone each, consistent with the rolling ball fillet), by Pappus each corner adds (pi/2) * 4.5 * 1: 26000 + 270 + 9 pi = 26298.274334 (the classical miter would give 26306). bossVerticalThenFoot: the vertical chamfers remove 4 * 4.5 * 10 = 180, the foot ring runs along the octagon of perimeter 36 + 12 sqrt(2) and sweeps 45 degrees at each of its 8 corners: 26000 - 180 + 4.5 (36 + 12 sqrt(2)) + 9 pi = 26086.641866, 8 cones. lApartMixed: 12000 - 4.5*40 + 4.5*20 = 11910, 10 planes. lTop = 12000 - (630 - 5*9 + (pi/2)*4.5) = 11407.931417 (five mitred corners, a quarter cone at the reflex corner), lConvex = 12000 - (1710 - 10*20.25 + 2*(pi/2)*4.5) = 10478.362833. The concave edge of lTop runs from z=0 to the cone apex at z=17, the one of lConvex from z=3 to z=17. Where the concave chamfer ends at a cone apex, several faces end there (two chamfer planes and the cone). Since 2026-10-04 the chamfer then ends flush with its own two faces: it is cut by the plane spanned by the two edges which continue the walls at the vertex, here the horizontal plane through the apex (z=17 at the top, z=3 at the bottom), a horizontal end triangle. (A roof made of both chamfer planes, the earlier expectation, leaves small triangles of the walls uncovered.) lTopThenConcave = lTop + 4.5 * 17 = 11484.431417 (the lower end at the floor is an ordinary dead end), lConvexThenConcave = lConvex + 4.5 * 14 = 10541.362833. Mixed selections (blended in stages), T = 6.75 the common volume of three chamfer wedges at a box corner: bossFootAndVertical = bossVerticalThenFoot minus the top edges of the boss with three edge corners: 26086.641866 - (4.5*60 - 4 (27 - T)) = 25897.641866. lTopAndConcave: concave chamfer first (12090), then the top loop with a 3 sqrt(2) bridge, five mitred corners and two 45 degree cones at the two reflex corners of the bridge: 12090 - (4.5 (134 + 3 sqrt(2)) - 45 + 2 (pi/4) 4.5) = 11505.839533. lAllEdges: concave chamfer first, then top and bottom loop and the five convex vertical edges: 12090 - (4.5 (2 (134 + 3 sqrt(2)) + 100) - 10 (27 - T) + 4 (pi/4) 4.5) = 10584.179067. bossOnePair: vertical chamfer -45, the foot chamfer runs from x=13 to x=30 (+76.5) and its end at x=13 is cut by the vertical chamfer plane x+y=23, which takes 4.5 more: 26027. lOnePair: concave chamfer +90, top chamfer from x=13 to x=40 (-121.5), its end cut by the concave chamfer plane leaves 4.5 more: 11973.",
+  "CaseStatus": "Ok",
+  "Status": "OK (2026-10-04): all cases are exact. bossFoot, bossVerticalThenFoot and lApartMixed since 2026-09-30. lTopThenConcave and lConvexThenConcave since 2026-10-04: the concave chamfer ends flush with a horizontal triangle at the cone apex instead of being cut by only one of the two chamfer planes (BlendEdges.createDeadEndExtension: with several ending faces the cutter is trimmed by the plane of the two edges which continue its faces; faces which touch the vertex only with a singular point, the cone apex, are ignored). The three mixed selections bossFootAndVertical, lTopAndConcave and lAllEdges are blended in stages. bossOnePair and lOnePair: only one pair edge selected.",
+  "History": "2026-09-28: written as part of the feature.fillet / feature.chamfer corpus, from simple edges up to vertices where several rounded or chamfered edges meet. 2026-09-30: mixed convex/concave selections are rejected now; the old mixed results replaced by two step versions and lApartMixed. 2026-10-04: mixed selections are blended in stages again (odd edge first), with exact results. 2026-10-04: bossOnePair and lOnePair added, mixed vertices where only one of the two pair edges is selected. 2026-10-04: a concave chamfer ending at a cone apex ends flush (horizontal) instead of being cut by the chamfer planes; case Ok.",
+  "Repeat": 2,
+  "Verify": [
+    "bossFoot",
+    "bossVerticalThenFoot",
+    "lTopThenConcave",
+    "lConvexThenConcave",
+    "lApartMixed",
+    "bossFootAndVertical",
+    "lTopAndConcave",
+    "lAllEdges",
+    "bossOnePair",
+    "lOnePair"
+  ],
+  "Baseline": {
+    "bossFoot": {
+      "verified": "2026-09-28: exact to 1e-11 against 26000 + 60*4.5 + 2 pi*4.5 = 26298.274334: like the fillet the chamfer is swept around each convex boss corner (a cone quarter) instead of meeting in a miter (26306).",
+      "consistent": "true",
+      "faces": "19",
+      "edges": "40",
+      "poleVertices": "4",
+      "vertices": "24",
+      "holeLoops": "1",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "26298.2743339",
+      "area": "5706.27005379",
+      "edgeLength": "620.790681418",
+      "extent": "0, 0, 0, 40, 30, 30",
+      "surfaces": "ConicalSurface:4 PlaneSurface:15"
+    },
+    "bossFootAndVertical": {
+      "verified": "2026-10-04: exact against 25897.641866 (see Expected): 8 cones along the foot ring.",
+      "consistent": "true",
+      "faces": "35",
+      "edges": "80",
+      "poleVertices": "8",
+      "vertices": "48",
+      "holeLoops": "1",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "25897.6418663",
+      "area": "5554.33607097",
+      "edgeLength": "687.849846949",
+      "extent": "0, 0, 0, 40, 30, 30",
+      "surfaces": "ConicalSurface:8 PlaneSurface:27"
+    },
+    "bossOnePair": {
+      "verified": "2026-10-04: exact against 26027: the foot chamfer ends obliquely at the vertical chamfer plane.",
+      "consistent": "true",
+      "faces": "13",
+      "edges": "30",
+      "poleVertices": "0",
+      "vertices": "20",
+      "holeLoops": "1",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "26027",
+      "area": "5761.55129855",
+      "edgeLength": "551.166715171",
+      "extent": "0, 0, 0, 40, 30, 30",
+      "surfaces": "PlaneSurface:13"
+    },
+    "bossVerticalThenFoot": {
+      "verified": "2026-09-30: exact against 26000 - 180 + 4.5 (36 + 12 sqrt(2)) + 9 pi = 26086.641866, 8 cones of 45 degrees, 31 faces.",
+      "consistent": "true",
+      "faces": "31",
+      "edges": "68",
+      "poleVertices": "8",
+      "vertices": "40",
+      "holeLoops": "1",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "26086.6418663",
+      "area": "5648.32892829",
+      "edgeLength": "661.643495161",
+      "extent": "0, 0, 0, 40, 30, 30",
+      "surfaces": "ConicalSurface:8 PlaneSurface:23"
+    },
+    "lAllEdges": {
+      "verified": "2026-10-04: exact against 10584.179067 (see Expected).",
+      "consistent": "true",
+      "faces": "32",
+      "edges": "82",
+      "poleVertices": "4",
+      "vertices": "52",
+      "holeLoops": "0",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "10584.1790669",
+      "area": "3301.71045826",
+      "edgeLength": "722.278752547",
+      "extent": "-1.55431223448E-15, -4.88498130835E-15, -3.99680288865E-15, 40, 30, 20",
+      "surfaces": "ConicalSurface:4 PlaneSurface:28"
+    },
+    "lApartMixed": {
+      "verified": "2026-09-30: exact against 11910, 10 planes: the two chamfers do not interact.",
+      "consistent": "true",
+      "faces": "10",
+      "edges": "24",
+      "poleVertices": "0",
+      "vertices": "16",
+      "holeLoops": "0",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "11910",
+      "area": "3894.55844123",
+      "edgeLength": "452.970562748",
+      "extent": "0, -1.90125692967E-15, 0, 40, 30, 20",
+      "surfaces": "PlaneSurface:10"
+    },
+    "lConvexThenConcave": {
+      "verified": "2026-10-04: exact against lConvex + 4.5 * 14 = 10541.362833: horizontal end triangles at both cone apexes (z=3 and z=17).",
+      "consistent": "true",
+      "faces": "30",
+      "edges": "78",
+      "poleVertices": "2",
+      "vertices": "50",
+      "holeLoops": "0",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "10541.3628331",
+      "area": "3306.07799063",
+      "edgeLength": "720.822908424",
+      "extent": "-1.55431223448E-15, -3.33066907388E-15, -3.39311911901E-15, 40, 30, 20",
+      "surfaces": "ConicalSurface:2 PlaneSurface:28"
+    },
+    "lOnePair": {
+      "verified": "2026-10-04: exact against 11973: the top chamfer ends obliquely at the concave chamfer plane.",
+      "consistent": "true",
+      "faces": "10",
+      "edges": "24",
+      "poleVertices": "0",
+      "vertices": "16",
+      "holeLoops": "0",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "11973",
+      "area": "3926.40411229",
+      "edgeLength": "445.166715171",
+      "extent": "0, 0, 0, 40, 30, 20",
+      "surfaces": "PlaneSurface:10"
+    },
+    "lTopAndConcave": {
+      "verified": "2026-10-04: exact against 11505.839533 (see Expected): two 45 degree cones at the ends of the bridge.",
+      "consistent": "true",
+      "faces": "18",
+      "edges": "39",
+      "poleVertices": "2",
+      "vertices": "23",
+      "holeLoops": "0",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "11505.8395334",
+      "area": "3715.19911453",
+      "edgeLength": "551.391635904",
+      "extent": "-2.6645352591E-15, -3.99680288865E-15, 0, 40, 30, 20",
+      "surfaces": "ConicalSurface:2 PlaneSurface:16"
+    },
+    "lTopThenConcave": {
+      "verified": "2026-10-04: exact against lTop + 4.5 * 17 = 11484.431417: the concave chamfer ends at the floor and with a horizontal triangle at the cone apex z=17.",
+      "consistent": "true",
+      "faces": "17",
+      "edges": "37",
+      "poleVertices": "1",
+      "vertices": "22",
+      "holeLoops": "0",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "11484.4314165",
+      "area": "3717.38288071",
+      "edgeLength": "550.663713842",
+      "extent": "-1.31492039479E-15, -4.94743135349E-15, 0, 40, 30, 20",
+      "surfaces": "ConicalSurface:1 PlaneSurface:16"
+    }
+  },
+  "RPCCalls": [
+    {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "method": "solid.box",
+      "params": {
+        "name": "boss1Base",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "sizeX": 40,
+        "sizeY": 30,
+        "sizeZ": 20
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "method": "solid.box",
+      "params": {
+        "name": "boss1Top",
+        "origin": [
+          10,
+          10,
+          20
+        ],
+        "sizeX": 20,
+        "sizeY": 10,
+        "sizeZ": 10
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 3,
+      "method": "solid.boolean",
+      "params": {
+        "op": "union",
+        "a": "boss1Base",
+        "b": "boss1Top",
+        "name": "boss1",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 4,
+      "method": "workspace.select",
+      "params": {
+        "name": "foot1",
+        "selector": {
+          "query": {
+            "target": "edges",
+            "from": "boss1",
+            "filter": {
+              "inside": {
+                "xmin": 9,
+                "xmax": 31,
+                "ymin": 9,
+                "ymax": 21,
+                "zmin": 19.5,
+                "zmax": 20.5
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 5,
+      "method": "feature.chamfer",
+      "params": {
+        "solid": "boss1",
+        "edges": "foot1",
+        "distance": 3,
+        "name": "bossFoot",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 6,
+      "method": "solid.box",
+      "params": {
+        "name": "boss2Base",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "sizeX": 40,
+        "sizeY": 30,
+        "sizeZ": 20
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 7,
+      "method": "solid.box",
+      "params": {
+        "name": "boss2Top",
+        "origin": [
+          10,
+          10,
+          20
+        ],
+        "sizeX": 20,
+        "sizeY": 10,
+        "sizeZ": 10
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 8,
+      "method": "solid.boolean",
+      "params": {
+        "op": "union",
+        "a": "boss2Base",
+        "b": "boss2Top",
+        "name": "boss2",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 9,
+      "method": "workspace.select",
+      "params": {
+        "name": "fv2",
+        "selector": {
+          "query": {
+            "target": "edges",
+            "from": "boss2",
+            "filter": {
+              "inside": {
+                "xmin": 9,
+                "xmax": 31,
+                "ymin": 9,
+                "ymax": 21,
+                "zmin": 19.5,
+                "zmax": 30.5
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 10,
+      "method": "feature.chamfer",
+      "params": {
+        "solid": "boss2",
+        "edges": "fv2",
+        "distance": 3,
+        "name": "bossFootAndVertical",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 11,
+      "method": "solid.box",
+      "params": {
+        "name": "lShapeFoot",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "sizeX": 40,
+        "sizeY": 10,
+        "sizeZ": 20
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 12,
+      "method": "solid.box",
+      "params": {
+        "name": "lShapeArm",
+        "origin": [
+          0,
+          10,
+          0
+        ],
+        "sizeX": 10,
+        "sizeY": 20,
+        "sizeZ": 20
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 13,
+      "method": "solid.boolean",
+      "params": {
+        "op": "union",
+        "a": "lShapeFoot",
+        "b": "lShapeArm",
+        "name": "lShape",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 14,
+      "method": "workspace.select",
+      "params": {
+        "name": "lTop",
+        "selector": {
+          "op": "union",
+          "items": [
+            {
+              "query": {
+                "target": "edges",
+                "from": "lShape",
+                "filter": {
+                  "inside": {
+                    "xmin": -1,
+                    "xmax": 41,
+                    "ymin": -1,
+                    "ymax": 31,
+                    "zmin": 19,
+                    "zmax": 21
+                  }
+                }
+              }
+            },
+            {
+              "query": {
+                "target": "edges",
+                "from": "lShape",
+                "filter": {
+                  "inside": {
+                    "xmin": 9,
+                    "xmax": 11,
+                    "ymin": 9,
+                    "ymax": 11,
+                    "zmin": -1,
+                    "zmax": 21
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 15,
+      "method": "feature.chamfer",
+      "params": {
+        "solid": "lShape",
+        "edges": "lTop",
+        "distance": 3,
+        "name": "lTopAndConcave",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 16,
+      "method": "solid.box",
+      "params": {
+        "name": "lAllFoot",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "sizeX": 40,
+        "sizeY": 10,
+        "sizeZ": 20
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 17,
+      "method": "solid.box",
+      "params": {
+        "name": "lAllArm",
+        "origin": [
+          0,
+          10,
+          0
+        ],
+        "sizeX": 10,
+        "sizeY": 20,
+        "sizeZ": 20
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 18,
+      "method": "solid.boolean",
+      "params": {
+        "op": "union",
+        "a": "lAllFoot",
+        "b": "lAllArm",
+        "name": "lAll",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 19,
+      "method": "workspace.select",
+      "params": {
+        "name": "lAllSet",
+        "selector": {
+          "query": {
+            "target": "edges",
+            "from": "lAll"
+          }
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 20,
+      "method": "feature.chamfer",
+      "params": {
+        "solid": "lAll",
+        "edges": "lAllSet",
+        "distance": 3,
+        "name": "lAllEdges",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 21,
+      "method": "solid.box",
+      "params": {
+        "name": "boss3Base",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "sizeX": 40,
+        "sizeY": 30,
+        "sizeZ": 20
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 22,
+      "method": "solid.box",
+      "params": {
+        "name": "boss3Top",
+        "origin": [
+          10,
+          10,
+          20
+        ],
+        "sizeX": 20,
+        "sizeY": 10,
+        "sizeZ": 10
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 23,
+      "method": "solid.boolean",
+      "params": {
+        "op": "union",
+        "a": "boss3Base",
+        "b": "boss3Top",
+        "name": "boss3",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 24,
+      "method": "workspace.select",
+      "params": {
+        "name": "vert3",
+        "selector": {
+          "query": {
+            "target": "edges",
+            "from": "boss3",
+            "filter": {
+              "inside": {
+                "xmin": 9,
+                "xmax": 31,
+                "ymin": 9,
+                "ymax": 21,
+                "zmin": 19.5,
+                "zmax": 30.5
+              },
+              "boundingBox": {
+                "component": "zDiff",
+                "minValue": 9
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 25,
+      "method": "feature.chamfer",
+      "params": {
+        "solid": "boss3",
+        "edges": "vert3",
+        "distance": 3,
+        "name": "bossVertical",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 26,
+      "method": "workspace.select",
+      "params": {
+        "name": "foot3",
+        "selector": {
+          "query": {
+            "target": "edges",
+            "from": "bossVertical",
+            "filter": {
+              "inside": {
+                "xmin": 9,
+                "xmax": 31,
+                "ymin": 9,
+                "ymax": 21,
+                "zmin": 19.5,
+                "zmax": 20.5
+              },
+              "isConvex": false
+            }
+          }
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 27,
+      "method": "feature.chamfer",
+      "params": {
+        "solid": "bossVertical",
+        "edges": "foot3",
+        "distance": 3,
+        "name": "bossVerticalThenFoot",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 28,
+      "method": "solid.box",
+      "params": {
+        "name": "lTCFoot",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "sizeX": 40,
+        "sizeY": 10,
+        "sizeZ": 20
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 29,
+      "method": "solid.box",
+      "params": {
+        "name": "lTCArm",
+        "origin": [
+          0,
+          10,
+          0
+        ],
+        "sizeX": 10,
+        "sizeY": 20,
+        "sizeZ": 20
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 30,
+      "method": "solid.boolean",
+      "params": {
+        "op": "union",
+        "a": "lTCFoot",
+        "b": "lTCArm",
+        "name": "lTC",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 31,
+      "method": "workspace.select",
+      "params": {
+        "name": "lTCTop",
+        "selector": {
+          "query": {
+            "target": "edges",
+            "from": "lTC",
+            "filter": {
+              "inside": {
+                "xmin": -1,
+                "xmax": 41,
+                "ymin": -1,
+                "ymax": 31,
+                "zmin": 19,
+                "zmax": 21
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 32,
+      "method": "feature.chamfer",
+      "params": {
+        "solid": "lTC",
+        "edges": "lTCTop",
+        "distance": 3,
+        "name": "lTop",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 33,
+      "method": "workspace.select",
+      "params": {
+        "name": "lTopConcave",
+        "selector": {
+          "query": {
+            "target": "edges",
+            "from": "lTop",
+            "filter": {
+              "isConvex": false
+            }
+          }
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 34,
+      "method": "feature.chamfer",
+      "params": {
+        "solid": "lTop",
+        "edges": "lTopConcave",
+        "distance": 3,
+        "name": "lTopThenConcave",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 35,
+      "method": "solid.box",
+      "params": {
+        "name": "lACFoot",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "sizeX": 40,
+        "sizeY": 10,
+        "sizeZ": 20
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 36,
+      "method": "solid.box",
+      "params": {
+        "name": "lACArm",
+        "origin": [
+          0,
+          10,
+          0
+        ],
+        "sizeX": 10,
+        "sizeY": 20,
+        "sizeZ": 20
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 37,
+      "method": "solid.boolean",
+      "params": {
+        "op": "union",
+        "a": "lACFoot",
+        "b": "lACArm",
+        "name": "lAC",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 38,
+      "method": "workspace.select",
+      "params": {
+        "name": "lACConvex",
+        "selector": {
+          "query": {
+            "target": "edges",
+            "from": "lAC",
+            "filter": {
+              "isConvex": true
+            }
+          }
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 39,
+      "method": "feature.chamfer",
+      "params": {
+        "solid": "lAC",
+        "edges": "lACConvex",
+        "distance": 3,
+        "name": "lConvex",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 40,
+      "method": "workspace.select",
+      "params": {
+        "name": "lConvexConcave",
+        "selector": {
+          "query": {
+            "target": "edges",
+            "from": "lConvex",
+            "filter": {
+              "isConvex": false
+            }
+          }
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 41,
+      "method": "feature.chamfer",
+      "params": {
+        "solid": "lConvex",
+        "edges": "lConvexConcave",
+        "distance": 3,
+        "name": "lConvexThenConcave",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 42,
+      "method": "solid.box",
+      "params": {
+        "name": "lApFoot",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "sizeX": 40,
+        "sizeY": 10,
+        "sizeZ": 20
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 43,
+      "method": "solid.box",
+      "params": {
+        "name": "lApArm",
+        "origin": [
+          0,
+          10,
+          0
+        ],
+        "sizeX": 10,
+        "sizeY": 20,
+        "sizeZ": 20
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 44,
+      "method": "solid.boolean",
+      "params": {
+        "op": "union",
+        "a": "lApFoot",
+        "b": "lApArm",
+        "name": "lAp",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 45,
+      "method": "workspace.select",
+      "params": {
+        "name": "lApEdges",
+        "selector": {
+          "op": "union",
+          "items": [
+            {
+              "query": {
+                "target": "edges",
+                "from": "lAp",
+                "filter": {
+                  "inside": {
+                    "xmin": -1,
+                    "xmax": 41,
+                    "ymin": -1,
+                    "ymax": 1,
+                    "zmin": 19,
+                    "zmax": 21
+                  }
+                }
+              }
+            },
+            {
+              "query": {
+                "target": "edges",
+                "from": "lAp",
+                "filter": {
+                  "inside": {
+                    "xmin": 9,
+                    "xmax": 11,
+                    "ymin": 9,
+                    "ymax": 11,
+                    "zmin": -1,
+                    "zmax": 21
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 46,
+      "method": "feature.chamfer",
+      "params": {
+        "solid": "lAp",
+        "edges": "lApEdges",
+        "distance": 3,
+        "name": "lApartMixed",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 47,
+      "method": "solid.box",
+      "params": {
+        "name": "bopBase",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "sizeX": 40,
+        "sizeY": 30,
+        "sizeZ": 20
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 48,
+      "method": "solid.box",
+      "params": {
+        "name": "bopTop",
+        "origin": [
+          10,
+          10,
+          20
+        ],
+        "sizeX": 20,
+        "sizeY": 10,
+        "sizeZ": 10
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 49,
+      "method": "solid.boolean",
+      "params": {
+        "op": "union",
+        "a": "bopBase",
+        "b": "bopTop",
+        "name": "bop",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 50,
+      "method": "workspace.select",
+      "params": {
+        "name": "bopEdges",
+        "selector": {
+          "op": "union",
+          "items": [
+            {
+              "query": {
+                "target": "edges",
+                "from": "bop",
+                "filter": {
+                  "inside": {
+                    "xmin": 9,
+                    "xmax": 11,
+                    "ymin": 9,
+                    "ymax": 11,
+                    "zmin": 19.5,
+                    "zmax": 30.5
+                  }
+                }
+              }
+            },
+            {
+              "query": {
+                "target": "edges",
+                "from": "bop",
+                "filter": {
+                  "inside": {
+                    "xmin": 9,
+                    "xmax": 31,
+                    "ymin": 9,
+                    "ymax": 11,
+                    "zmin": 19.5,
+                    "zmax": 20.5
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 51,
+      "method": "feature.chamfer",
+      "params": {
+        "solid": "bop",
+        "edges": "bopEdges",
+        "distance": 3,
+        "name": "bossOnePair",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 52,
+      "method": "solid.box",
+      "params": {
+        "name": "lopFoot",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "sizeX": 40,
+        "sizeY": 10,
+        "sizeZ": 20
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 53,
+      "method": "solid.box",
+      "params": {
+        "name": "lopArm",
+        "origin": [
+          0,
+          10,
+          0
+        ],
+        "sizeX": 10,
+        "sizeY": 20,
+        "sizeZ": 20
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 54,
+      "method": "solid.boolean",
+      "params": {
+        "op": "union",
+        "a": "lopFoot",
+        "b": "lopArm",
+        "name": "lop",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 55,
+      "method": "workspace.select",
+      "params": {
+        "name": "lopEdges",
+        "selector": {
+          "op": "union",
+          "items": [
+            {
+              "query": {
+                "target": "edges",
+                "from": "lop",
+                "filter": {
+                  "inside": {
+                    "xmin": 9,
+                    "xmax": 11,
+                    "ymin": 9,
+                    "ymax": 11,
+                    "zmin": -1,
+                    "zmax": 21
+                  }
+                }
+              }
+            },
+            {
+              "query": {
+                "target": "edges",
+                "from": "lop",
+                "filter": {
+                  "inside": {
+                    "xmin": 9,
+                    "xmax": 41,
+                    "ymin": 9,
+                    "ymax": 11,
+                    "zmin": 19,
+                    "zmax": 21
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 56,
+      "method": "feature.chamfer",
+      "params": {
+        "solid": "lop",
+        "edges": "lopEdges",
+        "distance": 3,
+        "name": "lOnePair",
+        "rebind": false
+      }
+    }
+  ]
+}

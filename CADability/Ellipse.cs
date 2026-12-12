@@ -1885,7 +1885,7 @@ namespace CADability.GeoObject
         /// <inheritdoc/>
         public override BoundingCube GetBoundingCube()
         {
-            // es hilft nichts, man muss in 2-dimensionalen 2Mal die BoundingBox bestimmen
+            // there is no other way: the extent is determined in 2d (twice)
             if (extent.IsEmpty)
             {
                 ICurve2D c2d = (this as ICurve).GetProjectedCurve(Plane.XYPlane);
@@ -2789,15 +2789,18 @@ namespace CADability.GeoObject
 
         /// <inheritdoc/>
         public void Trim(double StartPos, double EndPos)
-        {
+        {   // there are two different assumptions: when startPos < endPos, then the result is the part between start and end. When startPos > endPos, then the result is the part outside of start and end (when trimming) or the circle is reversed and the result goes from EndPos to StartPos (e.g. when rounding edges)
             if (StartPos == 0 && EndPos == 1) return; // kommt oft vor
+            GeoPoint middlePoint = PointAt((StartPos + EndPos) / 2.0); // the result must contain this point
             Angle newStartAngle = startParameter + StartPos * sweepParameter;
             Angle newEndAngle = startParameter + EndPos * sweepParameter;
-            SweepAngle newSweepAngle = new SweepAngle(newStartAngle, newEndAngle, sweepParameter > 0.0);
+            SweepAngle newSweepAngle = new SweepAngle(newStartAngle, newEndAngle, (sweepParameter > 0.0)==((StartPos < EndPos)));
             using (new Changing(this, "CopyGeometry", Clone()))
             {
                 startParameter = newStartAngle.Radian;
                 sweepParameter = newSweepAngle.Radian;
+                double pm = PositionOf(middlePoint);
+                if (pm < 0 || pm > 1) this.Complement();
             }
         }
 
@@ -3233,35 +3236,78 @@ namespace CADability.GeoObject
         }
 
         /// <inheritdoc/>
-        public virtual bool TryPointDeriv2At(double position, out GeoPoint point, out GeoVector deriv,
-            out GeoVector deriv2)
+        public virtual bool TryPointDeriv2At(double position, out GeoPoint point, out GeoVector deriv, out GeoVector deriv2)
         {
-            // the same as the explicit ICurve implementation, which callers of the class itself did not reach
-            return (this as ICurve).TryPointDeriv2At(position, out point, out deriv, out deriv2);
+            Angle a = startParameter + position * sweepParameter;
+            point = plane.Location + Math.Cos(a) * majorRadius * plane.DirectionX + Math.Sin(a) * minorRadius * plane.DirectionY;
+            GeoVector2D dir1 = new GeoVector2D(-sweepParameter * majorRadius * Math.Sin(a), sweepParameter * minorRadius * Math.Cos(a));
+            GeoVector2D dir2 = new GeoVector2D(-sweepParameter * sweepParameter * majorRadius * Math.Cos(a), -sweepParameter * sweepParameter * minorRadius * Math.Sin(a));
+            deriv = plane.ToGlobal(dir1);
+            deriv2 = plane.ToGlobal(dir2);
+            return true;
         }
+
+        //public IReadOnlyList<GeoVector> PointAndDerivativesAt(double position, int grad)
+        //{
+        //    List<GeoVector> res = new List<GeoVector>();
+        //    Angle a = startParameter + position * sweepParameter;
+        //    res.Add((plane.Location + Math.Cos(a) * majorRadius * plane.DirectionX + Math.Sin(a) * minorRadius * plane.DirectionY).ToVector());
+        //    double[] sc = new double[4];
+        //    double ca = Math.Cos(a);
+        //    double sa = Math.Sin(a);
+        //    sc[0] = sa;
+        //    sc[1] = -ca;
+        //    sc[2] = -sa;
+        //    sc[3] = ca;
+        //    double f = 1.0;
+        //    for (int i = 0; i < grad; i++)
+        //    {
+        //        f *= sweepParameter;
+        //        GeoVector2D dir = new GeoVector2D(f * majorRadius * sc[(i + 2) % 4], sweepParameter * minorRadius * sc[(i + 3) % 4]);
+        //        res.Add(plane.ToGlobal(dir));
+        //    }
+        //    return res;
+        //}
         /// <summary>
         /// Implements <see cref="CADability.GeoObject.ICurve.PointAndDerivativesAt(double, int)"/> analytically.
         /// </summary>
         public IReadOnlyList<GeoVector> PointAndDerivativesAt(double position, int grad)
         {
             var res = new List<GeoVector>(grad + 1);
+
             Angle a = startParameter + position * sweepParameter;
+
             double ca = Math.Cos(a);
             double sa = Math.Sin(a);
-            GeoPoint p = plane.Location + ca * majorRadius * plane.DirectionX + sa * minorRadius * plane.DirectionY;
+
+            // Point
+            GeoPoint p =
+                plane.Location
+                + ca * majorRadius * plane.DirectionX
+                + sa * minorRadius * plane.DirectionY;
+
             res.Add(p.ToVector());
-            // d^k/da^k of cos and sin (k mod 4)
+
+            // d^k/dθ^k cos and sin (k mod 4)
             double[] dCos = { ca, -sa, -ca, sa };
             double[] dSin = { sa, ca, -sa, -ca };
+
             double f = 1.0;
             for (int k = 1; k <= grad; k++)
             {
-                f *= sweepParameter; // (da/dposition)^k
-                GeoVector2D dir = new GeoVector2D(f * majorRadius * dCos[k % 4], f * minorRadius * dSin[k % 4]);
+                f *= sweepParameter;              // (da/dpos)^k
+
+                double cx = f * majorRadius * dCos[k % 4];
+                double sy = f * minorRadius * dSin[k % 4];
+
+                // Local 2D vector in plane coords (X along major axis, Y along minor axis)
+                GeoVector2D dir = new GeoVector2D(cx, sy);
+
                 res.Add(plane.ToGlobal(dir));
             }
             return res;
         }
+
 
         #endregion
 

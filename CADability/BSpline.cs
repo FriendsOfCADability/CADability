@@ -1,13 +1,15 @@
 using CADability.Attribute;
 using CADability.Curve2D;
+using CADability.Substitutes;
 using CADability.UserInterface;
+using MathNet.Numerics.LinearAlgebra.Double;
 using System;
 using System.Collections.Generic;
 using System.Drawing;
 using Point = System.Drawing.Point;
+using System.Linq;
 using System.Runtime.Serialization;
 using System.Threading;
-using MathNet.Numerics.LinearAlgebra.Double;
 
 namespace CADability.GeoObject
 {
@@ -28,16 +30,12 @@ namespace CADability.GeoObject
         }
     }
 
-    /* NURBS aus OpenCascade übernehmen:
-     * BSplCLib::D0 in BSplCLib_CurveComputation.gxx ist die gesuchte Funktion. Verzeichnis C:\OpenCASCADE5.2\ros\inc
-     * in C:\OpenCASCADE5.2\ros\src\BSplCLib befinden sich offensichtlich die wichtigen Unterfunktionen
-     */
 
     /// <summary>
     /// A BSpline is a smooth curve defined by a set of control points. It is implemented as a NURBS - non uniform rational b-spline.
     /// </summary>
     [Serializable]
-    public class BSpline : IGeoObjectImpl, IColorDef, ILineWidth, ILinePattern, ISerializable, ICurve, IExplicitPCurve3D, IExportStep
+    public class BSpline : IGeoObjectImpl, IColorDef, ILineWidth, ILinePattern, ISerializable, ICurve, IExplicitPCurve3D, IExportStep, IJsonSerialize
     {
         // im folgenden die wesentlichen Daten zur Darstellung:
         private GeoPoint[] poles; // die Kontrollpunkte, deren Anzahl bestimmt die Größe der anderen Arrays
@@ -531,10 +529,6 @@ namespace CADability.GeoObject
                 }
             }
         }
-        // private CndOCas.Edge oCasBuddy; in GeneralCurve implementiert.
-        // Wenn alles von GeneralCurve implementiert ist, dann kann man diese Klasse
-        // auch überspringen und IGeoObjectImpl als Basis nehmen. Hier also erstmal
-        // die quick-and-dirty Implementierung.
         #region polymorph construction
         /// <summary>
         /// Signature of the <see cref="Constructor"/> hook: creates a new, still undefined <see cref="BSpline"/> or an object of
@@ -785,7 +779,7 @@ namespace CADability.GeoObject
                 extrema = null;
             }
         }
-        private TetraederHull TetraederHull
+        internal TetraederHull TetraederHull
         {   // alle Kurven sollte zusätzlich ein Interface implementieren ITetraederHull, die genau diese Property überschreibt
             // dann kann man immer ungeachtet der Kurvenart auf die Hülle zugreifen
             get
@@ -1485,7 +1479,7 @@ namespace CADability.GeoObject
                 int i = 0;
                 int[] indices = selectedPoints.ToArray();
                 Array.Sort(indices);
-                foreach (int k in indices) // Set<T>: The items are enumerated in sorted order. Stimmt aber nicht!
+                foreach (int k in indices) // HashSet<T>: The items are enumerated in sorted order. Stimmt aber nicht!
                 {
                     tp[i] = vertex[k];
                     ++i;
@@ -1762,7 +1756,7 @@ namespace CADability.GeoObject
         {
             this.InvalidateSecondaryData();
             nurbs3d = nbs;
-            FromNurbs(Plane.XYPlane);
+            FromNurbs(Plane.Invalid);
             this.startParam = startParam;
             this.endParam = endParam;
         }
@@ -1771,7 +1765,7 @@ namespace CADability.GeoObject
             this.InvalidateSecondaryData();
             if (toCopy.nubs3d != null) nubs3d = toCopy.nubs3d;
             if (toCopy.nurbs3d != null) nurbs3d = toCopy.nurbs3d;
-            FromNurbs(Plane.XYPlane);
+            FromNurbs(Plane.Invalid);
             startParam = toCopy.startParam; ;
             endParam = toCopy.endParam;
         }
@@ -2388,6 +2382,58 @@ namespace CADability.GeoObject
             info.AddValue("ColorDef", colorDef);
             info.AddValue("LineWidth", lineWidth);
             info.AddValue("LinePattern", linePattern);
+        }
+        #endregion
+        #region IJsonSerialize
+        /// <inheritdoc/>
+        public override void GetObjectData(IJsonWriteData data)
+        {
+            base.GetObjectData(data);
+            data.AddProperty("Poles", poles);
+            data.AddProperty("Weights", weights);
+            data.AddProperty("Knots", knots);
+            data.AddProperty("Multiplicities", multiplicities);
+            data.AddProperty("Degree", degree);
+            data.AddProperty("Periodic", periodic);
+            data.AddProperty("StartParam", startParam);
+            data.AddProperty("EndParam", endParam);
+            if (throughPoints3d != null)
+            {
+                data.AddProperty("ThroughPoints3d", throughPoints3d);
+                if (direction3D != null) data.AddProperty("Direction3D", direction3D);
+                data.AddProperty("ThroughPointsParam", throughPointsParam);
+            }
+            if (colorDef != null) data.AddProperty("ColorDef", colorDef);
+            if (lineWidth != null) data.AddProperty("LineWidth", lineWidth);
+            if (linePattern != null) data.AddProperty("LinePattern", linePattern);
+        }
+
+        /// <inheritdoc/>
+        public override void SetObjectData(IJsonReadData data)
+        {
+            base.SetObjectData(data);
+            poles = data.GetProperty<GeoPoint[]>("Poles");
+            weights = data.GetProperty<double[]>("Weights");
+            knots = data.GetProperty<double[]>("Knots");
+            double[] dm = data.GetProperty<double[]>("Multiplicities");
+            multiplicities = new int[dm.Length]; // json saves it as numbers, which are restored as double, but we need int
+            for (int i = 0; i < dm.Length; i++) multiplicities[i] = (int)dm[i];
+            // multiplicities = data.GetProperty<int[]>("Multiplicities");
+            degree = data.GetProperty<int>("Degree");
+            periodic = data.GetProperty<bool>("Periodic");
+            startParam = data.GetProperty<double>("StartParam");
+            endParam = data.GetProperty<double>("EndParam");
+            if (data.HasProperty("ThroughPoints3d"))
+            {
+                throughPoints3d = data.GetProperty<GeoPoint[]>("ThroughPoints3d");
+                if (data.HasProperty("Direction3D")) direction3D = data.GetProperty<GeoVector[]>("Direction3D");
+                else direction3D = null;
+                throughPointsParam = data.GetProperty<double[]>("ThroughPointsParam");
+            }
+
+            colorDef = data.GetPropertyOrDefault<ColorDef>("ColorDef");
+            lineWidth = data.GetPropertyOrDefault<LineWidth>("LineWidth");
+            linePattern = data.GetPropertyOrDefault<LinePattern>("LinePattern");
         }
         #endregion
         #region ICurve Members
@@ -4076,58 +4122,66 @@ namespace CADability.GeoObject
         }
         bool ICurve.TryPointDeriv2At(double position, out GeoPoint point, out GeoVector deriv1, out GeoVector deriv2)
         {
-            // The helper carrying the nurbs representation is built lazily, so it has to be asked for here
-            // like every other accessor does. Reading the fields straight threw on a spline nobody had
-            // evaluated yet: all four are null then, the bare else below was taken, and nurbs2d was null.
-            // The symptom depended on the order of the calls - the same spline worked as soon as anything
-            // had called PointAt on it.
+            double param = startParam + position * (endParam - startParam);
+            // The nurbs routines differentiate by the KNOT parameter, while this method is asked for the
+            // derivatives by the normalized position, as ICurve.DirectionAt is. Chain rule: the first
+            // derivative scales with the length of the knot range, the second with its square. Without this
+            // the values were too small by that factor - invisible for a spline whose knots happen to run
+            // from 0 to 1, which is what ThroughPoints produces, and wrong by 4 for the nine pole circle,
+            // whose knots run from 0 to 4.
+            double toPosition = endParam - startParam;
             lock (bSplineLock)
             {
+                // Same shape as PointDirAtParam, and for the same two reasons. The nurbs helper is built
+                // lazily, and this method used to read those fields without asking for it - on a spline that
+                // had not been evaluated yet all four are null. And which of them is set has to be TESTED:
+                // the 2d branches were reached through a bare else, so a planar RATIONAL spline, where only
+                // nurbs2d is set, ran into plane being null. Together that made the method throw on a fresh
+                // rational planar spline and work on the same spline after any call to PointAt.
                 if (!nurbsHelper) MakeNurbsHelper();
-            }
-            double param = startParam + position * (endParam - startParam);
-            // Derivatives by the normalized position, not by the knot parameter - see the same correction
-            // in BSpline2D.TryPointDeriv2At.
-            double toPosition = endParam - startParam;
-            if (nubs3d != null)
-            {
-                GeoPoint ndir1, ndir2;
-                nubs3d.CurveDeriv2(param, out point, out ndir1, out ndir2);
-                deriv1 = toPosition * ndir1.ToVector();
-                deriv2 = (toPosition * toPosition) * ndir2.ToVector();
-            }
-            else if (nurbs3d != null)
-            {
-                GeoPointH npoint, ndir1, ndir2;
-                nurbs3d.CurveDeriv2(param, out npoint, out ndir1, out ndir2);
-                point = npoint;
-                deriv1 = toPosition * (GeoVector)ndir1;
-                deriv2 = (toPosition * toPosition) * (GeoVector)ndir2;
-            }
-            else if (nubs2d != null)
-            {
-                GeoPoint2D ndir1, ndir2, point2d;
-                nubs2d.CurveDeriv2(param, out point2d, out ndir1, out ndir2);
-                deriv1 = toPosition * plane.Value.ToGlobal(ndir1.ToVector());
-                deriv2 = (toPosition * toPosition) * plane.Value.ToGlobal(ndir2.ToVector());
-                point = plane.Value.ToGlobal(point2d);
-            }
-            else if (nurbs2d != null)
-            {
-                GeoPoint2DH ndir1, ndir2, point2d;
-                nurbs2d.CurveDeriv2(param, out point2d, out ndir1, out ndir2);
-                deriv1 = toPosition * plane.Value.ToGlobal((GeoVector2D)ndir1);
-                deriv2 = (toPosition * toPosition) * plane.Value.ToGlobal((GeoVector2D)ndir2);
-                point = plane.Value.ToGlobal((GeoPoint2D)point2d);
-            }
-            else
-            {   // no nurbs representation at all: the caller falls back to a numerical derivative
+                if (plane.HasValue && (nubs2d != null | nurbs2d != null))
+                {
+                    if (nubs2d != null)
+                    {
+                        GeoPoint2D ndir1, ndir2, point2d;
+                        nubs2d.CurveDeriv2(param, out point2d, out ndir1, out ndir2);
+                        point = plane.Value.ToGlobal(point2d);
+                        deriv1 = toPosition * plane.Value.ToGlobal(ndir1.ToVector());
+                        deriv2 = toPosition * toPosition * plane.Value.ToGlobal(ndir2.ToVector());
+                        return true;
+                    }
+                    else
+                    {
+                        GeoPoint2DH ndir1, ndir2, point2d;
+                        nurbs2d.CurveDeriv2(param, out point2d, out ndir1, out ndir2);
+                        point = plane.Value.ToGlobal((GeoPoint2D)point2d);
+                        deriv1 = toPosition * plane.Value.ToGlobal((GeoVector2D)ndir1);
+                        deriv2 = toPosition * toPosition * plane.Value.ToGlobal((GeoVector2D)ndir2);
+                        return true;
+                    }
+                }
+                if (nubs3d != null)
+                {
+                    GeoPoint ndir1, ndir2;
+                    nubs3d.CurveDeriv2(param, out point, out ndir1, out ndir2);
+                    deriv1 = toPosition * ndir1.ToVector();
+                    deriv2 = toPosition * toPosition * ndir2.ToVector();
+                    return true;
+                }
+                if (nurbs3d != null)
+                {
+                    GeoPointH npoint, ndir1, ndir2;
+                    nurbs3d.CurveDeriv2(param, out npoint, out ndir1, out ndir2);
+                    point = npoint;
+                    deriv1 = toPosition * (GeoVector)ndir1;
+                    deriv2 = toPosition * toPosition * (GeoVector)ndir2;
+                    return true;
+                }
+                // nothing to evaluate with. The callers all have a numerical fallback for this.
                 point = (poles != null && poles.Length > 0) ? poles[0] : GeoPoint.Origin;
-                deriv1 = GeoVector.NullVector;
-                deriv2 = GeoVector.NullVector;
+                deriv1 = deriv2 = GeoVector.NullVector;
                 return false;
             }
-            return true;
         }
         #endregion
         #region IOcasEdge Members
@@ -4794,6 +4848,25 @@ namespace CADability.GeoObject
                     return res;
                 }
                 else return null;
+            }
+        }
+        internal DebuggerContainer Debug100DirPoints
+        {
+            get
+            {
+                DebuggerContainer dc = new DebuggerContainer();
+                GeoPoint lastGeoPoint = GeoPoint.Invalid;
+                double l = (this as ICurve).Length;
+                for (int i = 0; i < 100; i++)
+                {
+                    GeoPoint p = (this as ICurve).PointAt(i / 99.0);
+                    GeoVector dir = (this as ICurve).DirectionAt(i / 99.0);
+                    dir.Length = l / 100;
+                    dc.Add(Line.TwoPoints(p, p + dir), Color.Red, i);
+                    //if (i>0) dc.Add(Line.TwoPoints(lastGeoPoint, p), Color.Green, i);
+                    lastGeoPoint = p;
+                }
+                return dc;
             }
         }
 #endif

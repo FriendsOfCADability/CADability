@@ -362,6 +362,16 @@ namespace CADability
                 return null;
             }
         }
+        /// <summary>
+        /// Writes the collected objects into a new project file, e.g. to inspect them outside the debugger.
+        /// </summary>
+        /// <param name="filename">The path of the project file to write</param>
+        public void WriteToFile(string filename)
+        {
+            Project pr = Project.CreateSimpleProject();
+            pr.GetActiveModel().Add(toShow);
+            pr.WriteToFile(filename);
+        }
 
         internal void Add(IEnumerable<Edge> edges, Face onThisFace, double arrowsize, System.Drawing.Color clr, int debugHint)
         {

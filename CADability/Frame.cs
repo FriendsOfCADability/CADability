@@ -396,7 +396,7 @@ namespace CADability
         /// </summary>
         public FrameImpl()
         {
-            MainFrame = this;
+            if (MainFrame == null) MainFrame = this;
             actionStack = new ActionStack(this);
             modelViews = new Dictionary<string, ModelView>();
             layoutViews = new Dictionary<string, LayoutView>();
@@ -406,6 +406,7 @@ namespace CADability
             Settings settings = Settings.GlobalSettings; // to initiate load
             Settings.GlobalSettings.SetValue("Experimental.ParallelOcttree", true);
             snapMode = (SnapPointFinder.SnapModes)Settings.GlobalSettings.GetIntValue("KeepState.SnapMode", 0);
+            Shell.FeatureAxisVisible = Settings.GlobalSettings.GetBoolValue("KeepState.ShowFeatureAxis", false);
         }
         /// <summary>
         /// Creates a frame that displays its views on the given canvas and its properties in the given control center. The control
@@ -652,7 +653,7 @@ namespace CADability
                 //ImageList imageList = new ImageList();
                 //imageList.ImageSize = new Size(16, 16);
 
-                //System.Drawing.Bitmap bmp = BitmapTable.GetBitmap("Icons.bmp");
+                //Bitmap bmp = BitmapTable.GetBitmap("Icons.bmp");
                 //Color clr = bmp.GetPixel(0, 0);
                 //if (clr.A != 0) bmp.MakeTransparent(clr);
                 //imageList.Images.AddStrip(bmp);
@@ -1226,10 +1227,7 @@ namespace CADability
                     UpdateMRUMenu(MRUFiles.GetMRUFiles());
                     return true;
                 case "MenuId.File.Save.As":
-                    project.WriteToFile(null);
-                    FileNameChangedEvent?.Invoke(project.FileName);
-                    if (project.FileName != null) MRUFiles.AddPath(project.FileName, "cdb");
-                    UpdateMRUMenu(MRUFiles.GetMRUFiles());
+                    OnFileSaveAs();
                     return true;
                 case "MenuId.Zoom.Detail":
                     SetAction(new ZoomAction());
@@ -1271,7 +1269,6 @@ namespace CADability
                     }
                     return true;
                 case "MenuId.Projection.Direction.FromTop":
-                    // (ActiveView as ModelView).ProjectedModel.SetViewDirection(-GeoVector.ZAxis, false);
                     if (Settings.GlobalSettings.GetBoolValue("ModelView.AnimateViewChange", true))
                     {
                         ActiveView.Projection.SetDirectionAnimated(-GeoVector.ZAxis, GeoVector.YAxis, ActiveView.Model, Settings.GlobalSettings.GetBoolValue("ModelView.AutoZoomTotal", false),
@@ -1399,6 +1396,7 @@ namespace CADability
                 case "MenuId.DrawingPlane.Three.Points":
                 case "MenuId.DrawingPlane.OfCurve":
                 case "MenuId.DrawingPlane.Show":
+                case "MenuId.Plane.OriginNormalPoint":
                 case "MenuId.DrawingPlane.Point.Direction":
                     {
                         DrawingPlaneProperty dp = new DrawingPlaneProperty(ActiveView.Projection, this);
@@ -1455,6 +1453,7 @@ namespace CADability
                 case "MenuId.Snap.TangentPoint": OnSnapTangentPoint(); return true;
                 case "MenuId.Snap.Intersections": OnSnapIntersections(); return true;
                 case "MenuId.Snap.Surface": OnSnapSurface(); return true;
+                case "MenuId.Snap.ShowAxis": OnShowFeatureAxis(); return true;
                 case "MenuId.Select":
                     if (actionStack.ActiveAction.GetID() != "SelectObjects")
                     {
@@ -1507,6 +1506,9 @@ namespace CADability
                     return true;
                 case "MenuId.Constr.Rect.Parallelogram":
                     SetAction(new ConstrRectParallelogram());
+                    return true;
+                case "MenuId.Constr.Polygon":
+                    SetAction(new ConstrRegularPolygon());
                     return true;
                 case "MenuId.Constr.Circle.CenterRadius":
                     SetAction(new ConstrCircleCenterRadius());
@@ -1625,7 +1627,7 @@ namespace CADability
                 case "MenuId.Constr.Labeling.Dimension":
                     SetAction(new ConstrDimensionLabelPoint(ConstrDimensionLabelPoint.DimLabelType.Labeling));
                     return true;
-                case "MenuID.Constr.BSpline.Points":
+                case "MenuId.Constr.BSpline.Points":
                     SetAction(new ConstrBSplinePoints());
                     return true;
                 case "MenuId.Constr.Polyline":
@@ -1653,25 +1655,26 @@ namespace CADability
                     SetAction(new ConstrHatchInside(ConstrHatchInside.HatchMode.hull));
                     return true;
                 case "MenuId.Trim":
-                    SetAction(new ToolsTrim());
+                    // SetAction(new ToolsTrim());
+                    SetAction(new TrimObjectsAction());
                     return true;
                 case "MenuId.Trim.Split":
-                    SetAction(new ToolsTrimSplit());
+                    SetAction(new TrimObjectsAction(TrimObjectsAction.Mode.SplitToSingleObjects));
                     return true;
                 case "MenuId.Expand":
-                    SetAction(new ToolsExpand());
+                    SetAction(new ExpandObjectsAction());
                     return true;
                 case "MenuId.Connect":
                     SetAction(new ToolsConnect());
                     return true;
                 case "MenuId.Cut.Off":
-                    SetAction(new ToolsCutOff());
+                    SetAction(new CornerCurvesAction(CornerGeometry.Operation.Chamfer, CornerCurvesAction.Mode.SingleCorner));
                     return true;
                 case "MenuId.CutOffMultiple":
-                    SetAction(new ToolsCutOffMultiple());
+                    SetAction(new CornerCurvesAction(CornerGeometry.Operation.Chamfer, CornerCurvesAction.Mode.AllCorners));
                     return true;
                 case "MenuId.Round.Off":
-                    SetAction(new ToolsRoundOff());
+                    SetAction(new CornerCurvesAction(CornerGeometry.Operation.Fillet, CornerCurvesAction.Mode.SingleCorner));
                     return true;
                 case "MenuId.Round.In":
                     SetAction(new ToolsRoundIn());
@@ -1931,7 +1934,7 @@ namespace CADability
                     SetAction(new CADability.Actions.ConstructDirectionTwoPoints(null));
                     return true;
                 case "MenuId.RoundMultiple":
-                    SetAction(new ToolsRoundMultiple());
+                    SetAction(new CornerCurvesAction(CornerGeometry.Operation.Fillet, CornerCurvesAction.Mode.AllCorners));
                     return true;
                 case "MenuId.Import":
                     OnFileImport();
@@ -2027,6 +2030,9 @@ namespace CADability
                 case "MenuId.Snap.Surface":
                     CommandState.Checked = (snapMode & SnapPointFinder.SnapModes.SnapToFaceSurface) != 0;
                     return true;
+                case "MenuId.Snap.ShowAxis":
+                    CommandState.Checked = Shell.FeatureAxisVisible;
+                    return true;
                 case "MenuId.Edit.SelectAll":
                     CommandState.Enabled = (actionStack.ActiveAction is SelectObjectsAction);
                     return true;
@@ -2079,7 +2085,7 @@ namespace CADability
                 case "MenuId.Constr.Angle.Dimension.4p":
                 case "MenuId.Constr.Point.Dimension":
                 case "MenuId.Constr.Labeling.Dimension":
-                case "MenuID.Constr.BSpline.Points":
+                case "MenuId.Constr.BSpline.Points":
                 case "MenuId.Constr.Polyline":
                 case "MenuId.Constr.Hatch.Inside":
                 case "MenuId.Constr.Hatch.WithHoles":
@@ -2523,6 +2529,8 @@ namespace CADability
         /// name. The application uses it to update the title of its window.
         /// </summary>
         public event FileNameChangedDelegate FileNameChangedEvent;
+        /// <summary>Raises <see cref="FileNameChangedEvent"/>. Call from subclasses instead of invoking the event directly.</summary>
+        protected void RaiseFileNameChanged(string? fileName) => FileNameChangedEvent?.Invoke(fileName);
         /// <summary>
         /// Find a View with the provided name.
         /// </summary>
@@ -2561,7 +2569,7 @@ namespace CADability
             return null;
         }
         private static int lastFileType = 1;
-        private void OnFileOpen(string fileName)
+        void OnFileOpen(string? fileName)
         {
             if (fileName == null)
             {
@@ -2661,6 +2669,16 @@ namespace CADability
             System.GC.WaitForPendingFinalizers();
         }
         /// <summary>
+        /// Shows the Save-As dialog and writes the project to the chosen file.
+        /// </summary>
+        protected virtual void OnFileSaveAs()
+        {
+            Project.WriteToFile(null);          // null → UIService.ShowSaveFileDlg inside
+            FileNameChangedEvent?.Invoke(Project.FileName);
+            if (Project.FileName != null) MRUFiles.AddPath(Project.FileName, "cdb");
+            UpdateMRUMenu(MRUFiles.GetMRUFiles());
+        }
+        /// <summary>
         /// Generates a new project, saves the current project if necessary and sets the
         /// new project as the current project.
         /// </summary>
@@ -2701,7 +2719,7 @@ namespace CADability
             //about.Show();
 
         }
-        private void Export()
+        protected virtual void Export()
         {
             string filter =
                 StringTable.GetString("File.Dxf.Filter") + "|" +
@@ -2722,7 +2740,7 @@ namespace CADability
                 Project.Export(filename, ext);
             }
         }
-        private void OnFileImport()
+        protected virtual void OnFileImport()
         {
 
             string filter = StringTable.GetString("File.CADability.Filter") + "|" +
@@ -2745,11 +2763,12 @@ namespace CADability
                     case 4: newproject = CADability.Project.ReadFromFile(fileName, "stp"); break;
                     case 5:
                         {
-                            ImportSVG importSvg = new ImportSVG();
+                            ImportSVG importSvg = new ImportSVG(); // StrokeToFaces/RespectPaintOrder from GlobalSettings (SvgImport.*)
                             GeoObjectList svgImport = importSvg.Import(fileName);
                             if (svgImport!=null)
                             {
                                 newproject = CADability.Project.CreateSimpleProject();
+                                foreach (IGeoObject go in svgImport) go.UpdateAttributes(newproject);
                                 Model model = newproject.GetModel(0);
                                 model.Add(svgImport);
                             }
@@ -2910,6 +2929,23 @@ namespace CADability
         {
             snapMode ^= SnapPointFinder.SnapModes.SnapToFaceSurface;
             Settings.GlobalSettings.SetValue("KeepState.SnapMode", (int)snapMode);
+        }
+        /// <summary>
+        /// Toggles the display of the feature axes (e.g. axes of holes) of all shells and solids.
+        /// This is a pure display setting: the model is not modified and no undo step is created.
+        /// </summary>
+        public void OnShowFeatureAxis()
+        {
+            Shell.FeatureAxisVisible = !Shell.FeatureAxisVisible;
+            Settings.GlobalSettings.SetValue("KeepState.ShowFeatureAxis", Shell.FeatureAxisVisible);
+            // the axes are part of the display lists of the shells, so these must be rebuilt
+            HashSet<Model> models = new HashSet<Model>();
+            foreach (ModelView mv in modelViews.Values)
+            {
+                if (mv.Model != null && models.Add(mv.Model)) mv.Model.ClearDisplayLists();
+                mv.ForceInvalidateAll(); // marks the projected model dirty, so that the display lists are recalculated
+                mv.Invalidate();
+            }
         }
 
 #endregion

@@ -4,6 +4,7 @@ using CADability.Substitutes;
 using CADability.UserInterface;
 using MathNet.Numerics;
 using System;
+using System.Text;
 using System.Collections.Generic;
 using System.Runtime.InteropServices.ComTypes;
 using System.Runtime.Serialization;
@@ -491,7 +492,35 @@ namespace CADability.GeoObject
             res.name = name;
             return res;
         }
-        /// <inheritdoc/>
+        /// <summary>
+        /// Clones this solid like <see cref="Clone()"/> and reports which face, edge and vertex of the clone
+        /// corresponds to which one of this solid (original -> clone). Use it when a face or edge of this solid
+        /// has been selected and the same face or edge of the copy is needed.
+        /// </summary>
+        /// <param name="clonedEdges">Filled with the mapping of the edges</param>
+        /// <param name="clonedVertices">Filled with the mapping of the vertices</param>
+        /// <param name="clonedFaces">Filled with the mapping of the faces</param>
+        /// <returns>The cloned solid</returns>
+        public Solid Clone(Dictionary<Edge, Edge> clonedEdges, Dictionary<Vertex, Vertex> clonedVertices, Dictionary<Face, Face> clonedFaces)
+        {
+            Solid res = Solid.Construct();
+            res.CopyAttributes(this); // before the shells exist, so that the faces keep their own colors (see Clone())
+            if (shells != null)
+            {
+                res.shells = new Shell[shells.Length];
+                for (int i = 0; i < shells.Length; ++i)
+                {
+                    res.shells[i] = shells[i].Clone(clonedEdges, clonedVertices, clonedFaces);
+                    res.shells[i].Owner = res;
+                }
+            }
+            res.name = name;
+            return res;
+        }
+        /// <summary>
+        /// Overrides <see cref="CADability.GeoObject.IGeoObjectImpl.CopyGeometry (IGeoObject)"/>
+        /// </summary>
+        /// <param name="ToCopyFrom"></param>
         public override void CopyGeometry(IGeoObject ToCopyFrom)
         {
             Solid cc = ToCopyFrom as Solid;
@@ -1096,27 +1125,37 @@ namespace CADability.GeoObject
         }
 
         int IExportStep.Export(ExportStep export, bool topLevel)
-        {   // MANIFOLD_SOLID_BREP is a Geometric_Representation_Item
+        {   // MANIFOLD_SOLID_BREP and BREP_WITH_VOIDS are Geometric_Representation_Items
             if (string.IsNullOrEmpty(shells[0].Name)) shells[0].Name = NameOrEmpty;
-            int shellnr = (shells[0] as IExportStep).Export(export, false);
+            // the cavities are either additional connected components of the first shell or additional shells (#416)
+            (HashSet<Face> hull, HashSet<Face>[] holes) = shells[0].GetHullAndHoles();
+            List<IEnumerable<Face>> voids = new List<IEnumerable<Face>>(holes);
+            for (int i = 1; i < shells.Length; i++) voids.Add(shells[i].Faces);
             int msb;
-            if (shells.Length > 1)
-            {   // BREP_WITH_VOIDS (#416): each cavity is an ORIENTED_CLOSED_SHELL with orientation .F. of a closed shell
-                // facing away from the cavity, so the faces of the cavity shell, which point into it, are written reversed
-                System.Text.StringBuilder voids = new System.Text.StringBuilder();
-                for (int i = 1; i < shells.Length; i++)
-                {
-                    Shell reversed = shells[i].Clone() as Shell;
-                    reversed.ReverseOrientation();
-                    reversed.Owner = this; // the style of the solid applies
-                    int closedShell = (reversed as IExportStep).Export(export, false);
-                    int oriented = export.WriteDefinition("ORIENTED_CLOSED_SHELL('',*,#" + closedShell.ToString() + ",.F.)");
-                    if (voids.Length > 0) voids.Append(",");
-                    voids.Append("#" + oriented.ToString());
-                }
-                msb = export.WriteDefinition("BREP_WITH_VOIDS(" + ExportStep.StepString(NameOrEmpty) + ",#" + shellnr.ToString() + ",(" + voids.ToString() + "))");
+            if (voids.Count == 0)
+            {
+                int shellnr = (shells[0] as IExportStep).Export(export, false);
+                msb = export.WriteDefinition("MANIFOLD_SOLID_BREP(" + ExportStep.StepString(NameOrEmpty) + ",#" + shellnr.ToString() + ")");
             }
-            else msb = export.WriteDefinition("MANIFOLD_SOLID_BREP(" + ExportStep.StepString(NameOrEmpty) + ",#" + shellnr.ToString() + ")");
+            else
+            {   // #10=BREP_WITH_VOIDS('name',#11,(#12));
+                // #12=ORIENTED_CLOSED_SHELL('',*,#13,.F.);
+                // The normals of a CLOSED_SHELL point out of the enclosed volume, the normals of a void shell therefore point into
+                // the material, and the orientation .F. reverses them. In CADability the normals of a cavity point into the cavity,
+                // so the faces of a cavity are written reversed.
+                int outer = shells[0].ExportClosedShell(export, hull, shells[0].NameOrEmpty);
+                StringBuilder voidList = new StringBuilder();
+                foreach (IEnumerable<Face> cavity in voids)
+                {
+                    List<Face> reversed = Shell.ClonePart(cavity);
+                    foreach (Face fc in reversed) fc.ReverseOrientation();
+                    int cs = shells[0].ExportClosedShell(export, reversed, "");
+                    int ocs = export.WriteDefinition("ORIENTED_CLOSED_SHELL('',*,#" + cs.ToString() + ",.F.)");
+                    if (voidList.Length > 0) voidList.Append(",");
+                    voidList.Append("#" + ocs.ToString());
+                }
+                msb = export.WriteDefinition("BREP_WITH_VOIDS(" + ExportStep.StepString(NameOrEmpty) + ",#" + outer.ToString() + ",(" + voidList.ToString() + "))");
+            }
             if (colorDef != null)
             {
                 colorDef.MakeStepStyle(msb, export);
@@ -1317,6 +1356,12 @@ namespace CADability.GeoObject
             });
             res.Add(mhremove);
             return res.ToArray();
+        }
+
+        public Face FindFace(GeoPoint point3dOnFace)
+        {
+            var res = Shells[0].Faces.MinBy(f => Math.Abs(f.Distance(point3dOnFace)));
+            return res;
         }
     }
     /// <summary>

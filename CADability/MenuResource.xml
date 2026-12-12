@@ -139,6 +139,7 @@
         <MenuItem MenuId="MenuId.Constr.Rect.2PointsHeight" IconNr="51" />
         <MenuItem MenuId="MenuId.Constr.Rect.2DiagonalPoints" IconNr="52" />
         <MenuItem MenuId="MenuId.Constr.Rect.Parallelogram" IconNr="108" />
+        <MenuItem MenuId="MenuId.Constr.Polygon" />
       </Popup>
       <Popup MenuId="MenuId.Constr.Circle" IconNr="14">
         <MenuItem MenuId="MenuId.Constr.Circle.CenterRadius" IconNr="53" />
@@ -162,7 +163,7 @@
         <MenuItem MenuId="MenuId.Constr.Arc.TangentPointRadius" IconNr="127" />
       </Popup>
       <MenuItem MenuId="MenuId.Constr.Polyline" IconNr="16" />
-      <MenuItem MenuId="MenuID.Constr.BSpline.Points" IconNr="148" />
+      <MenuItem MenuId="MenuId.Constr.BSpline.Points" IconNr="148" />
       <Popup MenuId="MenuId.Constr.Ellipse" IconNr="17" >
         <MenuItem MenuId="MenuId.Constr.Ellipse.CenterRadius" IconNr="81" />
         <MenuItem MenuId="MenuId.Constr.Ellipse.2PointsDirections" IconNr="20"/>
@@ -289,6 +290,7 @@
         <MenuItem MenuId="MenuId.Snap.TangentPoint" IconNr="91" />
         <MenuItem MenuId="MenuId.Snap.Intersections" IconNr="39" />
         <MenuItem MenuId="MenuId.Snap.Surface" IconNr="208" Usage="3D"/>
+        <MenuItem MenuId="MenuId.Snap.ShowAxis" Usage="3D"/>
       </Popup>
     </Popup>
     <Popup MenuId="MenuId.Help" MergeType="Add" MergeOrder="51">
@@ -370,6 +372,7 @@
     <MenuItem MenuId="MenuId.DrawingPlane.Tangential" />
     <MenuItem MenuId="MenuId.DrawingPlane.Three.Points" />
     <MenuItem MenuId="MenuId.DrawingPlane.OfCurve" />
+    <MenuItem MenuId="MenuId.Plane.OriginNormalPoint" />
     <MenuItem MenuId="MenuId.DrawingPlane.Show" />
     <!-- <MenuItem MenuId="MenuId.DrawingPlane.Point.Direction" /> -->
   </Popup>

@@ -767,7 +767,7 @@
 		<info>Konkrete Ebene definieren</info>
 	</data>
 	<data name="ColorList.Default">
-		<label>|Rot(255,0,0)|Grün(0,255,0)|Blau(0,0,255)</label>
+		<label>|Rot(255,0,0)|Grün(0,255,0)|Blau(0,0,255)|Grau(128,128,128)</label>
 	</data>
 	<data name="LayerList.NewLayerName">
 		<label>Ebene</label>
@@ -798,12 +798,15 @@
 		<info>Größe der Hotspots zum Verändern der markierten Objekte (Skalieren, Drehen, Verschieben, Fixpunkt)</info>
 	</data>
 	<data name="ActionTabPage">
+		<label>Aktion</label>
 		<info>Informationen und Eingabemöglichkeiten für die gerade aktive Aktion (z.B. Markieren, Zeichnen, Verändern)</info>
 	</data>
 	<data name="ProjectTabPage">
+		<label>Projekt</label>
 		<info>Anzeige und Änderungsmöglichkeit für die Vorgaben der projektbezogenen Systemeinstellungen</info>
 	</data>
 	<data name="GlobalTabPage">
+		<label>Einstellungen</label>
 		<info>Anzeige und Änderungsmöglichkeit für die Vorgaben der globalen Systemeinstellungen</info>
 	</data>
 	<data name="ViewTabPage">
@@ -813,6 +816,7 @@
 		<info>Symbole zur Verwendung im Projekt</info>
 	</data>
 	<data name="ModellingTabPage">
+		<label>Modellieren</label>
 		<info>Modellierwerkzeuge zum Verändern der Geometrie eines Körpers</info>
 	</data>
 	<data name="Line.Length">
@@ -858,6 +862,10 @@
 	<data name="MenuId.Snap.Surface">
 		<label>Oberfläche</label>
 		<info>Fangen auf einen Punkt der berührten Oberfläche</info>
+	</data>
+	<data name="MenuId.Snap.ShowAxis">
+		<label>Achsen anzeigen</label>
+		<info>Achsen von Bohrungen und rotationssymmetrischen Flächen anzeigen</info>
 	</data>
 	<data name="DxfDwg.ReadingFile">
 		<label>DXF/DWG Datei wird gelesen</label>
@@ -1240,6 +1248,10 @@
 		<label>Startpunkt</label>
 		<info>Bitte den Startpunkt des Rechtecks angeben</info>
 	</data>
+  <data name="Rect.CenterPoint">
+    <label>Mittelpunkt</label>
+    <info>Mittelpunkt des Rechtecks</info>
+  </data>
 	<data name="Rect.SecondPoint">
 		<label>2. Punkt</label>
 		<info>Bitte den zweiten Punkt der Rechteck-Grundlinie angeben</info>
@@ -1566,7 +1578,7 @@
 		<label>Durchgangspunkt</label>
 		<info>Ein Punkt, der auf dem Spline liegt. Weitere Funktionen im Kontext-Menue (rechts).</info>
 	</data>
-	<data name="MenuID.Constr.BSpline.Points">
+	<data name="MenuId.Constr.BSpline.Points">
 		<label>Spline Durchgangspunkte</label>
 		<info>Ein Spline wird durch Angabe der Durchgangspunkte konstruiert</info>
 	</data>
@@ -1793,13 +1805,16 @@
 		<label>Trimmen</label>
 		<info>Bitte geben Sie die Stelle auf dem Objekt an, die weggetrimmt werden soll</info>
 	</data>
-	<data name="ToolsTrimSplit.Object">
-		<label>Aufteilen</label>
-		<info>Bitte geben Sie die Stelle auf dem Objekt an, die aufgeteilt werden soll</info>
-	</data>
 	<data name="ToolsTrim.SourceObject">
 		<label>Woran trimmen</label>
 		<info>Bitte geben Sie das Objekt an, bis zu dem getrimmt werden soll. Bei sofortiger Wiederholung des Trimmens bleibt dieses Objekt erhalten zum Mehrfachtrimmen an einer Grenze. Klicken ins Leere deaktiviert das Objekt.    </info>
+	</data>
+	<data name="ToolsTrim.Mode">
+		<label>Modus</label>
+		<info>Legt fest, ob die Objekte getrimmt oder in ihre Teile aufgeteilt werden</info>
+	</data>
+	<data name="ToolsTrim.Mode.Values">
+		<label>|Trimmen|Aufteilen, zu Pfad verbinden|Aufteilen in Einzelobjekte</label>
 	</data>
 	<data name="ToolsExpand">
 		<label>Objekt Verlängern</label>
@@ -1844,6 +1859,13 @@
 	<data name="ToolsRound.Radius">
 		<label>Radius</label>
 		<info>Bitte geben Sie den Radius an, mit dem gerundet werden soll</info>
+	</data>
+	<data name="ToolsRound.Mode">
+		<label>Modus</label>
+		<info>Die angesteuerte Ecke runden, oder alle Ecken des Objekts auf einmal</info>
+	</data>
+	<data name="ToolsRound.Mode.Values">
+		<label>|Diese Ecke|Alle Ecken</label>
 	</data>
 	<data name="ToolsRoundIn">
 		<label>Objekte kehlen</label>
@@ -5888,6 +5910,18 @@
 		<label>nicht-periodische Flächen</label>
 		<info>Möglichst nicht-periodische Flächen beim Import verwenden</info>
 	</data>
+	<data name="SvgImport">
+		<label>SVG Datei import</label>
+		<info>Einstellungen für den Import von SVG Dateien</info>
+	</data>
+	<data name="SvgImport.StrokeToFaces">
+		<label>Striche als Flächen</label>
+		<info>Strich-Konturen (Linienbreite, Enden, Ecken, Strichmuster) als Flächen erzeugen statt nur die Mittellinie</info>
+	</data>
+	<data name="SvgImport.RespectPaintOrder">
+		<label>Zeichenreihenfolge berücksichtigen</label>
+		<info>Spätere Flächen von früheren abziehen (SVG-Paint-Order), sodass disjunkte, überlappungsfreie Flächen entstehen</info>
+	</data>
 	<data name="ToolsExpand2Curves.Object1">
 		<label>1. Objekt</label>
 		<info>1. Objekt, das verbunden werden soll</info>
@@ -6090,5 +6124,72 @@
 	<data name="Parametrics.Angle.Angle">
 		<label>Drehwinkel</label>
 		<info>Der Winkel, um den die Flächen gedreht werden</info>
+	</data>
+	<data name="Constr.Polygon">
+		<label>Regelmäßiges Polygon</label>
+		<info>Regelmäßiges Polygon zeichnen</info>
+	</data>
+	<data name="Rect.Polygon.Center">
+		<label>Mittelpunkt</label>
+		<info>Mittelpunkt des regelmäßigen Polygons</info>
+	</data>
+	<data name="Rect.Polygon.DiagonalPoint1">
+		<label>Diagonalpunkt</label>
+		<info>1. Diagonalpunkt des regelmäßigen Polygons</info>
+	</data>
+	<data name="Rect.Polygon.DiagonalPoint2">
+		<label>Diagonalpunkt</label>
+		<info>2. Diagonalpunkt des regelmäßigen Polygons</info>
+	</data>
+	<data name="Rect.Polygon.NumberOfSides">
+		<label>Anzahl der Seiten</label>
+		<info>Anzahl der Seiten des regelmäßigen Polygons</info>
+	</data>
+	<data name="Rect.Polygon.Angle">
+		<label>Winkel</label>
+		<info>Winkel eines Eckpunkts</info>
+	</data>
+	<data name="Rect.Polygon.Radius">
+		<label>Radius</label>
+		<info>Innen- oder Außenradius des regelmäßigen Polygons</info>
+	</data>
+	<data name="Rect.Polygon.SideLength">
+		<label>Seitenlänge</label>
+		<info>Seitenlänge des regelmäßigen Polygons</info>
+	</data>
+	<data name="Rect.Polygon.RadiusMode">
+		<label>Radius</label>
+		<info>Innen oder Außenradius spezifizieren</info>
+	</data>
+	<data name="Rect.Polygon.RadiusMode.Values">
+		<label>|Außenradius|Innenradius</label>
+	</data>
+	<data name="MenuId.Constr.Polygon">
+		<label>Regelmäßiges Polygon</label>
+		<info>Regelmäßiges Polygon zeichnen</info>
+	</data>
+	<data name="Polygon.Center">
+		<label>Mittelpunkt</label>
+		<info>Mittelpunkt des regelmäßigen Polygons</info>
+	</data>
+	<data name="Polygon.OuterRadius">
+		<label>Äußerer Radius</label>
+		<info>Äußerer Radius des regelmäßigen Polygons</info>
+	</data>
+	<data name="Polygon.InnerRadius">
+		<label>Innerer Radius</label>
+		<info>Innerer Radius des regelmäßigen Polygons</info>
+	</data>
+	<data name="Polygon.NumberOfSides">
+		<label>Anzahl der Seiten</label>
+		<info>Anzahl der Seiten des regelmäßigen Polygons</info>
+	</data>
+	<data name="Polygon.RotationAngle">
+		<label>Winkel</label>
+		<info>Winkel eines Eckpunktes des regelmäßigen Polygons</info>
+	</data>
+	<data name="Polyline.Polygon">
+		<label>Polygon</label>
+		<info>Daten des regelmäßigen Polygons</info>
 	</data>
 </root>

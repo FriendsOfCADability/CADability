@@ -2,7 +2,10 @@
 using CADability.Attribute;
 using CADability.Curve2D;
 using CADability.GeoObject;
+using CADability.Substitutes;
 using CADability.UserInterface;
+using MathNet.Numerics;
+using MathNet.Numerics.Financial;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -186,7 +189,7 @@ namespace CADability
     /// </summary>
     [Serializable()]
     [DebuggerDisplayAttribute("Edge, hc = {hashCode.ToString()}")]
-    public class Edge : ISerializable, IGeoObjectOwner, IDeserializationCallback, IComparable<Edge>, IJsonSerialize, IJsonSerializeDone, IExportStep
+    public class Edge : ISerializable, IGeoObjectOwner, IDeserializationCallback, IComparable<Edge>, IJsonSerialize, IJsonSerializeDone, IExportStep, IOctTreeInsertable
     {
         private ICurve curve3d;
         private Face primaryFace;
@@ -204,7 +207,6 @@ namespace CADability
         private bool oriented; // obsolete, if false (forwardOnPrimaryFace, forwardOnSecondaryFace) have not yet been calculated
         enum EdgeKind { unknown, sameSurface, tangential, sharp }
         private EdgeKind kind = EdgeKind.unknown;
-        internal BRepOperation.EdgeInfo edgeInfo; // only used for BRepOperation
         // TODO: überprüfen, ob isPartOf und startAtOriginal, endAtOriginal noch gebraucht wird (evtl. zu einem Objekt machen)
         // TODO: ist owner nicht immer primaryFace?
         /// <summary>
@@ -673,8 +675,8 @@ namespace CADability
                 SecondaryCurve2D = secondaryFace.Surface.GetProjectedCurve(Curve3D, 0.0);
                 if (!forwardOnSecondaryFace) SecondaryCurve2D.Reverse();
             }
-            if (curveOnPrimaryFace is ProjectedCurve pcp) pcp.ReflectModification(primaryFace.Surface, curve3d);
-            if (curveOnSecondaryFace is ProjectedCurve pcs) pcs.ReflectModification(secondaryFace.Surface, curve3d);
+            if (curveOnPrimaryFace is ProjectedCurve pcp && !pcp.IsCurveOfIntersection) pcp.ReflectModification(primaryFace.Surface, curve3d);
+            if (curveOnSecondaryFace is ProjectedCurve pcs && !pcs.IsCurveOfIntersection) pcs.ReflectModification(secondaryFace.Surface, curve3d);
         }
 
         internal GeoPoint2D StartPosition(Face onThisFace)
@@ -831,14 +833,19 @@ namespace CADability
         {
             return hashCode;
         }
+        public static GeoObjectList Debug(IEnumerable<Edge> edges)
+        {
+            GeoObjectList res = new GeoObjectList();
+            foreach (Edge edge in edges)
+            {
+                if (edge.curve3d is IGeoObject go) res.Add(go);
+            }
+            return res;
+        }
         internal Edge()
         {
-            hashCode = System.Threading.Interlocked.Increment(ref hashCodeCounter) - 1; // 
-#if DEBUG
-            if (hashCode == 36008)
-            {
-            }
-#endif
+            hashCode = System.Threading.Interlocked.Increment(ref hashCodeCounter) - 1;
+            DebugBreak.OnEdgeCreated(hashCode); // breaks if this hashCode was requested, e.g. via command line "-e:29196"
         }
         /// <summary>
         /// INTERNAL: partial construction, must be completed by SetFace
@@ -939,7 +946,7 @@ namespace CADability
         public ICurve Curve3D
         {
             get { return curve3d; }
-            internal set
+            set
             {
                 curve3d = value;
                 if (curve3d is not null) curve3d.Owner = this;
@@ -1062,16 +1069,16 @@ namespace CADability
             curve3d.EndPoint = Vertex2.Position;
             if (curve3d is InterpolatedDualSurfaceCurve)
             {
-                (curve3d as InterpolatedDualSurfaceCurve).RecalcSurfacePoints(primaryFace.Area.GetExtent(), secondaryFace.Area.GetExtent());
-                if (PrimaryCurve2D is InterpolatedDualSurfaceCurve.ProjectedCurve)
+                (curve3d as InterpolatedDualSurfaceCurve).RecalcSurfacePoints();
+                if (PrimaryCurve2D is ProjectedCurve pcP && pcP.IsCurveOfIntersection)
                 {
-                    bool rev = (PrimaryCurve2D as InterpolatedDualSurfaceCurve.ProjectedCurve).IsReversed;
+                    bool rev = pcP.IsReverse;
                     PrimaryCurve2D = (curve3d as InterpolatedDualSurfaceCurve).CurveOnSurface1;
                     if (rev) PrimaryCurve2D.Reverse();
                 }
-                if (SecondaryCurve2D is InterpolatedDualSurfaceCurve.ProjectedCurve)
+                if (SecondaryCurve2D is ProjectedCurve pcS && pcS.IsCurveOfIntersection)
                 {
-                    bool rev = (SecondaryCurve2D as InterpolatedDualSurfaceCurve.ProjectedCurve).IsReversed;
+                    bool rev = pcS.IsReverse;
                     SecondaryCurve2D = (curve3d as InterpolatedDualSurfaceCurve).CurveOnSurface2;
                     if (rev) SecondaryCurve2D.Reverse();
                 }
@@ -1904,7 +1911,7 @@ namespace CADability
             forwardOnSecondaryFace = forward;
             oriented = true;
         }
-        internal void UpdateInterpolatedDualSurfaceCurve()
+        internal void UpdateInterpolatedDualSurfaceCurve(BoundingRect bounds1, BoundingRect bounds2)
         {
             if (curve3d is InterpolatedDualSurfaceCurve)
             {
@@ -1917,182 +1924,52 @@ namespace CADability
                     GeoPoint2D uv1e = Vertex2.GetPositionOnFace(PrimaryFace);
                     GeoPoint2D uv2s = Vertex1.GetPositionOnFace(SecondaryFace);
                     GeoPoint2D uv2e = Vertex2.GetPositionOnFace(SecondaryFace);
-                    GeoVector n1s = PrimaryFace.Surface.GetNormal(uv1s);
-                    GeoVector n1e = PrimaryFace.Surface.GetNormal(uv1e);
-                    GeoVector n2s = SecondaryFace.Surface.GetNormal(uv2s);
-                    GeoVector n2e = SecondaryFace.Surface.GetNormal(uv2e);
-                    BoundingRect bounds1 = primaryFace.Area.GetExtent();
-                    BoundingRect bounds2 = secondaryFace.Area.GetExtent();
-                    if ((new Angle(n1s, n2s)).Radian < 0.01 && (new Angle(n1e, n2e)).Radian < 0.01) // the condition was "||", but we get along with curves that are tangential at one end
-                    {   // surfaces are tangential, this edge.curve3d cannot remain a InterpolatedDualSurfaceCurve
-                        curve3d = (curve3d as InterpolatedDualSurfaceCurve).ToBSpline(0.0);
-                        curveOnPrimaryFace = PrimaryFace.Surface.GetProjectedCurve(curve3d, 0.0);
-                        SurfaceHelper.AdjustPeriodic(PrimaryFace.Surface, bounds1, curveOnPrimaryFace);
-                        if (!forwardOnPrimaryFace) curveOnPrimaryFace.Reverse();
-                        curveOnSecondaryFace = SecondaryFace.Surface.GetProjectedCurve(curve3d, 0.0);
-                        SurfaceHelper.AdjustPeriodic(SecondaryFace.Surface, bounds2, curveOnSecondaryFace);
-                        if (!forwardOnSecondaryFace) curveOnSecondaryFace.Reverse();
-                    }
-                    else
-                    {
-                        dsc = new InterpolatedDualSurfaceCurve(primaryFace.Surface, bounds1, secondaryFace.Surface, bounds2, new List<GeoPoint>(dsc.BasePoints));
+                    //GeoVector n1s = PrimaryFace.Surface.GetNormal(uv1s);
+                    //GeoVector n1e = PrimaryFace.Surface.GetNormal(uv1e);
+                    //GeoVector n2s = SecondaryFace.Surface.GetNormal(uv2s);
+                    //GeoVector n2e = SecondaryFace.Surface.GetNormal(uv2e);
+                    primaryFace.Surface.Domain = bounds1;
+                    secondaryFace.Surface.Domain = bounds2; // these bounds were not set under certain circumstances
+                                                            // now we can deal with tangential DualSurfaceCurves
+                                                            //if ((new Angle(n1s, n2s)).Radian < 0.01 && (new Angle(n1e, n2e)).Radian < 0.01) // the condition was "||", but we get along with curves that are tangential at one end
+                                                            //{   // surfaces are tangential, this edge.curve3d cannot remain a InterpolatedDualSurfaceCurve
+                                                            //    curve3d = (curve3d as InterpolatedDualSurfaceCurve).ToBSpline(0.0);
+                                                            //    curveOnPrimaryFace = PrimaryFace.Surface.GetProjectedCurve(curve3d, 0.0);
+                                                            //    SurfaceHelper.AdjustPeriodic(PrimaryFace.Surface, bounds1, curveOnPrimaryFace);
+                                                            //    if (!forwardOnPrimaryFace) curveOnPrimaryFace.Reverse();
+                                                            //    curveOnSecondaryFace = SecondaryFace.Surface.GetProjectedCurve(curve3d, 0.0);
+                                                            //    SurfaceHelper.AdjustPeriodic(SecondaryFace.Surface, bounds2, curveOnSecondaryFace);
+                                                            //    if (!forwardOnSecondaryFace) curveOnSecondaryFace.Reverse();
+                                                            //}
+                                                            //else
+                                                            //{
+                    dsc = new InterpolatedDualSurfaceCurve(primaryFace.Surface, bounds1, secondaryFace.Surface, bounds2, new List<GeoPoint>(dsc.BasePoints), null, null, dsc.IsTangential);
                         curveOnPrimaryFace = dsc.CurveOnSurface1;
                         if (!forwardOnPrimaryFace) curveOnPrimaryFace.Reverse();
                         curveOnSecondaryFace = dsc.CurveOnSurface2;
                         if (!forwardOnSecondaryFace) curveOnSecondaryFace.Reverse();
                         this.curve3d = dsc;
-#if DEBUG
-                        dsc.CheckSurfaceParameters();
-#endif
                         return;
 
-                        //Unreachable code
-                        /*
-                        //BoundingRect bounds1 = curveOnPrimaryFace.GetExtent();
-                        //BoundingRect bounds2 = curveOnSecondaryFace.GetExtent();
-                        // sicher ist hier, dass StartVertex und EndVertex stimmen
-                        // also Vertex1, Vertex2 und forwardOnPrimaryFace, forwardOnSecondaryFace sind richtig gesetzt
-                        if (dsc.Surface1 == primaryFace.internalSurface && dsc.Surface2 == secondaryFace.internalSurface)
-                        {   // nichts zu tun
-                            if (curveOnPrimaryFace is InterpolatedDualSurfaceCurve.ProjectedCurve)
-                            {
-                                (curveOnPrimaryFace as InterpolatedDualSurfaceCurve.ProjectedCurve).SetCurve3d(dsc);
-                                (curveOnPrimaryFace as InterpolatedDualSurfaceCurve.ProjectedCurve).IsOnSurface1 = true;
-                            }
-                            else
-                            {
-                                dsc.RecalcSurfacePoints(primaryFace.Area.GetExtent(), secondaryFace.Area.GetExtent());
-                            }
-                            if (curveOnSecondaryFace is InterpolatedDualSurfaceCurve.ProjectedCurve)
-                            {
-                                (curveOnSecondaryFace as InterpolatedDualSurfaceCurve.ProjectedCurve).SetCurve3d(dsc);
-                                (curveOnSecondaryFace as InterpolatedDualSurfaceCurve.ProjectedCurve).IsOnSurface1 = false;
-                            }
-                            else
-                            {
-                                dsc.RecalcSurfacePoints(primaryFace.Area.GetExtent(), secondaryFace.Area.GetExtent());
-                            }
-                            curveOnPrimaryFace = dsc.CurveOnSurface1;
-                            if (!forwardOnPrimaryFace) curveOnPrimaryFace.Reverse();
-                            curveOnSecondaryFace = dsc.CurveOnSurface2;
-                            if (!forwardOnSecondaryFace) curveOnSecondaryFace.Reverse();
-                            dsc.AdjustPeriodic(bounds1, bounds2);
-#if DEBUG
-                            dsc.CheckSurfaceParameters();
-#endif
-                            return; // die 2d Kurven stimmen hoffentlich auch. Wenn es Fälle gibt, wo nicht, dann muss das untere noch ausgeführt werden
-                        }
-                        else if (dsc.Surface2 == primaryFace.internalSurface && dsc.Surface1 == secondaryFace.internalSurface)
-                        {   // surfaces vertauschen
-                            dsc.SetSurfaces(primaryFace.internalSurface, secondaryFace.internalSurface, true);
-                            dsc.RecalcSurfacePoints(bounds1, bounds2);
-                            dsc.AdjustPeriodic(bounds1, bounds2);
-                            curveOnPrimaryFace = dsc.CurveOnSurface1;
-                            if (!forwardOnPrimaryFace) curveOnPrimaryFace.Reverse();
-                            curveOnSecondaryFace = dsc.CurveOnSurface2;
-                            if (!forwardOnSecondaryFace) curveOnSecondaryFace.Reverse();
-#if DEBUG
-                            dsc.CheckSurfaceParameters();
-#endif
-                            return; // die 2d Kurven stimmen hoffentlich auch. Wenn es Fälle gibt, wo nicht, dann muss das untere noch ausgeführt werden
-                        }
-                        else
-                        {   // es sind vermutlich clones der surfaces gegeben.
-                            // am einfachsten zu unterscheiden, wenn verschiedene Typen
-                            if (secondaryFace.internalSurface.GetType() != primaryFace.internalSurface.GetType())
-                            {
-                                if (dsc.Surface1.GetType() == primaryFace.internalSurface.GetType() && dsc.Surface2.GetType() == secondaryFace.internalSurface.GetType())
-                                {
-                                    dsc.SetSurfaces(primaryFace.internalSurface, secondaryFace.internalSurface, false);
-                                }
-                                else
-                                {   // surfaces vertauschen
-                                    dsc.SetSurfaces(primaryFace.internalSurface, secondaryFace.internalSurface, true);
-                                }
-                            }
-                            else
-                            {
-                                ModOp2D fts;
-                                if (dsc.Surface1.SameGeometry(primaryFace.Area.GetExtent(), primaryFace.internalSurface, primaryFace.Area.GetExtent(), Precision.eps, out fts))
-                                {
-                                    dsc.SetSurfaces(primaryFace.internalSurface, secondaryFace.internalSurface, false);
-                                }
-                                else
-                                {   // surfaces vertauschen
-                                    dsc.SetSurfaces(primaryFace.internalSurface, secondaryFace.internalSurface, true);
-                                }
-                            }
-                        }
-                        if ((dsc.StartPoint | Vertex1.Position) + (dsc.EndPoint | Vertex2.Position) > (dsc.StartPoint | Vertex2.Position) + (dsc.EndPoint | Vertex1.Position))
-                        {
-                            dsc.Reverse();
-                        }
-                        curveOnPrimaryFace = dsc.CurveOnSurface1;
-                        if (!forwardOnPrimaryFace) curveOnPrimaryFace.Reverse();
-                        curveOnSecondaryFace = dsc.CurveOnSurface2;
-                        if (!forwardOnSecondaryFace) curveOnSecondaryFace.Reverse();
-                        dsc.RecalcSurfacePoints(primaryFace.Area.GetExtent(), secondaryFace.Area.GetExtent());
-                        dsc.AdjustPeriodic(bounds1, bounds2);
-#if DEBUG
-                        dsc.CheckSurfaceParameters();
-#endif
-                        */
-                    }
+                    //}
                 }
                 else
                 {
                     // zu BSpline machen
                     curve3d = dsc.ToBSpline(Precision.eps);
-                    if (curveOnPrimaryFace is InterpolatedDualSurfaceCurve.ProjectedCurve)
+                    if (curveOnPrimaryFace is ProjectedCurve pc && pc.IsCurveOfIntersection)
                     {
-                        curveOnPrimaryFace = (curveOnPrimaryFace as InterpolatedDualSurfaceCurve.ProjectedCurve).ToBspline(Precision.eps);
-                    }
-                }
-            }
-            else if (secondaryFace != null && (curveOnPrimaryFace is InterpolatedDualSurfaceCurve.ProjectedCurve || curveOnSecondaryFace is InterpolatedDualSurfaceCurve.ProjectedCurve))
-            {
-                if (Curve3D is BSpline && (Curve3D as BSpline).ThroughPoints3dExist) // das war mal eine InterpolatedDualSurfaceCurve
-                {
-                    GeoPoint2D uv1s = Vertex1.GetPositionOnFace(PrimaryFace);
-                    GeoPoint2D uv1e = Vertex2.GetPositionOnFace(PrimaryFace);
-                    GeoPoint2D uv2s = Vertex1.GetPositionOnFace(SecondaryFace);
-                    GeoPoint2D uv2e = Vertex2.GetPositionOnFace(SecondaryFace);
-                    GeoVector n1s = PrimaryFace.Surface.GetNormal(uv1s);
-                    GeoVector n1e = PrimaryFace.Surface.GetNormal(uv1e);
-                    GeoVector n2s = SecondaryFace.Surface.GetNormal(uv2s);
-                    GeoVector n2e = SecondaryFace.Surface.GetNormal(uv2e);
-                    if ((new Angle(n1s, n2s)).Radian < 0.1 || (new Angle(n1e, n2e)).Radian < 0.1)
-                    {   // surfaces are tangential, this edge.curve3d cannot remain a InterpolatedDualSurfaceCurve
-                        curveOnPrimaryFace = PrimaryFace.Surface.GetProjectedCurve(curve3d, 0.0);
-                        if (!forwardOnPrimaryFace) curveOnPrimaryFace.Reverse();
-                        curveOnSecondaryFace = SecondaryFace.Surface.GetProjectedCurve(curve3d, 0.0);
-                        if (!forwardOnSecondaryFace) curveOnSecondaryFace.Reverse();
-                    }
-                    else
-                    {
-                        BoundingRect bounds1 = curveOnPrimaryFace.GetExtent();
-                        BoundingRect bounds2 = curveOnSecondaryFace.GetExtent();
-                        InterpolatedDualSurfaceCurve dsc = new InterpolatedDualSurfaceCurve(primaryFace.Surface, bounds1,
-                            secondaryFace.Surface, bounds2, new List<GeoPoint>((Curve3D as BSpline).ThroughPoint));
-                        curveOnPrimaryFace = dsc.CurveOnSurface1;
-                        if (!forwardOnPrimaryFace) curveOnPrimaryFace.Reverse();
-                        curveOnSecondaryFace = dsc.CurveOnSurface2;
-                        if (!forwardOnSecondaryFace) curveOnSecondaryFace.Reverse();
-                        dsc.RecalcSurfacePoints(primaryFace.Area.GetExtent(), secondaryFace.Area.GetExtent());
-                        dsc.AdjustPeriodic(primaryFace.Area.GetExtent(), secondaryFace.Area.GetExtent());
-#if DEBUG
-                        dsc.CheckSurfaceParameters();
-#endif
+                        curveOnPrimaryFace = pc.ToBSpline(Precision.eps);
                     }
                 }
             }
             else
             {
-                if (curveOnPrimaryFace is ProjectedCurve)
+                if (ProjectedCurve.IsPlain(curveOnPrimaryFace))
                 {
                     curveOnPrimaryFace = new ProjectedCurve(curve3d, primaryFace.Surface, forwardOnPrimaryFace, primaryFace.Domain);
                 }
-                if (curveOnSecondaryFace is ProjectedCurve)
+                if (ProjectedCurve.IsPlain(curveOnSecondaryFace))
                 {
                     curveOnSecondaryFace = new ProjectedCurve(curve3d, secondaryFace.Surface, forwardOnSecondaryFace, secondaryFace.Domain);
                 }
@@ -2175,11 +2052,7 @@ namespace CADability
 
         internal void SetSecondary(Face secondaryFace, ICurve2D curveOnSecondaryFace, bool forwardOnSecondaryFace)
         {
-#if DEBUG
-            if (hashCode == 1469 || hashCode == 1468)
-            {
-            }
-#endif
+            DebugBreak.Hit("Edge.SetSecondary", hashCode);
             this.secondaryFace = secondaryFace;
             this.curveOnSecondaryFace = curveOnSecondaryFace;
             this.forwardOnSecondaryFace = forwardOnSecondaryFace;
@@ -2430,6 +2303,7 @@ namespace CADability
         void IJsonSerializeDone.SerializationDone(JsonSerialize jsonSerialize)
         {
             if (curve3d != null) curve3d.Owner = this;
+            if (curve3d is IJsonSerializeDone sd) jsonSerialize.InvokeSerializationDoneCallback(sd); // the 3d curve must be complete before the 2d curves are made from it
             if (curveOnPrimaryFace is Path2D && curve3d != null && primaryFace != null)
             {   // there should not be a Path2D as a 2d curve of an edge
                 // old cdb files contain such edges, which are repaired here
@@ -2920,7 +2794,8 @@ namespace CADability
                     Polyline pdbg = Polyline.Construct();
                     pdbg.SetPoints(pnts, false);
                 }
-                catch (PolylineException) { };
+                catch (PolylineException) { }
+                ;
             }
 #endif
             if (curve3d != null) dist = Math.Max(dist, curve3d.DistanceTo(mp));
@@ -3095,9 +2970,9 @@ namespace CADability
                 if (curve3d is InterpolatedDualSurfaceCurve)
                 {
                     InterpolatedDualSurfaceCurve idsc = curve3d as InterpolatedDualSurfaceCurve;
-                    if (curveOnPrimaryFace is InterpolatedDualSurfaceCurve.ProjectedCurve && curveOnSecondaryFace is InterpolatedDualSurfaceCurve.ProjectedCurve)
+                    if (curveOnPrimaryFace is ProjectedCurve pcp && pcp.IsCurveOfIntersection && curveOnSecondaryFace is ProjectedCurve pcs && pcs.IsCurveOfIntersection)
                     {
-                        if ((curveOnPrimaryFace as InterpolatedDualSurfaceCurve.ProjectedCurve).Curve3D == idsc && (curveOnSecondaryFace as InterpolatedDualSurfaceCurve.ProjectedCurve).Curve3D == idsc) return true;
+                        if (pcp.Curve3D == idsc && pcs.Curve3D == idsc) return true;
                     }
                 }
                 return false;
@@ -3130,9 +3005,9 @@ namespace CADability
                     splittedEdge.secondaryFace = secondaryFace;
                     splittedEdge.forwardOnPrimaryFace = forwardOnPrimaryFace;
                     splittedEdge.forwardOnSecondaryFace = forwardOnSecondaryFace;
-                    splittedEdge.curve3d = (curve3d as InterpolatedDualSurfaceCurve).CloneTrimmed(startpos, endpos, curveOnPrimaryFace as InterpolatedDualSurfaceCurve.ProjectedCurve, curveOnSecondaryFace as InterpolatedDualSurfaceCurve.ProjectedCurve, out splittedEdge.curveOnPrimaryFace, out splittedEdge.curveOnSecondaryFace);
+                    splittedEdge.curve3d = (curve3d as InterpolatedDualSurfaceCurve).CloneTrimmed(startpos, endpos, curveOnPrimaryFace as ProjectedCurve, curveOnSecondaryFace as ProjectedCurve, out splittedEdge.curveOnPrimaryFace, out splittedEdge.curveOnSecondaryFace);
 #if DEBUG
-                    (splittedEdge.curve3d as InterpolatedDualSurfaceCurve).CheckSurfaceParameters();
+                    splittedEdge.curveOnSecondaryFace.GetArea();
 #endif
                     splittedEdge.curve3d.Owner = splittedEdge;
                     if ((startVertex.Position | endVertex.Position) > precision)
@@ -3193,7 +3068,7 @@ namespace CADability
                     splittedEdge.forwardOnSecondaryFace = forwardOnSecondaryFace;
                     splittedEdge.curve3d = curve3d.Clone();
                     splittedEdge.curve3d.Trim(startpos, endpos);
-                    if (curveOnPrimaryFace is ProjectedCurve)
+                    if (ProjectedCurve.IsPlain(curveOnPrimaryFace))
                     {
                         splittedEdge.curveOnPrimaryFace = primaryFace.Surface.GetProjectedCurve(splittedEdge.curve3d, 0.0);
                         if (!splittedEdge.forwardOnPrimaryFace) splittedEdge.curveOnPrimaryFace.Reverse();
@@ -3215,7 +3090,7 @@ namespace CADability
                     }
                     if (secondaryFace != null)
                     {
-                        if (curveOnSecondaryFace is ProjectedCurve)
+                        if (ProjectedCurve.IsPlain(curveOnSecondaryFace))
                         {
                             splittedEdge.curveOnSecondaryFace = secondaryFace.Surface.GetProjectedCurve(splittedEdge.curve3d, 0.0);
                             if (!splittedEdge.forwardOnSecondaryFace) splittedEdge.curveOnSecondaryFace.Reverse();
@@ -3264,14 +3139,8 @@ namespace CADability
             // diese Kante soll ja rausgelöst und ersetzt werden
             if (v2 != null) v2.RemoveEdge(this);
 #if DEBUG
-            //if (primaryFace.GetHashCode()==2098 || primaryFace.GetHashCode() == 2198)
-            //{
-            //    dc = primaryFace.DebugEdges2D;
-            //}
-            //if (secondaryFace.GetHashCode() == 2098 || secondaryFace.GetHashCode() == 2198)
-            //{
-            //    dc = secondaryFace.DebugEdges2D;
-            //}
+            if (primaryFace != null) primaryFace.CheckConsistency();
+            if (secondaryFace != null ) secondaryFace.CheckConsistency();
 #endif
             return resa;
         }
@@ -3285,27 +3154,22 @@ namespace CADability
                 Vertex tmp = v1;
                 v1 = v2;
                 v2 = tmp;
-                if (curve3d is InterpolatedDualSurfaceCurve)
+                if (curve3d is InterpolatedDualSurfaceCurve idsc)
                 {   // not sure, whether this is the right place to do this. But it is definitely needed
                     // it should always be valid to call ReverseCurve3D without changing the consitency of the faces
-                    curveOnPrimaryFace = (curve3d as InterpolatedDualSurfaceCurve).CurveOnSurface1;
+                    curveOnPrimaryFace = idsc.CurveOnSurface1;
                     if (!forwardOnPrimaryFace) curveOnPrimaryFace.Reverse();
                     if (curveOnSecondaryFace != null)
                     {
-                        curveOnSecondaryFace = (curve3d as InterpolatedDualSurfaceCurve).CurveOnSurface2;
+                        curveOnSecondaryFace = idsc.CurveOnSurface2;
                         if (!forwardOnSecondaryFace) curveOnSecondaryFace.Reverse();
                     }
-                    //if (curveOnPrimaryFace is InterpolatedDualSurfaceCurve.ProjectedCurve)
-                    //{
-                    //    (curveOnPrimaryFace as InterpolatedDualSurfaceCurve.ProjectedCurve).Reverse();
-                    //}
-                    //if (curveOnSecondaryFace is InterpolatedDualSurfaceCurve.ProjectedCurve)
-                    //{
-                    //    (curveOnSecondaryFace as InterpolatedDualSurfaceCurve.ProjectedCurve).Reverse();
-                    //}
                 }
+                else
+                {   // the curves of an intersection above have just been made in the direction they need, the others follow the 3d curve here
                 if (curveOnPrimaryFace is ProjectedCurve pcp) pcp.IsReverse = !forwardOnPrimaryFace;
                 if (curveOnSecondaryFace is ProjectedCurve pcs) pcs.IsReverse = !forwardOnSecondaryFace;
+                }
                 PrimaryFace?.InvalidateArea();
                 SecondaryFace?.InvalidateArea();
             }
@@ -3357,15 +3221,14 @@ namespace CADability
             else if (from == secondaryFace) secondaryFace = to;
             else throw new ApplicationException("ReplaceFace, invalid parameter");
         }
-        internal bool ReplaceFace(Face from, Face to, ModOp2D m)
+        internal bool ReplaceFace(Face from, Face to, ModOp2D m, BoundingRect domain)
         {
             if (from == primaryFace)
             {
-                GeoPoint2D expmp2d = m * PrimaryCurve2D.PointAt(0.5); // the expected middle point used to find correct period for periodic surfaces
                 primaryFace = to;
                 if (Curve3D is InterpolatedDualSurfaceCurve)
                 {
-                    UpdateInterpolatedDualSurfaceCurve();
+                    UpdateInterpolatedDualSurfaceCurve(domain, secondaryFace.Domain);
                 }
                 else if (m.IsNull)
                 {
@@ -3373,7 +3236,7 @@ namespace CADability
                     if (!forwardOnPrimaryFace) PrimaryCurve2D.Reverse();
                     this.owner = primaryFace;
                 }
-                else if (PrimaryCurve2D is ProjectedCurve)
+                else if (ProjectedCurve.IsPlain(PrimaryCurve2D))
                 {
                     PrimaryCurve2D = primaryFace.Surface.GetProjectedCurve(curve3d, 0.0);
                     if (!forwardOnPrimaryFace) PrimaryCurve2D.Reverse();
@@ -3385,50 +3248,22 @@ namespace CADability
                     this.owner = primaryFace;
                     if (m.Determinant < 0) forwardOnPrimaryFace = !forwardOnPrimaryFace;
                 }
-                if (primaryFace.Surface.IsUPeriodic)
-                {
-                    GeoPoint2D mp2d = PrimaryCurve2D.PointAt(0.5);
-                    while (mp2d.x > expmp2d.x + primaryFace.Surface.UPeriod * 0.5)
-                    {
-                        PrimaryCurve2D.Move(-primaryFace.Surface.UPeriod, 0);
-                        mp2d = PrimaryCurve2D.PointAt(0.5);
-                    }
-                    while (mp2d.x < expmp2d.x - primaryFace.Surface.UPeriod * 0.5)
-                    {
-                        PrimaryCurve2D.Move(primaryFace.Surface.UPeriod, 0);
-                        mp2d = PrimaryCurve2D.PointAt(0.5);
-                    }
-                }
-                if (primaryFace.Surface.IsVPeriodic)
-                {
-                    GeoPoint2D mp2d = PrimaryCurve2D.PointAt(0.5);
-                    while (mp2d.y > expmp2d.y + primaryFace.Surface.VPeriod * 0.5)
-                    {
-                        PrimaryCurve2D.Move(0, -primaryFace.Surface.VPeriod);
-                        mp2d = PrimaryCurve2D.PointAt(0.5);
-                    }
-                    while (mp2d.y < expmp2d.y - primaryFace.Surface.VPeriod * 0.5)
-                    {
-                        PrimaryCurve2D.Move(0, primaryFace.Surface.VPeriod);
-                        mp2d = PrimaryCurve2D.PointAt(0.5);
-                    }
-                }
+                SurfaceHelper.AdjustPeriodic(primaryFace.Surface, domain, PrimaryCurve2D);
                 return true;
             }
             else if (from == secondaryFace)
             {
-                GeoPoint2D expmp2d = m * SecondaryCurve2D.PointAt(0.5); // the expected middle point used to find correct period for periodic surfaces
                 secondaryFace = to;
                 if (Curve3D is InterpolatedDualSurfaceCurve)
                 {
-                    UpdateInterpolatedDualSurfaceCurve();
+                    UpdateInterpolatedDualSurfaceCurve(primaryFace.Domain, domain);
                 }
                 else if (m.IsNull)
                 {
                     SecondaryCurve2D = from.Surface.GetProjectedCurve(Curve3D, 0.0);
                     if (!forwardOnSecondaryFace) SecondaryCurve2D.Reverse();
                 }
-                else if (PrimaryCurve2D is ProjectedCurve)
+                else if (ProjectedCurve.IsPlain(SecondaryCurve2D))
                 {
                     SecondaryCurve2D = secondaryFace.Surface.GetProjectedCurve(curve3d, 0.0);
                     if (!forwardOnSecondaryFace) SecondaryCurve2D.Reverse();
@@ -3438,37 +3273,19 @@ namespace CADability
                     SecondaryCurve2D = SecondaryCurve2D.GetModified(m);
                     if (m.Determinant < 0) forwardOnSecondaryFace = !forwardOnSecondaryFace;
                 }
-                if (secondaryFace.Surface.IsUPeriodic)
-                {
-                    GeoPoint2D mp2d = SecondaryCurve2D.PointAt(0.5);
-                    while (mp2d.x > expmp2d.x + secondaryFace.Surface.UPeriod * 0.5)
-                    {
-                        SecondaryCurve2D.Move(-secondaryFace.Surface.UPeriod, 0);
-                        mp2d = SecondaryCurve2D.PointAt(0.5);
-                    }
-                    while (mp2d.x < expmp2d.x - secondaryFace.Surface.UPeriod * 0.5)
-                    {
-                        SecondaryCurve2D.Move(secondaryFace.Surface.UPeriod, 0);
-                        mp2d = SecondaryCurve2D.PointAt(0.5);
-                    }
-                }
-                if (secondaryFace.Surface.IsVPeriodic)
-                {
-                    GeoPoint2D mp2d = SecondaryCurve2D.PointAt(0.5);
-                    while (mp2d.y > expmp2d.y + secondaryFace.Surface.VPeriod * 0.5)
-                    {
-                        SecondaryCurve2D.Move(0, -secondaryFace.Surface.VPeriod);
-                        mp2d = SecondaryCurve2D.PointAt(0.5);
-                    }
-                    while (mp2d.y < expmp2d.y - secondaryFace.Surface.VPeriod * 0.5)
-                    {
-                        SecondaryCurve2D.Move(0, secondaryFace.Surface.VPeriod);
-                        mp2d = SecondaryCurve2D.PointAt(0.5);
-                    }
-                }
+                SurfaceHelper.AdjustPeriodic(secondaryFace.Surface, domain, SecondaryCurve2D);
                 return true;
             }
             else return false;
+        }
+        /// <summary>
+        /// The 2d curve <paramref name="curve"/> after the surface it lies on has been reparametrized by <paramref name="m"/>.
+        /// The curve of an intersection lies in the periods of the uv values its 3d curve stores: those are converted too.
+        /// </summary>
+        private static ICurve2D Reparametrized(ICurve2D curve, ModOp2D m)
+        {
+            if (curve is ProjectedCurve pc && pc.IsCurveOfIntersection) return pc.Reparametrized(m);
+            return curve.GetModified(m);
         }
         internal ICurve2D ModifyCurve2D(Face face, ICurve2D[] alreadyModified, ModOp2D m)
         {   // Achtung, nicht die selbe Kurve 2 mal modifizieren
@@ -3489,12 +3306,12 @@ namespace CADability
                 oriented = false;
                 if (primary)
                 {
-                    curveOnPrimaryFace = curveOnPrimaryFace.GetModified(m);
+                    curveOnPrimaryFace = Reparametrized(curveOnPrimaryFace, m);
                     return curveOnPrimaryFace;
                 }
                 else
                 {
-                    curveOnSecondaryFace = curveOnSecondaryFace.GetModified(m);
+                    curveOnSecondaryFace = Reparametrized(curveOnSecondaryFace, m);
                     return curveOnSecondaryFace;
                 }
             }
@@ -3504,13 +3321,13 @@ namespace CADability
                 if (face == primaryFace)
                 {
                     if (curveOnPrimaryFace != null)
-                        curveOnPrimaryFace = curveOnPrimaryFace.GetModified(m);
+                        curveOnPrimaryFace = Reparametrized(curveOnPrimaryFace, m);
                     return curveOnPrimaryFace;
                 }
                 else if (face == secondaryFace)
                 {
                     if (curveOnSecondaryFace != null)
-                        curveOnSecondaryFace = curveOnSecondaryFace.GetModified(m);
+                        curveOnSecondaryFace = Reparametrized(curveOnSecondaryFace, m);
                     return curveOnSecondaryFace;
                 }
                 else return null;
@@ -3678,8 +3495,8 @@ namespace CADability
             if (curve3d is InterpolatedDualSurfaceCurve)
             {
                 (curve3d as InterpolatedDualSurfaceCurve).ReplaceSurface(oldSurface, newSurface);
-                if (curveOnPrimaryFace is InterpolatedDualSurfaceCurve.ProjectedCurve) (curveOnPrimaryFace as InterpolatedDualSurfaceCurve.ProjectedCurve).ReplaceSurface(oldSurface, newSurface);
-                if (curveOnSecondaryFace is InterpolatedDualSurfaceCurve.ProjectedCurve) (curveOnSecondaryFace as InterpolatedDualSurfaceCurve.ProjectedCurve).ReplaceSurface(oldSurface, newSurface);
+                if (curveOnPrimaryFace is ProjectedCurve pcp && pcp.IsCurveOfIntersection) pcp.ReplaceSurface(oldSurface, newSurface);
+                if (curveOnSecondaryFace is ProjectedCurve pcs && pcs.IsCurveOfIntersection) pcs.ReplaceSurface(oldSurface, newSurface);
             }
         }
 
@@ -3690,8 +3507,8 @@ namespace CADability
                 // Es wäre besser, die InterpolatedDualSurfaceCurve würde einen (Rück-)Verweis auf die Edge haben und Surface1/2 und ProjectedCurve von hier nehmen
                 if ((curve3d as InterpolatedDualSurfaceCurve).Surface1 != primaryFace.internalSurface && (curve3d as InterpolatedDualSurfaceCurve).Surface2 != primaryFace.internalSurface) throw new ApplicationException("InterpolatedDualSurfaceCurve: wrong surface");
                 if ((curve3d as InterpolatedDualSurfaceCurve).Surface1 != secondaryFace.internalSurface && (curve3d as InterpolatedDualSurfaceCurve).Surface2 != secondaryFace.internalSurface) throw new ApplicationException("InterpolatedDualSurfaceCurve: wrong surface");
-                if ((curveOnPrimaryFace as InterpolatedDualSurfaceCurve.ProjectedCurve).Curve3D != curve3d) throw new ApplicationException("InterpolatedDualSurfaceCurve: wrong parent curve");
-                if (curveOnSecondaryFace != null && (curveOnSecondaryFace as InterpolatedDualSurfaceCurve.ProjectedCurve).Curve3D != curve3d) throw new ApplicationException("InterpolatedDualSurfaceCurve: wrong parent curve");
+                if ((curveOnPrimaryFace as ProjectedCurve).Curve3D != curve3d) throw new ApplicationException("InterpolatedDualSurfaceCurve: wrong parent curve");
+                if (curveOnSecondaryFace != null && (curveOnSecondaryFace as ProjectedCurve).Curve3D != curve3d) throw new ApplicationException("InterpolatedDualSurfaceCurve: wrong parent curve");
             }
         }
 
@@ -3850,18 +3667,32 @@ namespace CADability
             }
             else
             {
-                GeoVector n1 = primaryFace.Surface.GetNormal(Vertex1.GetPositionOnFace(primaryFace));
-                GeoVector n2 = secondaryFace.Surface.GetNormal(Vertex1.GetPositionOnFace(secondaryFace));
+                GeoVector n1, n2;
+                foreach (Vertex vtx in new[] { Vertex1, Vertex2 })
+                {   // a vertex may be a singular point of one of the surfaces (e.g. the apex of a horn torus), where the normal is undefined
+                    GeoPoint2D uv1 = vtx.GetPositionOnFace(primaryFace), uv2 = vtx.GetPositionOnFace(secondaryFace);
+                    if (IsSingularPoint(primaryFace.Surface, uv1) || IsSingularPoint(secondaryFace.Surface, uv2)) continue;
+                    n1 = primaryFace.Surface.GetNormal(uv1);
+                    n2 = secondaryFace.Surface.GetNormal(uv2);
                 if (!Precision.SameNotOppositeDirection(n1, n2)) return false;
-                n1 = primaryFace.Surface.GetNormal(Vertex2.GetPositionOnFace(primaryFace));
-                n2 = secondaryFace.Surface.GetNormal(Vertex2.GetPositionOnFace(secondaryFace));
-                if (!Precision.SameNotOppositeDirection(n1, n2)) return false;
+                }
                 // now there could be cases, where we would have to check more points, and I don't know, how to tell, so we check only the middle point
                 GeoPoint m = curve3d.PointAt(0.5);
                 n1 = primaryFace.Surface.GetNormal(primaryFace.Surface.PositionOf(m));
                 n2 = secondaryFace.Surface.GetNormal(secondaryFace.Surface.PositionOf(m));
                 return Precision.SameNotOppositeDirection(n1, n2);
             }
+        }
+
+        /// <summary>
+        /// True, if <paramref name="uv"/> lies on a singular line of <paramref name="surface"/> (a pole, e.g. the apex of a cone
+        /// or of a horn torus), where the normal is not defined.
+        /// </summary>
+        private static bool IsSingularPoint(ISurface surface, GeoPoint2D uv)
+        {
+            foreach (double u in surface.GetUSingularities()) if (Math.Abs(u - uv.x) < 1e-6) return true;
+            foreach (double v in surface.GetVSingularities()) if (Math.Abs(v - uv.y) < 1e-6) return true;
+            return false;
         }
         /// <summary>
         /// Returns true if this edge belongs to one of the holes of <paramref name="onThisFace"/> (see
@@ -3902,6 +3733,188 @@ namespace CADability
             if (pf == sf) return null;
             return pf ? secondaryFace : primaryFace;
         }
+
+        #region IOctTreeInsertable Members
+        // implement with the 3D curve, poles are only partially implemented
+        public BoundingCube GetExtent(double precision)
+        {
+            if (curve3d != null) return (curve3d as IOctTreeInsertable).GetExtent(precision);
+            return new BoundingCube(Vertex1.Position);
+        }
+
+        public bool HitTest(ref BoundingCube cube, double precision)
+        {
+            if (curve3d != null) return (curve3d as IOctTreeInsertable).HitTest(ref cube, precision);
+            return cube.Contains(Vertex1.Position);
+        }
+
+        public bool HitTest(Projection projection, BoundingRect rect, bool onlyInside)
+        {
+            if (curve3d != null) return (curve3d as IOctTreeInsertable).HitTest(projection, rect, onlyInside);
+            return false;
+        }
+
+        public bool HitTest(Projection.PickArea area, bool onlyInside)
+        {
+            if (curve3d != null) return (curve3d as IOctTreeInsertable).HitTest(area, onlyInside);
+            return false;
+        }
+
+        public double Position(GeoPoint fromHere, GeoVector direction, double precision)
+        {
+            if (curve3d != null) return (curve3d as IOctTreeInsertable).Position(fromHere, direction, precision);
+            return double.MaxValue;
+        }
+        /// <summary>
+        /// sets the new 3d and 2d curves of the edge
+        /// </summary>
+        /// <param name="face"></param>
+        /// <param name="intcurve"></param>
+        internal void SetCurve(Face face, IDualSurfaceCurve intcurve)
+        {
+            if ((intcurve.Curve3D.StartPoint | Vertex1.Position) + (intcurve.Curve3D.EndPoint | Vertex2.Position) >
+                (intcurve.Curve3D.StartPoint | Vertex2.Position) + (intcurve.Curve3D.EndPoint | Vertex1.Position))
+                intcurve.Reverse(); // should always com in correct orientation
+            Curve3D = intcurve.Curve3D;
+            if (face == primaryFace)
+            {
+                PrimaryCurve2D = intcurve.Curve2D1;
+                if (!forwardOnPrimaryFace) PrimaryCurve2D.Reverse();
+                SecondaryCurve2D = intcurve.Curve2D2;
+                if (!forwardOnSecondaryFace) SecondaryCurve2D.Reverse();
+            }
+            else
+            {
+                PrimaryCurve2D = intcurve.Curve2D2;
+                if (!forwardOnPrimaryFace) PrimaryCurve2D.Reverse();
+                SecondaryCurve2D = intcurve.Curve2D1;
+                if (!forwardOnSecondaryFace) SecondaryCurve2D.Reverse();
+            }
+        }
+
+        /// <summary>
+        /// Computes the curves of this edge for modified surfaces of its two faces and modified positions of its vertices,
+        /// without changing the edge. The 3d curve is the intersection of the two surfaces, for a seam (<paramref name="sameSurface"/>)
+        /// on a line or an arc it is the old curve with the new end points. Apply the result with <see cref="SetCurves"/>.
+        /// </summary>
+        internal bool ComputeCurves(ISurface primarySurface, ISurface secondarySurface, GeoPoint p1, GeoPoint p2, bool sameSurface,
+            out (ICurve curve3d, ICurve2D primary2d, ICurve2D secondary2d) curves)
+        {
+            curves = default;
+            if (secondaryFace == null) return false;
+            if (sameSurface && (curve3d is Line || curve3d is Ellipse))
+            {   // a line might be the seam of a cylinder or a cone, an arc the seam of a torus or a sphere
+                ICurve seam = curve3d.Clone();
+                seam.StartPoint = p1;
+                seam.EndPoint = p2;
+                curves = Projected(seam, primarySurface, secondarySurface);
+                return true;
+            }
+            // The domains of the faces are extended to contain the (moved) vertices. On periodic surfaces PositionOf may return a
+            // uv position one period away from the domain, which would extend the domain by a whole period.
+            BoundingRect ExtendedDomain(Face face, ISurface surface)
+            {
+                BoundingRect domain = new BoundingRect(face.Domain);
+                foreach (GeoPoint p in new GeoPoint[] { p1, p2 })
+                {
+                    GeoPoint2D uv = surface.PositionOf(p);
+                    SurfaceHelper.AdjustPeriodic(surface, face.Domain, ref uv);
+                    domain.MinMax(uv);
+                }
+                return domain;
+            }
+            BoundingRect pDomain = ExtendedDomain(primaryFace, primarySurface);
+            BoundingRect sDomain = ExtendedDomain(secondaryFace, secondarySurface);
+            IDualSurfaceCurve intcurve = primarySurface.GetDualSurfaceCurves(pDomain, secondarySurface, sDomain, [p1, p2])
+                .MinByWithDefault(null, dsc => dsc.Curve3D.DistanceTo(Curve3D.PointAt(0.5)));
+            // When a cylinder meets a plane and we have two opposite seeds, there are two curves. Choose the one closer to the original edge
+            if (intcurve == null) return false;
+            if ((intcurve.Curve3D.StartPoint | p1) + (intcurve.Curve3D.EndPoint | p2) >
+                (intcurve.Curve3D.StartPoint | p2) + (intcurve.Curve3D.EndPoint | p1))
+                intcurve.Reverse(); // should always com in correct orientation
+            intcurve.Trim(p1, p2);
+            ICurve2D primary2d = intcurve.Curve2D1;
+            if (!forwardOnPrimaryFace) primary2d.Reverse();
+            ICurve2D secondary2d = intcurve.Curve2D2;
+            if (!forwardOnSecondaryFace) secondary2d.Reverse();
+            curves = (intcurve.Curve3D, primary2d, secondary2d);
+            AlignToOldCurves(primarySurface, secondarySurface, curves);
+            return true;
+        }
+        /// <summary>
+        /// Like <see cref="ComputeCurves"/>, but the 3d curve is not computed by intersecting the two surfaces: <paramref name="curve"/>
+        /// is known to lie in both surfaces and passes through both (moved) vertices, it only needs to be trimmed or extended. This is
+        /// needed for tangential edges, where the intersection of the two surfaces is ill-conditioned. <paramref name="curve"/> is
+        /// oriented from <paramref name="p1"/> to <paramref name="p2"/> and is not modified.
+        /// </summary>
+        internal bool ComputeCurvesOnCurve(ICurve curve, ISurface primarySurface, ISurface secondarySurface, GeoPoint p1, GeoPoint p2,
+            out (ICurve curve3d, ICurve2D primary2d, ICurve2D secondary2d) curves)
+        {
+            curves = default;
+            if (secondaryFace == null) return false;
+            ICurve trimmed = TrimmedThrough(curve, p1, p2);
+            if (trimmed == null) return false;
+            curves = Projected(trimmed, primarySurface, secondarySurface);
+            return true;
+        }
+        /// <summary>
+        /// Returns a clone of <paramref name="curve"/>, trimmed or extended so that it starts at <paramref name="p1"/> and ends at
+        /// <paramref name="p2"/>, or null, if these points are not on the curve in this order.
+        /// </summary>
+        internal static ICurve TrimmedThrough(ICurve curve, GeoPoint p1, GeoPoint p2)
+        {
+            ICurve trimmed = curve.Clone();
+            if (trimmed is Line || trimmed is Ellipse)
+            {   // lines and arcs can be trimmed or extended by setting their end points
+                trimmed.StartPoint = p1;
+                trimmed.EndPoint = p2;
+            }
+            else
+            {
+                double pos1 = trimmed.PositionOf(p1);
+                double pos2 = trimmed.PositionOf(p2);
+                if (pos1 < -1e-6 || pos1 > 1 + 1e-6 || pos2 < -1e-6 || pos2 > 1 + 1e-6)
+                {
+                    double length = trimmed.Length;
+                    if (!trimmed.Extend(length, length)) return null;
+                    pos1 = trimmed.PositionOf(p1);
+                    pos2 = trimmed.PositionOf(p2);
+                }
+                if (pos1 >= pos2) return null;
+                trimmed.Trim(pos1, pos2);
+            }
+            if ((trimmed.StartPoint | p1) > Precision.eps * 100 || (trimmed.EndPoint | p2) > Precision.eps * 100) return null;
+            return trimmed;
+        }
+        private (ICurve curve3d, ICurve2D primary2d, ICurve2D secondary2d) Projected(ICurve curve, ISurface primarySurface, ISurface secondarySurface)
+        {
+            ICurve2D primary2d = primarySurface.GetProjectedCurve(curve, 0.0);
+            if (!forwardOnPrimaryFace) primary2d.Reverse();
+            ICurve2D secondary2d = secondarySurface.GetProjectedCurve(curve, 0.0);
+            if (!forwardOnSecondaryFace) secondary2d.Reverse();
+            (ICurve curve3d, ICurve2D primary2d, ICurve2D secondary2d) res = (curve, primary2d, secondary2d);
+            AlignToOldCurves(primarySurface, secondarySurface, res);
+            return res;
+        }
+        /// <summary>
+        /// The old 2d curves tell in which period of a periodic surface the new 2d curves have to reside. This is essential for seams,
+        /// where both 2d curves are on the same surface, one period apart, and for the outline of the face to stay closed.
+        /// </summary>
+        private void AlignToOldCurves(ISurface primarySurface, ISurface secondarySurface, (ICurve curve3d, ICurve2D primary2d, ICurve2D secondary2d) curves)
+        {
+            if (curveOnPrimaryFace != null) SurfaceHelper.AdjustPeriodicStartPoint(primarySurface, curveOnPrimaryFace.StartPoint, curves.primary2d);
+            if (curveOnSecondaryFace != null) SurfaceHelper.AdjustPeriodicStartPoint(secondarySurface, curveOnSecondaryFace.StartPoint, curves.secondary2d);
+        }
+        /// <summary>
+        /// Sets the curves computed by <see cref="ComputeCurves"/> or <see cref="ComputeCurvesOnCurve"/>.
+        /// </summary>
+        internal void SetCurves((ICurve curve3d, ICurve2D primary2d, ICurve2D secondary2d) curves)
+        {
+            Curve3D = curves.curve3d;
+            PrimaryCurve2D = curves.primary2d;
+            SecondaryCurve2D = curves.secondary2d;
+        }
+        #endregion
 #if DEBUG
         public bool IsDebug
         {
@@ -3911,8 +3924,7 @@ namespace CADability
                 return false;
             }
         }
-
-
 #endif
+
     }
 }

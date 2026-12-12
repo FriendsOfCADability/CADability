@@ -156,5 +156,10 @@ namespace CADability
             }
             return centroid;
         }
+        public static void test()
+        {
+            GeoPoint2D[] points = { new GeoPoint2D(10, 10), new GeoPoint2D(10, -10), new GeoPoint2D(-10, 10), new GeoPoint2D(-10, -10) };
+            GeoPoint2D cntroid = FindSymmetryAxes2D(points, out List<GeoVector2D> axes);
+        }
     }
 }

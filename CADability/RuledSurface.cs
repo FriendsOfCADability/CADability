@@ -1,4 +1,4 @@
-﻿using CADability.Curve2D;
+using CADability.Curve2D;
 using CADability.GeoObject;
 using CADability.UserInterface;
 using System;
@@ -14,7 +14,7 @@ namespace CADability
     /// the two curves. the default parameter space is 0.0 to 1.0 on u and v.
     /// </summary>
     [Serializable()]
-    public class RuledSurface : ISurfaceImpl, ISerializable, IExportStep
+    public class RuledSurface : ISurfaceImpl, ISerializable, IExportStep, IJsonSerialize
     {
         /// <summary>
         /// A curve of the ruled surface at a fixed v parameter: the linear interpolation between the two
@@ -23,7 +23,7 @@ namespace CADability
         /// result is not a simple line or arc.
         /// </summary>
         [Serializable()]
-        private class IntermediateCurve : GeneralCurve, ISerializable
+        private class IntermediateCurve : GeneralCurve, ISerializable, IJsonSerialize
         {
             private ICurve firstCurve;
             private ICurve secondCurve;
@@ -56,6 +56,19 @@ namespace CADability
                 GeoVector d1 = firstCurve.DirectionAt(p);
                 GeoVector d2 = secondCurve.DirectionAt(p);
                 return (endParam - startParam) * ((1.0 - v) * d1 + v * d2);
+            }
+            public override double Length
+            {
+                get
+                {   // the TetraederHull estimate of GeneralCurve is too short by up to 0.04% (chamfer contact curves),
+                    // integrate the speed instead. The save positions of both curves are where the speed may not be smooth
+                    double span = endParam - startParam;
+                    if (span == 0.0) return 0.0;
+                    List<double> breakPoints = new List<double>();
+                    foreach (double s in firstCurve.GetSavePositions()) breakPoints.Add((s - startParam) / span);
+                    foreach (double s in secondCurve.GetSavePositions()) breakPoints.Add((s - startParam) / span);
+                    return ArcLength.FromSpeed(t => DirectionAt(t).Length, 0.0, 1.0, breakPoints);
+                }
             }
             protected override double[] GetBasePoints()
             {
@@ -143,6 +156,27 @@ namespace CADability
                 info.AddValue("V", v);
                 info.AddValue("StartParam", startParam);
                 info.AddValue("EndParam", endParam);
+            }
+
+            #endregion
+            #region IJsonSerialize
+            protected IntermediateCurve() { } // we need this for JsonSerialisation
+            public void GetObjectData(IJsonWriteData data)
+            {
+                data.AddProperty("FirstCurve", firstCurve);
+                data.AddProperty("SecondCurve", secondCurve);
+                data.AddProperty("V", v);
+                data.AddProperty("StartParam", startParam);
+                data.AddProperty("EndParam", endParam);
+            }
+
+            public void SetObjectData(IJsonReadData data)
+            {
+                firstCurve = data.GetProperty<ICurve>("FirstCurve");
+                secondCurve = data.GetProperty<ICurve>("SecondCurve");
+                v = data.GetProperty<double>("V");
+                startParam = data.GetProperty<double>("StartParam");
+                endParam = data.GetProperty<double>("EndParam");
             }
 
             #endregion
@@ -356,27 +390,15 @@ namespace CADability
         /// <inheritdoc/>
         public override IDualSurfaceCurve[] GetPlaneIntersection(PlaneSurface pl, double umin, double umax, double vmin, double vmax, double precision)
         {
-            return ElementaryPlaneIntersection(pl, umin, umax) ?? ConstantVPlaneIntersection(pl, umin, umax) ?? base.GetPlaneIntersection(pl, umin, umax, vmin, vmax, precision);
+            return ExactPlaneIntersection(pl, umin, umax, vmin, vmax) ?? base.GetPlaneIntersection(pl, umin, umax, vmin, vmax, precision);
         }
-        /// <inheritdoc/>
-        public override IDualSurfaceCurve[] GetDualSurfaceCurves(BoundingRect thisBounds, ISurface other, BoundingRect otherBounds, List<GeoPoint> seeds, List<Tuple<double, double, double, double>> extremePositions)
-        {
-            // The general intersection with a plane is an interpolated curve, which may stop short of the end of the face (#515).
-            // Where the intersection with the plane is a line or a circular arc, use it. The curve of constant v between other
-            // curves (ConstantVPlaneIntersection) is not used here: as an IntermediateCurve it gave less precise results.
-            if (other is PlaneSurface pl)
-            {
-                IDualSurfaceCurve[] exact = ElementaryPlaneIntersection(pl, thisBounds.Left, thisBounds.Right);
-                if (exact != null) return exact;
-            }
-            return base.GetDualSurfaceCurves(thisBounds, other, otherBounds, seeds, extremePositions);
-        }
+
         /// <summary>
-        /// The intersection with <paramref name="pl"/> for <paramref name="umin"/> &lt;= u &lt;= <paramref name="umax"/> where it is a
-        /// line or a circular arc: two lines parallel to the plane give a line, two circular arcs in planes parallel to it, which turn
-        /// alike, give a circular arc. Returns null in all other cases.
+        /// The intersection with a plane in the special cases where it is known exactly: two lines parallel to the plane give
+        /// a line, two circular arcs in planes parallel to it, which turn alike, give a circular arc, and two curves which lie
+        /// in planes parallel to the plane give the curve of constant v between them. Null, if none of these cases applies.
         /// </summary>
-        private IDualSurfaceCurve[] ElementaryPlaneIntersection(PlaneSurface pl, double umin, double umax)
+        private IDualSurfaceCurve[] ExactPlaneIntersection(PlaneSurface pl, double umin, double umax, double vmin, double vmax)
         {
             if (firstCurve is Line && secondCurve is Line)
             {
@@ -407,7 +429,7 @@ namespace CADability
                 Precision.SameDirection(pl.Normal, e1.Plane.Normal, false) && Precision.SameDirection(pl.Normal, e2.Plane.Normal, false))
             {
                 // the points of constant v are (1 - v)·(c1 + r1·e(a1 + s1·u)) + v·(c2 + r2·e(a2 + s2·u)). This is a circle, when both
-                // arcs turn with the same angular speed around the normal of the plane, otherwise ConstantVPlaneIntersection gives the curve
+                // arcs turn with the same angular speed around the normal of the plane, otherwise the curve of constant v below applies
                 double turn1 = e1.SweepParameter * Math.Sign(e1.Plane.Normal * pl.Normal);
                 double turn2 = e2.SweepParameter * Math.Sign(e2.Plane.Normal * pl.Normal);
                 if (Math.Abs(turn1 - turn2) < 1e-10)
@@ -433,14 +455,6 @@ namespace CADability
                     }
                 }
             }
-            return null;
-        }
-        /// <summary>
-        /// The intersection with <paramref name="pl"/> for <paramref name="umin"/> &lt;= u &lt;= <paramref name="umax"/>, when both
-        /// curves lie in planes parallel to it: the curve of constant v between them. Returns null in all other cases.
-        /// </summary>
-        private IDualSurfaceCurve[] ConstantVPlaneIntersection(PlaneSurface pl, double umin, double umax)
-        {
             if (LiesInPlaneParallelTo(firstCurve, pl.Normal) && LiesInPlaneParallelTo(secondCurve, pl.Normal))
             {   // both curves lie in planes parallel to the plane: the intersection has a constant v and is a curve between them
                 GeoVector between = secondCurve.StartPoint - firstCurve.StartPoint;
@@ -448,6 +462,8 @@ namespace CADability
                 {
                     GeoPoint ip = pl.Plane.Intersect(firstCurve.StartPoint, between);
                     double v = Geometry.LinePar(firstCurve.StartPoint, secondCurve.StartPoint, ip);
+                    double vtol = 1e-6 * Math.Abs(vmax - vmin);
+                    if (v <= vmin + vtol || v >= vmax - vtol) return null; // plane outside or at the border: leave it to the general case
                     ICurve cv = FixedV(v, umin, umax);
                     DualSurfaceCurve dsc = new DualSurfaceCurve(cv, this, new Line2D(new GeoPoint2D(umin, v), new GeoPoint2D(umax, v)),
                         pl, pl.GetProjectedCurve(cv, 0.0)); // the uv system of the PlaneSurface may differ from that of its Plane
@@ -455,6 +471,32 @@ namespace CADability
                 }
             }
             return null;
+        }
+        /// <summary>
+        /// With a plane: the exact intersection in the special cases (see <see cref="ExactPlaneIntersection"/>), otherwise the
+        /// curves through the <paramref name="seeds"/>. The general plane intersection follows the hull of this surface and
+        /// ends exactly at the boundary curves (v = 0 and v = 1), but the seeds are usually intersections of edges with the
+        /// plane: when such an edge is only close to a boundary curve, e.g. the intersection of this surface with another
+        /// face, the seed lies a little outside, and the curve would end short of it.
+        /// </summary>
+        public override IDualSurfaceCurve[] GetDualSurfaceCurves(BoundingRect thisBounds, ISurface other, BoundingRect otherBounds, List<GeoPoint> seeds, List<Tuple<double, double, double, double>> extremePositions)
+        {
+            if (other is PlaneSurface ps)
+            {
+                IDualSurfaceCurve[] exact = ExactPlaneIntersection(ps, thisBounds.Left, thisBounds.Right, thisBounds.Bottom, thisBounds.Top);
+                if (exact != null) return exact;
+                if (seeds != null && seeds.Count >= 2)
+                {
+                    try
+                    {
+                        IDualSurfaceCurve[] throughSeeds = Surfaces.GetIntersectionCurves(this, thisBounds, other, otherBounds, seeds);
+                        if (throughSeeds.Length > 0) return throughSeeds;
+                    }
+                    catch (Exception) { } // fall back to the general plane intersection
+                }
+                return base.GetPlaneIntersection(ps, thisBounds.Left, thisBounds.Right, thisBounds.Bottom, thisBounds.Top, 0.0);
+            }
+            return base.GetDualSurfaceCurves(thisBounds, other, otherBounds, seeds, extremePositions);
         }
         /// <summary>
         /// True, when <paramref name="curve"/> lies in a plane perpendicular to <paramref name="normal"/>: a planar curve whose plane
@@ -472,7 +514,7 @@ namespace CADability
         /// <inheritdoc/>
         public override ICurve Make3dCurve(ICurve2D curve2d)
         {
-            if (Curve3dOfProjected<RuledSurface>(curve2d) is ICurve onThisSurface) return onThisSurface;
+            if (Curve3dOfProjected(curve2d) is ICurve onThisSurface) return onThisSurface;
             if (curve2d is Line2D)
             {
                 Line2D l2d = curve2d as Line2D;
@@ -487,7 +529,47 @@ namespace CADability
             }
             return base.Make3dCurve(curve2d);
         }
-        /// <inheritdoc/>
+        public override ICurve2D GetProjectedCurve(ICurve curve, double precision)
+        {
+            // we should test for lines and for the two curves
+            // but here is a simple NURBS curve returned
+            double[] pos = curve.GetSavePositions();
+            if (pos.Length < 10)
+            {
+                List<double> pars = new List<double>(pos);
+                while (pars.Count < 10)
+                {
+                    double maxGap = 0;
+                    int insertAt = -1;
+                    for (int i = 0; i < pars.Count - 1; i++)
+                    {
+                        if (pars[i + 1] - pars[i] > maxGap)
+                        {
+                            insertAt = i;
+                            maxGap = pars[i + 1] - pars[i];
+                        }
+                    }
+                    if (insertAt >= 0)
+                    {
+                        double v = (pars[insertAt] + pars[insertAt + 1]) / 2;
+                        pars.Insert(insertAt+1, v);
+                    }
+                }
+                pos = pars.ToArray();
+            }
+            GeoPoint2D[] pnts = new GeoPoint2D[pos.Length];
+            for (int i = 0; i < pos.Length; i++)
+            {
+                pnts[i] = PositionOf(curve.PointAt(pos[i]));
+            }
+            if (Precision.IsColinear(pnts))
+            { // like the top or bottom curve or the seam of a closed ruled surface
+                return new Line2D(pnts[0], pnts[pnts.Length - 1]);
+            }
+            BSpline2D bsp = new BSpline2D(pnts, 3, false);
+            return bsp;
+            return base.GetProjectedCurve(curve, precision);
+        }
         public override bool IsUPeriodic
         {
             get
@@ -562,7 +644,7 @@ namespace CADability
         {
             RuledSurface res = this.Clone() as RuledSurface;
             res.Modify(m);
-            res.usedArea = usedArea;
+            res.domain = domain;
             return res;
         }
         /// <inheritdoc/>
@@ -579,7 +661,7 @@ namespace CADability
         /// <inheritdoc/>
         public override ModOp2D ReverseOrientation()
         {
-            boxedSurfaceEx = null;
+            parallelepipedHull = null;
             firstCurve.Reverse();
             secondCurve.Reverse();
             return new ModOp2D(-1.0, 0.0, 1.0, 0.0, 1.0, 0.0); // x wird invertiert, x ist der Parameter auf den Kurven
@@ -588,7 +670,7 @@ namespace CADability
         public static int hitcount = 0;
 #endif
         /// <inheritdoc/>
-        public override void Intersect(ICurve curve, BoundingRect uvExtent, out GeoPoint[] ips, out GeoPoint2D[] uvOnFaces, out double[] uOnCurve3Ds)
+        protected override void GetCurveIntersectionCandidates(ICurve curve, BoundingRect uvExtent, out GeoPoint[] ips, out GeoPoint2D[] uvOnFaces, out double[] uOnCurve3Ds)
         {
             if (curve is IExplicitPCurve3D && firstCurve is Line && secondCurve is Line)
             {
@@ -643,10 +725,10 @@ namespace CADability
                     return;
                 }
             }
-            base.Intersect(curve, uvExtent, out ips, out uvOnFaces, out uOnCurve3Ds);
+            base.GetCurveIntersectionCandidates(curve, uvExtent, out ips, out uvOnFaces, out uOnCurve3Ds);
         }
 
-        // BoxedSurfaceEx is alot faster with the HitTest. Don't override it
+        // ParallelepipedHull is alot faster with the HitTest. Don't override it
         //public override bool HitTest(BoundingCube cube, out GeoPoint2D uv)
         //{
         //    foreach (GeoPoint2D pnt in new GeoPoint2D[] { GeoPoint2D.Origin, new GeoPoint2D(0.0, 1.0), new GeoPoint2D(1.0, 0.0), new GeoPoint2D(1.0, 1.0) })
@@ -858,14 +940,21 @@ namespace CADability
             }
             return base.GetLineIntersection(startPoint, direction);
         }
-        /// <inheritdoc/>
+        /// <summary>
+        /// The answer of <see cref="SameGeometry"/> for another RuledSurface without the mapping between the two uv systems,
+        /// which is the expensive part (it needs PositionOf on the other surface, and that builds its hull).
+        /// </summary>
+        internal bool SameCurves(RuledSurface rsother, double precision)
+        {
+            return (firstCurve.SameGeometry(rsother.firstCurve, precision) && secondCurve.SameGeometry(rsother.secondCurve, precision)) ||
+                (firstCurve.SameGeometry(rsother.secondCurve, precision) && secondCurve.SameGeometry(rsother.firstCurve, precision));
+        }
         public override bool SameGeometry(BoundingRect thisBounds, ISurface other, BoundingRect otherBounds, double precision, out ModOp2D firstToSecond)
         {
             if (other is RuledSurface)
             {
                 RuledSurface rsother = other as RuledSurface;
-                if ((firstCurve.SameGeometry(rsother.firstCurve, precision) && secondCurve.SameGeometry(rsother.secondCurve, precision)) ||
-                    (firstCurve.SameGeometry(rsother.secondCurve, precision) && secondCurve.SameGeometry(rsother.firstCurve, precision)))
+                if (SameCurves(rsother, precision))
                 {
                     GeoPoint2D[] srcPoints = new GeoPoint2D[] { GeoPoint2D.Origin, new GeoPoint2D(1, 0), new GeoPoint2D(0, 1) };
                     GeoPoint2D[] dstPoints = new GeoPoint2D[3];
@@ -913,6 +1002,18 @@ namespace CADability
             info.AddValue("FirstCurve", firstCurve);
             info.AddValue("SecondCurve", secondCurve);
         }
+        protected RuledSurface() { } // for IJsonSerialize
+        public void GetObjectData(IJsonWriteData data)
+        {
+            data.AddProperty("FirstCurve", firstCurve);
+            data.AddProperty("SecondCurve", secondCurve);
+        }
+        public void SetObjectData(IJsonReadData data)
+        {
+            firstCurve = data.GetProperty<ICurve>("FirstCurve");
+            secondCurve = data.GetProperty<ICurve>("SecondCurve");
+        }
+
 
         int IExportStep.Export(ExportStep export, bool topLevel)
         {
@@ -923,7 +1024,7 @@ namespace CADability
 #if DEBUG
         public int GetNumParEpis()
         {
-            return BoxedSurfaceEx.DebugCount;
+            return ParallelepipedHull.DebugCount;
         }
 
         public int Export(ExportStep export, bool topLevel)

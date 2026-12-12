@@ -13,7 +13,7 @@ namespace CADability
     /// the projection and each call is one undo step. Used by the align commands of
     /// <see cref="CADability.Actions.SelectObjectsAction"/>.
     /// </summary>
-    internal class PositionObjects
+    public class PositionObjects
     {
         public PositionObjects()
         {

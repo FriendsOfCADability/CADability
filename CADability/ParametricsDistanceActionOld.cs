@@ -708,7 +708,7 @@ namespace CADability
                     HashSet<Edge> edges = new HashSet<Edge>();
                     foreach (Face f in facesToMove) edges.UnionWith(f.Edges);
                     ok = (candidate is Face face && facesToMove.Contains(face)) || (candidate is Edge edge && edges.Contains(edge)) ||
-                        (candidate is ICurve && (candidate as IGeoObject).UserData.GetData("CADability.AxisOf") is Face face1 && facesToMove.Contains(face1));
+                        (candidate is ICurve && (candidate as IGeoObject).UserData.GetData("CADability.AxisOf") is Face[] axisFaces && Array.Exists(axisFaces, f => facesToMove.Contains(f)));
                 }
                 if (ok)
                 {

@@ -795,12 +795,15 @@
 		<info>Size of the handles (hotspots)</info>
 	</data>
 	<data name="ActionTabPage">
+		<label>Action</label>
 		<info>Properties and input fields for the active action</info>
 	</data>
 	<data name="ProjectTabPage">
+		<label>Project</label>
 		<info>Properties or settings for this project</info>
 	</data>
 	<data name="GlobalTabPage">
+		<label>Settings</label>
 		<info>Global properties and settings</info>
 	</data>
 	<data name="ViewTabPage">
@@ -810,6 +813,7 @@
 		<info>Symbols available for use in the project</info>
 	</data>
 	<data name="ModellingTabPage">
+		<label>Modelling</label>
 		<info>Modelling mode where you can change the geometry of a solid body</info>
 	</data>
 	<data name="Line.Length">
@@ -855,6 +859,10 @@
 	<data name="MenuId.Snap.Surface">
 		<label>Surface</label>
 		<info>Snap to a point on a surface</info>
+	</data>
+	<data name="MenuId.Snap.ShowAxis">
+		<label>Show axes</label>
+		<info>Show the axes of holes and rotationally symmetric faces</info>
 	</data>
 	<data name="DxfDwg.ReadingFile">
 		<label>Reading dxf/dwg file</label>
@@ -1237,6 +1245,10 @@
 		<label>Starting point</label>
 		<info>Starting point of the rectangle</info>
 	</data>
+  <data name="Rect.CenterPoint">
+    <label>Center point</label>
+    <info>Center point of the rectangle</info>
+  </data>
 	<data name="Rect.SecondPoint">
 		<label>2nd Point</label>
 		<info>2nd point of the rectangle baseline</info>
@@ -1563,7 +1575,7 @@
 		<label>Point</label>
 		<info>Point passed by the spline</info>
 	</data>
-	<data name="MenuID.Constr.BSpline.Points">
+	<data name="MenuId.Constr.BSpline.Points">
 		<label>Spline through points</label>
 		<info>Spline: Passing through a set of points</info>
 	</data>
@@ -1790,13 +1802,16 @@
 		<label>Trim</label>
 		<info>Select object and position to trim</info>
 	</data>
-	<data name="ToolsTrimSplit.Object">
-		<label>Split</label>
-		<info>Select object and position to split</info>
-	</data>
 	<data name="ToolsTrim.SourceObject">
 		<label>Trim destination</label>
 		<info>Select object at which the following objects will be trimmed. Select none to trim immediately</info>
+	</data>
+	<data name="ToolsTrim.Mode">
+		<label>Mode</label>
+		<info>Choose whether the objects are trimmed or split into their parts</info>
+	</data>
+	<data name="ToolsTrim.Mode.Values">
+		<label>|Trim|Split, join to path|Split into single objects</label>
 	</data>
 	<data name="ToolsExpand">
 		<label>Extend object</label>
@@ -1841,6 +1856,13 @@
 	<data name="ToolsRound.Radius">
 		<label>Radius</label>
 		<info>Fillet radius</info>
+	</data>
+	<data name="ToolsRound.Mode">
+		<label>Mode</label>
+		<info>Round the corner you point at, or all corners of the object at once</info>
+	</data>
+	<data name="ToolsRound.Mode.Values">
+		<label>|This corner|All corners</label>
 	</data>
 	<data name="ToolsRoundIn">
 		<label>Channel</label>
@@ -5912,6 +5934,18 @@
 		<label>Prefer non-periodic surfaces</label>
 		<info>Prefer non-periodic surfaces when importing faces</info>
 	</data>
+	<data name="SvgImport">
+		<label>SVG file import</label>
+		<info>Settings for SVG file import</info>
+	</data>
+	<data name="SvgImport.StrokeToFaces">
+		<label>Strokes as faces</label>
+		<info>Create stroke outlines (line width, caps, joins, dash pattern) as faces instead of just the center line</info>
+	</data>
+	<data name="SvgImport.RespectPaintOrder">
+		<label>Respect paint order</label>
+		<info>Subtract later faces from earlier ones (SVG paint order) to produce disjoint, non-overlapping faces</info>
+	</data>
 	<data name="Experimental">
 		<label>Experimental settings</label>
 		<info>Settings for experimental implementations</info>
@@ -6092,5 +6126,72 @@
 	<data name="Construct.Plane.DircetionY">
 		<label>Y-axis of the plane</label>
 		<info>Y-axis of the plane</info>
+	</data>
+	<data name="Constr.Polygon">
+		<label>Regular polygon</label>
+		<info>Draw a regular polygon</info>
+	</data>
+	<data name="Rect.Polygon.Center">
+		<label>Center</label>
+		<info>Center of the regular polygon</info>
+	</data>
+	<data name="Rect.Polygon.DiagonalPoint1">
+		<label>Diagonal point</label>
+		<info>First diagonal point of the regular polygon</info>
+	</data>
+	<data name="Rect.Polygon.DiagonalPoint2">
+		<label>Diagonal point</label>
+		<info>Second diagonal point of the regular polygon</info>
+	</data>
+	<data name="Rect.Polygon.NumberOfSides">
+		<label>Number of sides</label>
+		<info>Number of sides of the regular polygon</info>
+	</data>
+	<data name="Rect.Polygon.Angle">
+		<label>Angle</label>
+		<info>Angle of a vertex</info>
+	</data>
+	<data name="Rect.Polygon.Radius">
+		<label>Radius</label>
+		<info>Inner or outer radius of the regular polygon</info>
+	</data>
+	<data name="Rect.Polygon.SideLength">
+		<label>Side length</label>
+		<info>Side length of the regular polygon</info>
+	</data>
+	<data name="Rect.Polygon.RadiusMode">
+		<label>Radius</label>
+		<info>Specify the inner or the outer radius</info>
+	</data>
+	<data name="Rect.Polygon.RadiusMode.Values">
+		<label>|Outer radius|Inner radius</label>
+	</data>
+	<data name="MenuId.Constr.Polygon">
+		<label>Regular polygon</label>
+		<info>Draw a regular polygon</info>
+	</data>
+	<data name="Polygon.Center">
+		<label>Center</label>
+		<info>Center of the regular polygon</info>
+	</data>
+	<data name="Polygon.OuterRadius">
+		<label>Outer radius</label>
+		<info>Outer radius of the regular polygon</info>
+	</data>
+	<data name="Polygon.InnerRadius">
+		<label>Inner radius</label>
+		<info>Inner radius of the regular polygon</info>
+	</data>
+	<data name="Polygon.NumberOfSides">
+		<label>Number of sides</label>
+		<info>Number of sides of the regular polygon</info>
+	</data>
+	<data name="Polygon.RotationAngle">
+		<label>Angle</label>
+		<info>Angle of a vertex of the regular polygon</info>
+	</data>
+	<data name="Polyline.Polygon">
+		<label>Polygon</label>
+		<info>Data of the regular polygon</info>
 	</data>
 </root>

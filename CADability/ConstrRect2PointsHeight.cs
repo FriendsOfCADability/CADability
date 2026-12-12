@@ -146,6 +146,7 @@ namespace CADability.Actions
             startPointInput.DefaultGeoPoint = ConstrDefaults.DefaultStartPoint;
             startPointInput.DefinesBasePoint = true;
             startPointInput.SetGeoPointEvent += new ConstructAction.GeoPointInput.SetGeoPointDelegate(StartPoint);
+            startPointInput.canOverrideDrawingPlane = true;
 
             secondPointInput = new GeoPointInput("Rect.SecondPoint");
             secondPointInput.SetGeoPointEvent += new ConstructAction.GeoPointInput.SetGeoPointDelegate(SecondPoint);

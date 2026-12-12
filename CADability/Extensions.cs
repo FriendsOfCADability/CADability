@@ -1,11 +1,68 @@
 ﻿using System;
 using System.Collections;
 using System.Collections.Generic;
+using CADability.GeoObject;
 using MathNet.Numerics.LinearAlgebra;
 using MathNet.Numerics.LinearAlgebra.Double;
+using System.Collections.Immutable;
 
 namespace CADability
 {
+
+    sealed class ImmutableSetComparer<T> : IEqualityComparer<ImmutableHashSet<T>>
+    {
+        private readonly IEqualityComparer<T> _elem;
+
+        public ImmutableSetComparer(IEqualityComparer<T> elementComparer = null)
+            => _elem = elementComparer ?? EqualityComparer<T>.Default;
+
+        public bool Equals(ImmutableHashSet<T> x, ImmutableHashSet<T> y)
+        {
+            if (ReferenceEquals(x, y)) return true;
+            if (x is null || y is null) return false;
+            // set equality (by content)
+            return x.SetEquals(y);
+        }
+
+        public int GetHashCode(ImmutableHashSet<T> set)
+        {
+            if (set is null) return 0;
+
+            // order independent hash: sum of the element hashes (commutative).
+            // alternatives: XOR or HashCode.Aggregate (but sums are stable and simple).
+            int hash = 0;
+            foreach (var item in set)
+            {
+                // null handling is only relevant if T is nullable
+                hash = unchecked(hash + (_elem.GetHashCode(item!) * 397));
+            }
+            return hash;
+        }
+    }
+
+    sealed class UnorderedPairComparer<T> : IEqualityComparer<(T A, T B)>
+    {
+        private static readonly IEqualityComparer<T> C = EqualityComparer<T>.Default;
+
+        public bool Equals((T A, T B) x, (T A, T B) y)
+        {
+            // same or exchanged order
+            return (C.Equals(x.A, y.A) && C.Equals(x.B, y.B)) ||
+                   (C.Equals(x.A, y.B) && C.Equals(x.B, y.A));
+        }
+
+        public int GetHashCode((T A, T B) p)
+        {
+            // commutativ Hash-Combination: h(A,B) == h(B,A)
+            unchecked
+            {
+                int h1 = p.A == null ? 0 : C.GetHashCode(p.A);
+                int h2 = p.B == null ? 0 : C.GetHashCode(p.B);
+                return h1 ^ h2;
+            }
+        }
+    }
+
     /// <summary>
     /// Enumerates several enumerables one after the other as one sequence without copying them; created by
     /// <see cref="Extensions.Combine{T}"/>. It is both the enumerable and its enumerator, so it can only be enumerated once at a time.
@@ -190,6 +247,22 @@ namespace CADability
         {
             return new LookedUpEnumerable<T>(enumertor, lookUp);
         }
+        public static T TheOnlyOrDefault<T>(this IEnumerable<T> source)
+        {
+            using (var enumerator = source.GetEnumerator())
+            {
+                if (!enumerator.MoveNext())
+                {
+                    return default(T);
+                }
+                T first = enumerator.Current;
+                if (enumerator.MoveNext())
+                {
+                    return default(T);
+                }
+                return first;
+            }
+        }
         public static Matrix RowVector(params GeoVector[] v)
         {
             double[,] A = new double[3, v.Length];
@@ -292,5 +365,117 @@ namespace CADability
                 list.Add(item);
             }
         }
+
+        /// <summary>
+        /// IEnumerable&lt;T&gt; to HashSet&lt;T&gt; 
+        /// </summary>
+        public static HashSet<T> ToHashSet<T>(this IEnumerable<T> source)
+        {
+            if (source == null)
+                throw new ArgumentNullException(nameof(source));
+            return new HashSet<T>(source);
+        }
+
+        /// <summary>
+        /// IEnumerable&lt;T&gt; to HashSet&lt;T&gt; with Comparer.
+        /// </summary>
+        public static HashSet<T> ToHashSet<T>(this IEnumerable<T> source, IEqualityComparer<T> comparer)
+        {
+            if (source == null)
+                throw new ArgumentNullException(nameof(source));
+            return new HashSet<T>(source, comparer);
+        }
+        public static HashSet<T> Clone<T>(this HashSet<T> source)
+        {
+            if (source == null)
+                throw new ArgumentNullException(nameof(source));
+            return new HashSet<T>(source, source.Comparer);
+        }
+        /// <summary>
+        /// Remove duplicates from the list.
+        /// </summary>
+        /// <param name="sortedList"></param>
+        /// <param name="tolerance"></param>
+        public static void RemoveDuplicatesWithTolerance(this List<double> sortedList, double tolerance)
+        {
+            if (sortedList.Count < 2) return;
+
+            int writeIndex = 1;
+            double lastValue = sortedList[0];
+
+            for (int i = 1; i < sortedList.Count; i++)
+            {
+                double current = sortedList[i];
+                if (Math.Abs(current - lastValue) > tolerance)
+                {
+                    sortedList[writeIndex++] = current;
+                    lastValue = current;
     }
+}
+
+            // remove overhang
+            sortedList.RemoveRange(writeIndex, sortedList.Count - writeIndex);
+        }
+
+        public static IEnumerable<(T, T)> Pairs<T>(this IEnumerable<T> source)
+        {
+            T[] a = source as T[] ?? source.ToArray();
+            for (int i = 0; i < a.Length; i++)
+                for (int j = i + 1; j < a.Length; j++)
+                    yield return (a[i], a[j]);
+        }
+
+        public static GeoObjectList Show(this IEnumerable<Edge> edges)
+        {
+            GeoObjectList res = new GeoObjectList();
+            foreach (Edge e in edges)
+            {
+                if (e.Curve3D is IGeoObject geoObject) { res.Add(geoObject); }
+            }
+            return res;
+        }
+
+    }
+    public static class SortedListSearchExtensions
+    {
+        // Erstes Index >= key (LowerBound), oder list.Count wenn alle < key
+        public static int LowerBound<TKey, TValue>(this SortedList<TKey, TValue> list, TKey key)
+        {
+            int lo = 0, hi = list.Count;
+            var cmp = list.Comparer;
+            while (lo < hi)
+            {
+                int mid = lo + ((hi - lo) >> 1);
+                if (cmp.Compare(list.Keys[mid], key) < 0)
+                    lo = mid + 1;
+                else
+                    hi = mid;
+            }
+            return lo;
+        }
+
+        // Nachbarn zu key ermitteln; falls exakt vorhanden: Nachbarn um den Treffer herum
+        public static (bool hasLower, TKey lowerKey, TValue lowerValue,
+                       bool hasUpper, TKey upperKey, TValue upperValue,
+                       bool exact, int exactIndex)
+            Neighbors<TKey, TValue>(this SortedList<TKey, TValue> list, TKey key)
+        {
+            int i = list.LowerBound(key); // erstes >= key
+            bool exact = i < list.Count && list.Comparer.Compare(list.Keys[i], key) == 0;
+
+            int lowerIdx = exact ? i - 1 : i - 1;         // größeres < key
+            int upperIdx = exact ? i + 1 : i;             // kleinstes >= key
+
+            bool hasLower = lowerIdx >= 0;
+            bool hasUpper = upperIdx < list.Count;
+
+            TKey lowerKey = hasLower ? list.Keys[lowerIdx] : default!;
+            TValue lowerVal = hasLower ? list.Values[lowerIdx] : default!;
+            TKey upperKey = hasUpper ? list.Keys[upperIdx] : default!;
+            TValue upperVal = hasUpper ? list.Values[upperIdx] : default!;
+
+            return (hasLower, lowerKey, lowerVal, hasUpper, upperKey, upperVal, exact, exact ? i : -1);
+        }
+    }
+
 }

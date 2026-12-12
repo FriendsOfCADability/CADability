@@ -595,7 +595,7 @@ namespace CADability
         public ICollection GetObjectsFromRect(BoundingRect r)
         {
             QuadTreeInsertableHashtable List = new QuadTreeInsertableHashtable();
-            // Set<IQuadTreeInsertable> List = new Set<IQuadTreeInsertable>(); // Hashtable schneller als Set
+            // HashSet<IQuadTreeInsertable> List = new HashSet<IQuadTreeInsertable>(); // Hashtable schneller als Set
             mRoot.GetObjectsFromRect(r, List);
             return List.Keys;
             // return List;

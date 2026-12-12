@@ -1143,7 +1143,7 @@ namespace CADability
 #if DEBUG
             if (!ext.IsValid || !node.cube.GetCenter().IsValid)
             {
-
+                return;
             }
 #endif
             if (node.cube.Contains(ext))
@@ -1304,6 +1304,7 @@ namespace CADability
         /// <returns>All objects close to <paramref name="closeToThis"/></returns>
         public T[] GetObjectsCloseTo(IOctTreeInsertable closeToThis)
         {
+            if (node.list == null && node.mmm == null) return new T[0];
             HashSet<T> addToList = new HashSet<T>();
             if (node != null) node.GetObjectsCloseTo(closeToThis, addToList);
             return addToList.ToArray();

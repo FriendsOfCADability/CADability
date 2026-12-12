@@ -16,7 +16,7 @@ namespace CADability.Shapes
     /// The holes don't overlap (disjunct) and reside totally inside the outline.
     /// </summary>
     [Serializable()]
-    public class SimpleShape : ISerializable, IQuadTreeInsertable, IComparable<SimpleShape>, IJsonSerialize
+    public class SimpleShape : ISerializable, IQuadTreeInsertable, IJsonSerialize
     {
         // Ist nicht wie Border unveränderlich und über ein Builder Objekt herzustellen?
         private Border outline;
@@ -1054,14 +1054,15 @@ namespace CADability.Shapes
             }
             return new SimpleShape(o, h);
         }
-        internal void AddToGraphicsPath(System.Drawing.Drawing2D.GraphicsPath path)
-        {
-            outline.AddToGraphicsPath(path, true);
-            for (int i = 0; i < holes.Length; ++i)
-            {
-                holes[i].AddToGraphicsPath(path, false);
-            }
-        }
+        // Remvoved: not used anywhere and would need System.Drawing reference
+        //internal void AddToGraphicsPath(Drawing2D.GraphicsPath path)
+        //{
+        //    outline.AddToGraphicsPath(path, true);
+        //    for (int i = 0; i < holes.Length; ++i)
+        //    {
+        //        holes[i].AddToGraphicsPath(path, false);
+        //    }
+        //}
         internal void Flatten()
         {
             outline.flatten();
@@ -1393,14 +1394,6 @@ namespace CADability.Shapes
                 holes[i].Move(dx, dy);
             }
         }
-
-        #region IComparable<SimpleShape> Members
-        // wird halt gebraucht für OrderedMultiDictionary, obwohl es dort egal ist
-        int IComparable<SimpleShape>.CompareTo(SimpleShape other)
-        {
-            return (GetExtent() as IComparable<BoundingRect>).CompareTo(other.GetExtent());
-        }
-        #endregion
 
         internal bool IsPointOnBorder(GeoPoint2D p, double precision)
         {
@@ -3401,13 +3394,13 @@ namespace CADability.Shapes
             }
             return res;
         }
-        /// <summary>
-        /// Implementation of <see cref="IQuadTreeInsertable.HitTest"/>: the same as <see cref="HitTest(ref BoundingRect)"/>,
-        /// a shape has no control points.
-        /// </summary>
-        /// <param name="Rect">The rectangle to test</param>
-        /// <param name="IncludeControlPoints">Not used</param>
-        /// <returns>true if the rectangle and the shape overlap</returns>
+        public BoundingRect bounds
+        {
+            get
+            {
+                return GetExtent(); // for expression evaluator
+            }
+        }
         public bool HitTest(ref BoundingRect Rect, bool IncludeControlPoints)
         {
             return HitTest(ref Rect);
@@ -3498,6 +3491,11 @@ namespace CADability.Shapes
             }
         }
 
+        public CompoundShape RoundVertices(double r)
+        {
+            // use Path2D.RoundVertices
+            throw new NotImplementedException();
+        }
     }
 
 }

@@ -152,11 +152,11 @@ namespace CADability
                 if (list[i] is Vertex vtx && clonedVertices.TryGetValue(vtx, out Vertex clonedVertex)) clonedObjects.Add(clonedVertex);
                 if (list[i] is Line line)
                 {   // this must be an axis
-                    Face faceOfAxis = line.UserData.GetData("CADability.AxisOf") as Face;
-                    if (faceOfAxis != null && faceOfAxis.Surface is ISurfaceOfRevolution sr && clonedFaces.TryGetValue(faceOfAxis, out Face clonedFaceOfAxis))
+                    if (line.UserData.GetData("CADability.AxisOf") is Face[] facesOfAxis)
                     {
-                        Line ax = clonedFaceOfAxis.GetAxisOfRevolution(); // UserData already set
-                        clonedObjects.Add(ax);
+                        List<Face> clonedFacesOfAxis = CloneFacesWithDictionary(new List<Face>(facesOfAxis), clonedFaces);
+                        Line ax = Face.CreateFeatureAxis(clonedFacesOfAxis); // UserData already set
+                        if (ax != null) clonedObjects.Add(ax);
                     }
                 }
             }
@@ -193,11 +193,10 @@ namespace CADability
             {
                 if (obj is Line line)
                 {   // this must be an axis
-                    Face faceOfAxis = line.UserData.GetData("CADability.AxisOf") as Face;
-                    if (faceOfAxis != null)
+                    if (line.UserData.GetData("CADability.AxisOf") is Face[] facesOfAxis)
                     {
-                        Line ax = faceOfAxis.GetAxisOfRevolution(); // UserData already set
-                        line.CopyGeometry(ax);
+                        Line ax = Face.CreateFeatureAxis(facesOfAxis);
+                        if (ax != null) line.CopyGeometry(ax);
                     }
                 }
             }

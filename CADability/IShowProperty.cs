@@ -716,6 +716,7 @@ namespace CADability.UserInterface
             }
             set
             {
+                if (propertyTreeView == null) return;
                 if (value) propertyTreeView.SelectEntry(this);
                 else
                 {
@@ -903,9 +904,19 @@ namespace CADability.UserInterface
             }
         }
         /// <summary>
-        /// Implementation of <see cref="IPropertyEntry.Label"/>: returns <see cref="LabelText"/>.
+        /// Implementation of <see cref="IPropertyEntry.Label"/>: gets or sets <see cref="LabelText"/>.
         /// </summary>
-        public virtual string Label => LabelText;
+        public virtual string Label
+        {
+            get
+            {
+                return LabelText;
+            }
+            set
+            {
+                LabelText = value;
+            }
+        }
         /// <summary>
         /// Implementation of <see cref="IPropertyEntry.Value"/>: the text shown in the value column. The default is null,
         /// which means the entry has no value column; entries that show a value override it.

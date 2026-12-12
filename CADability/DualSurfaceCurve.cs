@@ -1,5 +1,6 @@
 ﻿using CADability.Curve2D;
 using CADability.GeoObject;
+using CADability.Substitutes;
 using MathNet.Numerics.LinearAlgebra.Double;
 using System;
 using System.Collections.Generic;
@@ -24,6 +25,8 @@ namespace CADability
         ICurve2D Curve2D2 { get; }
         void SwapSurfaces();
         IDualSurfaceCurve[] Split(double v);
+        void Trim(GeoPoint startPoint, GeoPoint endPoint);
+        void Reverse();
     }
 
 
@@ -149,9 +152,54 @@ namespace CADability
                 return curve2D2;
             }
         }
+        void IDualSurfaceCurve.Trim(GeoPoint startPoint, GeoPoint endPoint)
+        {
+            if (Precision.IsEqual(curve3D.StartPoint, startPoint) && Precision.IsEqual(curve3D.EndPoint, endPoint)) return;
+            if (Precision.IsEqual(curve3D.StartPoint, endPoint) && Precision.IsEqual(curve3D.EndPoint, startPoint))
+            {
+                curve3D.Reverse();
+                curve2D1.Reverse();
+                curve2D2.Reverse();
+            }
+            else
+            {
+                double startPar = curve3D.PositionOf(startPoint);
+                double endPar = curve3D.PositionOf(endPoint);
+                bool reverse = (endPar < startPar);
+                if (reverse)
+                {
+                    double t = startPar;
+                    startPar = endPar;
+                    endPar = t;
+                    GeoPoint tmp = startPoint;
+                    startPoint = endPoint;
+                    endPoint = tmp;
+                }
+                curve3D.Trim(startPar, endPar);
+                GeoPoint2D sp2d = surface1.PositionOf(startPoint);
+                GeoPoint2D ep2d = surface1.PositionOf(endPoint);
+                curve2D1 = curve2D1.Trim(curve2D1.PositionOf(sp2d), curve2D1.PositionOf(ep2d));
+                sp2d = surface2.PositionOf(startPoint);
+                ep2d = surface2.PositionOf(endPoint);
+                curve2D2 = curve2D2.Trim(curve2D2.PositionOf(sp2d), curve2D2.PositionOf(ep2d));
+                if (reverse)
+                {
+                    curve3D.Reverse();
+                    curve2D1.Reverse();
+                    curve2D2.Reverse();
+                }
+            }
     }
 
-    internal class Curve2DAspect : ICurve2D
+        public void Reverse()
+        {
+            curve3D.Reverse();
+            curve2D1.Reverse();
+            curve2D2.Reverse();
+        }
+    }
+
+    public class Curve2DAspect : ICurve2D
     {
         /*
          * Diese Klasse hat den Zweck dort wo eine ICurve2D benötigt wird mit einer 3D Kurve arbeiten zu können.
@@ -499,10 +547,11 @@ namespace CADability
         {
             return theCurve.Project(fromPlane, toPlane);
         }
-        void ICurve2D.AddToGraphicsPath(System.Drawing.Drawing2D.GraphicsPath path, bool forward)
-        {
-            theCurve.AddToGraphicsPath(path, forward);
-        }
+        // Remvoved: not used anywhere and would need System.Drawing reference
+        //void ICurve2D.AddToGraphicsPath(Drawing2D.GraphicsPath path, bool forward)
+        //{
+        //    theCurve.AddToGraphicsPath(path, forward);
+        //}
         bool ICurve2D.IsParameterOnCurve(double par)
         {
             return theCurve.IsParameterOnCurve(par);

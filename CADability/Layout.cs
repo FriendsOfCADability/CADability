@@ -2,7 +2,6 @@
 using CADability.Shapes;
 using System;
 using System.Collections;
-using System.Drawing.Printing;
 using System.Runtime.Serialization;
 
 namespace CADability

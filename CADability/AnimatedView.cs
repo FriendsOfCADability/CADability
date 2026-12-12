@@ -13,6 +13,7 @@ using DragDropEffects = CADability.Substitutes.DragDropEffects;
 using Keys = CADability.Substitutes.Keys;
 using PaintEventArgs = CADability.Substitutes.PaintEventArgs;
 using CADability.Substitutes;
+using Point = CADability.Substitutes.Point;
 
 namespace CADability
 {
@@ -155,7 +156,7 @@ namespace CADability
             highlightedObjects = new GeoObjectList();
             selectedObjects = new GeoObjectList();
 
-            selectColor = Frame.GetColorSetting("Select.SelectColor", Color.Yellow); // die Farbe für die selektierten Objekte
+            selectColor = Frame.GetColorSetting("Select.SelectColor", Color.FromArgb(unchecked((int)0xFFFFFF00))); // die Farbe für die selektierten Objekte
             selectWidth = Frame.GetIntSetting("Select.SelectWidth", 2);
             dragWidth = Frame.GetIntSetting("Select.DragWidth", 5);
             projection = new Projection(Projection.StandardProjection.Isometric);
@@ -201,10 +202,10 @@ namespace CADability
             {
                 if (!backgroundColor.HasValue)
                 {
-                    backgroundColor = Color.AliceBlue;
+                    backgroundColor = Color.FromArgb(unchecked((int)0xFFF0F8FF));
                     if (Frame != null)
                     {
-                        backgroundColor = Frame.GetColorSetting("Colors.Background", Color.AliceBlue);
+                        backgroundColor = Frame.GetColorSetting("Colors.Background", backgroundColor.Value);
                     }
                     else
                     {
@@ -479,8 +480,11 @@ namespace CADability
             // mit BRepOperation gibts z.Z. ein Problem: 23.4. mal wieder freigegeben
             //BRepOperation bro = new BRepOperation(clone1.Shells[0], clone2.Shells[0], BRepOperation.Operation.testonly);
             //return bro.Intersect(out collisionPoint);
-            CollisionDetection cd = new CollisionDetection(clone1.Shells[0], clone2.Shells[0]);
-            return cd.GetResult(precision, out collisionPoint);
+            //CollisionDetection cd = new CollisionDetection(clone1.Shells[0], clone2.Shells[0]);
+            //return cd.GetResult(precision, out collisionPoint);
+            // when needed use BooleanOperation.GetCollision
+            collisionPoint = GeoPoint.Invalid;
+            return false;
         }
         /// <summary>
         /// List of all drives defined in this context.
@@ -755,6 +759,7 @@ namespace CADability
                 return SnapPointFinder.DidSnapModes.DidNotSnap;
             }
         }
+        Plane IView.LastSnapPlane => Plane.Invalid;
 
 #pragma warning disable 67 // Suppress "event is never used" warning
         //TODO: Use this event e.g. in RecalcScrollPosition() like other views did
@@ -954,8 +959,8 @@ namespace CADability
         void IView.ZoomDelta(double f)
         {
             //double Factor = f;
-            //System.Drawing.Rectangle clr = condorCtrl.ClientRectangle;
-            //System.Drawing.Point p = new System.Drawing.Point((clr.Left + clr.Right) / 2, (clr.Bottom + clr.Top) / 2);
+            //Rectangle clr = condorCtrl.ClientRectangle;
+            //Point p = new Point((clr.Left + clr.Right) / 2, (clr.Bottom + clr.Top) / 2);
             //BoundingRect rct = new BoundingRect(clr.Left, clr.Bottom, clr.Right, clr.Top);
             //rct.Modify(screenToLayout);
             //GeoPoint2D p2 = screenToLayout * new GeoPoint2D(p.X, p.Y);
@@ -1328,7 +1333,7 @@ namespace CADability
         public override void Added(IPropertyPage propertyTreeView)
         {
             base.Added(propertyTreeView);
-            selectColor = Frame.GetColorSetting("Select.SelectColor", Color.Yellow); // die Farbe für die selektierten Objekte
+            selectColor = Frame.GetColorSetting("Select.SelectColor", Color.FromArgb(unchecked((int)0xFFFFFF00))); // die Farbe für die selektierten Objekte
             selectWidth = Frame.GetIntSetting("Select.SelectWidth", 2);
             dragWidth = Frame.GetIntSetting("Select.DragWidth", 5);
         }

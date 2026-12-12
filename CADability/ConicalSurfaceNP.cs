@@ -98,7 +98,7 @@ namespace CADability.GeoObject
             yAxis = m * yAxis;
             zAxis = m * zAxis;
             implicitPolynomial = null;
-            boxedSurfaceEx = null;
+            parallelepipedHull = null;
         }
         /// <inheritdoc/>
         public override ICurve Make3dCurve(ICurve2D curve2d)
@@ -230,7 +230,7 @@ namespace CADability.GeoObject
         public override GeoPoint2D PositionOf(GeoPoint p)
         {
             GeoVector rb = Geometry.ReBase(p - location, xAxis, yAxis, zAxis);
-            return new GeoPoint2D(rb.x, rb.y);
+            return new GeoPoint2D(rb.x, rb.y); // not sure about length
         }
         /// <inheritdoc/>
         public override GeoVector UDirection(GeoPoint2D uv)

@@ -654,9 +654,10 @@ namespace CADability
             // the difference in uCylinder and uCone is how we rotate the cone to fit the cylinder in the u coordinates (not sure whether nesessary)
             ModOp rotate = ModOp.Rotate(cyl.Location, cyl.Axis, new SweepAngle(uCylinder - uCone));
             cone.Modify(rotate);
-            uCone = cone.PositionOf(toChange.StartPoint).x; // to debig correct rotation
+            uCone = cone.PositionOf(toChange.StartPoint).x; // to debug correct rotation
             foreach (Vertex vtx in face.Vertices)
             {
+                if (vtx.IsPeriodicOnFace(face)) periodicVertices[(vtx, face)] = vtx.GetPositionOnFace(face);
                 if (vtx == edge.StartVertex(face))
                 {
                     if (edge.Forward(face)) verticesToRecalculate[vtx] = toChange.StartPoint;
@@ -762,22 +763,23 @@ namespace CADability
                 if (edg.PrimaryFace.Surface.SameGeometry(edg.PrimaryFace.Domain, primarySurface, edge.PrimaryFace.Domain, Precision.eps, out ModOp2D _))
                 {
                     if (edg.PrimaryFace.Surface is CylindricalSurface) ModifyCylinder(edg.PrimaryFace, edg, newRadius, fixP);
-                    if (edg.PrimaryFace.Surface is ConicalSurface) ModifyCone(edg.PrimaryFace, edg, newRadius, fixP);
+                    else if (edg.PrimaryFace.Surface is ConicalSurface) ModifyCone(edg.PrimaryFace, edg, newRadius, fixP);
+                    // the else is important, because in the line above the facees surface is beeing changed to  a conical surface
                 }
                 if (edg.SecondaryFace.Surface.SameGeometry(edg.SecondaryFace.Domain, primarySurface, edge.PrimaryFace.Domain, Precision.eps, out ModOp2D _))
                 {
                     if (edg.SecondaryFace.Surface is CylindricalSurface) ModifyCylinder(edg.SecondaryFace, edg, newRadius, fixP);
-                    if (edg.SecondaryFace.Surface is ConicalSurface) ModifyCone(edg.SecondaryFace, edg, newRadius, fixP);
+                    else if (edg.SecondaryFace.Surface is ConicalSurface) ModifyCone(edg.SecondaryFace, edg, newRadius, fixP);
                 }
                 if (edg.PrimaryFace.Surface.SameGeometry(edg.PrimaryFace.Domain, secondarySurface, edge.SecondaryFace.Domain, Precision.eps, out ModOp2D _))
                 {
                     if (edg.PrimaryFace.Surface is CylindricalSurface) ModifyCylinder(edg.PrimaryFace, edg, newRadius, fixS);
-                    if (edg.PrimaryFace.Surface is ConicalSurface) ModifyCone(edg.PrimaryFace, edg, newRadius, fixS);
+                    else if (edg.PrimaryFace.Surface is ConicalSurface) ModifyCone(edg.PrimaryFace, edg, newRadius, fixS);
                 }
                 if (edg.SecondaryFace.Surface.SameGeometry(edg.SecondaryFace.Domain, secondarySurface, edge.SecondaryFace.Domain, Precision.eps, out ModOp2D _))
                 {
                     if (edg.SecondaryFace.Surface is CylindricalSurface) ModifyCylinder(edg.SecondaryFace, edg, newRadius, fixS);
-                    if (edg.SecondaryFace.Surface is ConicalSurface) ModifyCone(edg.SecondaryFace, edg, newRadius, fixS);
+                    else if (edg.SecondaryFace.Surface is ConicalSurface) ModifyCone(edg.SecondaryFace, edg, newRadius, fixS);
                 }
                 edgesToRecalculate.UnionWith(edg.PrimaryFace.AllEdges);
                 edgesToRecalculate.UnionWith(edg.SecondaryFace.AllEdges);
@@ -838,6 +840,7 @@ namespace CADability
         {
             try
             {
+                
                 ModifyConstrainedFaces();
                 HashSet<Face> involvedFaces = new HashSet<Face>();
                 HashSet<Vertex> irrelevantVertices = new HashSet<Vertex>();
@@ -924,15 +927,7 @@ namespace CADability
                                         {
                                             if (ips.Length > 1)
                                             {
-                                                // find best point: closer to startpoint or endpoint of crv, depending on vertex, set it on ips[0]
-                                                // the following was sometimes incorrect, we use the old vertex position to find the closest candidate
-                                                //GeoPoint testPoint = GeoPoint.Invalid;
-                                                //if (edge.Vertex1 == vertex) testPoint = crv.StartPoint;
-                                                //else if (edge.Vertex2 == vertex) testPoint = crv.EndPoint;
-                                                //if (testPoint.IsValid)
-                                                //{
-                                                //    ips[0] = Hlp.GetClosest(ips, p => p | testPoint);
-                                                //}
+                                                // find best point: closest to the old vertex position, set it on ips[0]
                                                 ips[0] = Hlp.GetClosest(ips, p => p | vertex.Position);
                                             }
                                             if (!Precision.IsEqual(ips[0], vertex.Position)) affectedObjects.Add(vertex);
@@ -1004,7 +999,9 @@ namespace CADability
                         // now we go on, maybe the next operation yields correct vertices again
                     }
                 }
+#if DEBUG
                 clonedShell.CheckConsistency();
+#endif
 
                 foreach (Edge edge in edgesToRecalculate)
                 {
@@ -1018,8 +1015,7 @@ namespace CADability
                     {   // this is probably a seam of two periodic parts with the same surface
                         GeoPoint2D sp = edge.PrimaryFace.Surface.PositionOf(seeds[0]);
                         GeoPoint2D ep = edge.PrimaryFace.Surface.PositionOf(seeds[1]);
-                        SurfaceHelper.AdjustPeriodic(edge.PrimaryFace.Surface, edge.PrimaryFace.Domain, ref sp);
-                        SurfaceHelper.AdjustPeriodic(edge.PrimaryFace.Surface, edge.PrimaryFace.Domain, ref ep);
+                        // both are already in the surface domain, which equals edge.PrimaryFace.Domain
                         Line2D l2d = new Line2D(sp, ep);
                         crv = edge.PrimaryFace.Surface.Make3dCurve(l2d);
                     }

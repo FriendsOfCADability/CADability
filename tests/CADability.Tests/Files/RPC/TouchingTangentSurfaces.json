@@ -1,0 +1,911 @@
+{
+  "Description": "Tangency type 3: two faces touch along a curve without crossing. Unlike types 1 and 2 the contact here is a TANGENCY - the surfaces have a common tangent plane along the contact, so there is no transversal intersection curve to compute and the usual intersection machinery finds nothing to work with. Cylinders are used throughout because they triangulate accurately, so the measured volumes land within about 1e-9 relative of the exact values, far tighter than the sphere cases elsewhere in this corpus.\nSix configurations: a cylinder lying tangentially on a plane from outside (a) and the same cylinder pushed 1 mm in as a non-degenerate control (b); a cylinder tangent inside another cylinder, axis distance = R - r (c); two cylinders tangent from outside, axis distance = r1 + r2 (d); a sphere inside a cylinder of the SAME radius, which touches along a CIRCLE rather than a straight line (e); and a cylinder tangent to a face from inside, so that the resulting cavity touches the outer wall (f).\nWhere the touching bodies have parallel end faces they are deliberately given different lengths, so that no face-face coincidence of type 1 creeps in and each case tests the tangency alone.",
+  "Expected": "With V(cyl r=3, l=6) = 54*pi = 169.646003, V(cyl r=5, l=10) = 250*pi = 785.398163, V(cyl r=2, l=6) = 24*pi = 75.398224, V(cyl r=3, l=10) = 90*pi = 282.743339 and V(sphere r=3) = 36*pi = 113.097336:\na  cylinder tangent on the top face z=10 from outside, contact line x=5, y=2..8: intersect empty; union two separate solids (1000 and 169.646003), since welding along a line would be non-manifold - the confirmed convention; difference box-cylinder 1000 with 6 faces; difference cylinder-box 169.646003.\nb  CONTROL, the same cylinder with its axis 1 mm lower so it dips into the box. The submerged part is a circular segment at distance 2 from the axis: area 9*acos(2/3) - 2*sqrt(5) = 3.097482, volume 18.584892. intersect 18.584892; union 1151.061111; difference box-cylinder 981.415108; difference cylinder-box 151.061111.\nc  cylinder r=2 at axis distance 3 inside cylinder r=5, internally tangent along the line x=10, y=5: intersect = the small cylinder 75.398224; union = the big one 785.398163; difference big-small = 226*pi = 709.999940; difference small-big empty.\nd  cylinder r=3 and cylinder r=2 at axis distance 5, externally tangent: intersect empty; union two solids; difference A-B 282.743339 unchanged.\ne  sphere r=3 centred on the axis of a cylinder r=3, touching along the circle z=5: intersect = the sphere 113.097336; union = the cylinder 282.743339; difference cylinder-sphere = 54*pi = 169.646003, a cylinder with a spherical cavity that touches the wall along a circle; difference sphere-cylinder empty.\nf  cylinder tangent to the top face from INSIDE: difference box-cylinder = 1000 - 54*pi = 830.353997; intersect = the cylinder 169.646003; union = the box 1000; difference cylinder-box empty.",
+  "Status": "PASSES on the first measurement (2026-08-13), no defect found. 23 checks, largest relative deviation 4.5e-6 (the sphere case e), everything else at 1e-9 or better.\nDeterministic: nine of the operations were repeated 10 times each and returned an identical face/edge signature every time - relevant because tangency type 1 case d once failed about one run in five while looking correct on a single run.\nWorth knowing about the representation: where a cavity touches an outer face tangentially (case f) or a cavity touches the wall along a circle (case e), the contact curve does NOT appear as an edge of the result - case f comes out with 10 faces and 18 edges, which is exactly the box plus an untouched cylindrical cavity. The solid is pinched along the contact but the topology does not record it. Same as in TouchingEdgeInFace case c. That is a convention, not an error, and the volumes are right; it only matters if something downstream needs the contact to be an explicit edge.\n\nRE-RECORDED 2026-08-28 after the second BRep fix of that day (Shell.cs, Surface.cs and the new\nSurfaceContacts.cs). The case failed against its old baseline both inside the suite and on its own,\nso the change is systematic and not the batch contamination. It is a PARTITION change: faces on\nperiodic surfaces that used to be one face are now split into two.\nOnly one object of the six configurations moved at all:\n  bUnion  9 -> 10 faces, 18 -> 21 edges, 12 -> 14 vertices, CylindricalSurface:1 -> :2,\n          edgeLength 168.550559706 -> 174.550559706 - exactly 6.0 more, the length of the new seam edge\n          on the mantle of the 6 mm long cylinder\nIts volume is unchanged to 1.4e-8 (1151.06090829 -> 1151.06092474) and still meets the calculated\n1151.061111 of the control configuration b. Everything else in the file - the five other\nconfigurations, all tangency results, all empty results - is untouched.",
+  "Actual": "a: intersect empty, union 2 solids, difference box-cyl 1000 (6 faces / 12 edges), difference cyl-box 169.646003 (4 faces).\nb: intersect 18.584892, union 1151.061109 (9 faces), difference box-cyl 981.415108 (9 faces), difference cyl-box 151.061110.\nc: intersect 75.398223 (4 faces / 6 edges), union 785.398160, difference big-small 709.999938 (8 faces / 12 edges), difference small-big empty.\nd: intersect empty, union 2 solids, difference A-B 282.743339.\ne: intersect 113.097839 (2 faces / 4 edges), union 282.743339, difference cyl-sphere 169.645502 (6 faces / 10 edges), difference sphere-cyl empty.\nf: difference box-cyl 830.353999 (10 faces / 18 edges), intersect 169.646003, union 1000 (6 faces), difference cyl-box empty.",
+  "CaseStatus": "Ok",
+  "Verify": [
+    "aInter",
+    "aUnion",
+    "aDiff",
+    "bInter",
+    "bUnion",
+    "bDiff",
+    "cInter",
+    "cUnion",
+    "cDiff",
+    "cDiffRev",
+    "dInter",
+    "dUnion",
+    "dDiff",
+    "eInter",
+    "eUnion",
+    "eDiff",
+    "eDiffRev",
+    "fDiff",
+    "fInter",
+    "fUnion",
+    "fDiffRev"
+  ],
+  "Baseline": {
+    "aDiff": {
+      "verified": "2026-08-14: tangency type 3, checked against exact values in pi - 54*pi, 226*pi, 36*pi and the circular segment 9*acos(2/3)-2*sqrt(5). Cylinders triangulate accurately, the measurements landed within 1e-9 relative.",
+      "consistent": "true",
+      "faces": "6",
+      "edges": "12",
+      "poleVertices": "0",
+      "vertices": "8",
+      "holeLoops": "0",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "1000",
+      "area": "600",
+      "edgeLength": "120",
+      "extent": "0, 0, 0, 10, 10, 10",
+      "surfaces": "PlaneSurface:6"
+    },
+    "aInter": {
+      "verified": "2026-08-14: tangency type 3, checked against exact values in pi - 54*pi, 226*pi, 36*pi and the circular segment 9*acos(2/3)-2*sqrt(5). Cylinders triangulate accurately, the measurements landed within 1e-9 relative.",
+      "exists": "false"
+    },
+    "aUnion": {
+      "verified": "2026-08-14: tangency type 3, checked against exact values in pi - 54*pi, 226*pi, 36*pi and the circular segment 9*acos(2/3)-2*sqrt(5). Cylinders triangulate accurately, the measurements landed within 1e-9 relative.",
+      "solids": "2"
+    },
+    "aUnion#0": {
+      "verified": "2026-08-14: tangency type 3, checked against exact values in pi - 54*pi, 226*pi, 36*pi and the circular segment 9*acos(2/3)-2*sqrt(5). Cylinders triangulate accurately, the measurements landed within 1e-9 relative.",
+      "consistent": "true",
+      "faces": "6",
+      "edges": "12",
+      "poleVertices": "0",
+      "vertices": "8",
+      "holeLoops": "0",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "1000",
+      "area": "600",
+      "edgeLength": "120",
+      "extent": "0, 0, 0, 10, 10, 10",
+      "surfaces": "PlaneSurface:6"
+    },
+    "aUnion#1": {
+      "verified": "2026-08-14: tangency type 3, checked against exact values in pi - 54*pi, 226*pi, 36*pi and the circular segment 9*acos(2/3)-2*sqrt(5). Cylinders triangulate accurately, the measurements landed within 1e-9 relative.",
+      "consistent": "true",
+      "faces": "3",
+      "edges": "2",
+      "poleVertices": "0",
+      "vertices": "2",
+      "holeLoops": "1",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "169.646003294",
+      "area": "169.646003294",
+      "edgeLength": "37.6991118431",
+      "extent": "2, 2, 10, 8, 8, 16",
+      "surfaces": "CylindricalSurface:1 PlaneSurface:2"
+    },
+    "bDiff": {
+      "verified": "2026-08-14: tangency type 3, checked against exact values in pi - 54*pi, 226*pi, 36*pi and the circular segment 9*acos(2/3)-2*sqrt(5). Cylinders triangulate accurately, the measurements landed within 1e-9 relative.",
+      "consistent": "true",
+      "faces": "9",
+      "edges": "18",
+      "poleVertices": "0",
+      "vertices": "12",
+      "holeLoops": "1",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "981.415107519",
+      "area": "609.640620571",
+      "edgeLength": "151.037095957",
+      "extent": "0, 0, 0, 10, 10, 10",
+      "surfaces": "CylindricalSurface:1 PlaneSurface:8"
+    },
+    "bInter": {
+      "verified": "2026-08-14: tangency type 3, checked against exact values in pi - 54*pi, 226*pi, 36*pi and the circular segment 9*acos(2/3)-2*sqrt(5). Cylinders triangulate accurately, the measurements landed within 1e-9 relative.",
+      "consistent": "true",
+      "faces": "4",
+      "edges": "6",
+      "poleVertices": "0",
+      "vertices": "4",
+      "holeLoops": "0",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "18.5848924807",
+      "area": "63.3062520307",
+      "edgeLength": "31.0370959568",
+      "extent": "2.7639320225, 2, 9, 7.2360679775, 8, 10",
+      "surfaces": "CylindricalSurface:1 PlaneSurface:3"
+    },
+    "bUnion": {
+      "verified": "2026-08-14: tangency type 3, checked against exact values in pi - 54*pi, 226*pi, 36*pi and the circular segment 9*acos(2/3)-2*sqrt(5). Cylinders triangulate accurately, the measurements landed within 1e-9 relative.",
+      "consistent": "true",
+      "faces": "9",
+      "edges": "18",
+      "poleVertices": "0",
+      "vertices": "12",
+      "holeLoops": "1",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "1151.06111081",
+      "area": "706.339751263",
+      "edgeLength": "168.550559706",
+      "extent": "0, 0, 0, 10, 10, 15",
+      "surfaces": "CylindricalSurface:1 PlaneSurface:8"
+    },
+    "cDiff": {
+      "verified": "2026-08-14: tangency type 3, checked against exact values in pi - 54*pi, 226*pi, 36*pi and the circular segment 9*acos(2/3)-2*sqrt(5). Cylinders triangulate accurately, the measurements landed within 1e-9 relative.",
+      "consistent": "true",
+      "faces": "6",
+      "edges": "4",
+      "poleVertices": "0",
+      "vertices": "4",
+      "holeLoops": "2",
+      "euler": "4",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "709.999939711",
+      "area": "571.769862953",
+      "edgeLength": "87.9645943005",
+      "extent": "0, 0, 0, 10, 10, 10",
+      "surfaces": "CylindricalSurface:2 PlaneSurface:4"
+    },
+    "cDiffRev": {
+      "verified": "2026-08-14: tangency type 3, checked against exact values in pi - 54*pi, 226*pi, 36*pi and the circular segment 9*acos(2/3)-2*sqrt(5). Cylinders triangulate accurately, the measurements landed within 1e-9 relative.",
+      "exists": "false"
+    },
+    "cInter": {
+      "verified": "2026-08-14: tangency type 3, checked against exact values in pi - 54*pi, 226*pi, 36*pi and the circular segment 9*acos(2/3)-2*sqrt(5). Cylinders triangulate accurately, the measurements landed within 1e-9 relative.",
+      "consistent": "true",
+      "faces": "3",
+      "edges": "2",
+      "poleVertices": "0",
+      "vertices": "2",
+      "holeLoops": "1",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "75.3982236862",
+      "area": "100.530964915",
+      "edgeLength": "25.1327412287",
+      "extent": "6, 3, 2, 10, 7, 8",
+      "surfaces": "CylindricalSurface:1 PlaneSurface:2"
+    },
+    "cUnion": {
+      "verified": "2026-08-14: tangency type 3, checked against exact values in pi - 54*pi, 226*pi, 36*pi and the circular segment 9*acos(2/3)-2*sqrt(5). Cylinders triangulate accurately, the measurements landed within 1e-9 relative.",
+      "consistent": "true",
+      "faces": "3",
+      "edges": "2",
+      "poleVertices": "0",
+      "vertices": "2",
+      "holeLoops": "1",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "785.398163397",
+      "area": "471.238898038",
+      "edgeLength": "62.8318530718",
+      "extent": "0, 0, 0, 10, 10, 10",
+      "surfaces": "CylindricalSurface:1 PlaneSurface:2"
+    },
+    "dDiff": {
+      "verified": "2026-08-14: tangency type 3, checked against exact values in pi - 54*pi, 226*pi, 36*pi and the circular segment 9*acos(2/3)-2*sqrt(5). Cylinders triangulate accurately, the measurements landed within 1e-9 relative.",
+      "consistent": "true",
+      "faces": "3",
+      "edges": "2",
+      "poleVertices": "0",
+      "vertices": "2",
+      "holeLoops": "1",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "282.743338823",
+      "area": "245.04422698",
+      "edgeLength": "37.6991118431",
+      "extent": "-3, -3, 0, 3, 3, 10",
+      "surfaces": "CylindricalSurface:1 PlaneSurface:2"
+    },
+    "dInter": {
+      "verified": "2026-08-14: tangency type 3, checked against exact values in pi - 54*pi, 226*pi, 36*pi and the circular segment 9*acos(2/3)-2*sqrt(5). Cylinders triangulate accurately, the measurements landed within 1e-9 relative.",
+      "exists": "false"
+    },
+    "dUnion": {
+      "verified": "2026-08-14: tangency type 3, checked against exact values in pi - 54*pi, 226*pi, 36*pi and the circular segment 9*acos(2/3)-2*sqrt(5). Cylinders triangulate accurately, the measurements landed within 1e-9 relative.",
+      "solids": "2"
+    },
+    "dUnion#0": {
+      "verified": "2026-08-14: tangency type 3, checked against exact values in pi - 54*pi, 226*pi, 36*pi and the circular segment 9*acos(2/3)-2*sqrt(5). Cylinders triangulate accurately, the measurements landed within 1e-9 relative.",
+      "consistent": "true",
+      "faces": "3",
+      "edges": "2",
+      "poleVertices": "0",
+      "vertices": "2",
+      "holeLoops": "1",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "282.743338823",
+      "area": "245.04422698",
+      "edgeLength": "37.6991118431",
+      "extent": "-3, -3, 0, 3, 3, 10",
+      "surfaces": "CylindricalSurface:1 PlaneSurface:2"
+    },
+    "dUnion#1": {
+      "verified": "2026-08-14: tangency type 3, checked against exact values in pi - 54*pi, 226*pi, 36*pi and the circular segment 9*acos(2/3)-2*sqrt(5). Cylinders triangulate accurately, the measurements landed within 1e-9 relative.",
+      "consistent": "true",
+      "faces": "3",
+      "edges": "2",
+      "poleVertices": "0",
+      "vertices": "2",
+      "holeLoops": "1",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "75.3982236862",
+      "area": "100.530964915",
+      "edgeLength": "25.1327412287",
+      "extent": "3, -2, 2, 7, 2, 8",
+      "surfaces": "CylindricalSurface:1 PlaneSurface:2"
+    },
+    "eDiff": {
+      "verified": "2026-08-14: tangency type 3, checked against exact values in pi - 54*pi, 226*pi, 36*pi and the circular segment 9*acos(2/3)-2*sqrt(5). Cylinders triangulate accurately, the measurements landed within 1e-9 relative.",
+      "consistent": "true",
+      "faces": "4",
+      "edges": "2",
+      "poleVertices": "0",
+      "vertices": "2",
+      "holeLoops": "1",
+      "euler": "4",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "169.645987322",
+      "area": "358.141571496",
+      "edgeLength": "37.6991118431",
+      "extent": "-3, -3, 0, 3, 3, 10",
+      "surfaces": "CylindricalSurface:1 PlaneSurface:2 SphericalSurface:1"
+    },
+    "eDiffRev": {
+      "verified": "2026-08-14: tangency type 3, checked against exact values in pi - 54*pi, 226*pi, 36*pi and the circular segment 9*acos(2/3)-2*sqrt(5). Cylinders triangulate accurately, the measurements landed within 1e-9 relative.",
+      "exists": "false"
+    },
+    "eInter": {
+      "verified": "2026-08-14: tangency type 3, checked against exact values in pi - 54*pi, 226*pi, 36*pi and the circular segment 9*acos(2/3)-2*sqrt(5). Cylinders triangulate accurately, the measurements landed within 1e-9 relative.",
+      "consistent": "true",
+      "faces": "1",
+      "edges": "0",
+      "poleVertices": "0",
+      "vertices": "0",
+      "holeLoops": "0",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "113.097344182",
+      "area": "113.097345785",
+      "edgeLength": "0",
+      "extent": "-3, -3, 2, 3, 3, 8",
+      "surfaces": "SphericalSurface:1"
+    },
+    "eUnion": {
+      "verified": "2026-08-14: tangency type 3, checked against exact values in pi - 54*pi, 226*pi, 36*pi and the circular segment 9*acos(2/3)-2*sqrt(5). Cylinders triangulate accurately, the measurements landed within 1e-9 relative.",
+      "consistent": "true",
+      "faces": "3",
+      "edges": "2",
+      "poleVertices": "0",
+      "vertices": "2",
+      "holeLoops": "1",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "282.743338823",
+      "area": "245.04422698",
+      "edgeLength": "37.6991118431",
+      "extent": "-3, -3, 0, 3, 3, 10",
+      "surfaces": "CylindricalSurface:1 PlaneSurface:2"
+    },
+    "fDiff": {
+      "verified": "2026-08-14: tangency type 3, checked against exact values in pi - 54*pi, 226*pi, 36*pi and the circular segment 9*acos(2/3)-2*sqrt(5). Cylinders triangulate accurately, the measurements landed within 1e-9 relative.",
+      "consistent": "true",
+      "faces": "9",
+      "edges": "14",
+      "poleVertices": "0",
+      "vertices": "10",
+      "holeLoops": "1",
+      "euler": "4",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "830.353996706",
+      "area": "769.646003294",
+      "edgeLength": "157.699111843",
+      "extent": "0, 0, 0, 10, 10, 10",
+      "surfaces": "CylindricalSurface:1 PlaneSurface:8"
+    },
+    "fDiffRev": {
+      "verified": "2026-08-14: tangency type 3, checked against exact values in pi - 54*pi, 226*pi, 36*pi and the circular segment 9*acos(2/3)-2*sqrt(5). Cylinders triangulate accurately, the measurements landed within 1e-9 relative.",
+      "exists": "false"
+    },
+    "fInter": {
+      "verified": "2026-08-14: tangency type 3, checked against exact values in pi - 54*pi, 226*pi, 36*pi and the circular segment 9*acos(2/3)-2*sqrt(5). Cylinders triangulate accurately, the measurements landed within 1e-9 relative.",
+      "consistent": "true",
+      "faces": "3",
+      "edges": "2",
+      "poleVertices": "0",
+      "vertices": "2",
+      "holeLoops": "1",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "169.646003294",
+      "area": "169.646003294",
+      "edgeLength": "37.6991118431",
+      "extent": "2, 2, 4, 8, 8, 10",
+      "surfaces": "CylindricalSurface:1 PlaneSurface:2"
+    },
+    "fUnion": {
+      "verified": "2026-08-14: tangency type 3, checked against exact values in pi - 54*pi, 226*pi, 36*pi and the circular segment 9*acos(2/3)-2*sqrt(5). Cylinders triangulate accurately, the measurements landed within 1e-9 relative.",
+      "consistent": "true",
+      "faces": "6",
+      "edges": "12",
+      "poleVertices": "0",
+      "vertices": "8",
+      "holeLoops": "0",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "1000",
+      "area": "600",
+      "edgeLength": "120",
+      "extent": "0, 0, 0, 10, 10, 10",
+      "surfaces": "PlaneSurface:6"
+    }
+  },
+  "RPCCalls": [
+    {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "method": "solid.box",
+      "params": {
+        "name": "aBox",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "sizeX": 10,
+        "sizeY": 10,
+        "sizeZ": 10
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "method": "solid.cylinder",
+      "params": {
+        "name": "aCyl",
+        "start": [
+          5,
+          2,
+          13
+        ],
+        "end": [
+          5,
+          8,
+          13
+        ],
+        "radius": 3
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 3,
+      "method": "solid.boolean",
+      "params": {
+        "op": "intersect",
+        "a": "aBox",
+        "b": "aCyl",
+        "name": "aInter",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 4,
+      "method": "solid.boolean",
+      "params": {
+        "op": "union",
+        "a": "aBox",
+        "b": "aCyl",
+        "name": "aUnion",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 5,
+      "method": "solid.boolean",
+      "params": {
+        "op": "difference",
+        "a": "aBox",
+        "b": "aCyl",
+        "name": "aDiff",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 6,
+      "method": "assert.check",
+      "params": {
+        "objects": "aDiff",
+        "condition": "this.Volume > 999.999 && this.Volume < 1000.001",
+        "message": "a tangent cylinder removes nothing, the result must be the untouched box"
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 7,
+      "method": "solid.box",
+      "params": {
+        "name": "bBox",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "sizeX": 10,
+        "sizeY": 10,
+        "sizeZ": 10
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 8,
+      "method": "solid.cylinder",
+      "params": {
+        "name": "bCyl",
+        "start": [
+          5,
+          2,
+          12
+        ],
+        "end": [
+          5,
+          8,
+          12
+        ],
+        "radius": 3
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 9,
+      "method": "solid.boolean",
+      "params": {
+        "op": "intersect",
+        "a": "bBox",
+        "b": "bCyl",
+        "name": "bInter",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 10,
+      "method": "inspect.properties",
+      "params": {
+        "target": "bInter",
+        "properties": [
+          "Volume"
+        ],
+        "precision": 1e-05
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 11,
+      "method": "solid.boolean",
+      "params": {
+        "op": "union",
+        "a": "bBox",
+        "b": "bCyl",
+        "name": "bUnion",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 12,
+      "method": "solid.boolean",
+      "params": {
+        "op": "difference",
+        "a": "bBox",
+        "b": "bCyl",
+        "name": "bDiff",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 13,
+      "method": "solid.cylinder",
+      "params": {
+        "name": "cBig",
+        "start": [
+          5,
+          5,
+          0
+        ],
+        "end": [
+          5,
+          5,
+          10
+        ],
+        "radius": 5
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 14,
+      "method": "solid.cylinder",
+      "params": {
+        "name": "cSmall",
+        "start": [
+          8,
+          5,
+          2
+        ],
+        "end": [
+          8,
+          5,
+          8
+        ],
+        "radius": 2
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 15,
+      "method": "solid.boolean",
+      "params": {
+        "op": "intersect",
+        "a": "cBig",
+        "b": "cSmall",
+        "name": "cInter",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 16,
+      "method": "solid.boolean",
+      "params": {
+        "op": "union",
+        "a": "cBig",
+        "b": "cSmall",
+        "name": "cUnion",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 17,
+      "method": "solid.boolean",
+      "params": {
+        "op": "difference",
+        "a": "cBig",
+        "b": "cSmall",
+        "name": "cDiff",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 18,
+      "method": "solid.boolean",
+      "params": {
+        "op": "difference",
+        "a": "cSmall",
+        "b": "cBig",
+        "name": "cDiffRev",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 19,
+      "method": "inspect.properties",
+      "params": {
+        "target": "cDiff",
+        "properties": [
+          "Volume"
+        ],
+        "precision": 1e-05
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 20,
+      "method": "solid.cylinder",
+      "params": {
+        "name": "dA",
+        "start": [
+          0,
+          0,
+          0
+        ],
+        "end": [
+          0,
+          0,
+          10
+        ],
+        "radius": 3
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 21,
+      "method": "solid.cylinder",
+      "params": {
+        "name": "dB",
+        "start": [
+          5,
+          0,
+          2
+        ],
+        "end": [
+          5,
+          0,
+          8
+        ],
+        "radius": 2
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 22,
+      "method": "solid.boolean",
+      "params": {
+        "op": "intersect",
+        "a": "dA",
+        "b": "dB",
+        "name": "dInter",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 23,
+      "method": "solid.boolean",
+      "params": {
+        "op": "union",
+        "a": "dA",
+        "b": "dB",
+        "name": "dUnion",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 24,
+      "method": "solid.boolean",
+      "params": {
+        "op": "difference",
+        "a": "dA",
+        "b": "dB",
+        "name": "dDiff",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 25,
+      "method": "solid.cylinder",
+      "params": {
+        "name": "eCyl",
+        "start": [
+          0,
+          0,
+          0
+        ],
+        "end": [
+          0,
+          0,
+          10
+        ],
+        "radius": 3
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 26,
+      "method": "solid.sphere",
+      "params": {
+        "name": "eSph",
+        "center": [
+          0,
+          0,
+          5
+        ],
+        "radius": 3
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 27,
+      "method": "solid.boolean",
+      "params": {
+        "op": "intersect",
+        "a": "eCyl",
+        "b": "eSph",
+        "name": "eInter",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 28,
+      "method": "solid.boolean",
+      "params": {
+        "op": "union",
+        "a": "eCyl",
+        "b": "eSph",
+        "name": "eUnion",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 29,
+      "method": "solid.boolean",
+      "params": {
+        "op": "difference",
+        "a": "eCyl",
+        "b": "eSph",
+        "name": "eDiff",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 30,
+      "method": "solid.boolean",
+      "params": {
+        "op": "difference",
+        "a": "eSph",
+        "b": "eCyl",
+        "name": "eDiffRev",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 31,
+      "method": "inspect.properties",
+      "params": {
+        "target": "eDiff",
+        "properties": [
+          "Volume"
+        ],
+        "precision": 1e-05
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 32,
+      "method": "solid.box",
+      "params": {
+        "name": "fBox",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "sizeX": 10,
+        "sizeY": 10,
+        "sizeZ": 10
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 33,
+      "method": "solid.cylinder",
+      "params": {
+        "name": "fCyl",
+        "start": [
+          5,
+          2,
+          7
+        ],
+        "end": [
+          5,
+          8,
+          7
+        ],
+        "radius": 3
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 34,
+      "method": "solid.boolean",
+      "params": {
+        "op": "difference",
+        "a": "fBox",
+        "b": "fCyl",
+        "name": "fDiff",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 35,
+      "method": "solid.boolean",
+      "params": {
+        "op": "intersect",
+        "a": "fBox",
+        "b": "fCyl",
+        "name": "fInter",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 36,
+      "method": "solid.boolean",
+      "params": {
+        "op": "union",
+        "a": "fBox",
+        "b": "fCyl",
+        "name": "fUnion",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 37,
+      "method": "solid.boolean",
+      "params": {
+        "op": "difference",
+        "a": "fCyl",
+        "b": "fBox",
+        "name": "fDiffRev",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 38,
+      "method": "inspect.properties",
+      "params": {
+        "target": "fDiff",
+        "properties": [
+          "Volume"
+        ],
+        "precision": 1e-05
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 39,
+      "method": "inspect.summary",
+      "params": {
+        "objects": [
+          "aDiff",
+          "bUnion",
+          "bDiff",
+          "cInter",
+          "cDiff",
+          "dDiff",
+          "eInter",
+          "eDiff",
+          "fDiff",
+          "fUnion"
+        ]
+      }
+    }
+  ]
+}

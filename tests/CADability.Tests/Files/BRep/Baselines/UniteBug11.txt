@@ -1,0 +1,62 @@
+# verified 2026-09-21: RE-RECORDED, out0.volume 7953.42909444 -> 8170.2985479 and out0.area
+# 3068.3907453 -> 3094.01785946, after BSpline2D started integrating the swept area of a rational spline
+# instead of taking it from an arc approximation (Border.Area was short on the trimmed planar faces of
+# the union, and a planar face carries 1/3*d*A into the volume). The new value is the right one and the
+# old verified one was not: Shell.Volume, which never goes through Border.Area, gives 8170.194 to
+# 8170.196 over the mesh precisions 0.1, 0.01 and 0.001, and the new ShellMetrics value meets it to
+# 1.7e-06 while the old one was 2.7 % below. The overlap of the two operands is therefore
+# 5093.86104706 + 3574.93609024 - 8170.2985479 = 498.50, not the 715.37 the note below computed from the
+# wrong number. Everything else about that note still stands, and is kept:
+#
+# verified 2026-09-12: union of a cone-and-cylinder body with a plain cylinder, checked visually in ShapeIt
+# by GH and judged correct. One closed, consistent shell of 6 patches, euler 2, and the volume adds up:
+# 5093.86104706 + 3574.93609024 - 7953.42909444 leaves 715.37 for the overlap of the two operands.
+# These are the values from before 11b89fd6, which dropped the usedArea update from Face.ReverseOrientation.
+# Without it the union measured 9164.61191831 - 495.81 MORE than both operands together, which no union can
+# be. The update is back (guarded against an empty usedArea) and its duplicate in ToroidalSurface is gone.
+case.operation    = Union
+case.markedEdges  = 0
+in0.consistent    = true
+in0.faces         = 3
+in0.edges         = 2
+in0.poleVertices  = 0
+in0.vertices      = 2
+in0.holeLoops     = 1
+in0.euler         = 2
+in0.closed        = true
+in0.openEdges     = 0
+in0.volume        = 5094.03046177
+in0.area          = 2441.00459251
+in0.edgeLength    = 204.495790223
+in0.extent        = -16, 19.5056477306, 5, 16, 30.3875, 37
+in0.surfaces      = ConicalSurface:1 CylindricalSurface:1 PlaneSurface:1
+in1.consistent    = true
+in1.faces         = 3
+in1.edges         = 2
+in1.poleVertices  = 0
+in1.vertices      = 2
+in1.holeLoops     = 1
+in1.euler         = 2
+in1.closed        = true
+in1.openEdges     = 0
+in1.volume        = 3574.93609024
+in1.area          = 1582.18460016
+in1.edgeLength    = 160.221225333
+in1.extent        = -12.75, 18.3875, 8.25, 12.75, 25.3875, 33.75
+in1.surfaces      = CylindricalSurface:1 PlaneSurface:2
+out.status        = ok
+out.shells        = 1
+out0.consistent   = true
+out0.faces        = 6
+out0.edges        = 6
+out0.poleVertices = 0
+out0.vertices     = 5
+out0.holeLoops    = 3
+out0.euler        = 2
+out0.closed       = true
+out0.openEdges    = 0
+out0.volume       = 8170.19583723
+out0.area         = 3094.03658962
+out0.edgeLength   = 392.754885231
+out0.extent       = -16, 18.3875, 5, 16, 30.3875, 37
+out0.surfaces     = ConicalSurface:1 CylindricalSurface:2 PlaneSurface:3

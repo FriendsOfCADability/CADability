@@ -87,8 +87,8 @@ namespace CADability.Tests
         }
 
         /// <summary>
-        /// Compares UDirection, VDirection and DerivativeAt with central differences of PointAt, and Derivation2At
-        /// with central differences of DerivativeAt.
+        /// Compares UDirection, VDirection and DerivationAt with central differences of PointAt, and Derivation2At
+        /// with central differences of DerivationAt.
         /// </summary>
         private static void CheckDerivatives(string what, ISurface surface, double vStart, double vEnd)
         {
@@ -101,9 +101,9 @@ namespace CADability.Tests
                 AssertClose(fdu, surface.UDirection(uv), 1e-7, $"UDirection, {at}");
                 AssertClose(fdv, surface.VDirection(uv), 1e-7, $"VDirection, {at}");
                 surface.DerivationAt(uv, out GeoPoint location, out GeoVector du, out GeoVector dv);
-                Assert.IsTrue((location | surface.PointAt(uv)) < 1e-10, $"DerivativeAt location, {at}");
-                AssertClose(fdu, du, 1e-7, $"DerivativeAt du, {at}");
-                AssertClose(fdv, dv, 1e-7, $"DerivativeAt dv, {at}");
+                Assert.IsTrue((location | surface.PointAt(uv)) < 1e-10, $"DerivationAt location, {at}");
+                AssertClose(fdu, du, 1e-7, $"DerivationAt du, {at}");
+                AssertClose(fdv, dv, 1e-7, $"DerivationAt dv, {at}");
 
                 surface.Derivation2At(uv, out GeoPoint location2, out GeoVector du2, out GeoVector dv2,
                     out GeoVector duu, out GeoVector dvv, out GeoVector duv);

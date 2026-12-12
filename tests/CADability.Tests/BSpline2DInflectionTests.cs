@@ -6,8 +6,9 @@ using CADability.Curve2D;
 namespace CADability.Tests
 {
     /// <summary>
-    /// Tests for <see cref="BSpline2D.GetInflectionPoints"/> (from ShapeIt 9d8fcd0): two inflections in one knot span,
-    /// an inflection exactly on a knot, a sign change across a C1 knot, rational and quartic spans, and curves without
+    /// Tests for <see cref="BSpline2D.GetInflectionPoints"/> (from ShapeIt 9d8fcd0), which computes the roots of the curvature
+    /// numerator per knot span as roots of a polynomial instead of searching them iteratively: two inflections in one knot
+    /// span, an inflection exactly on a knot, a sign change across a C1 knot, rational and quartic spans, and curves without
     /// inflection points.
     /// <para>
     /// The reference is computed independently: the sign of d1 x d2 sampled densely along the curve via

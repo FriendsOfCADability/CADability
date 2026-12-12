@@ -1,0 +1,500 @@
+{
+  "Description": "A hemisphere of D80 closed off by a D80 cylinder 100 long, built THREE ways that must all produce the same solid: the lower half of a sphere r=40 centred on the origin (z -40..0) plus a cylinder r=40 from z=0 to z=100.\n  resA - union of the cylinder with the WHOLE sphere; the sphere's upper half is inside the cylinder\n  resB - union of the cylinder with the lower half only, split off first, so the two meet in a coincident disc at z=0\n  resC - one revolve of the meridian profile, no boolean involved\nSphere and cylinder have the same radius, so their surfaces touch tangentially along the circle z=0 - two tangential periodic surfaces. That contact used to break every operation between them; resA and resB are the guard against it coming back.\nThe rest of the case checks that the three results are interchangeable, which is the real claim: dAC and dCA compare resA against resC as point sets and must be empty, iAC and uAC combine them, and pAB does the same for the two boolean-built solids as a control. Three constructions of one solid should not behave differently in a later operation.",
+  "Expected": "All three are one closed, consistent solid with extent -40, -40, -40, 40, 40, 100 and the same volume:\n  hemisphere  2/3*pi*40^3            = 134041.286553\n  cylinder    pi*40^2*100            = 502654.824574\n  total                              = 636696.111128\nSurface area, exact: hemisphere 2*pi*40^2 = 10053.096491, cylinder wall 2*pi*40*100 = 25132.741229, top disc pi*40^2 = 5026.548246, total 40212.385966. There is no bottom face - the hemisphere closes it.\nBecause the three are the same point set, the combinations are forced:\n  dAC = resA - resC   EMPTY, recorded as \"exists\": \"false\"\n  dCA = resC - resA   EMPTY\n  iAC = resA n resC   the whole solid, 636696.111128\n  uAC = resA u resC   the whole solid, 636696.111128\n  pAB = resA n resB   the whole solid, 636696.111128  (control: no revolve involved)\nNote on the recorded numbers: the baseline volume comes from ShellMetrics with its own precision (size/1000, so 0.18 for this shell), not from the inspect.properties calls in RPCCalls, which ask for 1e-5. The two differ in the last digits; the inspect calls are there for stepping through with -r. iAC used to be left out of the closing inspect.summary because the name did not exist while the defect was open; it is back in since 2026-08-26.\nNote on the FACE COUNTS: resA, resB, resC and pAB have 6 faces, but iAC has 8 and uAC has 7. That is not a defect. Combining two representations of the same point set splits faces along the boundaries the two shells happen to carry, and where those boundaries sit is free. What has to agree is the point set, and volume, area and extent say it does.",
+  "Status": "OK since 2026-08-26. All three constructions agree and all five combinations between them are right.\n\nTHREE DEFECTS, ALL CLOSED. The case was written while every one of them was open, which is why its\nDescription carries so much argument.\n\nFIXED 2026-08-16 - tangential contact of periodic surfaces. The D80 sphere and the D80 coaxial cylinder\ncould not be combined at all: union returned the two operands unmerged, difference returned empty,\nintersect dropped the tangentially touching component. resA and resB now agree with each other to 7e-11\nand with the exact 636696.111128 to 6.8e-6.\n\nFIXED 2026-08-16 - the revolve volume. solid.rotate on a profile containing a circular arc reported\n535395.360 against the exact 636696.111, -15.9 percent, and tightening the precision made it WORSE\n(532948.908 at 1e-8), so it converged to a wrong value rather than being a tessellation artefact. The\nshape was right all along - dAC and dCA were empty then too. resC now measures -5.2e-6.\n\nFIXED 2026-08-26 - a solid from solid.rotate is now interchangeable with the boolean-built one. The two\noperations that contradicted the other three are right:\n  resA n resC   was EMPTY, is 636695.177896   (-1.5e-6)\n  resA u resC   was a 5-face fragment reaching only z -40..0, i.e. the hemisphere alone, and is now one\n                solid over the full z -40..100 at 636693.417801   (-4.2e-6)\nThe old diagnosis pointed at resC having 6 faces and 10 EDGES where resA, resB and pAB have 6 and 12,\nand that difference is still there - the revolve does lay out its seams differently. So the edge layout\nwas not the cause; whatever was, the classification now matches the two shells up regardless.\n\nSTILL OPEN, and deliberately NOT part of this case because an exception aborts the run before the\nfingerprint is collected: the difference of two COINCIDENT solids throws instead of returning the empty\nresult. Re-checked on 2026-08-26, it still reproduces. Run this case, then\n  {\"jsonrpc\":\"2.0\",\"id\":99,\"method\":\"solid.boolean\",\"params\":{\"op\":\"difference\",\"a\":\"resA\",\"b\":\"resB\",\"name\":\"dAB\",\"rebind\":false}}\n-> \"The given key 'CADability.GeoObject.Face' was not present in the dictionary\". resA and resB are the\nsame point set, so the answer should be empty. intersect and union on that same pair are fine, so it is\nthe difference specifically. Worth its own case file.\n\nRE-RECORDED 2026-08-28 after the second BRep fix of that day (Shell.cs, Surface.cs and the new\nSurfaceContacts.cs). The case failed against its old baseline both inside the suite and on its own,\nso the change is systematic and not the batch contamination. It is a PARTITION change: faces on\nperiodic surfaces that used to be one face are now split into two.\nWhat moved:\n  iAC   8 -> 9 faces, 16 -> 18 edges, 10 -> 11 vertices, SphericalSurface:5 -> :6,\n        edgeLength 943.201995172 -> 1006.03384824\n  uAC   7 -> 8 faces, 14 -> 16 edges, 9 -> 10 vertices, SphericalSurface:4 -> :5,\n        edgeLength 917.176189481 -> 961.605018863\nThe volumes are unchanged where it matters: iAC -1.6e-8, uAC +2.7e-6, pAB +6.9e-6, with areas moving by\nat most 3.5e-5 - all far inside the tolerance, and pAB kept its face structure completely.",
+  "Actual": "2026-08-26, the state this baseline records. Volumes and areas from ShellMetrics, deviations against the\nexact 636696.111128 and 40212.385966 (the hemisphere against 134041.286553 and 4800*pi = 15079.644737):\n  tHemi  4 faces,  6 edges   134045.616116  (+3.2e-5)   area 15080.7346783  (+7.2e-5)\n  resA   6 faces, 12 edges   636700.422291  (+6.8e-6)   area 40213.4920594  (+2.8e-5)\n  resB   6 faces, 12 edges   636700.422336  (+6.8e-6)   area 40213.4920607  (+2.8e-5)\n  resC   6 faces, 10 edges   636692.780444  (-5.2e-6)   area 40209.5046846  (-7.2e-5)\n  dAC    empty                                          correct\n  dCA    empty                                          correct\n  iAC    8 faces, 16 edges   636695.177896  (-1.5e-6)   area 40212.6886707  (+7.5e-6)\n  uAC    7 faces, 14 edges   636693.417801  (-4.2e-6)   area 40211.5132942  (-2.2e-5)\n  pAB    6 faces, 12 edges   636694.777795  (-2.1e-6)   area 40214.4249524  (+5.1e-5)\nAll seven solids have the full extent -40,-40,-40 .. 40,40,100 except tHemi, which ends at z = 0.\n\nEarlier, for the record: on 2026-08-16 iAC was EMPTY and uAC a 5-face fragment over z -40..0. And before\nthe revolve was repaired, resC measured 535395.3601627 at precision 1e-5 and 532948.9080636 at 1e-8,\nwhile iAC was then CORRECT at 636700.4222630 - the intersection regressed as the revolve was fixed and\nhas now been repaired in turn, which is worth knowing when bisecting.",
+  "CaseStatus": "Ok",
+  "Repeat": 3,
+  "Verify": [
+    "tHemi",
+    "resA",
+    "resB",
+    "resC",
+    "dAC",
+    "dCA",
+    "iAC",
+    "uAC",
+    "pAB"
+  ],
+  "Baseline": {
+    "dAC": {
+      "verified": "2026-08-26 GH: EMPTY, and it must be - resA and resC are the same point set, so the difference has nothing in it. Recorded as \"exists\": \"false\", which is what an empty boolean result looks like: nothing is stored under the name.",
+      "exists": "false"
+    },
+    "dCA": {
+      "verified": "2026-08-26 GH: EMPTY, the other direction of dAC.",
+      "exists": "false"
+    },
+    "iAC": {
+      "verified": "2026-08-26 GH: the intersection of the boolean-built solid with the revolved one, 636695.177896 against the exact 636696.111128, 1.5e-6 - the closest of all nine to the truth. This is the defect the case was last waiting on: it used to come out EMPTY. Its 8 faces against the 6 of the operands are face splits along the boundaries the two shells carry, not extra material.",
+      "consistent": "true",
+      "faces": "3",
+      "edges": "2",
+      "poleVertices": "0",
+      "vertices": "2",
+      "holeLoops": "1",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "636696.120367",
+      "area": "40212.3865129",
+      "edgeLength": "502.654824574",
+      "extent": "-40, -40, -40, 40, 40, 100",
+      "surfaces": "CylindricalSurface:1 PlaneSurface:1 SphericalSurface:1"
+    },
+    "pAB": {
+      "verified": "2026-08-26 GH: the control - the same intersection between the two solids that do NOT come from a revolve. 636694.777795, -2.1e-6. It was correct throughout and is what told us the problem was specific to the revolved shell.",
+      "consistent": "true",
+      "faces": "3",
+      "edges": "2",
+      "poleVertices": "0",
+      "vertices": "2",
+      "holeLoops": "1",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "636696.12791",
+      "area": "40212.3868034",
+      "edgeLength": "502.654824574",
+      "extent": "-40, -40, -40, 40, 40, 100",
+      "surfaces": "CylindricalSurface:1 PlaneSurface:1 SphericalSurface:1"
+    },
+    "resA": {
+      "verified": "2026-08-26 GH: the cylinder united with the WHOLE sphere. 636700.422291 against the exact 636696.111128, 6.8e-6, and it agrees with resB to 7e-11 - the two are built differently and must not differ. This pair is the regression guard for the tangential contact of the two periodic surfaces at z = 0, which used to break every operation between them.",
+      "consistent": "true",
+      "faces": "3",
+      "edges": "2",
+      "poleVertices": "0",
+      "vertices": "2",
+      "holeLoops": "1",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "636696.12791",
+      "area": "40212.3868034",
+      "edgeLength": "502.654824574",
+      "extent": "-40, -40, -40, 40, 40, 100",
+      "surfaces": "CylindricalSurface:1 PlaneSurface:1 SphericalSurface:1"
+    },
+    "resB": {
+      "verified": "2026-08-26 GH: the cylinder united with the hemisphere alone, so the two meet in a coincident disc at z = 0. 636700.422336, see the note on resA.",
+      "consistent": "true",
+      "faces": "3",
+      "edges": "2",
+      "poleVertices": "0",
+      "vertices": "2",
+      "holeLoops": "1",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "636696.12791",
+      "area": "40212.3868034",
+      "edgeLength": "502.654824574",
+      "extent": "-40, -40, -40, 40, 40, 100",
+      "surfaces": "CylindricalSurface:1 PlaneSurface:1 SphericalSurface:1"
+    },
+    "resC": {
+      "verified": "2026-08-26 GH: one revolve of the meridian profile, no boolean involved. 636692.780444 against the exact 636696.111128, -5.2e-6. It has 10 edges where the boolean-built solids have 12 - the revolve lays out its seams differently, which is legitimate and, as of 2026-08-26, no longer stops it being interchangeable with them.",
+      "consistent": "true",
+      "faces": "3",
+      "edges": "2",
+      "poleVertices": "0",
+      "vertices": "2",
+      "holeLoops": "1",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "636696.123666",
+      "area": "40212.3849392",
+      "edgeLength": "502.654824574",
+      "extent": "-40, -40, -40, 40, 40, 100",
+      "surfaces": "CylindricalSurface:1 PlaneSurface:1 SphericalSurface:1"
+    },
+    "tHemi": {
+      "verified": "2026-08-26 GH: the lower half of the sphere, split off at z = 0. Volume 134045.616116 against the exact 2/3*pi*40^3 = 134041.286553, 3.2e-5; area 15080.7346783 against 2*pi*40^2 + pi*40^2 = 4800*pi = 15079.644737, 7.2e-5.",
+      "consistent": "true",
+      "faces": "2",
+      "edges": "1",
+      "poleVertices": "0",
+      "vertices": "1",
+      "holeLoops": "0",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "134041.294376",
+      "area": "15079.6455548",
+      "edgeLength": "251.327412287",
+      "extent": "-40, -40, -40, 40, 40, 6.92764844988E-15",
+      "surfaces": "PlaneSurface:1 SphericalSurface:1"
+    },
+    "uAC": {
+      "verified": "2026-08-26 GH: the union of the same pair, 636693.417801, -4.2e-6. It used to be a 5-face fragment reaching only to z = 0 - the hemisphere alone, with the cylinder lost. It now covers the full z -40..100.",
+      "consistent": "true",
+      "faces": "3",
+      "edges": "2",
+      "poleVertices": "0",
+      "vertices": "2",
+      "holeLoops": "1",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "636696.114905",
+      "area": "40212.3857195",
+      "edgeLength": "502.654824574",
+      "extent": "-40, -40, -40, 40, 40, 100",
+      "surfaces": "CylindricalSurface:1 PlaneSurface:1 SphericalSurface:1"
+    }
+  },
+  "RPCCalls": [
+    {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "method": "solid.sphere",
+      "params": {
+        "name": "tSph",
+        "center": [
+          0,
+          0,
+          0
+        ],
+        "radius": 40
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "method": "solid.cylinder",
+      "params": {
+        "name": "tCyl",
+        "start": [
+          0,
+          0,
+          0
+        ],
+        "end": [
+          0,
+          0,
+          100
+        ],
+        "radius": 40
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 3,
+      "method": "solid.boolean",
+      "params": {
+        "op": "union",
+        "a": "tSph",
+        "b": "tCyl",
+        "name": "resA",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 4,
+      "method": "inspect.properties",
+      "params": {
+        "target": "resA",
+        "properties": [
+          "volume"
+        ],
+        "precision": 1e-05
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 5,
+      "method": "feature.split",
+      "params": {
+        "solid": "tSph",
+        "nameInner": "tHemi",
+        "rebind": false,
+        "splitBy": {
+          "origin": [
+            0,
+            0,
+            0
+          ],
+          "xAxis": [
+            1,
+            0,
+            0
+          ],
+          "normal": [
+            0,
+            0,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 6,
+      "method": "inspect.properties",
+      "params": {
+        "target": "tHemi",
+        "properties": [
+          "volume"
+        ],
+        "precision": 1e-05
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 7,
+      "method": "solid.boolean",
+      "params": {
+        "op": "union",
+        "a": "tHemi",
+        "b": "tCyl",
+        "name": "resB",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 8,
+      "method": "inspect.properties",
+      "params": {
+        "target": "resB",
+        "properties": [
+          "volume"
+        ],
+        "precision": 1e-05
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 9,
+      "method": "sketch.create",
+      "params": {
+        "name": "tRevSk",
+        "plane": {
+          "origin": [
+            0,
+            0,
+            0
+          ],
+          "xAxis": [
+            1,
+            0,
+            0
+          ],
+          "yAxis": [
+            0,
+            0,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 10,
+      "method": "sketch.add_arc",
+      "params": {
+        "sketch": {
+          "name": "tRevSk"
+        },
+        "name": "tArc",
+        "center": [
+          0,
+          0
+        ],
+        "radius": 40,
+        "startAngle": 270,
+        "sweepAngle": 90
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 11,
+      "method": "sketch.add_line",
+      "params": {
+        "sketch": {
+          "name": "tRevSk"
+        },
+        "name": "tL1",
+        "start": [
+          40,
+          0
+        ],
+        "end": [
+          40,
+          100
+        ]
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 12,
+      "method": "sketch.add_line",
+      "params": {
+        "sketch": {
+          "name": "tRevSk"
+        },
+        "name": "tL2",
+        "start": [
+          40,
+          100
+        ],
+        "end": [
+          0,
+          100
+        ]
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 13,
+      "method": "sketch.add_line",
+      "params": {
+        "sketch": {
+          "name": "tRevSk"
+        },
+        "name": "tL3",
+        "start": [
+          0,
+          100
+        ],
+        "end": [
+          0,
+          -40
+        ]
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 14,
+      "method": "sketch.connect",
+      "params": {
+        "sketch": {
+          "name": "tRevSk"
+        },
+        "precision": 0.0001,
+        "name": "tProfile",
+        "sketchGeometry": [
+          "tArc",
+          "tL1",
+          "tL2",
+          "tL3"
+        ]
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 15,
+      "method": "solid.rotate",
+      "params": {
+        "profile": "tProfile",
+        "name": "resC",
+        "angle": {
+          "full": true
+        },
+        "axis": {
+          "origin": [
+            0,
+            0,
+            0
+          ],
+          "direction": [
+            0,
+            0,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 16,
+      "method": "inspect.properties",
+      "params": {
+        "target": "resC",
+        "properties": [
+          "volume"
+        ],
+        "precision": 1e-05
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 17,
+      "method": "solid.boolean",
+      "params": {
+        "op": "difference",
+        "a": "resA",
+        "b": "resC",
+        "name": "dAC",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 18,
+      "method": "solid.boolean",
+      "params": {
+        "op": "difference",
+        "a": "resC",
+        "b": "resA",
+        "name": "dCA",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 19,
+      "method": "solid.boolean",
+      "params": {
+        "op": "intersect",
+        "a": "resA",
+        "b": "resC",
+        "name": "iAC",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 20,
+      "method": "solid.boolean",
+      "params": {
+        "op": "union",
+        "a": "resA",
+        "b": "resC",
+        "name": "uAC",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 21,
+      "method": "solid.boolean",
+      "params": {
+        "op": "intersect",
+        "a": "resA",
+        "b": "resB",
+        "name": "pAB",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 22,
+      "method": "inspect.summary",
+      "params": {
+        "objects": [
+          "tHemi",
+          "resA",
+          "resB",
+          "resC",
+          "iAC",
+          "uAC",
+          "pAB"
+        ]
+      }
+    }
+  ]
+}

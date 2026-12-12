@@ -1,12 +1,15 @@
 ﻿using CADability.Curve2D;
 using CADability.GeoObject;
 using CADability.Shapes;
+using CADability.Substitutes;
 using CADability.UserInterface;
 using MathNet.Numerics.LinearAlgebra;
 using MathNet.Numerics.LinearAlgebra.Double;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.Serialization;
+using static CADability.InterpolatedDualSurfaceCurve.SurfacePoint;
 
 namespace CADability
 {
@@ -27,14 +30,23 @@ namespace CADability
     /// The intersection curve of two surfaces for which no exact analytic description exists, typically the 3d curve of an
     /// <see cref="Edge"/> between two faces. It is defined by the two surfaces and an array of base points, each given in 3d
     /// and in the 2d parameter space of both surfaces; between the base points the curve is interpolated and, where needed,
-    /// refined by intersecting the surfaces again. The 2d curves on the two surfaces are provided by the nested
-    /// <see cref="ProjectedCurve"/> class.
+    /// refined by intersecting the surfaces again. The 2d curves on the two surfaces are
+    /// <see cref="CADability.ProjectedCurve"/> objects made by this curve (<see cref="CurveOnSurface1"/>, <see cref="CurveOnSurface2"/>).
     /// </summary>
     [Serializable()]
-    public class InterpolatedDualSurfaceCurve : GeneralCurve, IDualSurfaceCurve, IJsonSerialize, IJsonSerializeDone, IDeserializationCallback, IOrientation
+    [JsonVersion(1)]
+    public class InterpolatedDualSurfaceCurve : GeneralCurve, IDualSurfaceCurve, IJsonSerialize, IJsonSerializeDone, IOrientation
     {
-        ISurface surface1;
+        ISurface surface1; // the two surfaces
         ISurface surface2;
+#if DEBUG
+        internal
+#endif
+        SurfacePoint[] basePoints; // some points, especially start and endpoint, of the curve, that have been calculated
+        bool isTangential = false; // we need a different point approximation for curves which describe the tangential intersection of two surfaces
+        BSpline approxBSpline; // BSpline for approximation
+        SortedList<double, SurfacePoint> hashedPositions; // already calculated points on the curve
+
         [Serializable()]
         [JsonVersion(serializeAsStruct = true, version = 1)]
         internal struct SurfacePoint : ISerializable, IJsonSerialize
@@ -49,23 +61,43 @@ namespace CADability
             public GeoPoint2D psurface1;
             public GeoPoint2D psurface2;
 
-            public GeoPoint2D PointOnSurface(ISurface surface, BoundingRect bounds)
+            static bool SnapToNearestPeriod(ref double curr, double prev, bool isPeriodic, double period)
             {
-                GeoPoint2D ps = surface.PositionOf(p3d);
-                if (surface.IsUPeriodic)
+                if (!isPeriodic || period <= 0) return false;
+
+                double delta = curr - prev;
+                double snappedDelta = period * Math.Round(delta / period);
+
+                if (snappedDelta != 0.0)
                 {
-                    double um = (bounds.Left + bounds.Right) / 2;
-                    while (Math.Abs(ps.x - um) > Math.Abs(ps.x - surface.UPeriod - um)) ps.x -= surface.UPeriod;
-                    while (Math.Abs(ps.x - um) > Math.Abs(ps.x + surface.UPeriod - um)) ps.x += surface.UPeriod;
+                    curr -= snappedDelta;
+                    return true;
                 }
-                if (surface.IsVPeriodic)
-                {
-                    double vm = (bounds.Bottom + bounds.Top) / 2;
-                    while (Math.Abs(ps.y - vm) > Math.Abs(ps.y - surface.VPeriod - vm)) ps.y -= surface.VPeriod;
-                    while (Math.Abs(ps.y - vm) > Math.Abs(ps.y + surface.VPeriod - vm)) ps.y += surface.VPeriod;
-                }
-                return ps;
+                return false;
             }
+            internal static bool FixSurfacePoint2D(ref GeoPoint2D curr, in GeoPoint2D prev, bool isUPeriodic, double uPeriod, bool isVPeriodic, double vPeriod)
+                {
+                bool changed = false;
+                changed |= SnapToNearestPeriod(ref curr.x, prev.x, isUPeriodic, uPeriod);
+                changed |= SnapToNearestPeriod(ref curr.y, prev.y, isVPeriodic, vPeriod);
+                return changed;
+                }
+
+            [Flags]
+            internal enum SurfaceFixFlags
+            {
+                None = 0,
+                Surface1 = 1,
+                Surface2 = 2
+            }
+            internal SurfaceFixFlags FixAgainstNeighbour(in SurfacePoint prev, ISurface s1, ISurface s2)
+            {
+                SurfaceFixFlags changed = SurfaceFixFlags.None;
+                if (FixSurfacePoint2D(ref psurface1, prev.psurface1, s1.IsUPeriodic, s1.UPeriod, s1.IsVPeriodic, s1.VPeriod)) changed |= SurfaceFixFlags.Surface1;
+                if (FixSurfacePoint2D(ref psurface2, prev.psurface2, s2.IsUPeriodic, s2.UPeriod, s2.IsVPeriodic, s2.VPeriod)) changed |= SurfaceFixFlags.Surface2;
+                return changed;
+            }
+
             #region ISerializable Members
             public SurfacePoint(SerializationInfo info, StreamingContext context)
             {
@@ -97,634 +129,90 @@ namespace CADability
 
             #endregion
         }
-        SurfacePoint[] basePoints; // definiert die Punkte von 0.0 bis 1.0. Mindestens 3 Werte, der Mittelpunkt muss auch bekannt sein, immer ungerade wg. Mittelpunkt
-        bool forwardOriented; // das Kreuzprodukt der beiden Normalenvektoren bildet die Richtung (oder Gegenrichtung) der Kurve
-        ExplicitPCurve3D approxPolynom; // polynom of degree 3 approximating segments between basePoints
-        Dictionary<double, SurfacePoint> hashedPositions;
 #if DEBUG
         static int idcnt = 0;
         int id;
 #endif
         /// <summary>
-        /// The 2d curve of an <see cref="InterpolatedDualSurfaceCurve"/> in the parameter space of one of its two surfaces, returned by
-        /// <see cref="InterpolatedDualSurfaceCurve.CurveOnSurface1"/> and <see cref="InterpolatedDualSurfaceCurve.CurveOnSurface2"/>. It
-        /// has no geometry of its own but is evaluated from the base points and surfaces of the 3d curve, so it always stays consistent
-        /// with it; it serves as the 2d curve of an <see cref="Edge"/> on the faces of the intersected surfaces.
+        /// The first or the second surface has been reparametrized in place by <paramref name="m"/>, see
+        /// <see cref="ISurface.ReverseOrientation"/>: the uv values stored for it follow.
         /// </summary>
-        [Serializable()]
-        public class ProjectedCurve : GeneralCurve2D, ISerializable, IJsonSerialize
+        internal void SurfaceReparametrized(bool onSurface1, ModOp2D m)
         {
-            InterpolatedDualSurfaceCurve curve3d;
-            bool onSurface1;
-            bool reversed;
-            public ProjectedCurve(InterpolatedDualSurfaceCurve curve3d, bool onSurface1)
-            {
-                this.curve3d = curve3d;
-                this.onSurface1 = onSurface1;
-                reversed = false;
-                // base.MakeTringulation(); // zuerst mal zum Debuggen, später dynamisch
-                // nicht mehr, da ggf. noch periodisch verschoben wird
-            }
-            public ProjectedCurve(InterpolatedDualSurfaceCurve curve3d, ProjectedCurve toCloneFrom)
-            {
-                this.curve3d = curve3d;
-                this.onSurface1 = toCloneFrom.onSurface1;
-                reversed = toCloneFrom.reversed;
-            }
-            public ProjectedCurve(InterpolatedDualSurfaceCurve curve3d, bool onSurface1, bool reversed)
-            {
-                this.curve3d = curve3d;
-                this.onSurface1 = onSurface1;
-                this.reversed = reversed;
-            }
-            public new BSpline2D ToBspline(double precision)
-            {
-                BSpline2D res = base.ToBspline(0.0);
-                return res;
-            }
-            /// <summary>
-            /// The positions of the inner base points of the 3d curve on this curve, sorted. <see cref="SmoothPointAt"/> is smooth between
-            /// two of them, but not across one: each segment is evaluated on planes perpendicular to the approximating polynom of the 3d
-            /// curve, which is only once continuously differentiable at a base point.
-            /// </summary>
-            internal double[] SmoothSegmentBreaks
-            {
-                get
-                {
-                    int n = curve3d.basePoints.Length - 1;
-                    double[] res = new double[Math.Max(n - 1, 0)];
-                    for (int i = 1; i < n; i++) res[i - 1] = (double)i / n;
-                    return res; // symmetric, so it does not depend on reversed
-                }
-            }
-            /// <summary>
-            /// The point of this curve at <paramref name="par"/>, like <see cref="PointAt"/>, but as a smooth function of the position
-            /// between two of the <see cref="SmoothSegmentBreaks"/>, see <see cref="InterpolatedDualSurfaceCurve.SmoothPosition"/>.
-            /// For an integral along the curve.
-            /// </summary>
-            internal GeoPoint2D SmoothPointAt(double par)
-            {
-                if (reversed) par = 1.0 - par;
-                curve3d.SmoothPosition(par, out GeoPoint2D uv1, out GeoPoint2D uv2);
-                return onSurface1 ? uv1 : uv2;
-            }
-            /// <inheritdoc/>
-            protected override void GetTriangulationBasis(out GeoPoint2D[] points, out GeoVector2D[] directions, out double[] parameters)
-            {
-                List<GeoPoint2D> lpoint = new List<GeoPoint2D>();
-                List<GeoVector2D> ldirections = new List<GeoVector2D>();
-                List<double> lparameters = new List<double>();
-                if (onSurface1)
-                {
-                    double par;
-                    for (int i = 0; i < curve3d.basePoints.Length; ++i)
-                    {
-                        int ii;
-                        if (reversed) ii = curve3d.basePoints.Length - i - 1;
-                        else ii = i;
-                        GeoPoint2D p = curve3d.basePoints[ii].psurface1;
-                        double pm = (double)i / (double)(curve3d.basePoints.Length - 1);
-                        if (reversed) par = 1.0 - pm;
-                        else par = pm;
-                        GeoVector dir = curve3d.DirectionAt(par);
-                        if (reversed) dir.Reverse();
-                        GeoVector u = curve3d.surface1.UDirection(p);
-                        GeoVector v = curve3d.surface1.VDirection(p);
-                        GeoVector n = u ^ v;
-                        Matrix m = DenseMatrix.OfColumnArrays(u, v, n);
-                        Vector s = (Vector)m.Solve(new DenseVector(dir));
-                        if (s.IsValid())
-                        {
-                            if (lpoint.Count > 0)
-                            {
-                                // bei periodischen darf der Abstand nicht zu groß werden
-                                if (curve3d.surface1.IsUPeriodic)
-                                {
-                                    while (p.x - lpoint[lpoint.Count - 1].x > curve3d.surface1.UPeriod / 2) p.x -= curve3d.surface1.UPeriod;
-                                    while (lpoint[lpoint.Count - 1].x - p.x > curve3d.surface1.UPeriod / 2) p.x += curve3d.surface1.UPeriod;
-                                }
-                                if (curve3d.surface1.IsVPeriodic)
-                                {
-                                    while (p.y - lpoint[lpoint.Count - 1].y > curve3d.surface1.VPeriod / 2) p.y -= curve3d.surface1.VPeriod;
-                                    while (lpoint[lpoint.Count - 1].y - p.y > curve3d.surface1.VPeriod / 2) p.y += curve3d.surface1.VPeriod;
-                                }
-                            }
-                            lpoint.Add(p);
-                            if (reversed) lparameters.Add(1.0 - par);
-                            else lparameters.Add(par);
-                            ldirections.Add(new GeoVector2D(s[0], s[1]));
-                        }
-                    }
-                }
-                else
-                {
-                    double par;
-                    for (int i = 0; i < curve3d.basePoints.Length; ++i)
-                    {
-                        int ii;
-                        if (reversed) ii = curve3d.basePoints.Length - i - 1;
-                        else ii = i;
-                        GeoPoint2D p = curve3d.basePoints[ii].psurface2;
-                        double pm = (double)i / (double)(curve3d.basePoints.Length - 1);
-                        if (reversed) par = 1.0 - pm;
-                        else par = pm;
-                        GeoVector dir = curve3d.DirectionAt(par);
-                        if (reversed) dir.Reverse();
-                        GeoVector u = curve3d.surface2.UDirection(p);
-                        GeoVector v = curve3d.surface2.VDirection(p);
-                        GeoVector n = u ^ v;
-                        Matrix m = DenseMatrix.OfColumnArrays(u, v, n);
-                        Vector s = (Vector)m.Solve(new DenseVector(dir));
-                        if (s.IsValid())
-                        {
-                            lpoint.Add(p);
-                            if (reversed) lparameters.Add(1.0 - par);
-                            else lparameters.Add(par);
-                            ldirections.Add(new GeoVector2D(s[0], s[1]));
-                        }
-                    }
-                }
-                points = lpoint.ToArray();
-                directions = ldirections.ToArray();
-                parameters = lparameters.ToArray();
-            }
-            /// <inheritdoc/>
-            public override GeoVector2D DirectionAt(double par)
-            {
-                GeoPoint2D uv1, uv2;
-                GeoPoint p;
-                if (reversed) par = 1.0 - par;
-                curve3d.ApproximatePosition(par, out uv1, out uv2, out p);
-                GeoVector dir = curve3d.surface1.GetNormal(uv1).Normalized ^ curve3d.surface2.GetNormal(uv2).Normalized;
-                if (dir.Length < 0.001)
-                {
-                    // an dieser Stelle sind beide Flächen tangential, das gibt keine gute Richtung!
-                    // das ist aber eine brutale Lösung, die sollte nur sehr selten vorkommen
-                    // Approximate darf man nicht aufrufen, da es wieder DirectionAt aufruft, wenn noch keine Triangulierung existiert
-                    if (HasTriangulation())
-                    {
-                        if (reversed) par = 1.0 - par; // ggf. wieder richtig stellen, Approximate dreht ja bereits um!
-                        GeoVector2D res = Approximate(true, 0.0).DirectionAt(par);
-                        // if (reversed) return -res;
-                        return res;
-                    }
-                    else
-                    {
-                        //GeoVector dir3d = curve3d.DirectionAt(par);
-                        //if (onSurface1)
-                        //{
-                        //    GeoVector diru = curve3d.surface1.UDirection(uv1);
-                        //    GeoVector dirv = curve3d.surface1.VDirection(uv1);
-                        //    GeoVector2D res = Geometry.Dir2D(diru, dirv, dir3d);
-                        //    return res; // Richtung hängt von reverse und curve3d.forwardOriented ab
-                        //}
-                        //else
-                        //{
-                        //    GeoVector diru = curve3d.surface2.UDirection(uv2);
-                        //    GeoVector dirv = curve3d.surface2.VDirection(uv2);
-                        //    GeoVector2D res = Geometry.Dir2D(diru, dirv, dir3d);
-                        //    return res; // Richtung hängt von reverse und curve3d.forwardOriented ab
-                        //}
-                    }
-                }
-                if (!curve3d.forwardOriented) dir.Reverse();
-                if (onSurface1)
-                {
-                    if (dir.Length < 0.001)
-                    {
-                        dir = curve3d.DirectionAt(par);
-                    }
-                    if (reversed) dir.Reverse();
-                    GeoVector u = curve3d.surface1.UDirection(uv1);
-                    GeoVector v = curve3d.surface1.VDirection(uv1);
-                    GeoVector n = u ^ v; // geändert, wird bei BRepIntersection12 so gebraucht
-                    Matrix m = DenseMatrix.OfColumnArrays(u, v, n);
-                    Vector s = (Vector)m.Solve(new DenseVector(dir));
-                    int ind = curve3d.SegmentOfParameter(par);
-                    double d = curve3d.basePoints[ind].psurface1 | curve3d.basePoints[ind + 1].psurface1; // Abstand der umgebenden Basispunkte
-                    double span = 1.0 / (curve3d.basePoints.Length - 1); // Parameterbereich zwischen zwei Basispunkten
-                    if (s.IsValid() && s[0] != 0.0 && s[1] != 0.0)
-                    {
-                        GeoVector dbg = s[0] * u + s[1] * v + s[2] * n;
-                        return d / span * (new GeoVector2D(s[0], s[1])).Normalized;
-                    }
-                    else
-                    {
-                        GeoVector2D res = curve3d.basePoints[ind + 1].psurface1 - curve3d.basePoints[ind].psurface1; // Abstand der umgebenden Basispunkte
-                        if (reversed) res = -res;
-                        return d / span * res.Normalized;
-                    }
-                }
-                else
-                {
-                    if (reversed) dir.Reverse();
-                    GeoVector u = curve3d.surface2.UDirection(uv2);
-                    GeoVector v = curve3d.surface2.VDirection(uv2);
-                    GeoVector n = u ^ v;
-                    Matrix m = DenseMatrix.OfColumnArrays(u, v, n);
-                    Vector s = (Vector)m.Solve(new DenseVector(dir));
-                    int ind = curve3d.SegmentOfParameter(par);
-                    double d = curve3d.basePoints[ind].psurface2 | curve3d.basePoints[ind + 1].psurface2; // Abstand der umgebenden Basispunkte
-                    double span = 1.0 / (curve3d.basePoints.Length - 1); // Parameterbereich zwischen zwei Basispunkten
-                    if (s.IsValid() && s[0] != 0.0 && s[1] != 0.0)
-                    {
-                        return d / span * (new GeoVector2D(s[0], s[1])).Normalized;
-                    }
-                    else
-                    {
-                        GeoVector2D res = curve3d.basePoints[ind + 1].psurface2 - curve3d.basePoints[ind].psurface2; // Abstand der umgebenden Basispunkte
-                        if (reversed) res = -res;
-                        return d / span * res.Normalized;
-                    }
-                }
-            }
-            /// <inheritdoc/>
-            public override GeoPoint2D PointAt(double par)
-            {
-                GeoPoint2D uv1, uv2;
-                GeoPoint p;
-                if (reversed) par = 1.0 - par;
-                curve3d.ApproximatePosition(par, out uv1, out uv2, out p);
-                if (onSurface1) return uv1;
-                else return uv2;
-            }
-            /// <inheritdoc/>
-            public override double PositionOf(GeoPoint2D p)
-            {   // in die 3d Situation übersetzen, demit die periodischen Flächen keine Probleme machen
-                GeoPoint p3d;
-                if (onSurface1) p3d = curve3d.surface1.PointAt(p);
-                else p3d = curve3d.surface2.PointAt(p);
-                double res = curve3d.PositionOf(p3d);
-                if (reversed) return 1 - res;
-                else return res;
-            }
-            /// <inheritdoc/>
-            public override GeoPoint2D StartPoint
-            {
-                get
-                {
-                    if (reversed)
-                    {
-                        if (onSurface1) return curve3d.basePoints[curve3d.basePoints.Length - 1].psurface1;
-                        else return curve3d.basePoints[curve3d.basePoints.Length - 1].psurface2;
-                    }
-                    else
-                    {
-                        if (onSurface1) return curve3d.basePoints[0].psurface1;
-                        else return curve3d.basePoints[0].psurface2;
-                    }
-                }
-                set
-                {   // das wird gebraucht, um kleine Lücken in einem Border zu schließen
-                    if (reversed)
-                    {
-                        if (onSurface1) curve3d.basePoints[curve3d.basePoints.Length - 1].psurface1 = value;
-                        else curve3d.basePoints[curve3d.basePoints.Length - 1].psurface2 = value;
-                    }
-                    else
-                    {
-                        if (onSurface1) curve3d.basePoints[0].psurface1 = value;
-                        else curve3d.basePoints[0].psurface2 = value;
-                    }
-                    base.StartPoint = value;
-                }
-            }
-            /// <inheritdoc/>
-            public override GeoPoint2D EndPoint
-            {
-                get
-                {
-                    if (reversed)
-                    {
-                        if (onSurface1) return curve3d.basePoints[0].psurface1;
-                        else return curve3d.basePoints[0].psurface2;
-                    }
-                    else
-                    {
-                        if (onSurface1) return curve3d.basePoints[curve3d.basePoints.Length - 1].psurface1;
-                        else return curve3d.basePoints[curve3d.basePoints.Length - 1].psurface2;
-                    }
-                }
-                set
-                {
-                    if (reversed)
-                    {
-                        if (onSurface1) curve3d.basePoints[0].psurface1 = value;
-                        else curve3d.basePoints[0].psurface2 = value;
-                    }
-                    else
-                    {
-                        if (onSurface1) curve3d.basePoints[curve3d.basePoints.Length - 1].psurface1 = value;
-                        else curve3d.basePoints[curve3d.basePoints.Length - 1].psurface2 = value;
-                    }
-                    base.EndPoint = value;
-                }
-            }
-            /// <inheritdoc/>
-            public override GeoVector2D StartDirection
-            {
-                get
-                {
-                    return DirectionAt(0.0);
-                }
-            }
-            /// <inheritdoc/>
-            public override GeoVector2D EndDirection
-            {
-                get
-                {
-                    return DirectionAt(1.0);
-                }
-            }
-            /// <inheritdoc/>
-            public override ICurve2D Trim(double StartPos, double EndPos)
-            {
-                double sp = StartPos;
-                double ep = EndPos;
-                InterpolatedDualSurfaceCurve clone = curve3d.Clone() as InterpolatedDualSurfaceCurve;
-                clone.Trim(sp, ep);
-                ProjectedCurve res = new ProjectedCurve(clone, onSurface1);
-                res.reversed = reversed;
-                res.ClearTriangulation();
-                return res;
-            }
-            /// <inheritdoc/>
-            public override void Reverse()
-            {
-                reversed = !reversed;
-                base.ClearTriangulation();
-            }
-            /// <inheritdoc/>
-            public override ICurve2D Clone()
-            {
-                ProjectedCurve res = new ProjectedCurve(curve3d.Clone() as InterpolatedDualSurfaceCurve, onSurface1);
-                res.reversed = reversed;
-                res.ClearTriangulation();
-                res.UserData.CloneFrom(UserData);
-                return res;
-            }
-            /// <inheritdoc/>
-            public override ICurve2D CloneReverse(bool reverse)
-            {
-                ProjectedCurve res = new ProjectedCurve(curve3d.Clone() as InterpolatedDualSurfaceCurve, onSurface1);
-                if (reverse) res.reversed = !reversed;
-                else res.reversed = reversed;
-                res.ClearTriangulation();
-                res.UserData.CloneFrom(UserData);
-                return res;
-            }
-            /// <inheritdoc/>
-            public override ICurve2D GetModified(ModOp2D m)
-            {
-                // das geht ja eigentlich nicht, denn diese Kurve ist ja gegeben durch die 3d Kurve, und kann nicht einfach woandershin verschoben werden
-                // ABER: nach einer Modifikation der Surface stimmen die basePoints der curve3d nicht mehr. Eigentlich müsste die curve3d das mitbekommen.
-                // Die Methode ISurface.ReverseOrientation() verändert nämlich die surface. Die curve3d hier upzudaten ist ein Trick, der zwar nicht schadet, es ist aber nicht
-                // die richtige Stelle es zu tun. Wir z.Z. nur bei Face.ReverseOrientation verwendet.
-                curve3d.ModifySurfacePoints(onSurface1, m);
-                ProjectedCurve res = new ProjectedCurve(curve3d, onSurface1);
-                // curve3d.PointAt(0.1111111);
-                // curve3d nicht clonen!!
-                // if (m.Determinant < 0) res.reversed = !reversed;
-                // else 
-                res.reversed = reversed;
-                res.ClearTriangulation();
-                res.UserData.CloneFrom(UserData);
-                return res;
-            }
-            /// <inheritdoc/>
-            public override bool IsClosed
-            {
-                get
-                {
-                    return false; // sollte nie geschlossen sein, oder?
-                }
-            }
-            /// <inheritdoc/>
-            public override void Move(double x, double y)
-            {
-                ISurface surface;
-                if (onSurface1) surface = curve3d.surface1;
-                else surface = curve3d.surface2;
-                if (x != 0 && surface.UPeriod != 0.0)
-                {
-                    if (Math.IEEERemainder(Math.Abs(x), surface.UPeriod) != 0.0) throw new ApplicationException("cannot move ProjectedCurve");
-                }
-                if (y != 0)
-                {
-                    if (Math.IEEERemainder(Math.Abs(y), surface.VPeriod) != 0.0) throw new ApplicationException("cannot move ProjectedCurve");
-                }
-                GeoVector2D diff = new GeoVector2D(x, y);
-                if (onSurface1)
-                {
-                    for (int i = 0; i < curve3d.basePoints.Length; i++)
-                    {
-                        curve3d.basePoints[i].psurface1 += diff;
-                    }
-                }
-                else
-                {
-                    for (int i = 0; i < curve3d.basePoints.Length; i++)
-                    {
-                        curve3d.basePoints[i].psurface2 += diff;
-                    }
-                }
-                curve3d.InvalidateSecondaryData();
-                base.ClearTriangulation();
-            }
-            #region ISerializable Members
-            protected ProjectedCurve(SerializationInfo info, StreamingContext context)
-                : base(info, context)
-            {
-                curve3d = info.GetValue("Curve3d", typeof(InterpolatedDualSurfaceCurve)) as InterpolatedDualSurfaceCurve;
-                onSurface1 = info.GetBoolean("OnSurface1");
-                reversed = info.GetBoolean("Reversed");
-            }
-            void ISerializable.GetObjectData(SerializationInfo info, StreamingContext context)
-            {
-                base.GetObjectData(info, context);
-                info.AddValue("Curve3d", curve3d);
-                info.AddValue("OnSurface1", onSurface1);
-                info.AddValue("Reversed", reversed);
-            }
-            protected ProjectedCurve() { } // needed for IJsonSerialize
-            public void GetObjectData(IJsonWriteData data)
-            {
-                base.JSonGetObjectData(data);
-                data.AddProperty("Curve3d", curve3d);
-                data.AddProperty("OnSurface1", onSurface1);
-                data.AddProperty("Reversed", reversed);
-            }
-
-            public void SetObjectData(IJsonReadData data)
-            {
-                base.JSonSetObjectData(data);
-                curve3d = data.GetProperty<InterpolatedDualSurfaceCurve>("Curve3d");
-                onSurface1 = data.GetProperty<bool>("OnSurface1");
-                reversed = data.GetProperty<bool>("Reversed");
-            }
-
-            #endregion
-#if DEBUG
-            GeoObjectList Debug
-            {
-                get
-                {
-                    GeoPoint2D[] pnts = new GeoPoint2D[101];
-                    for (int i = 0; i < 101; ++i)
-                    {
-                        pnts[i] = PointAt(i / 100.0);
-                    }
-                    Polyline2D pl2d = new Polyline2D(pnts);
-                    return new GeoObjectList(pl2d.MakeGeoObject(Plane.XYPlane));
-                }
-            }
-#endif
-
-            /// <inheritdoc/>
-            public override void Copy(ICurve2D toCopyFrom)
-            {
-                ProjectedCurve pc = toCopyFrom as ProjectedCurve;
-                if (pc != null)
-                {
-                    curve3d = pc.curve3d;
-                    onSurface1 = pc.onSurface1;
-                    reversed = pc.reversed;
-                }
-            }
-
-            internal void ReplaceSurface(ISurface oldSurface, ISurface newSurface)
-            {
-                curve3d.ReplaceSurface(oldSurface, newSurface);
-            }
-            internal bool IsOnSurface1
-            {
-                get
-                {
-                    return onSurface1;
-                }
-                set
-                {
-                    onSurface1 = value;
-                }
-            }
-            internal bool IsReversed
-            {
-                get
-                {
-                    return reversed;
-                }
-            }
-            internal void SetCurve3d(InterpolatedDualSurfaceCurve c3d)
-            {
-                if ((c3d.StartPoint | curve3d.StartPoint) + (c3d.EndPoint | curve3d.EndPoint) > (c3d.StartPoint | curve3d.EndPoint) + (c3d.EndPoint | curve3d.StartPoint)) reversed = !reversed;
-                curve3d = c3d;
-                // es muss sich hier um eine geometrisch identische Kurve handeln (Richtung?)
-                ClearTriangulation();
-            }
-
-            /// <inheritdoc/>
-            public override bool TryPointDeriv2At(double position, out GeoPoint2D point, out GeoVector2D deriv, out GeoVector2D deriv2)
-            {
-                point = GeoPoint2D.Origin;
-                deriv = deriv2 = GeoVector2D.NullVector;
-                return false;
-            }
-
-            internal InterpolatedDualSurfaceCurve Curve3D
-            {
-                get
-                {
-                    return curve3d;
-                }
-            }
+            ModifySurfacePoints(onSurface1, m);
         }
-
         private void ModifySurfacePoints(bool onSurface1, ModOp2D m)
         {
+            DualSurfaceCurveDiagnostics.Count("IDSC.ModifySurfacePoints" + (m.Determinant < 0 ? ", orientation reversed" : ""));
             for (int i = 0; i < basePoints.Length; i++)
             {
                 if (onSurface1) basePoints[i].psurface1 = m * basePoints[i].psurface1;
                 else basePoints[i].psurface2 = m * basePoints[i].psurface2;
             }
-            if (m.Determinant < 0) forwardOriented = !forwardOriented; // die Orientierung der Fläche hat sich umgedreht, damit ist auch das Kreuzprodukt andersrum
+            // The curve in space does not change, so the approximating spline is kept (recalculating it is expensive),
+            // and the points calculated so far are converted like the base points.
+            BSpline keep = approxBSpline;
+            KeyValuePair<double, SurfacePoint>[] calculated;
+            lock (hashedPositions) calculated = hashedPositions.ToArray();
             InvalidateSecondaryData();
-#if DEBUG
-            CheckSurfaceParameters();
-#endif
+            approxBSpline = keep;
+            lock (hashedPositions)
+            {
+                foreach (KeyValuePair<double, SurfacePoint> kv in calculated)
+                {
+                    SurfacePoint sp = kv.Value;
+                    if (onSurface1) sp.psurface1 = m * sp.psurface1;
+                    else sp.psurface2 = m * sp.psurface2;
+                    hashedPositions[kv.Key] = sp;
+                }
+            }
         }
 
         protected InterpolatedDualSurfaceCurve()
         {
-            hashedPositions = new Dictionary<double, SurfacePoint>();
+            hashedPositions = new SortedList<double, SurfacePoint>();
 #if DEBUG
             id = idcnt++;
 #endif
         }
-        internal InterpolatedDualSurfaceCurve(ISurface surface1, ISurface surface2, SurfacePoint[] basePoints, bool forwardOriented, ExplicitPCurve3D approxPolynom = null)
+        internal InterpolatedDualSurfaceCurve(ISurface surface1, ISurface surface2, SurfacePoint[] basePoints, bool isTangential = false)
             : this()
         {
-            // der 1. und der letzte Punkt müssen exakt sein, die anderen nur Näherungswerte, die aber eindeutig zur Fläche führen
-            this.surface1 = surface1;
-            this.surface2 = surface2;
-            this.basePoints = basePoints;
-            this.forwardOriented = forwardOriented;
-            this.approxPolynom = approxPolynom;
-            CheckSurfaceExtents();
-#if DEBUG
-            CheckSurfaceParameters();
-#endif
-        }
-        internal InterpolatedDualSurfaceCurve(ISurface surface1, ISurface surface2, SurfacePoint[] basePoints)
-            : this()
-        {
+            DualSurfaceCurveDiagnostics.ConstructionProbe probe = DualSurfaceCurveDiagnostics.BeginConstruction();
             // der 1. und der letzte Punkt müssen exakt sein, die anderen nur Näherungswerte, die aber eindeutig zur Fläche führen
             double dbg = basePoints[0].p3d | basePoints[basePoints.Length - 1].p3d;
             this.surface1 = surface1;
             this.surface2 = surface2;
             this.basePoints = basePoints;
-            // wierum orientiert?
-            // manchmal am Anfang oder Ende tangetial, deshalb besser in der mitte testen
-            int n = basePoints.Length / 2; // es müssen mindesten 3 sein
-            GeoVector v = surface1.GetNormal(basePoints[n].psurface1) ^ surface2.GetNormal(basePoints[n].psurface2);
-            GeoVector v0;
-            if (basePoints.Length == 2)
-                v0 = basePoints[1].p3d - basePoints[0].p3d;
-            else
-                v0 = basePoints[n + 1].p3d - basePoints[n - 1].p3d;
-            Angle a = new Angle(v, v0);
-            forwardOriented = (a.Radian < Math.PI / 2.0);
-            CheckSurfaceExtents();
-#if DEBUG
-            //GeoPoint[] pnts = new GeoPoint[501];
-            //for (int i = 0; i < 501; ++i)
-            //{
-            //    pnts[i] = this.PointAt(i / 500.0);
-            //}
-            //Polyline pl = Polyline.Construct();
-            //pl.SetPoints(pnts, false);
-#endif
-#if DEBUG
-            CheckSurfaceParameters();
-#endif
+            this.isTangential = isTangential;
+            if (basePoints.Length == 2) RefineBasePoints();
+            AnchorBasePoints();
+            BSpline toUpdateBasepoints = ApproxBSpline;
+            DualSurfaceCurveDiagnostics.EndConstruction(probe, this.surface1, this.surface2, this.basePoints, this.isTangential);
         }
-        public InterpolatedDualSurfaceCurve(ISurface surface1, BoundingRect bounds1, ISurface surface2, BoundingRect bounds2, GeoPoint startPoint, GeoPoint endPoint)
+        private void Init()
+        {
+            if (basePoints.Length == 2) RefineBasePoints();
+            AnchorBasePoints();
+            BSpline toUpdateBasepoints = ApproxBSpline;
+        }
+        /// <summary>
+        /// The intersection curve of two surfaces from <paramref name="startPoint"/> to <paramref name="endPoint"/>.
+        /// <paramref name="bounds1"/> and <paramref name="bounds2"/> are not used: the uv values follow from
+        /// <see cref="ISurface.PositionOf"/>, which honours the domain of each surface.
+        /// </summary>
+        public InterpolatedDualSurfaceCurve(ISurface surface1, BoundingRect bounds1, ISurface surface2, BoundingRect bounds2, GeoPoint startPoint, GeoPoint endPoint, bool isTangential = false)
             : this()
         {
-            // die Bounds dienen dazu bei periodischen Flächen die richtigen Parameterwerte zu finden
-            // diese Parameterbereiche sind wichtig, es darf also niemal PositionOf verwendet werden, sonst müssen wir
-            // bounds1 und bounds2 speichern, um in den richtigen Bereich zu kommen
+            DualSurfaceCurveDiagnostics.ConstructionProbe probe = DualSurfaceCurveDiagnostics.BeginConstruction();
             this.surface1 = surface1;
             this.surface2 = surface2;
+            this.isTangential = isTangential;
             List<SurfacePoint> points = new List<SurfacePoint>();
-            SurfacePoint sp = new SurfacePoint();
-            sp.p3d = startPoint;
-            sp.psurface1 = sp.PointOnSurface(surface1, bounds1);
-            sp.psurface2 = sp.PointOnSurface(surface2, bounds2);
+            SurfacePoint sp = new SurfacePoint(startPoint, surface1.PositionOf(startPoint), surface2.PositionOf(startPoint));
             points.Add(sp);
-            SurfacePoint ep = new SurfacePoint();
-            ep.p3d = endPoint;
-            ep.psurface1 = ep.PointOnSurface(surface1, bounds1);
-            ep.psurface2 = ep.PointOnSurface(surface2, bounds2);
+            SurfacePoint ep = new SurfacePoint(endPoint, surface1.PositionOf(endPoint), surface2.PositionOf(endPoint));
+            ep.FixAgainstNeighbour(sp, surface1, surface2);
             points.Add(ep);
             basePoints = points.ToArray();
             CheckPeriodic();
@@ -746,55 +234,105 @@ namespace CADability
                 GeoPoint2D uv1, uv2;
                 GeoPoint p;
                 ApproximatePosition((ind + 0.5) / (basePoints.Length - 1), out uv1, out uv2, out p);
-                //GeoPoint p = new GeoPoint(points[ind].p3d, points[ind + 1].p3d);
                 points.Insert(ind + 1, new SurfacePoint(p, uv1, uv2));
                 basePoints = points.ToArray(); // damit basePoints für die nächste Runde zu Verfügung steht
             }
-            // wierum orientiert?
-            // manchmal am Anfang oder Ende tangetial, deshalb besser in der mitte testen
-            int n = basePoints.Length / 2; // es müssen mindesten 3 sein
-            GeoVector v = surface1.GetNormal(basePoints[n].psurface1) ^ surface2.GetNormal(basePoints[n].psurface2);
-            GeoVector v0 = basePoints[n + 1].p3d - basePoints[n - 1].p3d;
-            Angle a = new Angle(v, v0);
-            forwardOriented = (a.Radian < Math.PI / 2.0);
+            AnchorBasePoints();
+            BSpline bsp = ApproxBSpline; // make sure it is created and the basepoints are refined
+            hashedPositions.Clear();
             CheckPeriodic();
-            CheckSurfaceExtents();
-#if DEBUG
-            CheckSurfaceParameters();
-#endif
+            DualSurfaceCurveDiagnostics.EndConstruction(probe, this.surface1, this.surface2, this.basePoints, this.isTangential);
         }
-        public InterpolatedDualSurfaceCurve(ISurface surface1, BoundingRect bounds1, ISurface surface2, BoundingRect bounds2, GeoPoint[] pts, List<GeoPoint2D> uvpts1 = null, List<GeoPoint2D> uvpts2 = null)
-        : this(surface1, bounds1, surface2, bounds2, new List<GeoPoint>(pts), uvpts1, uvpts2)
+        /// <summary>
+        /// The intersection curve of two surfaces from <paramref name="startPoint"/> to <paramref name="endPoint"/>, not tangential.
+        /// Kept with the signature of the earlier versions for binary compatibility.
+        /// </summary>
+        public InterpolatedDualSurfaceCurve(ISurface surface1, BoundingRect bounds1, ISurface surface2, BoundingRect bounds2, GeoPoint startPoint, GeoPoint endPoint)
+            : this(surface1, bounds1, surface2, bounds2, startPoint, endPoint, false)
         {
         }
-        public InterpolatedDualSurfaceCurve(ISurface surface1, BoundingRect bounds1, ISurface surface2, BoundingRect bounds2, List<GeoPoint> pts, List<GeoPoint2D> uvpts1 = null, List<GeoPoint2D> uvpts2 = null)
+        /// <summary>
+        /// The intersection curve of two surfaces through <paramref name="pts"/>, not tangential. Kept with the signature of the
+        /// earlier versions for binary compatibility.
+        /// </summary>
+        public InterpolatedDualSurfaceCurve(ISurface surface1, BoundingRect bounds1, ISurface surface2, BoundingRect bounds2, GeoPoint[] pts, List<GeoPoint2D> uvpts1, List<GeoPoint2D> uvpts2)
+            : this(surface1, bounds1, surface2, bounds2, pts.ToList(), uvpts1, uvpts2, false, null)
+        {
+        }
+        /// <summary>
+        /// The intersection curve of two surfaces through <paramref name="pts"/>, not tangential. Kept with the signature of the
+        /// earlier versions for binary compatibility.
+        /// </summary>
+        public InterpolatedDualSurfaceCurve(ISurface surface1, BoundingRect bounds1, ISurface surface2, BoundingRect bounds2, List<GeoPoint> pts, List<GeoPoint2D> uvpts1, List<GeoPoint2D> uvpts2)
+            : this(surface1, bounds1, surface2, bounds2, pts, uvpts1, uvpts2, false, null)
+        {
+        }
+        /// <summary>
+        /// The intersection curve of two surfaces through <paramref name="pts"/>, see the constructor with a list of points.
+        /// </summary>
+        public InterpolatedDualSurfaceCurve(ISurface surface1, BoundingRect bounds1, ISurface surface2, BoundingRect bounds2, GeoPoint[] pts, List<GeoPoint2D> uvpts1 = null, List<GeoPoint2D> uvpts2 = null, bool isTangential = false, BSpline approxBSpline = null)
+        : this(surface1, bounds1, surface2, bounds2, pts.ToList(), uvpts1, uvpts2, isTangential, approxBSpline)
+        {
+        }
+        /// <summary>
+        /// The intersection curve of two surfaces through <paramref name="pts"/>, where the first and the last point must be
+        /// exact and the inner ones are refined onto both surfaces. <paramref name="uvpts1"/> and <paramref name="uvpts2"/>
+        /// may give the uv values of the points, otherwise they follow from <see cref="ISurface.PositionOf"/>, which honours
+        /// the domain of each surface. <paramref name="bounds1"/> and <paramref name="bounds2"/> are only used when there are
+        /// just two points on a periodic surface: as the range in which an intermediate point is searched.
+        /// </summary>
+        public InterpolatedDualSurfaceCurve(ISurface surface1, BoundingRect bounds1, ISurface surface2, BoundingRect bounds2, List<GeoPoint> pts, List<GeoPoint2D> uvpts1 = null, List<GeoPoint2D> uvpts2 = null, bool isTangential = false, BSpline approxBSpline = null)
             : this()
         {
-            // die Bounds dienen dazu bei periodischen Flächen die richtigen Parameterwerte zu finden
-            // diese Parameterbereiche sind wichtig, es darf also niemal PositionOf verwendet werden, sonst müssen wir
-            // bounds1 und bounds2 speichern, um in den richtigen Bereich zu kommen
+            DualSurfaceCurveDiagnostics.ConstructionProbe probe = DualSurfaceCurveDiagnostics.BeginConstruction();
             this.surface1 = surface1;
             this.surface2 = surface2;
+            this.isTangential = isTangential;
+            // consecutive duplicate points (e.g. from trimming exactly at a base point) would give a segment without direction.
+            // The first and the last point are exact, so of a duplicate pair the inner point is removed
+            List<int> keep = new List<int>();
+            for (int i = 0; i < pts.Count; ++i)
+            {
+                if (keep.Count > 0 && (pts[i] - pts[keep[keep.Count - 1]]).Length < Precision.eps * 1e-3)
+                {
+                    if (i == pts.Count - 1 && keep.Count > 1) keep[keep.Count - 1] = i; // keep the exact last point
+                    continue;
+                }
+                keep.Add(i);
+            }
+            if (keep.Count < pts.Count && keep.Count >= 2)
+            {   // don't change the lists of the caller
+                pts = keep.Select(i => pts[i]).ToList();
+                if (uvpts1 != null) uvpts1 = keep.Select(i => uvpts1[i]).ToList();
+                if (uvpts2 != null) uvpts2 = keep.Select(i => uvpts2[i]).ToList();
+            }
             List<SurfacePoint> points = new List<SurfacePoint>();
             for (int i = 0; i < pts.Count; ++i)
             {
                 SurfacePoint sp = new SurfacePoint();
                 sp.p3d = pts[i];
+                // without given uv values PositionOf, which honours the domain, and each point next to its predecessor
                 if (uvpts1 != null)
                     sp.psurface1 = uvpts1[i];
                 else
-                    sp.psurface1 = sp.PointOnSurface(surface1, bounds1);
+                {
+                    sp.psurface1 = surface1.PositionOf(sp.p3d);
+                    if (i > 0) SurfacePoint.FixSurfacePoint2D(ref sp.psurface1, points[i - 1].psurface1, surface1.IsUPeriodic, surface1.UPeriod, surface1.IsVPeriodic, surface1.VPeriod);
+                }
                 if (uvpts2 != null)
                     sp.psurface2 = uvpts2[i];
                 else
-                    sp.psurface2 = sp.PointOnSurface(surface2, bounds2);
+                {
+                    sp.psurface2 = surface2.PositionOf(sp.p3d);
+                    if (i > 0) SurfacePoint.FixSurfacePoint2D(ref sp.psurface2, points[i - 1].psurface2, surface2.IsUPeriodic, surface2.UPeriod, surface2.IsVPeriodic, surface2.VPeriod);
+                }
                 points.Add(sp);
             }
             if (points.Count == 2)
             {   // sometimes we have an ambiguous curve here: a half circle on a rotational surface, which could be either way around.
                 // since "ApproximatePosition" doesn't care about the u/v bounds, we try a different approach here: choose a fixed u or v curve
-                // in the bounds of such a surface and intersect with the other surface. The old approach was bad, more use of bounds1 and bounds2
-                // could help further
+                // in the bounds of such a surface and intersect with the other surface. bounds1 and bounds2 are the parameters of this
+                // constructor, the range in which the caller expects the curve
                 List<GeoPoint> intermediatePoints = new List<GeoPoint>();
                 if (surface1.IsUPeriodic && Math.Abs(points[0].psurface1.x - points[1].psurface1.x) > surface1.UPeriod / 3.0)
                 {   // the curve spans more than 1/3 of a total period
@@ -802,7 +340,7 @@ namespace CADability
                     surface2.Intersect(fixedCurve, bounds2, out GeoPoint[] ips, out GeoPoint2D[] uvOn2, out double[] uOnCurve3Ds);
                     intermediatePoints.AddRange(ips);
                 }
-                if (surface1.IsVPeriodic && Math.Abs(points[0].psurface1.y + points[1].psurface1.y) > surface1.VPeriod / 3.0)
+                if (surface1.IsVPeriodic && Math.Abs(points[0].psurface1.y - points[1].psurface1.y) > surface1.VPeriod / 3.0)
                 {   // the curve spans more than 1/3 of a total period
                     ICurve fixedCurve = surface1.FixedV((points[0].psurface1.y + points[1].psurface1.y) / 2.0, bounds1.Left, bounds1.Right);
                     surface2.Intersect(fixedCurve, bounds2, out GeoPoint[] ips, out GeoPoint2D[] uvOn2, out double[] uOnCurve3Ds);
@@ -814,7 +352,7 @@ namespace CADability
                     surface1.Intersect(fixedCurve, bounds1, out GeoPoint[] ips, out GeoPoint2D[] uvOn2, out double[] uOnCurve3Ds);
                     intermediatePoints.AddRange(ips);
                 }
-                if (surface2.IsVPeriodic && Math.Abs(points[0].psurface2.y + points[1].psurface2.y) > surface2.VPeriod / 3.0)
+                if (surface2.IsVPeriodic && Math.Abs(points[0].psurface2.y - points[1].psurface2.y) > surface2.VPeriod / 3.0)
                 {   // the curve spans more than 1/3 of a total period
                     ICurve fixedCurve = surface2.FixedV((points[0].psurface2.y + points[1].psurface2.y) / 2.0, bounds2.Left, bounds2.Right);
                     surface1.Intersect(fixedCurve, bounds1, out GeoPoint[] ips, out GeoPoint2D[] uvOn2, out double[] uOnCurve3Ds);
@@ -838,97 +376,24 @@ namespace CADability
                         SurfacePoint sp = new SurfacePoint();
                         sp.p3d = intermediatePoints[ind];
                         sp.psurface1 = surface1.PositionOf(sp.p3d);
-                        sp.psurface2 = surface1.PositionOf(sp.p3d);
-                        SurfaceHelper.AdjustPeriodic(surface1, bounds1, ref sp.psurface1);
-                        SurfaceHelper.AdjustPeriodic(surface2, bounds2, ref sp.psurface2);
-                        points.Insert(1, sp);
-                    }
-                }
-                /* old approach:
-                if (!(surface1 is PlaneSurface))
-                {
-                    ICurve fixedCurve;
-                    GeoPoint2D uv0 = points[0].psurface1;
-                    GeoPoint2D uv1 = points[1].psurface1;
-                    double du = Math.Abs(uv0.x - uv1.x);
-                    double dv = Math.Abs(uv0.y - uv1.y);
-                    if (du > dv) fixedCurve = surface1.FixedU((uv0.x + uv1.x) / 2.0, bounds1.Bottom, bounds1.Top);
-                    else fixedCurve = surface1.FixedV((uv0.y + uv1.y) / 2.0, bounds1.Left, bounds1.Right);
-                    surface2.Intersect(fixedCurve, bounds2, out GeoPoint[] ips, out GeoPoint2D[] uvOn2, out double[] uOnCurve3Ds);
-                    double mind = double.MaxValue;
-                    GeoPoint2D cnt = bounds1.GetCenter();
-                    int indFound = -1;
-                    for (int i = 0; i < ips.Length; i++)
-                    {   // find the best intersection point
-                        GeoPoint2D uv = surface1.PositionOf(ips[i]);
-                        double d = Math.Abs(uv.x - cnt.x) / bounds1.Width + Math.Abs(uv.y - cnt.y) / bounds1.Height;
-                        if (d < mind)
-                        {
-                            indFound = i;
-                            mind = d;
-                        }
-                    }
-                    if (indFound >= 0)
-                    {
-                        SurfacePoint sp = new SurfacePoint();
-                        sp.p3d = ips[indFound];
-                        sp.psurface1 = surface1.PositionOf(sp.p3d);
-                        sp.psurface2 = uvOn2[indFound];
-                        points.Insert(1, sp);
-                    }
-                }
-                else if (!(surface2 is PlaneSurface))
-                {
-                    ICurve fixedCurve;
-                    GeoPoint2D uv0 = points[0].psurface2;
-                    GeoPoint2D uv1 = points[1].psurface2;
-                    double du = Math.Abs(uv0.x - uv1.x);
-                    double dv = Math.Abs(uv0.y - uv1.y);
-                    if (du > dv) fixedCurve = surface2.FixedU((uv0.x + uv1.x) / 2.0, bounds2.Bottom, bounds2.Top);
-                    else fixedCurve = surface2.FixedV((uv0.y + uv1.y) / 2.0, bounds2.Left, bounds2.Right);
-                    surface1.Intersect(fixedCurve, bounds1, out GeoPoint[] ips, out GeoPoint2D[] uvOn1, out double[] uOnCurve3Ds);
-                    double mind = double.MaxValue;
-                    GeoPoint2D cnt = bounds2.GetCenter();
-                    int indFound = -1;
-                    for (int i = 0; i < ips.Length; i++)
-                    {   // find the best intersection point
-                        GeoPoint2D uv = surface2.PositionOf(ips[i]);
-                        double d = Math.Abs(uv.x - cnt.x) / bounds2.Width + Math.Abs(uv.y - cnt.y) / bounds2.Height;
-                        if (d < mind)
-                        {
-                            indFound = i;
-                            mind = d;
-                        }
-                    }
-                    if (indFound >= 0)
-                    {
-                        SurfacePoint sp = new SurfacePoint();
-                        sp.p3d = ips[indFound];
                         sp.psurface2 = surface2.PositionOf(sp.p3d);
-                        sp.psurface1 = uvOn1[indFound];
+                        sp.FixAgainstNeighbour(points[0], surface1, surface2);
                         points.Insert(1, sp);
                     }
-                } */
+                }
             }
             basePoints = points.ToArray();
-            // determin the orientation: sometimes both surfaces are tangential at the start or endpoint, so we use an intermedite point when available
-            int n = Math.Min(basePoints.Length / 2, basePoints.Length - 2);
-            GeoVector v = surface1.GetNormal(basePoints[n].psurface1) ^ surface2.GetNormal(basePoints[n].psurface2);
-            GeoVector v0;
-            if (n == 0) v0 = basePoints[n + 1].p3d - basePoints[n].p3d; // only two points
-            else v0 = basePoints[n + 1].p3d - basePoints[n - 1].p3d;
-            Angle a = new Angle(v, v0);
-            forwardOriented = (a.Radian < Math.PI / 2.0); // we need this value for ApproximatePosition
 
             // Recalculate the positions of the inner points, which are sometimes not precise
             for (int i = 1; i < basePoints.Length - 1; ++i)
             {
                 GeoPoint2D uv1, uv2; // do not pass out basePoints[i].psurface1 as parameter, since uv1 is manipulated several times inside ApproximatePosition
-                ApproximatePosition((double)i / (double)(basePoints.Length - 1), out uv1, out uv2, out basePoints[i].p3d, true);
+                ApproximatePosition((double)i / (double)(basePoints.Length - 1), out uv1, out uv2, out basePoints[i].p3d);
                 basePoints[i].psurface1 = uv1;
                 basePoints[i].psurface2 = uv2;
+                hashedPositions.Clear(); // die Werte hier sind unnütz, da die basePoints sich ja immer noch ändern
             }
-            AdjustPeriodic(bounds1, bounds2);
+            AnchorBasePoints();
 
             points.Clear();
             points.AddRange(basePoints); // damit die periodic Änderungen auch dort wirksam sind
@@ -949,14 +414,8 @@ namespace CADability
                 GeoPoint p;
                 ApproximatePosition((ind + 0.5) / (basePoints.Length - 1), out uv1, out uv2, out p);
                 hashedPositions.Clear(); // die Werte hier sind unnütz, da die basePoints sich ja immer noch ändern
-                approxPolynom = null;
-                //GeoPoint p = new GeoPoint(points[ind].p3d, points[ind + 1].p3d);
                 points.Insert(ind + 1, new SurfacePoint(p, uv1, uv2));
                 basePoints = points.ToArray(); // damit basePoints für die nächste Runde zu Verfügung steht
-                v = surface1.GetNormal(basePoints[ind + 1].psurface1) ^ surface2.GetNormal(basePoints[ind + 1].psurface2);
-                v0 = basePoints[ind + 2].p3d - basePoints[ind].p3d;
-                a = new Angle(v, v0);
-                forwardOriented = (a.Radian < Math.PI / 2.0); // recalculate, because for exactly half circles the first result is ambiguous
             }
             double baseLength = 0.0;
             double minLength = double.MaxValue;
@@ -999,165 +458,17 @@ namespace CADability
             }
             basePoints = points.ToArray();
 
-            InitApproxPolynom();
+            AnchorBasePoints();
+            this.approxBSpline = approxBSpline; // may be null, the it will be calculated in the next line
+            BSpline bsp = ApproxBSpline; // make sure it is created and the basepoints are refined
             CheckPeriodic(); // erst nach dieser Schleife, denn ApproximatePosition mach die uv-position evtl. falsch
-            // maybe we end up in the wron period
-            AdjustPeriodic(bounds1, bounds2);
-            CheckSurfaceExtents();
-#if DEBUG
-            GeoPoint2D[] dbgb1 = new GeoPoint2D[basePoints.Length];
-            GeoPoint2D[] dbgb2 = new GeoPoint2D[basePoints.Length];
-            for (int i = 0; i < basePoints.Length; i++)
-            {
-                dbgb1[i] = basePoints[i].psurface1;
-                dbgb2[i] = basePoints[i].psurface2;
-            }
-            Polyline2D pl2d1 = new Polyline2D(dbgb1);
-            Polyline2D pl2d2 = new Polyline2D(dbgb2);
-            CheckSurfaceParameters();
-#endif
+            AnchorBasePoints();
+
+            DualSurfaceCurveDiagnostics.EndConstruction(probe, this.surface1, this.surface2, this.basePoints, this.isTangential);
         }
-        private void InitApproxPolynom()
-        {   // The ExplicitPCurve3D (a polynom) approximates the intersection curve, passing throught the basepoints with the correct direction in the basepoints
-            GeoPoint[] epnts = new GeoPoint[basePoints.Length];
-            GeoVector[] edirs = new GeoVector[basePoints.Length];
-            BoundingRect ext1 = BoundingRect.EmptyBoundingRect;
-            BoundingRect ext2 = BoundingRect.EmptyBoundingRect;
-            for (int i = 0; i < basePoints.Length; i++)
-            {
-                epnts[i] = basePoints[i].p3d;
-                ext1.MinMax(basePoints[i].psurface1);
-                ext2.MinMax(basePoints[i].psurface2);
-            }
-            ext1.Inflate(ext1.Size * 0.1);
-            ext2.Inflate(ext2.Size * 0.1);
-            for (int i = 0; i < basePoints.Length; i++)
-            {
-                edirs[i] = surface1.GetNormal(basePoints[i].psurface1) ^ surface2.GetNormal(basePoints[i].psurface2);
-                if (forwardOriented)
-                    edirs[i] = surface1.GetNormal(basePoints[i].psurface1) ^ surface2.GetNormal(basePoints[i].psurface2);
-                else
-                    edirs[i] = -surface1.GetNormal(basePoints[i].psurface1) ^ surface2.GetNormal(basePoints[i].psurface2);
-                double l;
-                if (i == 0) l = epnts[1] | epnts[0];
-                else if (i == basePoints.Length - 1) l = epnts[basePoints.Length - 1] | epnts[basePoints.Length - 2];
-                else l = ((epnts[i] | epnts[i - 1]) + (epnts[i] | epnts[i + 1])) / 2.0;
-                if (Precision.IsNullVector(edirs[i]))
-                {   // this is a touching point. We assume, that touching points (if there are any) are always basepoints.
-                    // To get a good tangential direction of the curve in that point we construct a plane based by the normal vector and the connection to the next basepoint
-                    // this plane intersects the surfaces in a curve. We use the tangent verctor of this curve as the tangent vector 
-                    GeoVector dir, dir1 = GeoVector.NullVector, dir2 = GeoVector.NullVector;
-                    if (i == 0) dir = epnts[i + 1] - epnts[i];
-                    else if (i == basePoints.Length - 1) dir = epnts[i] - epnts[i - 1];
-                    else dir = (epnts[i + 1] - epnts[i - 1]);
-                    Plane pln = new Plane(epnts[i], surface1.GetNormal(basePoints[i].psurface1), dir);
-                    IDualSurfaceCurve[] dsc1 = surface1.GetPlaneIntersection(new PlaneSurface(pln), ext1.Left, ext1.Right, ext1.Bottom, ext1.Top, 0.0);
-                    pln = new Plane(epnts[i], surface2.GetNormal(basePoints[i].psurface2), dir); // this is almost the same plane as above
-                    IDualSurfaceCurve[] dsc2 = surface2.GetPlaneIntersection(new PlaneSurface(pln), ext2.Left, ext2.Right, ext2.Bottom, ext2.Top, 0.0);
-                    for (int j = 0; j < dsc1.Length; j++)
-                    {
-                        double pos = dsc1[j].Curve3D.PositionOf(epnts[i]);
-                        if (pos >= -1e-6 && pos <= 1 + 1e-6)
-                        {
-                            dir1 = dsc1[j].Curve3D.DirectionAt(pos);
-                            if (dir1 * dir < 0) dir1 = -dir1;
-                        }
-                    }
-                    for (int j = 0; j < dsc2.Length; j++)
-                    {
-                        double pos = dsc2[j].Curve3D.PositionOf(epnts[i]);
-                        if (pos >= -1e-6 && pos <= 1 + 1e-6)
-                        {
-                            dir2 = dsc2[j].Curve3D.DirectionAt(pos);
-                            if (dir2 * dir < 0) dir2 = -dir2;
-                        }
-                    }
-                    GeoVector dir12 = dir1 + dir2; // dir1 and dir2 should be very similar, if one of them is the nullvector, there is no problem
-                    if (!dir12.IsNullVector()) edirs[i] = dir12;
-                    else edirs[i] = dir;
-                }
-                edirs[i].Length = l * basePoints.Length;
-            }
-            approxPolynom = ExplicitPCurve3D.FromPointsDirections(epnts, edirs);
-        }
-        internal void CheckSurfaceExtents()
+        internal void Repair()
         {
-            if (surface1 is ISurfaceImpl simpl1)
-            {
-                if (simpl1.usedArea.IsEmpty() || simpl1.usedArea.IsInfinite)
-                {
-                    BoundingRect ext = BoundingRect.EmptyBoundingRect;
-                    for (int i = 0; i < basePoints.Length; i++)
-                    {
-                        ext.MinMax(basePoints[i].psurface1);
-                    }
-                    simpl1.usedArea = ext;
-                }
-            }
-            if (surface2 is ISurfaceImpl simpl2)
-            {
-                if (simpl2.usedArea.IsEmpty() || simpl2.usedArea.IsInfinite)
-                {
-                    BoundingRect ext = BoundingRect.EmptyBoundingRect;
-                    for (int i = 0; i < basePoints.Length; i++)
-                    {
-                        ext.MinMax(basePoints[i].psurface2);
-                    }
-                    simpl2.usedArea = ext;
-                }
-            }
-
-        }
-#if DEBUG
-        internal void CheckSurfaceParameters()
-        {   // check auf parameterfehler im 2d
-            if ((basePoints[basePoints.Length - 1].p3d | basePoints[basePoints.Length - 2].p3d) == 0.0 || (basePoints[0].p3d | basePoints[1].p3d) == 0.0)
-            {
-
-            }
-            double d = 0.0;
-            for (int i = 1; i < basePoints.Length; i++)
-            {
-                d += basePoints[i].psurface1 | basePoints[i - 1].psurface1;
-            }
-            d /= basePoints.Length - 1;
-            for (int i = 1; i < basePoints.Length; i++)
-            {
-                if ((basePoints[i].psurface1 | basePoints[i - 1].psurface1) > 5 * d)
-                {
-                }
-            }
-            for (int i = 1; i < basePoints.Length; i++)
-            {
-                d += basePoints[i].psurface2 | basePoints[i - 1].psurface2;
-            }
-            d /= basePoints.Length - 1;
-            for (int i = 1; i < basePoints.Length; i++)
-            {
-                if ((basePoints[i].psurface2 | basePoints[i - 1].psurface2) > 5 * d)
-                {
-                }
-            }
-            Surface2.GetNaturalBounds(out double umin, out double umax, out double vmin, out double vmax);
-            for (int i = 0; i < basePoints.Length; i++)
-            {
-                if ((surface1.PointAt(basePoints[i].psurface1) | basePoints[i].p3d) > 0.1)
-                {
-                    return;
-                }
-                if ((surface2.PointAt(basePoints[i].psurface2) | basePoints[i].p3d) > 0.1)
-                {
-                    return;
-                }
-                if (basePoints[i].psurface2.x < umin || basePoints[i].psurface2.x > umax)
-                {
-
-                }
-            }
-        }
-#endif
-        internal void Repair(BoundingRect bounds1, BoundingRect bounds2)
-        {
+            DualSurfaceCurveDiagnostics.Count("IDSC.Repair");
             BoundingCube ext = BoundingCube.EmptyBoundingCube;
             for (int i = 0; i < basePoints.Length; i++) ext.MinMax(basePoints[i].p3d);
             double eps = ext.Size * 1e-5;
@@ -1177,7 +488,8 @@ namespace CADability
             }
             if (needsRepair)
             {
-                RecalcSurfacePoints(bounds1, bounds2);
+                DualSurfaceCurveDiagnostics.Count("IDSC.Repair: needed a repair");
+                RecalcSurfacePoints();
             }
         }
         private void CheckPeriodic()
@@ -1187,94 +499,62 @@ namespace CADability
                 AdjustPeriodic(ref basePoints[i].psurface1, true, i - 1);
                 AdjustPeriodic(ref basePoints[i].psurface2, false, i - 1);
             }
-            //for (int i = 1; i < basePoints.Length; i++)
-            //{
-            //    double d = basePoints[i].psurface1 | basePoints[i - 1].psurface1;
-            //    if (surface1.IsUPeriodic)
-            //    {
-            //        GeoPoint2D uv1 = basePoints[i].psurface1;
-            //        uv1.x = uv1.x + surface1.UPeriod;
-            //        double d1 = uv1 | basePoints[i - 1].psurface1;
-            //        if (d1 < d)
-            //        {
-            //            d = d1;
-            //            basePoints[i].psurface1 = uv1;
-            //        }
-            //        uv1.x = basePoints[i].psurface1.x - surface1.UPeriod;
-            //        d1 = uv1 | basePoints[i - 1].psurface1;
-            //        if (d1 < d)
-            //        {
-            //            d = d1;
-            //            basePoints[i].psurface1 = uv1;
-            //        }
-            //    }
-            //    if (surface1.IsVPeriodic)
-            //    {
-            //        GeoPoint2D uv1 = basePoints[i].psurface1;
-            //        uv1.y = uv1.y + surface1.VPeriod;
-            //        double d1 = uv1 | basePoints[i - 1].psurface1;
-            //        if (d1 < d)
-            //        {
-            //            d = d1;
-            //            basePoints[i].psurface1 = uv1;
-            //        }
-            //        uv1.y = basePoints[i].psurface1.y - surface1.VPeriod;
-            //        d1 = uv1 | basePoints[i - 1].psurface1;
-            //        if (d1 < d)
-            //        {
-            //            d = d1;
-            //            basePoints[i].psurface1 = uv1;
-            //        }
-            //    }
-            //    d = basePoints[i].psurface2 | basePoints[i - 1].psurface2;
-            //    if (surface2.IsUPeriodic)
-            //    {
-            //        GeoPoint2D uv1 = basePoints[i].psurface2;
-            //        uv1.x = uv1.x + surface2.UPeriod;
-            //        double d1 = uv1 | basePoints[i - 1].psurface2;
-            //        if (d1 < d)
-            //        {
-            //            d = d1;
-            //            basePoints[i].psurface2 = uv1;
-            //        }
-            //        uv1.x = basePoints[i].psurface2.x - surface2.UPeriod;
-            //        d1 = uv1 | basePoints[i - 1].psurface2;
-            //        if (d1 < d)
-            //        {
-            //            d = d1;
-            //            basePoints[i].psurface2 = uv1;
-            //        }
-            //    }
-            //    if (surface2.IsVPeriodic)
-            //    {
-            //        GeoPoint2D uv1 = basePoints[i].psurface2;
-            //        uv1.y = uv1.y + surface2.VPeriod;
-            //        double d1 = uv1 | basePoints[i - 1].psurface2;
-            //        if (d1 < d)
-            //        {
-            //            d = d1;
-            //            basePoints[i].psurface2 = uv1;
-            //        }
-            //        uv1.y = basePoints[i].psurface2.y - surface2.VPeriod;
-            //        d1 = uv1 | basePoints[i - 1].psurface2;
-            //        if (d1 < d)
-            //        {
-            //            d = d1;
-            //            basePoints[i].psurface2 = uv1;
-            //        }
-            //    }
-            //}
         }
-        internal void AdjustPeriodic(BoundingRect bounds1, BoundingRect bounds2)
-        {   // we need to consider the whole curve, not just individual points, because the bounds may be too narrow and some points fall outside
-            // we expect that the 2d points are in a row and have no periodic jumps
-            GeoPoint2D[] p2d = new GeoPoint2D[basePoints.Length];
-            for (int i = 0; i < basePoints.Length; i++) p2d[i] = basePoints[i].psurface1;
-            SurfaceHelper.AdjustPeriodic(surface1, bounds1, p2d);
-            for (int i = 0; i < basePoints.Length; i++) basePoints[i].psurface1 = p2d[i];
-            for (int i = 0; i < basePoints.Length; i++) p2d[i] = basePoints[i].psurface2;
-            SurfaceHelper.AdjustPeriodic(surface2, bounds2, p2d);
-            for (int i = 0; i < basePoints.Length; i++) basePoints[i].psurface2 = p2d[i];
+        /// <summary>
+        /// Puts the uv values of the base points into their periods, without bounds: every point next to its
+        /// predecessor, so that they run on continuously, and the whole row by whole periods so that it starts where
+        /// PositionOf puts its first point - in the domain of the surface. The first point which is at a pole, where
+        /// PositionOf may return another parameter for the same point, does not decide; the next one does.
+        /// <para>
+        /// This used to be done with the bounds of the curve. Measured over the whole test suite before they were
+        /// dropped, both ways gave the same uv values at every base point of every curve, except for two closed curves
+        /// on cylinders without a domain, which the bounds had put a period or two outside of themselves.
+        /// </para>
+        /// </summary>
+        internal void AnchorBasePoints()
+        {
+            AnchorBasePoints(surface1, true);
+            AnchorBasePoints(surface2, false);
+        }
+        private void AnchorBasePoints(ISurface surface, bool onSurface1)
+        {
+            if (!surface.IsUPeriodic && !surface.IsVPeriodic) return;
+            double uPeriod = surface.IsUPeriodic ? surface.UPeriod : 0.0, vPeriod = surface.IsVPeriodic ? surface.VPeriod : 0.0;
+            for (int i = 1; i < basePoints.Length; i++)
+            {
+                if (onSurface1) SurfacePoint.FixSurfacePoint2D(ref basePoints[i].psurface1, basePoints[i - 1].psurface1, surface.IsUPeriodic, uPeriod, surface.IsVPeriodic, vPeriod);
+                else SurfacePoint.FixSurfacePoint2D(ref basePoints[i].psurface2, basePoints[i - 1].psurface2, surface.IsUPeriodic, uPeriod, surface.IsVPeriodic, vPeriod);
+            }
+            for (int i = 0; i < basePoints.Length; i++)
+            {
+                GeoPoint2D stored = onSurface1 ? basePoints[i].psurface1 : basePoints[i].psurface2;
+                GeoPoint2D reference = surface.PositionOf(basePoints[i].p3d);
+                double du = uPeriod > 0.0 ? uPeriod * Math.Round((reference.x - stored.x) / uPeriod) : 0.0;
+                double dv = vPeriod > 0.0 ? vPeriod * Math.Round((reference.y - stored.y) / vPeriod) : 0.0;
+                if (Math.Abs(reference.x - stored.x - du) > 1e-6 * Math.Max(1.0, uPeriod)) continue; // a pole or a stored value off the point
+                if (Math.Abs(reference.y - stored.y - dv) > 1e-6 * Math.Max(1.0, vPeriod)) continue;
+                if (du == 0.0 && dv == 0.0) return;
+                GeoVector2D shift = new GeoVector2D(du, dv);
+                for (int j = 0; j < basePoints.Length; j++)
+                {
+                    if (onSurface1) basePoints[j].psurface1 += shift;
+                    else basePoints[j].psurface2 += shift;
+                }
+                return;
+            }
+        }
+        /// <summary>
+        /// Moves <paramref name="uv1"/> and <paramref name="uv2"/>, the parameters of a point at <paramref name="position"/>,
+        /// by whole periods next to the base point nearest to that position. While the curve has no approximating spline
+        /// yet, base point i is at i/(n-1).
+        /// </summary>
+        private void AnchorToNearestBasePoint(double position, ref GeoPoint2D uv1, ref GeoPoint2D uv2)
+        {
+            int nearest;
+            if (approxBSpline == null) nearest = Math.Max(0, Math.Min(basePoints.Length - 1, (int)Math.Round(position * (basePoints.Length - 1))));
+            else nearest = NearestIndex(ChordFractions(), position);
+            SurfacePoint.FixSurfacePoint2D(ref uv1, basePoints[nearest].psurface1, surface1.IsUPeriodic, surface1.UPeriod, surface1.IsVPeriodic, surface1.VPeriod);
+            SurfacePoint.FixSurfacePoint2D(ref uv2, basePoints[nearest].psurface2, surface2.IsUPeriodic, surface2.UPeriod, surface2.IsVPeriodic, surface2.VPeriod);
         }
         private void AdjustPeriodic(ref SurfacePoint toAdjust, int ind)
         {
@@ -1310,94 +590,67 @@ namespace CADability
                 }
             }
         }
+        /// <summary>
+        /// The uv value on the first or on the second surface of the point at <paramref name="position"/>, in the periods of
+        /// the uv value stored at the base point next to that position. The 2d curves on the two surfaces run through these
+        /// values, see <see cref="CADability.ProjectedCurve.IsCurveOfIntersection"/>.
+        /// </summary>
+        internal GeoPoint2D UvInStoredPeriods(bool onSurface1, double position)
+        {
+            ISurface surface = onSurface1 ? surface1 : surface2;
+            GeoPoint p = PointAt(position);
+            double[] fractions = ChordFractions();
+            SurfacePoint nearest = basePoints[NearestIndex(fractions, position)];
+            // The foot point near the stored uv values of the neighbouring base points. PositionOf is a global search and
+            // may find a different part of the surface where it comes close to itself (the wavy NURBS band of SplitBug3:
+            // the 2d curve was up to 2.5 away from its 3d curve there).
+            if (!LocalFootPoint(surface, onSurface1, fractions, position, p, out GeoPoint2D uv)) uv = surface.PositionOf(p);
+            SurfacePoint.FixSurfacePoint2D(ref uv, onSurface1 ? nearest.psurface1 : nearest.psurface2, surface.IsUPeriodic, surface.UPeriod, surface.IsVPeriodic, surface.VPeriod);
+            return uv;
+        }
+        /// <summary>
+        /// The uv value on <paramref name="surface"/> of <paramref name="p"/>, the point of this curve at
+        /// <paramref name="position"/>: Gauss-Newton iterations for the foot point, starting from the uv values stored at
+        /// the base points before and after that position, interpolated linearly by their chord fractions
+        /// <paramref name="fractions"/>. False, when this does not lead to <paramref name="p"/> (e.g. at a pole).
+        /// </summary>
+        private bool LocalFootPoint(ISurface surface, bool onSurface1, double[] fractions, double position, GeoPoint p, out GeoPoint2D uv)
+        {
+            uv = GeoPoint2D.Origin;
+            if (basePoints.Length < 2) return false;
+            int index = Array.BinarySearch(fractions, position);
+            if (index < 0) index = ~index - 1; // the last base point before position
+            index = Math.Max(0, Math.Min(fractions.Length - 2, index));
+            SurfacePoint low = basePoints[index], high = basePoints[index + 1];
+            high.FixAgainstNeighbour(low, surface1, surface2);
+            GeoPoint2D uvLow = onSurface1 ? low.psurface1 : low.psurface2, uvHigh = onSurface1 ? high.psurface1 : high.psurface2;
+            double span = fractions[index + 1] - fractions[index];
+            double d = span > 0.0 ? Math.Max(0.0, Math.Min(1.0, (position - fractions[index]) / span)) : 0.0;
+            uv = new GeoPoint2D((1.0 - d) * uvLow.x + d * uvHigh.x, (1.0 - d) * uvLow.y + d * uvHigh.y);
+            // the curve point lies on the surface only up to the precision of the approximating spline (1e-6 of the size)
+            double tolerance = Math.Max(10 * Precision.eps, 1e-5 * BasePointExtent().Size);
+            for (int i = 0; i < 20; i++)
+            {
+                surface.DerivationAt(uv, out GeoPoint location, out GeoVector du, out GeoVector dv);
+                GeoVector delta = p - location;
+                double a11 = du * du, a12 = du * dv, a22 = dv * dv, r1 = du * delta, r2 = dv * delta;
+                double det = a11 * a22 - a12 * a12;
+                if (!(Math.Abs(det) > 1e-12 * a11 * a22)) break; // degenerate, e.g. at a pole
+                double su = (r1 * a22 - r2 * a12) / det, sv = (a11 * r2 - a12 * r1) / det;
+                uv = new GeoPoint2D(uv.x + su, uv.y + sv);
+                if (Math.Abs(su) + Math.Abs(sv) <= 1e-14 * (1.0 + Math.Abs(uv.x) + Math.Abs(uv.y))) break;
+            }
+            return (surface.PointAt(uv) | p) <= tolerance;
+        }
+        /// <summary>The uv value on the first or on the second surface stored at the start or at the end of this curve.</summary>
+        internal GeoPoint2D StoredUvAtEnd(bool onSurface1, bool atEnd)
+        {
+            SurfacePoint sp = basePoints[atEnd ? basePoints.Length - 1 : 0];
+            return onSurface1 ? sp.psurface1 : sp.psurface2;
+        }
         internal DualSurfaceCurve ToDualSurfaceCurve()
         {
-            return new DualSurfaceCurve(this, surface1, new ProjectedCurve(this, true), surface2, new ProjectedCurve(this, false));
-        }
-        private SurfacePoint GetPoint(GeoPoint fromHere)
-        {   // liefert einen Punkt möglichst nahe bei fromHere
-            GeoPoint2D uv1 = surface1.PositionOf(fromHere);
-            GeoPoint2D uv2 = surface2.PositionOf(fromHere);
-            GeoPoint p1 = surface1.PointAt(uv1);
-            GeoPoint p2 = surface2.PointAt(uv2);
-            while ((p1 | p2) > Precision.eps) // zu unsichere Bedingung, vor allem wenns tangential wird...
-            {
-                GeoVector normal = surface1.GetNormal(uv1) ^ surface2.GetNormal(uv2);
-                GeoPoint location = new GeoPoint(surface1.PointAt(uv1), surface1.PointAt(uv2));
-                Plane pln = new Plane(location, normal); // in dieser Ebene suchen wir jetzt den Schnittpunkt
-                // nach dem Tangentenverfahren, da wir ja schon ganz nah sind, oder?
-                // p1,du1,dv1 und p2,du2,dv2 sind die beiden Tangentialebenen, p3,du3,dv3 die senkerechte Ebene
-                // daraus ergeben sich 6 Gleichungen mit 6 unbekannten
-                // p1+u1*du1+v1*dv1 = p3+u3*du3+v3*dv3
-                // p2+u2*du2+v2*dv2 = p3+u3*du3+v3*dv3
-                // umgeformt: (u3 und v3 interessieren nicht, deshalb Vorzeichen egal
-                // u1*du1 + v1*dv1 + 0      + 0      - u3*du3 - v3*dv3 = p3-p1
-                // 0      + 0      + u2*du2 + v2*dv2 - u3*du3 - v3*dv3 = p3-p1
-                GeoVector du1 = surface1.UDirection(uv1);
-                GeoVector dv1 = surface1.VDirection(uv1);
-                GeoVector du2 = surface2.UDirection(uv2);
-                GeoVector dv2 = surface2.VDirection(uv2);
-                GeoVector du3 = pln.DirectionX;
-                GeoVector dv3 = pln.DirectionY;
-#if DEBUG
-                PlaneSurface pls1 = new PlaneSurface(new Plane(p1, du1, dv1));
-                SimpleShape ss1 = new SimpleShape(new BoundingRect(-1, -1, 1, 1));
-                Face fc1 = Face.MakeFace(pls1, ss1);
-                PlaneSurface pls2 = new PlaneSurface(new Plane(p2, du2, dv2));
-                SimpleShape ss2 = new SimpleShape(new BoundingRect(-1, -1, 1, 1));
-                Face fc2 = Face.MakeFace(pls2, ss2);
-                PlaneSurface pls3 = new PlaneSurface(new Plane(location, du3, dv3));
-                SimpleShape ss3 = new SimpleShape(new BoundingRect(-1, -1, 1, 1));
-                Face fc3 = Face.MakeFace(pls3, ss3);
-                DebuggerContainer dc = new DebuggerContainer();
-                dc.Add(fc1);
-                dc.Add(fc2);
-                dc.Add(fc3);
-#endif
-                Matrix m = DenseMatrix.OfArray(new double[,]
-                {
-                    {du1.x,dv1.x,0,0,du3.x,dv3.x},
-                    {du1.y,dv1.y,0,0,du3.y,dv3.y},
-                    {du1.z,dv1.z,0,0,du3.z,dv3.z},
-                    {0,0,du2.x,dv2.x,du3.x,dv3.x},
-                    {0,0,du2.y,dv2.y,du3.y,dv3.y},
-                    {0,0,du2.z,dv2.z,du3.z,dv3.z},
-                });
-                Matrix s = (Matrix)m.Solve(DenseMatrix.OfArray(new double[,] { { location.x - p1.x }, { location.y - p1.y }, { location.z - p1.z } ,
-                { location.x - p2.x }, { location.y - p2.y }, { location.z - p2.z } }));
-                uv1.x += s[0, 0];
-                uv1.y += s[1, 0];
-                uv2.x += s[2, 0];
-                uv2.y += s[3, 0];
-                p1 = surface1.PointAt(uv1);
-                p2 = surface2.PointAt(uv2);
-            }
-            return new SurfacePoint(new GeoPoint(p1, p2), uv1, uv2);
-        }
-        private SurfacePoint[] Interpolate(SurfacePoint sp1, SurfacePoint sp2)
-        {
-            double du1 = sp1.psurface1.x - sp2.psurface1.x;
-            double dv1 = sp1.psurface1.y - sp2.psurface1.y;
-            double du2 = sp1.psurface2.x - sp2.psurface2.x;
-            double dv2 = sp1.psurface2.y - sp2.psurface2.y;
-            // wir suchen die Fläche, in dessen u/v system die Linie am nächsten zu einer Achse ist
-            double f1, f2;
-            if (Math.Abs(du1) > Math.Abs(dv1)) f1 = Math.Abs(dv1) / Math.Abs(du1);
-            else f1 = Math.Abs(du1) / Math.Abs(dv1);
-            if (Math.Abs(du2) > Math.Abs(dv2)) f2 = Math.Abs(dv2) / Math.Abs(du2);
-            else f2 = Math.Abs(du2) / Math.Abs(dv2);
-            ISurface withCurve, opposite;
-            if (f1 < f2)
-            {   // erste Fläche ist besser
-                withCurve = surface1;
-                opposite = surface2;
-            }
-            else
-            {
-                withCurve = surface2;
-                opposite = surface1;
-            }
-            return null;
+            return new DualSurfaceCurve(this, surface1, new CADability.ProjectedCurve(this, true), surface2, new CADability.ProjectedCurve(this, false));
         }
         public ISurface Surface1
         {
@@ -1424,15 +677,15 @@ namespace CADability
         public ICurve2D CurveOnSurface1
         {
             get
-            {   // evtl Cache?
-                return new ProjectedCurve(this, true);
+            {
+                return new CADability.ProjectedCurve(this, true);
             }
         }
         public ICurve2D CurveOnSurface2
         {
             get
             {
-                return new ProjectedCurve(this, false);
+                return new CADability.ProjectedCurve(this, false);
             }
         }
         /// <inheritdoc/>
@@ -1440,7 +693,7 @@ namespace CADability
         {
             base.InvalidateSecondaryData();
             hashedPositions.Clear();
-            approxPolynom = null;
+            approxBSpline = null;
         }
         internal void ReplaceSurface(ISurface oldSurface, ISurface newSurface)
         {   // die beiden surfaces müssen geometrisch identisch sein
@@ -1449,6 +702,7 @@ namespace CADability
         }
         internal void ReplaceSurface(ISurface oldSurface, ISurface newSurface, ModOp2D oldToNew)
         {   // die beiden surfaces müssen geometrisch identisch sein
+            DualSurfaceCurveDiagnostics.Count("IDSC.ReplaceSurface with ModOp2D");
             if (surface1 == oldSurface)
             {
                 surface1 = newSurface;
@@ -1459,12 +713,12 @@ namespace CADability
                 surface2 = newSurface;
                 ModifySurfacePoints(false, oldToNew);
             }
-            else if (surface1.SameGeometry((surface1 as ISurfaceImpl).usedArea, oldSurface, (oldSurface as ISurfaceImpl).usedArea, Precision.eps, out ModOp2D dumy))
+            else if (surface1.SameGeometry((surface1 as ISurfaceImpl).Domain, oldSurface, (oldSurface as ISurfaceImpl).Domain, Precision.eps, out ModOp2D dumy))
             {
                 surface1 = newSurface;
                 ModifySurfacePoints(true, oldToNew);
             }
-            else if (surface2.SameGeometry((surface2 as ISurfaceImpl).usedArea, oldSurface, (oldSurface as ISurfaceImpl).usedArea, Precision.eps, out dumy))
+            else if (surface2.SameGeometry((surface2 as ISurfaceImpl).Domain, oldSurface, (oldSurface as ISurfaceImpl).Domain, Precision.eps, out dumy))
             {
                 surface2 = newSurface;
                 ModifySurfacePoints(false, oldToNew);
@@ -1474,25 +728,25 @@ namespace CADability
 
             }
         }
-        internal InterpolatedDualSurfaceCurve CloneTrimmed(double startPos, double endPos, ProjectedCurve c1, ProjectedCurve c2, out ICurve2D c1trimmed, out ICurve2D c2trimmed)
+        /// <summary>
+        /// A trimmed copy of this curve, for an edge split into parts, together with the curves on the two surfaces along
+        /// it, which stay in the periods and in the directions of <paramref name="c1"/> and <paramref name="c2"/>.
+        /// </summary>
+        internal InterpolatedDualSurfaceCurve CloneTrimmed(double startPos, double endPos, CADability.ProjectedCurve c1, CADability.ProjectedCurve c2, out ICurve2D c1trimmed, out ICurve2D c2trimmed)
         {
-            InterpolatedDualSurfaceCurve res = new InterpolatedDualSurfaceCurve(surface1, surface2, basePoints.Clone() as SurfacePoint[], forwardOriented);
+            // this used to pass forwardOriented, which bound to the parameter isTangential
+            // a copy on the same surfaces with the same approximating spline, Trim recalculates it for the trimmed part
+            // only (the constructor would approximate the whole curve again, just to throw that away in Trim)
+            InterpolatedDualSurfaceCurve res = SharingCopy(surface1, surface2, basePoints.Clone() as SurfacePoint[], approxBSpline);
             res.Trim(startPos, endPos);
-            c1trimmed = new ProjectedCurve(res, c1);
-            c2trimmed = new ProjectedCurve(res, c2);
+            c1trimmed = c1.OnTrimmedCurve(res);
+            c2trimmed = c2.OnTrimmedCurve(res);
             return res;
         }
         public override BSpline ToBSpline(double precision)
-        {
-            List<GeoPoint> throughPoints = new List<GeoPoint>();
-            for (int i = 0; i < basePoints.Length; i++)
-            {
-                throughPoints.Add(basePoints[i].p3d);
-            }
-            BSpline res = BSpline.Construct();
-            res.ThroughPoints(throughPoints.ToArray(), 3, false);
-            // hier noch Genauikeit überprüfen und throughpoints vermehren
-            return res;
+        {   // better than through the base points. A copy: the spline is shared with the clones of this curve, and the
+            // caller may modify what it gets - Edge.UpdateInterpolatedDualSurfaceCurve for instance makes it the curve of an edge.
+            return ApproxBSpline.Clone() as BSpline;
         }
         internal GeoPoint[] BasePoints
         {
@@ -1522,13 +776,13 @@ namespace CADability
                     GeoVector v = surface1.VDirection(basePoints[i].psurface1);
                     PlaneSurface pls = new PlaneSurface(pnts[i], u, v, u ^ v);
                     Face fc = Face.MakeFace(pls, new SimpleShape(new BoundingRect(-1, -1, 1, 1)));
-                    fc.ColorDef = new CADability.Attribute.ColorDef("Surface1", System.Drawing.Color.Red);
+                    fc.ColorDef = new CADability.Attribute.ColorDef("Surface1", Color.Red);
                     res.Add(fc);
                     u = surface2.UDirection(basePoints[i].psurface2);
                     v = surface2.VDirection(basePoints[i].psurface2);
                     pls = new PlaneSurface(pnts[i], u, v, u ^ v);
                     fc = Face.MakeFace(pls, new SimpleShape(new BoundingRect(-1, -1, 1, 1)));
-                    fc.ColorDef = new CADability.Attribute.ColorDef("Surface1", System.Drawing.Color.Green);
+                    fc.ColorDef = new CADability.Attribute.ColorDef("Surface1", Color.Green);
                     res.Add(fc);
                 }
                 pl.SetPoints(pnts, false);
@@ -1580,7 +834,7 @@ namespace CADability
                     pnts[i] = basePoints[i].p3d;
                 }
                 pl.SetPoints(pnts, false);
-                pl.ColorDef = new Attribute.ColorDef("org", System.Drawing.Color.Red);
+                pl.ColorDef = new Attribute.ColorDef("org", Color.Red);
                 res.Add(pl);
                 pl = Polyline.Construct();
                 pnts = new GeoPoint[basePoints.Length];
@@ -1589,7 +843,7 @@ namespace CADability
                     pnts[i] = surface1.PointAt(basePoints[i].psurface1);
                 }
                 pl.SetPoints(pnts, false);
-                pl.ColorDef = new Attribute.ColorDef("surf1", System.Drawing.Color.Green);
+                pl.ColorDef = new Attribute.ColorDef("surf1", Color.Green);
                 res.Add(pl);
                 pl = Polyline.Construct();
                 pnts = new GeoPoint[basePoints.Length];
@@ -1598,7 +852,7 @@ namespace CADability
                     pnts[i] = surface2.PointAt(basePoints[i].psurface2);
                 }
                 pl.SetPoints(pnts, false);
-                pl.ColorDef = new Attribute.ColorDef("surf1", System.Drawing.Color.Blue);
+                pl.ColorDef = new Attribute.ColorDef("surf1", Color.Blue);
                 res.Add(pl);
                 return res;
             }
@@ -1653,17 +907,22 @@ namespace CADability
                 return res;
             }
         }
+        public DebuggerContainer DebugFaces
+        {
+            get
+            {
+                DebuggerContainer res = new DebuggerContainer();
+                res.Add(Face.MakeFace(surface1, Domain1), Color.MediumVioletRed);
+                res.Add(Face.MakeFace(surface2, Domain2), Color.SeaShell);
+                return res;
+            }
+        }
 #endif
         #region IGeoObject override
         /// <inheritdoc/>
         public override BoundingCube GetBoundingCube()
-        {
-            BoundingCube res = new BoundingCube();
-            for (int i = 0; i < basePoints.Length; ++i)
-            {
-                res.MinMax(basePoints[i].p3d);
-            }
-            return res;
+        {   // not the base points: the curve bulges out between them. PointAt is the approximating spline, so its extent is exact
+            return ApproxBSpline.GetBoundingCube();
         }
         /// <inheritdoc/>
         public override void Modify(ModOp m)
@@ -1678,17 +937,11 @@ namespace CADability
                 basePoints[i].p3d = m * basePoints[i].p3d;
             }
             InvalidateSecondaryData();
-            if (approxPolynom != null) approxPolynom = approxPolynom.GetModified(m);
         }
         /// <inheritdoc/>
         public override BoundingCube GetExtent(double precision)
         {
-            BoundingCube res = BoundingCube.EmptyBoundingCube;
-            for (int i = 0; i < basePoints.Length; ++i)
-            {
-                res.MinMax(basePoints[i].p3d);
-            }
-            return res;
+            return ApproxBSpline.GetBoundingCube();
         }
         public BoundingRect GetBoundingRect(bool onSurface1)
         {
@@ -1709,38 +962,6 @@ namespace CADability
             }
             return res;
         }
-        //public override bool HitTest(ref BoundingCube cube, double precision)
-        //{   // soll in GeneralCurve mit TetraederHülle gemacht werden, vorläufig:
-        //    for (int i = 0; i < basePoints.Length - 1; ++i)
-        //    {
-        //        GeoPoint sp = basePoints[i].p3d;
-        //        GeoPoint ep = basePoints[i + 1].p3d;
-        //        if (cube.Interferes(ref sp, ref ep)) return true;
-        //    }
-        //    return false;
-        //}
-        //public override bool HitTest(Projection projection, BoundingRect rect, bool onlyInside)
-        //{   // sollte in GeneralCurve gelöst werden, hier erstmal:
-        //    if (onlyInside)
-        //    {
-        //        BoundingRect ext = BoundingRect.EmptyBoundingRect;
-        //        for (int i = 0; i < basePoints.Length; ++i)
-        //        {
-        //            ext.MinMax(projection.ProjectUnscaled(basePoints[i].p3d));
-        //        }
-        //        return ext <= rect;
-        //    }
-        //    else
-        //    {
-        //        ClipRect clr = new ClipRect(ref rect);
-        //        for (int i = 0; i < basePoints.Length - 1; ++i)
-        //        {
-        //            if (clr.LineHitTest(projection.ProjectUnscaled(basePoints[i].p3d), projection.ProjectUnscaled(basePoints[i + 1].p3d)))
-        //                return true;
-        //        }
-        //        return false;
-        //    }
-        //}
         /// <inheritdoc/>
         public override double Position(GeoPoint fromHere, GeoVector direction, double precision)
         {   // vorläufig mal auf die Polylinien beziehen
@@ -1763,7 +984,6 @@ namespace CADability
         {
             InterpolatedDualSurfaceCurve other = ToCopyFrom as InterpolatedDualSurfaceCurve;
             basePoints = other.basePoints.Clone() as SurfacePoint[];
-            forwardOriented = other.forwardOriented;
             surface1 = other.surface1;
             surface2 = other.surface2;
             InvalidateSecondaryData();
@@ -1830,525 +1050,403 @@ namespace CADability
                 InvalidateSecondaryData();
             }
         }
-        private int SegmentOfParameter(double par)
+        /// <summary>
+        /// Refines the collection of base points by adjusting their distribution to ensure a more uniform spacing.
+        /// </summary>
+        /// <remarks>This method iteratively evaluates the distances between consecutive base points and
+        /// adjusts the collection  by either adding or removing points based on their relative spacing. Points that are
+        /// too far apart will  have new points inserted between them, while points that are too close together will
+        /// have one of them removed.  The process continues until no further adjustments are needed.  This operation
+        /// invalidates any cached approximations or secondary data that depend on the base points.</remarks>
+        private void RefineBasePoints()
         {
-            int ind = (int)Math.Floor(par * (basePoints.Length - 1));
-            if (ind >= basePoints.Length - 1) ind = basePoints.Length - 2; // es muss immer ind und ind+1 gültig sein
-            if (ind < 0) ind = 0;
-            return ind;
+            bool changed = true;
+            while (changed)
+            {
+                changed = false;
+                double length = 0.0;
+                for (int i = 0; i < basePoints.Length - 1; i++)
+                {
+                    length += basePoints[i + 1].p3d | basePoints[i].p3d;
+                }
+                length /= (basePoints.Length - 1);
+                for (int i = 0; i < basePoints.Length - 1; i++)
+                {
+                    double d = basePoints[i + 1].p3d | basePoints[i].p3d;
+                    if (d > 1.5 * length || basePoints.Length == 2)
+                    {
+                        changed = true;
+                        approxBSpline = null;
+                        hashedPositions.Clear();
+                        ApproximatePosition((i + 0.5) / (basePoints.Length - 1), out GeoPoint2D uv1, out GeoPoint2D uv2, out GeoPoint p);
+                        List<SurfacePoint> bpl = new List<SurfacePoint>(basePoints);
+                        bpl.Insert(i + 1, new SurfacePoint(p, uv1, uv2));
+                        basePoints = bpl.ToArray();
+                        break; // nur einen Punkt pro Schleifendurchlauf einfügen
+                    }
+                    if (d < 0.5 * length && basePoints.Length > 2)
+                    {
+                        changed = true;
+                        approxBSpline = null;
+                        hashedPositions.Clear();
+                        List<SurfacePoint> bpl = new List<SurfacePoint>(basePoints);
+                        bpl.RemoveAt(i + 1);
+                        basePoints = bpl.ToArray();
+                        break; // nur einen Punkt pro Schleifendurchlauf entfernen
+                    }
+                }
+            }
+            InvalidateSecondaryData();
+        }
+
+        /// <summary>
+        /// The relative precision of the approximation of the curve of contact of a pipe, see <see cref="SweptContact"/>.
+        /// With the default precision of <see cref="BSpline.Approximate"/> (1e-6 of the size) the curve would be that far
+        /// off both surfaces between its exact points. A higher precision is affordable here, because the points of such
+        /// a curve are cheap to calculate.
+        /// </summary>
+        private const double contactPrecision = 1e-9;
+
+        /// <summary>
+        /// When this is the curve along which a <see cref="SweptCircleSurface"/> touches the other surface (as a fillet
+        /// touches the faces it connects), the pipe, otherwise null. The points of such a curve are calculated by
+        /// <see cref="SweptCircleSurface.TryContactPoint"/> instead of the general tangential intersection.
+        /// </summary>
+        private SweptCircleSurface SweptContact
+        {
+            get
+            {
+                if (!isTangential) return null;
+                SweptCircleSurface swept1 = surface1 as SweptCircleSurface, swept2 = surface2 as SweptCircleSurface;
+                if (swept1 != null && swept2 == null) return swept1;
+                if (swept2 != null && swept1 == null) return swept2;
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// A BSpline through the exact points of this curve, which deviates less than <paramref name="relativePrecision"/>
+        /// times the size of the curve from it. It has the same parametrization as this curve. Used where the default
+        /// precision of the approximation, which <see cref="PointAt"/> evaluates, is not good enough.
+        /// </summary>
+        internal BSpline PreciseApproximation(double relativePrecision)
+        {
+            _ = ApproxBSpline; // the exact points are calculated in the normal planes of this spline, so it must exist
+            BoundingCube ext = BasePointExtent();
+            if (ext.IsEmpty || ext.Size == 0.0) return null;
+            return BSpline.Approximate(pos =>
+            {
+                ApproximatePosition(pos, out GeoPoint2D uv1, out GeoPoint2D uv2, out GeoPoint p);
+                return p;
+            }, ext.Size * relativePrecision);
+        }
+
+        private BoundingCube BasePointExtent()
+        {
+            BoundingCube ext = BoundingCube.EmptyBoundingCube;
+            foreach (SurfacePoint sp in basePoints) ext.MinMax(sp.p3d);
+            return ext;
+        }
+
+        private BSpline ApproxBSpline
+        {
+            get
+            {
+                if (approxBSpline != null) return approxBSpline;
+                BSpline bsp = BSpline.Construct();
+                bsp.ThroughPoints(BasePoints, 3, false);
+                // BasePoints are unevenly distributed. The parameter of bsp is running much more evenly
+                // since the knots are calculated according to the chord length
+                // setting approxBSpline changes the "speed" of the parameter, makes it more even
+                approxBSpline = bsp;
+                hashedPositions.Clear(); // don't use hased positions, they are no more correct
+                Func<double, GeoPoint> curve = (pos) => // input parameter for BSpline.Approximate
+                {
+                    ApproximatePosition(pos, out GeoPoint2D uv1, out GeoPoint2D uv2, out GeoPoint p);
+                    return p;
+                };
+                double precision = 0.0; // the default precision of BSpline.Approximate
+                if (SweptContact != null) precision = BasePointExtent().Size * contactPrecision;
+                approxBSpline = BSpline.Approximate(curve, precision);
+                hashedPositions.Clear(); // don't use hashed positions, they are no more correct
+                return approxBSpline;
+            }
+        }
+
+        /// <summary>
+        /// The minimizer also reports success when it stalls somewhere without having found a common point of the two
+        /// surfaces and the plane. And near a node of the intersection it may converge to the other branch, whose tangent
+        /// crosses the plane at a large angle. <paramref name="planeFromSpline"/>: the plane is perpendicular to the
+        /// approximating spline, so its normal is a good estimate of the tangent. A plane perpendicular to a chord
+        /// between two base points is not, so the tangent is not checked then.
+        /// </summary>
+        private bool IsPlausibleIntersection(GeoPoint2D uv1, GeoPoint2D uv2, Plane plane, bool planeFromSpline)
+        {
+            GeoPoint p1 = surface1.PointAt(uv1), p2 = surface2.PointAt(uv2);
+            double tolerance = 100 * Precision.eps;
+            if ((p1 | p2) > tolerance) return false;
+            if (Math.Abs(plane.Distance(p1)) > tolerance) return false;
+            if (!planeFromSpline) return true;
+            GeoVector n1 = surface1.GetNormal(uv1), n2 = surface2.GetNormal(uv2);
+            if (n1.IsNullVector() || n2.IsNullVector()) return true;
+            GeoVector tangent = n1.Normalized ^ n2.Normalized;
+            if (tangent.Length < 1e-2) return true; // the surfaces (almost) touch here, n1 x n2 is no usable tangent
+            return Math.Abs(tangent.Normalized * plane.Normal.Normalized) >= Math.Cos(30.0 / 180.0 * Math.PI);
         }
         private void ApproximatePosition(double position, out GeoPoint2D uv1, out GeoPoint2D uv2, out GeoPoint p)
-        {
-            ApproximatePosition(position, out uv1, out uv2, out p, false);
-        }
-        private void ApproximatePosition(double position, out GeoPoint2D uv1, out GeoPoint2D uv2, out GeoPoint p, bool refineBasePoints)
         {
             lock (hashedPositions)
             {
                 // Zuerst nachsehen, ob der Punkt schon bekannt ist
-                SurfacePoint found;
-                // IGeoObject dbg = this.DebugBasePoints;
-                if (hashedPositions.TryGetValue(position, out found))
+                (bool hasLower, double lowerKey, SurfacePoint lowerValue, bool hasUpper, double upperKey, SurfacePoint upperValue, bool exact, int exactIndex) = hashedPositions.Neighbors(position);
+                if (exact)
                 {
+                    SurfacePoint found = hashedPositions.Values[exactIndex];
                     p = found.p3d;
                     uv1 = found.psurface1;
                     uv2 = found.psurface2;
+                    DualSurfaceCurveDiagnostics.RecordCacheHit();
                     return;
                 }
+                Plane normalPlane; // Plane normal tu the BSpline or segment-polyline at position
+                if (approxBSpline == null)
+                {   // in the constructor we need to calculate a few basepoints before we can build the BSpline
+
                 int ind = (int)Math.Floor(position * (basePoints.Length - 1));
-                // die mit basepoint übereinstimmenden Punkte nicht ins dictionary nehmen
-                if (ind > basePoints.Length - 1)
-                {
-                    uv1 = basePoints[basePoints.Length - 1].psurface1;
-                    uv2 = basePoints[basePoints.Length - 1].psurface2;
-                    p = basePoints[basePoints.Length - 1].p3d;
-                    return;
-                }
-                if (ind < 0)
-                {
-                    uv1 = basePoints[0].psurface1;
-                    uv2 = basePoints[0].psurface2;
-                    p = basePoints[0].p3d;
-                    return;
-                }
-                if (position * (basePoints.Length - 1) - ind == 0.0 && !refineBasePoints)
-                {   // Index genau getroffen
-                    uv1 = basePoints[ind].psurface1;
-                    uv2 = basePoints[ind].psurface2;
-                    p = basePoints[ind].p3d;
-                    return;
-                }
-                // Eine Ebene senkrecht zur Verbindung der beiden Basispunkte. Auf dieser und den beiden Flächen
-                // muss der Schnittpunkt liegen.
+                    if (ind < 0) ind = 0;
+                    if (ind > basePoints.Length - 1) ind = basePoints.Length - 1;
                 double d = position * (basePoints.Length - 1) - ind;
                 GeoPoint location;
                 if (d > 0.0 && ind < basePoints.Length - 1) location = basePoints[ind].p3d + d * (basePoints[ind + 1].p3d - basePoints[ind].p3d);
                 else location = basePoints[ind].p3d;
-                if (ind == basePoints.Length - 1)
-                {
-                    --ind; // wenns genau um den letzten Punkt geht, dann das vorletzte Intervall nehmen
-                    d = 1.0;
-                }
-
+                    if (ind == basePoints.Length - 1) --ind;
                 GeoVector normal = basePoints[ind + 1].p3d - basePoints[ind].p3d;
-                Plane pln = new Plane(location, normal);
-                // diese Ebene bleibt fix, es wird jetzt auf den beiden surfaces tangential fortgeschritten, bis
-                // ein Schnittpunkt gefunden ist
-                // Hier Sonderfälle abhandeln, nämlich eine der beiden Flächen ist eine Ebene, dann nur Schnitte mit Linie berechnen
-                // oder vielleicht auch, wenn es eine einfache Schnittkurve gibt
-                PlaneSurface pls = null;
-                ISurface other = null;
-                if (surface1 is PlaneSurface)
-                {
-                    pls = surface1 as PlaneSurface;
-                    other = surface2;
-                }
-                else if (surface2 is PlaneSurface)
-                {
-                    pls = surface2 as PlaneSurface;
-                    other = surface1;
-                }
-                //if (pls != null) // noch untersuchen, warum das am Ende manchmal fehlschlägt
-                //Unreachable code
-                /*if (false)
-                {
-                    GeoPoint loc;
-                    GeoVector dir;
-                    if (pln.Intersect(pls.Plane, out loc, out dir))
-                    {
-                        GeoPoint2D[] ips = other.GetLineIntersection(loc, dir);
-                        if (ips.Length > 0)
-                        {
-                            GeoPoint pfound = other.PointAt(ips[0]);
-                            if (ips.Length > 1)
-                            {
-                                for (int i = 1; i < ips.Length; ++i)
-                                {   // bestes Ergebnis suchen
-                                    // Das Problem: bei einem großen aber dünnen Torus (oder torusähnlichen NURBS)
-                                    // liegen zwei Schnittpunkte eng beieinander. Mit einfachem Abstand von der 3d Linie
-                                    // wird hier u.U. der falsche gefunden. In diesem Fall ist es besser nach dem UV-System
-                                    // der anderen Fläche zu sortieren.
-                                    // Aber wie weiß man, welches Kriterium das richtige ist?
-                                    // Der Normalenvektor auf der anderen Fläche sollte so ähnlich sein wie bei den
-                                    // Nachbar-Basispunkten
-                                    GeoPoint pi = other.PointAt(ips[i]);
-                                    if ((pi | pfound) < (basePoints[ind].p3d | basePoints[ind + 1].p3d))
-                                    {   // die beiden zu untersuchenden Punkte sind näher beieinander als die beiden
-                                        // Basispunkte. Das ist ein schlechter Fall, z.B. der dünne Torus
-                                        // wie steht es mit dem uv System
-                                        GeoPoint2D uvstart, uvend;
-                                        if (other == surface1)
-                                        {
-                                            uvstart = basePoints[ind].psurface1;
-                                            uvend = basePoints[ind + 1].psurface1;
+                    normalPlane = new Plane(location, normal);
                                         }
                                         else
                                         {
-                                            uvstart = basePoints[ind].psurface2;
-                                            uvend = basePoints[ind + 1].psurface2;
+                    GeoVector normal = (approxBSpline as ICurve).DirectionAt(position);
+                    normalPlane = new Plane((approxBSpline as ICurve).PointAt(position), normal);
                                         }
-                                        if ((ips[i] | ips[0]) < (uvstart | uvend))
-                                        {   // auch im uv System liegen die beiden Punkte zu eng beieinander
-                                            GeoVector middlenormal = other.GetNormal(uvstart) + other.GetNormal(uvend);
-                                            if (other.GetNormal(ips[i]) * middlenormal > other.GetNormal(ips[0]) * middlenormal)
-                                            {   // noch nicht getestet, verschiedene Richtung sollte <0 liefern, oder?
-                                                pfound = pi;
-                                                ips[0] = ips[i];
-                                            }
-                                        }
-                                        else
-                                        {   // im uv-System ist es eindeutig
-                                            if (Math.Abs(Geometry.DistPL(ips[i], uvstart, uvend)) < Math.Abs(Geometry.DistPL(ips[0], uvstart, uvend)))
+                if (isTangential)
                                             {
-                                                // müsste man hier auch nocht testen ob die Punkte zwischen uvstart und uvend liegen?
-                                                pfound = pi;
-                                                ips[0] = ips[i];
+                    GeoPoint2D uv1s, uv2s;
+                    if (hasLower && hasUpper)
+                    {
+                        double d1 = (position - lowerKey) / (upperKey - lowerKey);
+                        double d2 = (upperKey - position) / (upperKey - lowerKey);
+                        uv1s = new GeoPoint2D((1.0 - d1) * lowerValue.psurface1.x + d1 * upperValue.psurface1.x, (1.0 - d1) * lowerValue.psurface1.y + d1 * upperValue.psurface1.y);
+                        uv2s = new GeoPoint2D((1.0 - d1) * lowerValue.psurface2.x + d1 * upperValue.psurface2.x, (1.0 - d1) * lowerValue.psurface2.y + d1 * upperValue.psurface2.y);
                                             }
+                    else if (hasLower)
+                    {
+                        uv1s = lowerValue.psurface1;
+                        uv2s = lowerValue.psurface2;
                                         }
+                    else if (hasUpper)
+                    {
+                        uv1s = upperValue.psurface1;
+                        uv2s = upperValue.psurface2;
                                     }
                                     else
                                     {
-                                        if (Geometry.DistPL(pi, basePoints[ind].p3d, basePoints[ind + 1].p3d) < Geometry.DistPL(pfound, basePoints[ind].p3d, basePoints[ind + 1].p3d))
-                                        {
-                                            pfound = pi;
-                                            ips[0] = ips[i];
+                        uv1s = surface1.PositionOf(normalPlane.Location);
+                        uv2s = surface2.PositionOf(normalPlane.Location);
                                         }
-                                    }
-                                }
-                            }
-                            if (other == surface1)
-                            {
-                                uv1 = ips[0];
-                                uv2 = pls.PositionOf(pfound);
-                                p = pfound;
-                            }
-                            else
-                            {
-                                uv2 = ips[0];
-                                uv1 = pls.PositionOf(pfound);
-                                p = pfound;
-                            }
-#if DEBUG
-                            {
-                                double dbgdist = basePoints[ind + 1].p3d | basePoints[ind].p3d;
-                                if ((p | basePoints[ind + 1].p3d) > dbgdist || (p | basePoints[ind].p3d) > dbgdist)
-                                {   // ein Punkte ist aus dem Ruder gelaufen: der Abstand des neuen Punktes zu einem seiner beiden 
-                                    // basePoint Nachbarn sollte nie größer sein als der Abstand der beiden basePoints
-                                }
-                            }
-                            if (hashedPositions.Count > 10000)
-                            {
 
+                    bool found = false;
+                    uv1 = uv1s;
+                    uv2 = uv2s;
+                    SweptCircleSurface sweptContact = SweptContact;
+                    if (sweptContact != null)
+                    {   // the curve along which a pipe touches the other surface: the contact point follows from the spine
+                        // the u parameter of the pipe is the parameter of its spine, the neighbours give a good estimate
+                        double startU = (hasLower || hasUpper) ? (sweptContact == surface1 ? uv1s.x : uv2s.x) : double.NaN;
+                        if (sweptContact == surface1) found = sweptContact.TryContactPoint(surface2, normalPlane, startU, out uv1, out uv2, out p);
+                        else found = sweptContact.TryContactPoint(surface1, normalPlane, startU, out uv2, out uv1, out p);
                             }
-#endif
-                            double ddist = basePoints[ind + 1].p3d | basePoints[ind].p3d;
-                            if ((p | basePoints[ind + 1].p3d) > ddist || (p | basePoints[ind].p3d) > ddist)
-                            {   // ein Punkte ist aus dem Ruder gelaufen: der Abstand des neuen Punktes zu einem seiner beiden 
-                                // basePoint Nachbarn sollte nie größer sein als der Abstand der beiden basePoints
-                            }
-                            else
+                    if (!found) found = BoxedSurfaceExtension.FindTangentialIntersectionPoint(normalPlane.Location, normalPlane.Normal, surface1, surface2, out uv1, out uv2, uv1s, uv2s);
+                    if (found)
                             {
-                                SurfacePoint sp0 = new SurfacePoint(p, uv1, uv2);
-                                AdjustPeriodic(ref sp0, ind);
-                                uv1 = sp0.psurface1;
-                                uv2 = sp0.psurface2;
-                                hashedPositions[position] = sp0;
+                        // if (BoxedSurfaceExtension.FindTangentialIntersectionPointJ(normalPlane.Location, normalPlane.Normal, surface1, surface2, out uv1, out uv2))
+                        // FindTangentialIntersectionPointJ is maybe faster, but we will have to check its reliability
+                        p = new GeoPoint(surface1.PointAt(uv1), surface2.PointAt(uv2));
+                        SurfacePoint spt = new SurfacePoint(p, uv1, uv2);
+                        if (hasLower && hasUpper)
+                        {
+                            if (position - lowerKey < upperKey - position) spt.FixAgainstNeighbour(lowerValue, surface1, surface2);
+                            else spt.FixAgainstNeighbour(upperValue, surface1, surface2);
+                        }
+                        else if (hasLower) spt.FixAgainstNeighbour(lowerValue, surface1, surface2);
+                        else if (hasUpper) spt.FixAgainstNeighbour(upperValue, surface1, surface2);
+                        else AnchorToNearestBasePoint(position, ref spt.psurface1, ref spt.psurface2);
+                        hashedPositions[position] = spt;
+                        uv1 = spt.psurface1;
+                        uv2 = spt.psurface2;
+                        if (DualSurfaceCurveDiagnostics.Enabled) DualSurfaceCurveDiagnostics.RecordRefinement("tangential solver", false,
+                            approxBSpline != null, isTangential, surface1, uv1, surface2, uv2, normalPlane, p);
                                 return;
                             }
                         }
-                    }
-                }
-                */
-
-                if (surface1 is ISurfacePlaneIntersection && surface2 is ISurfacePlaneIntersection)
-                {   // Schnittpunkt der beiden einfachen Kurven, die die Ebene mit den surfaces schneidet
-                    // geht schneller als die Iteration
-                    if (approxPolynom == null) InitApproxPolynom();
-                    GeoPoint ppPolynom = GeoPoint.Invalid;
-                    if (approxPolynom != null)
-                    {
-                        GeoPoint pp = ppPolynom = approxPolynom.PointAt(position);
-                        pln = new Plane(pp, approxPolynom.DirectionAt(position));
-                    }
-
-                    // die folgende extentbestimmung könnte man rausnehmen
-                    BoundingRect ext1 = BoundingRect.EmptyBoundingRect;
-                    BoundingRect ext2 = BoundingRect.EmptyBoundingRect;
-                    for (int i = 0; i < basePoints.Length; i++)
-                    {
-                        ext1.MinMax(basePoints[i].psurface1);
-                        ext2.MinMax(basePoints[i].psurface2);
-                    }
-                    ICurve2D[] c2d1 = (surface1 as ISurfacePlaneIntersection).GetPlaneIntersection(pln, ext1.Left, ext1.Right, ext1.Bottom, ext1.Top);
-                    ICurve2D[] c2d2 = (surface2 as ISurfacePlaneIntersection).GetPlaneIntersection(pln, ext2.Left, ext2.Right, ext2.Bottom, ext2.Top);
-                    double md = double.MaxValue;
-                    GeoPoint pfound = GeoPoint.Origin;
-                    for (int i = 0; i < c2d1.Length; i++)
-                    {
-                        for (int j = 0; j < c2d2.Length; j++)
-                        {
-                            //TempTriangulatedCurve2D tt1 = new TempTriangulatedCurve2D(c2d1[i]);
-                            //TempTriangulatedCurve2D tt2 = new TempTriangulatedCurve2D(c2d2[j]);
-                            //GeoPoint2DWithParameter[] ips = tt1.Intersect(tt2);
-                            GeoPoint2DWithParameter[] ips = c2d1[i].Intersect(c2d2[j]);
-#if DEBUG
-                            DebuggerContainer dc = new DebuggerContainer();
-                            dc.Add(c2d1[i], System.Drawing.Color.Red, i);
-                            dc.Add(c2d2[j], System.Drawing.Color.Blue, j);
-#endif
-                            for (int k = 0; k < ips.Length; k++)
-                            {
-#if DEBUG
-                                dc.Add(ips[k].p, System.Drawing.Color.Black, k);
-#endif
-                                GeoPoint pp = pln.ToGlobal(ips[k].p);
-                                double dd = Geometry.DistPL(pp, basePoints[ind].p3d, basePoints[ind + 1].p3d);
-                                if (dd < md)
-                                {
-                                    md = dd;
-                                    pfound = pp;
-                                }
-                            }
-                        }
-                    }
-                    if (md < double.MaxValue && !ppPolynom.IsValid || (ppPolynom | pfound) < (basePoints[ind].p3d | basePoints[ind + 1].p3d))
-                    {
-                        uv1 = surface1.PositionOf(pfound);
-                        uv2 = surface2.PositionOf(pfound);
-                        SurfacePoint sp0 = new SurfacePoint(pfound, uv1, uv2);
-                        AdjustPeriodic(ref sp0, ind);
-                        uv1 = sp0.psurface1;
-                        uv2 = sp0.psurface2;
-                        hashedPositions[position] = sp0;
-                        p = pfound;
-                        return;
-
-                    }
-                }
-                uv1 = basePoints[ind].psurface1 + d * (basePoints[ind + 1].psurface1 - basePoints[ind].psurface1);
-                uv2 = basePoints[ind].psurface2 + d * (basePoints[ind + 1].psurface2 - basePoints[ind].psurface2);
-                if (approxPolynom == null) InitApproxPolynom();
-                if (approxPolynom != null && basePoints.Length > 2)
-                {
-                    GeoPoint pp = approxPolynom.PointAt(position);
-                    uv1 = surface1.PositionOf(pp);
-                    AdjustPeriodic(ref uv1, true, ind);
-                    uv2 = surface2.PositionOf(pp);
-                    AdjustPeriodic(ref uv2, false, ind);
-                    pln = new Plane(pp, approxPolynom.DirectionAt(position));
-                }
-                // pln was calculated as a plane perpendicular to the chord between basePoints[ind] and basePoints[ind + 1] at the offset provided by the parameter
-                // there was an attempt to use a better plane by using the approximation polygon defined by the two basepoints and the directions at these points,
-                // there were some problems with this approach, now it seems to work
-                GeoPoint p1, p2;
-                GeoVector du1, dv1, du2, dv2, n1, n2;
-                //surface1.DerivationAt(uv1, out p1, out du1, out dv1);
-                //surface2.DerivationAt(uv2, out p2, out du2, out dv2);
-                n1 = surface1.GetNormal(uv1); // there is a problem with singularities (cone, sphere), but it seems GetNormal is working
-                n2 = surface2.GetNormal(uv2);
-                n1 = n1.Normalized;
-                n2 = n2.Normalized;
-                double sn1n2 = Math.Abs(Math.Sin((new SweepAngle(n1, n2)).Radian)); // bei gleicher Richtung, also tangential kleiner wert, bei senkrecht 1
-                p1 = surface1.PointAt(uv1);
-                p2 = surface2.PointAt(uv2);
-                double mindist = double.MaxValue;
-                d = (p1 | p2);
-                bool didntConvert = false;
-                int conversionCounter = 0;
-                // Ein großes Problem machen die tangentialen Flächen: dort werden nach dem folgenden Verfahren
-                // keine guten Schnittpunkte gefunden. Im tangentialen Fall müsste man mit PositionOf und PointAt
-                // und den jeweiligen Mittelpunkten arbeiten. Das konvergiert zwar langsamer, aber es sollte wenigsten konvergieren...
-                double prec = sn1n2 * Precision.eps;
-                while (d > prec && d < mindist) // zu unsichere Bedingung, vor allem wenns tangential wird...
-                {   // bricht auch ab, wenns nicht mehr konvergiert
-                    // dann könnte man anderes Verfahren nehmen: die Kurven auf der Ebene pln bstimmen und
-                    // die beiden Kurven schneiden
-                    mindist = d;
-                    // nach dem Tangentenverfahren, da wir ja schon ganz nah sind, oder?
-                    // p1,du1,dv1 und p2,du2,dv2 sind die beiden Tangentialebenen, p3,du3,dv3 die senkerechte Ebene
-                    // daraus ergeben sich 6 Gleichungen mit 6 unbekannten
-                    // p1+u1*du1+v1*dv1 = p3+u3*du3+v3*dv3
-                    // p2+u2*du2+v2*dv2 = p3+u3*du3+v3*dv3
-                    // umgeformt: (u3 und v3 interessieren nicht, deshalb Vorzeichen egal
-                    // u1*du1 + v1*dv1 + 0      + 0      - u3*du3 - v3*dv3 = p3-p1
-                    // 0      + 0      + u2*du2 + v2*dv2 - u3*du3 - v3*dv3 = p3-p1
-                    du1 = surface1.UDirection(uv1);
-                    dv1 = surface1.VDirection(uv1);
-                    du2 = surface2.UDirection(uv2);
-                    dv2 = surface2.VDirection(uv2);
-                    GeoVector du3 = pln.DirectionX;
-                    GeoVector dv3 = pln.DirectionY;
-#if DEBUG
-                    bool doit = false;
-                    if (doit)
-                    {
-                        PlaneSurface pls1 = new PlaneSurface(new Plane(p1, du1, dv1));
-                        SimpleShape ss1 = new SimpleShape(new BoundingRect(-1, -1, 1, 1));
-                        Face fc1 = Face.MakeFace(pls1, ss1);
-                        PlaneSurface pls2 = new PlaneSurface(new Plane(p2, du2, dv2));
-                        SimpleShape ss2 = new SimpleShape(new BoundingRect(-1, -1, 1, 1));
-                        Face fc2 = Face.MakeFace(pls2, ss2);
-                        PlaneSurface pls3 = new PlaneSurface(new Plane(location, du3, dv3));
-                        SimpleShape ss3 = new SimpleShape(new BoundingRect(-1, -1, 1, 1));
-                        Face fc3 = Face.MakeFace(pls3, ss3);
-                        DebuggerContainer dc = new DebuggerContainer();
-                        fc1.ColorDef = new CADability.Attribute.ColorDef("clr1", System.Drawing.Color.Red);
-                        fc2.ColorDef = new CADability.Attribute.ColorDef("clr2", System.Drawing.Color.Green);
-                        fc3.ColorDef = new CADability.Attribute.ColorDef("clr3", System.Drawing.Color.Violet);
-                        dc.Add(fc1);
-                        dc.Add(fc2);
-                        dc.Add(fc3);
-                        Line dbgl = Line.Construct();
-                        dbgl.SetTwoPoints(p1, p2);
-                        dc.Add(dbgl);
-                        dbgl = Line.Construct();
-                        dbgl.SetTwoPoints(basePoints[ind].p3d, basePoints[ind + 1].p3d);
-                        dc.Add(dbgl);
-                    }
-#endif
-                    Matrix m = DenseMatrix.OfArray(new double[,]
-                    {
-                        {du1.x,dv1.x,0,0,du3.x,dv3.x},
-                        {du1.y,dv1.y,0,0,du3.y,dv3.y},
-                        {du1.z,dv1.z,0,0,du3.z,dv3.z},
-                        {0,0,du2.x,dv2.x,du3.x,dv3.x},
-                        {0,0,du2.y,dv2.y,du3.y,dv3.y},
-                        {0,0,du2.z,dv2.z,du3.z,dv3.z},
-                    });
-                    Matrix s = (Matrix)m.Solve(DenseMatrix.OfArray(new double[,] { { location.x - p1.x }, { location.y - p1.y }, { location.z - p1.z } ,
-                        { location.x - p2.x }, { location.y - p2.y }, { location.z - p2.z } }));
-                    if (s.IsValid())
-                    {
-                        GeoPoint2D uv1alt = uv1;
-                        GeoPoint2D uv2alt = uv2;
-                        GeoPoint p1alt = p1;
-                        GeoPoint p2alt = p2;
-                        uv1.x += s[0, 0];
-                        uv1.y += s[1, 0];
-                        uv2.x += s[2, 0];
-                        uv2.y += s[3, 0];
-                        p1 = surface1.PointAt(uv1);
-                        p2 = surface2.PointAt(uv2);
-                        double d1 = uv1 | uv1alt;
-                        double d2 = uv2 | uv2alt;
-                        double d3 = p1 | p1alt;
-                        double d4 = p2 | p2alt;
-                        d = p1 | p2;
-
-                        if (d > mindist || double.IsNaN(d))
-                        {   // es ist schlechter geworden
-                            conversionCounter += 1;
-                            if (conversionCounter < 5 && !double.IsNaN(d))
-                            {
-                                mindist = Geometry.NextDouble(d);
-                            }
                             else
                             {
-                                uv1 = uv1alt;
-                                uv2 = uv2alt;
-                                p1 = p1alt;
-                                p2 = p2alt;
-                                didntConvert = true;
-                            }
-                        }
-                    }
-                    else didntConvert = true;
-                }
-                p = new GeoPoint(p1, p2);
-                if (didntConvert)
-                {   // möglicherweise tangentiale Berührung der beiden Flächen, versuchen mit pointAt, position of zu konvergieren
-                    if (approxPolynom != null && basePoints.Length > 2)
+                    p = normalPlane.Location;
+                    bool solved = false;
+                    // The known points of the curve (the base points, e.g. the marched points, and the points already
+                    // calculated) are close by: their uv values give a much better start than the global PositionOf,
+                    // which is expensive and may jump to a different part of the surface.
+                    if (LocalStart(position, hasLower, lowerKey, lowerValue, hasUpper, upperKey, upperValue,
+                        out uv1, out uv2, out GeoPoint expected, out double reach))
                     {
-                        GeoPoint pp = approxPolynom.PointAt(position);
-                        uv1 = surface1.PositionOf(pp);
-                        AdjustPeriodic(ref uv1, true, ind);
-                        uv2 = surface2.PositionOf(pp);
-                        AdjustPeriodic(ref uv2, false, ind);
-                        p1 = surface1.PointAt(uv1);
-                        p2 = surface2.PointAt(uv2);
-                        p = new GeoPoint(p1, p2);
+                        solved = SolveInPlane(normalPlane, ref uv1, ref uv2, out p)
+                            && (p | expected) <= reach
+                            && IsPlausibleIntersection(uv1, uv2, normalPlane, approxBSpline != null);
+                        DualSurfaceCurveDiagnostics.Count(solved ? "IDSC.ApproximatePosition local start" : "IDSC.ApproximatePosition local start failed");
                     }
-
-                    d = p1 | p2;
-                    double basedist = basePoints[ind + 1].p3d | basePoints[ind].p3d;
-                    while (d > Precision.eps)
+                    if (!solved)
                     {
-                        GeoPoint cnt = new GeoPoint(p1, p2);
-                        GeoPoint2D uv1t = surface1.PositionOf(cnt);
-                        GeoPoint2D uv2t = surface2.PositionOf(cnt);
-                        GeoPoint p1t = surface1.PointAt(uv1t);
-                        GeoPoint p2t = surface2.PointAt(uv2t);
-                        double dt = p1t | p2t;
-                        if (dt < d)
-                        {   // ist allemal besser
-                            p1 = p1t;
-                            p2 = p2t;
-                            uv1 = uv1t;
-                            uv2 = uv2t;
+                        uv1 = surface1.PositionOf(normalPlane.Location);
+                        uv2 = surface2.PositionOf(normalPlane.Location);
+                        AnchorToNearestBasePoint(position, ref uv1, ref uv2);
+                        solved = SolveInPlane(normalPlane, ref uv1, ref uv2, out p)
+                            && IsPlausibleIntersection(uv1, uv2, normalPlane, approxBSpline != null);
+                        if (!solved) p = normalPlane.Location;
                         }
-                        if (dt > d * 0.75)
-                        {   // konvergiert nicht gescheit
-                            break;
+                    if (solved)
+                    {
+                        SurfacePoint spt = new SurfacePoint(p, uv1, uv2);
+                        if (hasLower && hasUpper)
+                        {
+                            if (position - lowerKey < upperKey - position) spt.FixAgainstNeighbour(lowerValue, surface1, surface2);
+                            else spt.FixAgainstNeighbour(upperValue, surface1, surface2);
                         }
-                        d = dt;
-                        p = new GeoPoint(p1, p2);
-                        if ((p | basePoints[ind + 1].p3d) > basedist || (p | basePoints[ind].p3d) > basedist)
-                        {   // ein Punkte ist aus dem Ruder gelaufen: der Abstand des neuen Punktes zu einem seiner beiden 
-                            // basePoint Nachbarn sollte nie größer sein als der Abstand der beiden basePoints
-                            // hier einfach lineare Interpolation
-                            d = position * (basePoints.Length - 1) - ind;
-                            uv1 = basePoints[ind].psurface1 + d * (basePoints[ind + 1].psurface1 - basePoints[ind].psurface1);
-                            uv2 = basePoints[ind].psurface2 + d * (basePoints[ind + 1].psurface2 - basePoints[ind].psurface2);
-                            break;
-                        }
+                        else if (hasLower) spt.FixAgainstNeighbour(lowerValue, surface1, surface2);
+                        else if (hasUpper) spt.FixAgainstNeighbour(upperValue, surface1, surface2);
+                        else AnchorToNearestBasePoint(position, ref spt.psurface1, ref spt.psurface2);
+                        hashedPositions[position] = spt;
+                        uv1 = spt.psurface1;
+                        uv2 = spt.psurface2;
+                        if (DualSurfaceCurveDiagnostics.Enabled) DualSurfaceCurveDiagnostics.RecordRefinement("transversal solver (LM)", false,
+                            approxBSpline != null, isTangential, surface1, uv1, surface2, uv2, normalPlane, p);
+                        return;
                     }
                 }
-                CheckPeriodic(ref uv1, true, ind);
-                CheckPeriodic(ref uv2, false, ind);
-                // System.Diagnostics.Trace.WriteLine("Parameter, Punkt: " + position.ToString() + ", " + p.ToString());
-                SurfacePoint sp = new SurfacePoint(p, uv1, uv2);
-                AdjustPeriodic(ref sp, ind);
-                uv1 = sp.psurface1;
-                uv2 = sp.psurface2;
-                hashedPositions[position] = sp;
+                // we should not reach this point. It could be there is an inner point, which is tangential or the curve is tangential but isTangential is false
+                {
+                    p = normalPlane.Location;
+                    uv1 = surface1.PositionOf(normalPlane.Location);
+                    uv2 = surface2.PositionOf(normalPlane.Location);
+                    SurfacePoint spt = new SurfacePoint(p, uv1, uv2);
+                    if (hasLower && hasUpper)
+                    {
+                        if (position - lowerKey < upperKey - position) spt.FixAgainstNeighbour(lowerValue, surface1, surface2);
+                        else spt.FixAgainstNeighbour(upperValue, surface1, surface2);
+                    }
+                    else if (hasLower) spt.FixAgainstNeighbour(lowerValue, surface1, surface2);
+                    else if (hasUpper) spt.FixAgainstNeighbour(upperValue, surface1, surface2);
+                    else AnchorToNearestBasePoint(position, ref spt.psurface1, ref spt.psurface2);
+                    uv1 = spt.psurface1;
+                    uv2 = spt.psurface2;
+                    hashedPositions[position] = spt;
+                    if (DualSurfaceCurveDiagnostics.Enabled) DualSurfaceCurveDiagnostics.RecordRefinement(
+                        isTangential ? "fallback after the tangential solver failed" : "fallback after the transversal solver failed", true,
+                        approxBSpline != null, isTangential, surface1, uv1, surface2, uv2, normalPlane, p);
+                        }
+                    }
+                }
+        /// <summary>
+        /// The common point of <paramref name="plane"/> and the two surfaces, from the start values <paramref name="uv1"/>
+        /// and <paramref name="uv2"/>: Newton's method (<see cref="SurfaceIntersectionNewton"/>), and where it gives up,
+        /// which it does where the surfaces (almost) touch, the damped Levenberg-Marquardt solver.
+        /// </summary>
+        private bool SolveInPlane(Plane plane, ref GeoPoint2D uv1, ref GeoPoint2D uv2, out GeoPoint p)
+        {
+            if (SurfaceIntersectionNewton.PlaneAndSurfaces(plane, surface1, surface2, ref uv1, ref uv2, out p)) return true;
+            GeoPoint2D uvplane = GeoPoint2D.Origin;
+            p = plane.Location;
+            return BoxedSurfaceExtension.SurfacesIntersectionLM(new PlaneSurface(plane), surface1, surface2, ref uvplane, ref uv1, ref uv2, ref p);
             }
+        /// <summary>
+        /// Start values for the uv parameters of the curve point at <paramref name="position"/>, interpolated between the
+        /// nearest known points of the curve before and after that position: the base points and the points calculated so
+        /// far (<paramref name="lowerValue"/>, <paramref name="upperValue"/> from <see cref="hashedPositions"/>).
+        /// <paramref name="expected"/> is the point interpolated in the same way and <paramref name="reach"/> how far from it
+        /// a solution found from these values may plausibly be: the distance between the two known points. A solution
+        /// further away belongs to a different part of the intersection (e.g. a neighbouring curve, as in SplitBug3).
+        /// The start values are deliberately not moved towards the location of the normal plane: while the approximating
+        /// spline is not yet exact, that location may be closer to a neighbouring curve than to this one.
+        /// Returns false, when there are no such points.
+        /// </summary>
+        private bool LocalStart(double position, bool hasLower, double lowerKey, SurfacePoint lowerValue, bool hasUpper, double upperKey,
+            SurfacePoint upperValue, out GeoPoint2D uv1, out GeoPoint2D uv2, out GeoPoint expected, out double reach)
+        {
+            uv1 = uv2 = GeoPoint2D.Origin;
+            expected = GeoPoint.Origin;
+            reach = 0.0;
+            if (basePoints.Length < 2) return false;
+            // the positions of the base points: while there is no approximating spline yet, base point i is at i/(n-1),
+            // the spline is parametrized by the chord length of the base points
+            double[] fractions;
+            if (approxBSpline == null)
+            {
+                fractions = new double[basePoints.Length];
+                for (int i = 0; i < fractions.Length; i++) fractions[i] = (double)i / (fractions.Length - 1);
+            }
+            else fractions = ChordFractions();
+            int index = Array.BinarySearch(fractions, position);
+            if (index < 0) index = ~index - 1; // the last base point before position
+            index = Math.Max(0, Math.Min(fractions.Length - 2, index));
+            double lowPos = fractions[index], highPos = fractions[index + 1];
+            SurfacePoint low = basePoints[index], high = basePoints[index + 1];
+            // the points calculated so far are used, when they are closer to position than the base points
+            if (hasLower && lowerKey > lowPos && lowerKey <= position)
+            {
+                low = lowerValue;
+                lowPos = lowerKey;
+            }
+            if (hasUpper && upperKey < highPos && upperKey >= position)
+            {
+                high = upperValue;
+                highPos = upperKey;
+            }
+            high.FixAgainstNeighbour(low, surface1, surface2);
+            double d = highPos > lowPos ? Math.Max(0.0, Math.Min(1.0, (position - lowPos) / (highPos - lowPos))) : 0.0;
+            uv1 = new GeoPoint2D((1.0 - d) * low.psurface1.x + d * high.psurface1.x, (1.0 - d) * low.psurface1.y + d * high.psurface1.y);
+            uv2 = new GeoPoint2D((1.0 - d) * low.psurface2.x + d * high.psurface2.x, (1.0 - d) * low.psurface2.y + d * high.psurface2.y);
+            expected = low.p3d + d * (high.p3d - low.p3d);
+            reach = (low.p3d | high.p3d) + 100 * Precision.eps;
+            return true;
         }
         /// <summary>
-        /// The point of the curve at <paramref name="position"/> as a smooth function of the position between two base points.
+        /// The point of the curve at <paramref name="position"/> as a smooth function of the position, for an integral along
+        /// the curve (#459): the uv values on both surfaces.
         /// <para>
-        /// <see cref="ApproximatePosition(double, out GeoPoint2D, out GeoPoint2D, out GeoPoint)"/> is not: it intersects the curves of
-        /// both surfaces on the plane through the point of the approximating polynom, perpendicular to it, and takes the cut closest to the
-        /// chord of the base points. Where that fails, Newton's method finds the point on a parallel plane through the chord, and where the
-        /// curve turns sharply between two base points, the cut closest to the chord may lie on the other side of the turn. The points it
-        /// returns lie on the curve, but their position along the curve jumps, and so does an integral along the curve (#459).
-        /// </para>
-        /// <para>
-        /// Here the point is always the one on the plane through the point of the polynom closest to that point: Newton's method on that
-        /// plane, starting there. Where it does not converge to a point within the distance of the base points, the result of
-        /// ApproximatePosition is returned. The result is not cached, and neither the base points nor what ApproximatePosition returns
-        /// are changed, so this has no influence on other operations with this curve.
+        /// The former <see cref="ApproximatePosition(double, out GeoPoint2D, out GeoPoint2D, out GeoPoint)"/> intersected the
+        /// surfaces on a plane through the chord of the base points where the plane of the approximating polynom failed, and
+        /// the position of its points along the curve jumped. Now ApproximatePosition always intersects the surfaces on the
+        /// plane perpendicular to the approximating spline at <paramref name="position"/> (which is smooth), starting from the
+        /// neighbouring known points, so it is smooth as soon as the spline exists. This method only makes sure of that.
         /// </para>
         /// </summary>
         internal void SmoothPosition(double position, out GeoPoint2D uv1, out GeoPoint2D uv2)
         {
-            ApproximatePosition(position, out uv1, out uv2, out GeoPoint _); // exact at the base points, the period for the others
-            int n = basePoints.Length - 1;
-            double scaled = position * n;
-            if (n < 2 || scaled <= 0.0 || scaled >= n || scaled == Math.Floor(scaled)) return;
-            ExplicitPCurve3D polynom = approxPolynom;
-            if (polynom == null)
-            {
-                lock (hashedPositions) InitApproxPolynom();
-                polynom = approxPolynom;
-                if (polynom == null) return;
-            }
-            int ind = (int)Math.Floor(scaled);
-            double chord = basePoints[ind].p3d | basePoints[ind + 1].p3d;
-            GeoPoint onPlane = polynom.PointAt(position);
-            Plane pln;
-            try { pln = new Plane(onPlane, polynom.DirectionAt(position)); }
-            catch (PlaneException) { return; }
-            GeoPoint2D s1 = NearestPeriod(surface1, surface1.PositionOf(onPlane), uv1);
-            GeoPoint2D s2 = NearestPeriod(surface2, surface2.PositionOf(onPlane), uv2);
-            GeoPoint p1 = surface1.PointAt(s1), p2 = surface2.PointAt(s2);
-            double tolerance = Math.Max(chord, Precision.eps) * 1e-12;
-            bool converged = false;
-            for (int i = 0; i < 32 && !converged; i++)
-            {   // the tangent planes of both surfaces at p1 and p2 and the plane pln meet in one point, see ApproximatePosition
-                GeoVector du1 = surface1.UDirection(s1), dv1 = surface1.VDirection(s1);
-                GeoVector du2 = surface2.UDirection(s2), dv2 = surface2.VDirection(s2);
-                GeoVector du3 = pln.DirectionX, dv3 = pln.DirectionY;
-                Matrix m = DenseMatrix.OfArray(new double[,]
-                {
-                    {du1.x,dv1.x,0,0,du3.x,dv3.x},
-                    {du1.y,dv1.y,0,0,du3.y,dv3.y},
-                    {du1.z,dv1.z,0,0,du3.z,dv3.z},
-                    {0,0,du2.x,dv2.x,du3.x,dv3.x},
-                    {0,0,du2.y,dv2.y,du3.y,dv3.y},
-                    {0,0,du2.z,dv2.z,du3.z,dv3.z},
-                });
-                Matrix sol = (Matrix)m.Solve(DenseMatrix.OfArray(new double[,] { { onPlane.x - p1.x }, { onPlane.y - p1.y }, { onPlane.z - p1.z },
-                    { onPlane.x - p2.x }, { onPlane.y - p2.y }, { onPlane.z - p2.z } }));
-                if (!sol.IsValid()) return;
-                s1 = new GeoPoint2D(s1.x + sol[0, 0], s1.y + sol[1, 0]);
-                s2 = new GeoPoint2D(s2.x + sol[2, 0], s2.y + sol[3, 0]);
-                GeoPoint q1 = surface1.PointAt(s1), q2 = surface2.PointAt(s2);
-                if (!q1.IsValid || !q2.IsValid) return;
-                converged = (q1 | p1) < tolerance && (q2 | p2) < tolerance;
-                p1 = q1;
-                p2 = q2;
-            }
-            if (!converged || (p1 | p2) > Precision.eps || Math.Abs(pln.Distance(p1)) > Precision.eps) return;
-            if ((p1 | onPlane) > chord || (p1 | basePoints[ind].p3d) > 2 * chord || (p1 | basePoints[ind + 1].p3d) > 2 * chord) return;
-            uv1 = NearestPeriod(surface1, s1, uv1);
-            uv2 = NearestPeriod(surface2, s2, uv2);
+            _ = ApproxBSpline; // the exact points are calculated in the normal planes of this spline, so it must exist
+            ApproximatePosition(position, out uv1, out uv2, out GeoPoint _);
         }
-        /// <summary><paramref name="uv"/> moved by whole periods of <paramref name="surface"/> as close as possible to <paramref name="near"/>.</summary>
-        private static GeoPoint2D NearestPeriod(ISurface surface, GeoPoint2D uv, GeoPoint2D near)
+        /// <summary>
+        /// The positions of the inner base points on this curve (estimated by <see cref="ChordFractions"/>), sorted. Breaks for
+        /// an integral along the curve with <see cref="SmoothPosition"/>, see ShellMetrics.
+        /// </summary>
+        internal double[] SmoothSegmentBreaks
         {
-            if (surface.IsUPeriodic) uv.x += surface.UPeriod * Math.Round((near.x - uv.x) / surface.UPeriod);
-            if (surface.IsVPeriodic) uv.y += surface.VPeriod * Math.Round((near.y - uv.y) / surface.VPeriod);
-            return uv;
+            get
+            {
+                double[] fractions = ChordFractions();
+                if (fractions.Length <= 2) return new double[0];
+                double[] res = new double[fractions.Length - 2];
+                Array.Copy(fractions, 1, res, 0, res.Length);
+                return res;
+            }
         }
         internal BoundingRect Domain1
         {
@@ -2374,240 +1472,160 @@ namespace CADability
                 return res;
             }
         }
-        private void CheckPeriodic(ref GeoPoint2D uv, bool onSurface1, int index)
-        {
-            // es wurde ein uv Wert auf einer Oberfläche gefunden
-            // wenn diese aber periodisch ist, dann sollte er in der Nähe
-            // der basepoint[ind] bzw. basepoint[ind+1] liegen
-            GeoPoint2D uv1, uv2;
-            double uperiod = 0.0;
-            double vperiod = 0.0;
-            ISurface surface;
-            if (onSurface1)
-            {
-                surface = surface1;
-                uv1 = basePoints[index].psurface1;
-                uv2 = basePoints[index + 1].psurface1;
-            }
-            else
-            {
-                surface = surface2;
-                uv1 = basePoints[index].psurface2;
-                uv2 = basePoints[index + 1].psurface2;
-            }
-            if (surface.IsUPeriodic) uperiod = surface.UPeriod;
-            if (surface.IsVPeriodic) vperiod = surface.UPeriod;
-            if (uperiod > 0.0)
-            {
-                double d0 = Math.Abs(uv.x - (uv1.x + uv2.x) / 2);
-                double d1 = Math.Abs(uv.x + uperiod - (uv1.x + uv2.x) / 2);
-                double d2 = Math.Abs(uv.x - uperiod - (uv1.x + uv2.x) / 2);
-                if (d1 < d0) uv.x += uperiod;
-                if (d2 < d0) uv.x -= uperiod;
-                // ansonsten bleibt er ja unverändert
-            }
-            if (vperiod > 0.0)
-            {
-                double d0 = Math.Abs(uv.y - (uv1.y + uv2.y) / 2);
-                double d1 = Math.Abs(uv.y + vperiod - (uv1.y + uv2.y) / 2);
-                double d2 = Math.Abs(uv.y - vperiod - (uv1.y + uv2.y) / 2);
-                if (d1 < d0) uv.y += vperiod;
-                if (d2 < d0) uv.y -= vperiod;
-            }
-        }
         /// <inheritdoc/>
         public override GeoVector StartDirection
         {
             get
             {
+                GeoVector adir = (ApproxBSpline as ICurve).StartDirection;
+                if (isTangential)
+                {
+                    return adir;
+                }
+                else
+                {
                 GeoVector v = surface1.GetNormal(basePoints[0].psurface1) ^ surface2.GetNormal(basePoints[0].psurface2);
-                if (!forwardOriented) v.Reverse();
+                    if (v.Length < 1e-5) return adir; // if the two surfaces are tangential at the start point, then the cross product is zero and we take the direction of the approximating BSpline)
+                    if (v * adir < 0.0) v.Reverse(); // n1 x n2 is the tangent up to its sign, the spline tells which way the curve runs
+                    v.Length = adir.Length; // make the same lengt as the approximating BSpline would have. This is very close
                 return v;
             }
         }
-        /// <inheritdoc/>
+        }
         public override GeoVector EndDirection
         {
             get
             {
+                GeoVector adir = (ApproxBSpline as ICurve).EndDirection;
+                if (isTangential)
+                {
+                    return adir;
+                }
+                else
+                {
                 GeoVector v = surface1.GetNormal(basePoints[basePoints.Length - 1].psurface1) ^ surface2.GetNormal(basePoints[basePoints.Length - 1].psurface2);
-                if (!forwardOriented) v.Reverse();
+                    if (v.Length < 1e-5) return adir; // if the two surfaces are tangential at the end point, then the cross product is zero and we take the direction of the approximating BSpline
+                    if (v * adir < 0.0) v.Reverse(); // n1 x n2 is the tangent up to its sign, the spline tells which way the curve runs
+                    v.Length = adir.Length; // make the same lengt as the approximating BSpline would have. This is very close to the factual length
                 return v;
             }
         }
-        /// <inheritdoc/>
+        }
         public override GeoVector DirectionAt(double Position)
         {
-            GeoPoint2D uv1, uv2;
-            GeoPoint p;
-            ApproximatePosition(Position, out uv1, out uv2, out p);
-            GeoVector v = surface1.GetNormal(uv1) ^ surface2.GetNormal(uv2);
-            if (!forwardOriented) v.Reverse();
-            int ind = SegmentOfParameter(Position);
-            if (approxPolynom == null) InitApproxPolynom();
-            GeoVector v1 = approxPolynom.DirectionAt(Position);
-            if (v.Length > 1e-4)
-            {
-                v.Length = v1.Length;
-                return v;
-            }
-            else return v1; // the surfaces are tangential so we use the approximating polynom
-            //v.Length = v1.Length;
-            //double d = basePoints[ind].p3d | basePoints[ind + 1].p3d; // Abstand der umgebenden Basispunkte
-            //double span = 1.0 / (basePoints.Length - 1); // Parameterbereich zwischen zwei Basispunkten
-            //if (v.Length > 1e-4) // nicht tangentiale Flächen
-            //{
-            //    return v;
-            //}
-            //else
-            //{
-            //    return basePoints[ind + 1].p3d - basePoints[ind].p3d;
-            //}
-            //// die Länge muss der Änderung im Segment entsprechen, das ist wichtig für die Newtonverfahren
+            return (ApproxBSpline as ICurve).DirectionAt(Position);
         }
         /// <inheritdoc/>
         public override GeoPoint PointAt(double Position)
         {
-            GeoPoint2D uv1, uv2;
-            GeoPoint p;
-#if DEBUG
-            // double oldLength = hashedPositionsLength();
-#endif
-            ApproximatePosition(Position, out uv1, out uv2, out p);
-#if DEBUG
-            //if (oldLength > 0.0 && hashedPositionsLength() / oldLength > 2)
-            //{   // something invalid happened
-
-            //}
-#endif
-            return p;
+            return (ApproxBSpline as ICurve).PointAt(Position);
         }
-#if DEBUG
-        double hashedPositionsLength()
-        {   // the length of the curve according to the util now calculated points
-            SortedDictionary<double, GeoPoint> sortedPoints = new SortedDictionary<double, GeoPoint>();
-            for (int i = 0; i < basePoints.Length; i++)
-            {
-                sortedPoints[(double)(i) / (double)(basePoints.Length - 1)] = basePoints[i].p3d;
-                lock (hashedPositions)
-                {
-                    foreach (KeyValuePair<double, SurfacePoint> item in hashedPositions)
-                    {
-                        sortedPoints[item.Key] = item.Value.p3d;
-                    }
-                }
-            }
-            GeoPoint lastPoint = GeoPoint.Invalid;
-            double res = 0.0;
-            foreach (GeoPoint item in sortedPoints.Values)
-            {
-                if (lastPoint.IsValid) res += item | lastPoint;
-                lastPoint = item;
-            }
-            return res;
-        }
-#endif
         /// <inheritdoc/>
         public override double PositionAtLength(double position)
         {
-            throw new Exception("The method or operation is not implemented.");
+            return (ApproxBSpline as ICurve).PositionAtLength(position);
         }
         /// <inheritdoc/>
         public override double PositionOf(GeoPoint p)
         {
             double ppos = TetraederHull.PositionOf(p);
-            if (approxPolynom == null) InitApproxPolynom();
-            double pos1 = approxPolynom.PositionOf(p, out double md);
+            double pos1 = (ApproxBSpline as ICurve).PositionOf(p);
 
             if ((pos1 != double.MaxValue) && (PointAt(pos1) | p) < (PointAt(ppos) | p))
                 return pos1;
 
             return ppos;
-
-            //Unreachable code
-            /* if (Math.Abs(pos1 - ppos) > 0.1 && md < Precision.eps)
-            { }
-            return ppos;
-            double res = -1.0;
-            double maxdist = double.MaxValue;
-            if (approxPolynom != null)
-            {
-                double pos = approxPolynom.PositionOf(p, out maxdist);
-                return pos;
-            }
-            for (int i = 0; i < basePoints.Length - 1; ++i)
-            {
-                GeoPoint dp = Geometry.DropPL(p, basePoints[i].p3d, basePoints[i + 1].p3d);
-                double pos = Geometry.LinePar(basePoints[i].p3d, basePoints[i + 1].p3d - basePoints[i].p3d, dp);
-                bool valid = (pos >= 0.0 && pos <= 1.0);
-                if (valid)
-                {
-                    double d = Geometry.DistPL(p, basePoints[i].p3d, basePoints[i + 1].p3d);
-                    if (d <= maxdist)
-                    {
-                        maxdist = d;
-                        res = i + pos;
-                    }
-                }
-            }
-            // if (res < 0.0) Wenn der punkt fast genau ein basepoint ist
-            // kann er trotzdem oben verworfen werden, deshalb hier noch der test auf alle Basepoints
-            // und Punkte, die nahe einem Basepoint liegen, aber im ungültigen Winkelbereich
-            // werden mit womöglich ganz anderen Linien in Verbindung gebracht
-            {   // keine passende Strecke gefunden
-                for (int i = 0; i < basePoints.Length; i++)
-                {
-                    double d = p | basePoints[i].p3d;
-                    if (d < maxdist)
-                    {
-                        maxdist = d;
-                        res = i;
-                    }
-                }
-            }
-            return res / (basePoints.Length - 1);*/
         }
         /// <inheritdoc/>
         public override double PositionOf(GeoPoint p, double prefer)
         {
-            throw new Exception("The method or operation is not implemented.");
+            return (ApproxBSpline as ICurve).PositionOf(p, prefer);
         }
         /// <inheritdoc/>
         public override double PositionOf(GeoPoint p, Plane pl)
-        {
-            throw new Exception("The method or operation is not implemented.");
+        {   // FindSnapPoint uses this
+            return (ApproxBSpline as ICurve).PositionOf(p, pl);
         }
-        // Length: GeneralCurve.Length measures the curve between the base points, which are the parameters
-        // returned by GetBasePoints. The sum of the distances of the base points, which was used here, is too
-        // short (0.65% for a bore of radius 5 through a tube of radius 30, divided into 8 edges)
-        /// <inheritdoc/>
+        public override double Length
+        {
+            get
+            {   // The approximating spline is what PointAt and DirectionAt return, and its length is the integrated
+                // arc length. The chord sum of the base points is up to a few 1e-3 too short.
+                try
+                {
+                    double l = (ApproxBSpline as ICurve).Length;
+                    if (l > 0.0 && !double.IsNaN(l) && !double.IsInfinity(l)) return l;
+                }
+                catch (Exception e)
+                {
+                    if (e is System.Threading.ThreadAbortException) throw;
+                }
+                // fallback: the chord sum, a rough estimate which should never be 0
+                double d = 0.0;
+                for (int i = 0; i < basePoints.Length - 1; ++i)
+                {
+                    d += basePoints[i].p3d | basePoints[i + 1].p3d;
+                }
+                return d;
+            }
+        }
+        /// <summary>
+        /// The positions of the base points on this curve. They come from the approximating spline, which is
+        /// parametrized by the chord length of the base points: base point i is in general not at i/(n-1).
+        /// </summary>
+        /// <summary>
+        /// The fractions of the length of the base polygon at the base points, 0 at the first and 1 at the last. The
+        /// approximating spline is parametrized by the chord length of the base points, so this estimates their
+        /// positions well enough to find the base point next to a position - without a PositionOf. For a closed curve
+        /// it tells the first base point from the last, which are the same point in space.
+        /// </summary>
+        internal double[] ChordFractions()
+        {
+            double[] res = new double[basePoints.Length];
+            for (int i = 1; i < res.Length; i++) res[i] = res[i - 1] + (basePoints[i].p3d | basePoints[i - 1].p3d);
+            double total = res[res.Length - 1];
+            for (int i = 1; i < res.Length; i++) res[i] = total > 0.0 ? res[i] / total : (double)i / (res.Length - 1);
+            res[res.Length - 1] = 1.0;
+            return res;
+        }
+        /// <summary>The index of the value in the ascending <paramref name="values"/> which is nearest to <paramref name="value"/>.</summary>
+        internal static int NearestIndex(double[] values, double value)
+        {
+            int index = Array.BinarySearch(values, value);
+            if (index >= 0) return index;
+            index = ~index; // the first value greater than value
+            if (index == 0) return 0;
+            if (index == values.Length) return values.Length - 1;
+            return value - values[index - 1] <= values[index] - value ? index - 1 : index;
+        }
+        private double[] BasePointPositions()
+        {
+            double[] res = new double[basePoints.Length];
+            for (int i = 1; i < basePoints.Length - 1; i++) res[i] = PositionOf(basePoints[i].p3d);
+            res[basePoints.Length - 1] = 1.0;
+            return res;
+        }
         public override ICurve[] Split(double Position)
         {
-            List<SurfacePoint> l1 = new List<SurfacePoint>();
-            List<SurfacePoint> l2 = new List<SurfacePoint>();
-            int ind = (int)Math.Floor(Position * (basePoints.Length - 1));
-            if (Position * (basePoints.Length - 1) - ind == 0.0)
-            {   // die Split-Position liegt genau auf einem basepoint
-                for (int i = 0; i < basePoints.Length; i++)
-                {
-                    if (i <= ind) l1.Add(basePoints[i]);
-                    if (i >= ind) l2.Add(basePoints[i]);
-                }
-            }
+            double[] positions = BasePointPositions();
+            SurfacePoint splitPoint;
+            int atBasePoint = Array.FindIndex(positions, pos => Math.Abs(pos - Position) < 1e-9);
+            if (atBasePoint >= 0) splitPoint = basePoints[atBasePoint]; // keep the exact point
             else
-            {   // es wird ein Zwischenpunkt eingefügt
-                GeoPoint2D uv1, uv2;
-                GeoPoint p;
-                ApproximatePosition(Position, out uv1, out uv2, out p);
-                SurfacePoint p1 = new SurfacePoint(p, uv1, uv2);
-                l2.Add(p1); // die 2. Liste fängt mit dem neuen Punkt an
-                for (int i = 0; i < basePoints.Length; i++)
                 {
-                    if (i <= ind) l1.Add(basePoints[i]);
-                    else l2.Add(basePoints[i]);
+                ApproximatePosition(Position, out GeoPoint2D uv1, out GeoPoint2D uv2, out GeoPoint p);
+                splitPoint = new SurfacePoint(p, uv1, uv2);
                 }
-                l1.Add(p1); // die 1. Liste hört mit dem neuen Punkt auf
+            List<SurfacePoint> l1 = new List<SurfacePoint> { basePoints[0] };
+            List<SurfacePoint> l2 = new List<SurfacePoint>();
+            for (int i = 1; i < basePoints.Length - 1; i++)
+            {   // base points very close to the split position would make a tiny segment, they are left out (as in Trim)
+                if (positions[i] < Position - 1e-3) l1.Add(basePoints[i]);
+                else if (positions[i] > Position + 1e-3) l2.Add(basePoints[i]);
             }
+            l2.Add(basePoints[basePoints.Length - 1]);
+            l1.Add(splitPoint);
+            l2.Insert(0, splitPoint);
             for (int i = l1.Count - 1; i > 0; --i)
             {
                 if ((l1[i].p3d | l1[i - 1].p3d) == 0.0) l1.RemoveAt(i);
@@ -2616,82 +1634,55 @@ namespace CADability
             {
                 if ((l2[i].p3d | l2[i - 1].p3d) == 0.0) l2.RemoveAt(i);
             }
-            InterpolatedDualSurfaceCurve dsc1 = new InterpolatedDualSurfaceCurve(surface1.Clone(), surface2.Clone(), l1.ToArray());
-            InterpolatedDualSurfaceCurve dsc2 = new InterpolatedDualSurfaceCurve(surface1.Clone(), surface2.Clone(), l2.ToArray());
+            InterpolatedDualSurfaceCurve dsc1 = new InterpolatedDualSurfaceCurve(surface1.Clone(), surface2.Clone(), l1.ToArray(), isTangential);
+            InterpolatedDualSurfaceCurve dsc2 = new InterpolatedDualSurfaceCurve(surface1.Clone(), surface2.Clone(), l2.ToArray(), isTangential);
             return new ICurve[] { dsc1, dsc2 };
         }
 
-        internal void RecalcSurfacePoints(BoundingRect bounds1, BoundingRect bounds2)
+        /// <summary>
+        /// Computes the uv values of the base points anew from their 3d points, e.g. after the domain of a surface was
+        /// set: PositionOf puts them into that domain.
+        /// </summary>
+        internal void RecalcSurfacePoints()
         {
+            DualSurfaceCurveDiagnostics.Count("IDSC.RecalcSurfacePoints");
             for (int i = 0; i < basePoints.Length; i++)
             {
                 basePoints[i].psurface1 = surface1.PositionOf(basePoints[i].p3d);
-                SurfaceHelper.AdjustPeriodic(surface1, bounds1, ref basePoints[i].psurface1);
                 basePoints[i].psurface2 = surface2.PositionOf(basePoints[i].p3d);
-                SurfaceHelper.AdjustPeriodic(surface2, bounds2, ref basePoints[i].psurface2);
             }
             InvalidateSecondaryData();
-            int n = basePoints.Length / 2; // es müssen mindesten 3 sein
-            GeoVector v = surface1.GetNormal(basePoints[n].psurface1) ^ surface2.GetNormal(basePoints[n].psurface2);
-            GeoVector v0 = basePoints[n + 1].p3d - basePoints[n - 1].p3d;
-            Angle a = new Angle(v, v0);
-            forwardOriented = (a.Radian < Math.PI / 2.0);
-            CheckPeriodic();
-#if DEBUG
-            CheckSurfaceParameters();
-#endif
+            AnchorBasePoints();
         }
 
         /// <inheritdoc/>
         public override ICurve[] Split(double Position1, double Position2)
-        {
-            GeoPoint2D uv1, uv2;
-            GeoPoint p;
-            ApproximatePosition(Position1, out uv1, out uv2, out p);
+        {   // only for closed curves: one part from the smaller to the bigger position, the other one across the start point
+            if (Position2 < Position1) (Position1, Position2) = (Position2, Position1);
+            double[] positions = BasePointPositions();
+            ApproximatePosition(Position1, out GeoPoint2D uv1, out GeoPoint2D uv2, out GeoPoint p);
             SurfacePoint p1 = new SurfacePoint(p, uv1, uv2);
             ApproximatePosition(Position2, out uv1, out uv2, out p);
             SurfacePoint p2 = new SurfacePoint(p, uv1, uv2);
-            List<SurfacePoint> l1 = new List<SurfacePoint>();
-            List<SurfacePoint> l2 = new List<SurfacePoint>();
-            int i1, i2;
-            if (Position1 < Position2)
+            List<SurfacePoint> l1 = new List<SurfacePoint> { p1 };
+            List<SurfacePoint> l2 = new List<SurfacePoint> { p2 };
+            // the last base point of a closed curve is the first one again, so it is not used here
+            for (int i = 0; i < basePoints.Length - 1; i++)
             {
-                i1 = (int)Math.Ceiling(Position1 * (basePoints.Length - 1));
-                i2 = (int)Math.Ceiling(Position2 * (basePoints.Length - 1));
+                if (positions[i] > Position1 + 1e-3 && positions[i] < Position2 - 1e-3) l1.Add(basePoints[i]);
             }
-            else
+            for (int i = 0; i < basePoints.Length - 1; i++)
             {
-                i2 = (int)Math.Ceiling(Position1 * (basePoints.Length - 1));
-                i1 = (int)Math.Ceiling(Position2 * (basePoints.Length - 1));
+                if (positions[i] > Position2 + 1e-3) l2.Add(basePoints[i]);
             }
-            for (int i = i1; i < i2; ++i)
+            for (int i = 0; i < basePoints.Length - 1; i++)
             {
-                if (!Precision.IsEqual(basePoints[i].p3d, p1.p3d) && !Precision.IsEqual(basePoints[i].p3d, p2.p3d)) l1.Add(basePoints[i]);
+                if (positions[i] < Position1 - 1e-3) l2.Add(basePoints[i]);
             }
-            for (int i = i2; i < basePoints.Length; ++i)
-            {
-                if (!Precision.IsEqual(basePoints[i].p3d, p1.p3d) && !Precision.IsEqual(basePoints[i].p3d, p2.p3d)) l2.Add(basePoints[i]);
-            }
-            for (int i = 1; i < i1; ++i) // hier ist ja geschlossen, also ist der erste und der letzte Basepoint identisch
-            {
-                if (!Precision.IsEqual(basePoints[i].p3d, p1.p3d) && !Precision.IsEqual(basePoints[i].p3d, p2.p3d)) l2.Add(basePoints[i]);
-            }
-            if (Position1 < Position2)
-            {
-                l1.Insert(0, p1);
                 l1.Add(p2);
-                l2.Insert(0, p2);
                 l2.Add(p1);
-            }
-            else
-            {
-                l1.Insert(0, p2);
-                l1.Add(p1);
-                l2.Insert(0, p1);
-                l2.Add(p2);
-            }
-            InterpolatedDualSurfaceCurve dsc1 = new InterpolatedDualSurfaceCurve(surface1.Clone(), surface2.Clone(), l1.ToArray());
-            InterpolatedDualSurfaceCurve dsc2 = new InterpolatedDualSurfaceCurve(surface1.Clone(), surface2.Clone(), l2.ToArray());
+            InterpolatedDualSurfaceCurve dsc1 = new InterpolatedDualSurfaceCurve(surface1.Clone(), surface2.Clone(), l1.ToArray(), isTangential);
+            InterpolatedDualSurfaceCurve dsc2 = new InterpolatedDualSurfaceCurve(surface1.Clone(), surface2.Clone(), l2.ToArray(), isTangential);
             return new ICurve[] { dsc1, dsc2 };
         }
         /// <inheritdoc/>
@@ -2705,14 +1696,158 @@ namespace CADability
         /// <inheritdoc/>
         public override void Reverse()
         {
+            DualSurfaceCurveDiagnostics.Count("IDSC.Reverse");
             Array.Reverse(basePoints);
-            forwardOriented = !forwardOriented;
+            // The approximating spline is reversed instead of being recalculated: position p becomes 1-p, which is also
+            // what the chord fractions of the reversed base points give. It is shared with clones of this curve and
+            // never modified in place, so a reversed copy is made.
+            BSpline reversed = approxBSpline?.Clone() as BSpline;
+            if (reversed != null) (reversed as ICurve).Reverse();
+            KeyValuePair<double, SurfacePoint>[] calculated;
+            lock (hashedPositions) calculated = hashedPositions.ToArray();
             InvalidateSecondaryData();
+            approxBSpline = reversed;
+            if (reversed != null)
+            {
+                lock (hashedPositions)
+                {
+                    foreach (KeyValuePair<double, SurfacePoint> kv in calculated) hashedPositions[1.0 - kv.Key] = kv.Value;
+                }
+            }
+        }
+        /// <summary>
+        /// Joins pieces of intersection curves of the same two surfaces, which meet at their end points, to as few curves
+        /// as possible. The orientation of the pieces is arbitrary, a piece is reversed when necessary. A chain, which
+        /// returns to its start point, gives a closed curve, otherwise an open curve results. The base points of the
+        /// pieces are concatenated, the joining point is used only once, and then thinned out (see <see cref="ThinOut"/>).
+        /// <para>
+        /// The pieces are only joined, when all of them lie on the same two surfaces (the same objects in the same order)
+        /// and have the same tangential state. Otherwise or when nothing can be joined, <paramref name="pieces"/> is
+        /// returned unchanged.
+        /// </para>
+        /// </summary>
+        /// <param name="pieces">the curve pieces, they are not modified</param>
+        /// <param name="tolerance">maximum distance of two end points that are considered to be the same point</param>
+        /// <returns>the joined curves</returns>
+        internal static InterpolatedDualSurfaceCurve[] Join(InterpolatedDualSurfaceCurve[] pieces, double tolerance)
+        {
+            if (pieces.Length < 2) return pieces;
+            ISurface s1 = pieces[0].surface1, s2 = pieces[0].surface2;
+            bool tangential = pieces[0].isTangential;
+            for (int i = 1; i < pieces.Length; i++)
+            {
+                if (pieces[i].surface1 != s1 || pieces[i].surface2 != s2 || pieces[i].isTangential != tangential) return pieces;
+            }
+            // the base points of the pieces, which have not been used yet, with the index of their piece
+            List<(SurfacePoint[] points, int index)> open = new List<(SurfacePoint[], int)>(pieces.Length);
+            for (int i = 0; i < pieces.Length; i++) open.Add(((SurfacePoint[])pieces[i].basePoints.Clone(), i));
+            List<InterpolatedDualSurfaceCurve> res = new List<InterpolatedDualSurfaceCurve>();
+            bool joinedAny = false;
+            while (open.Count > 0)
+            {
+                int startIndex = open[open.Count - 1].index;
+                List<SurfacePoint> chain = new List<SurfacePoint>(open[open.Count - 1].points);
+                open.RemoveAt(open.Count - 1);
+                int numPieces = 1;
+                // extend the chain at its end, then reverse it and extend at the other end
+                for (int side = 0; side < 2; side++)
+                {
+                    while (open.Count > 0 && (chain[0].p3d | chain[chain.Count - 1].p3d) > tolerance)
+                    {
+                        GeoPoint end = chain[chain.Count - 1].p3d;
+                        int best = -1;
+                        bool reverse = false;
+                        double minDist = tolerance;
+                        for (int i = 0; i < open.Count; i++)
+                        {
+                            SurfacePoint[] candidate = open[i].points;
+                            double ds = end | candidate[0].p3d;
+                            double de = end | candidate[candidate.Length - 1].p3d;
+                            if (ds <= minDist) { minDist = ds; best = i; reverse = false; }
+                            if (de < minDist) { minDist = de; best = i; reverse = true; }
+                        }
+                        if (best < 0) break; // the chain ends here
+                        SurfacePoint[] toAppend = open[best].points;
+                        open.RemoveAt(best);
+                        if (reverse) Array.Reverse(toAppend);
+                        // the first point of toAppend is the last point of the chain
+                        for (int i = 1; i < toAppend.Length; i++)
+                        {
+                            SurfacePoint sp = toAppend[i];
+                            sp.FixAgainstNeighbour(chain[chain.Count - 1], s1, s2); // continuous uv values on periodic surfaces
+                            chain.Add(sp);
+                        }
+                        ++numPieces;
+                    }
+                    if ((chain[0].p3d | chain[chain.Count - 1].p3d) <= tolerance) break; // closed, no need to look at the other end
+                    if (side == 0) chain.Reverse();
+                }
+                if (numPieces == 1)
+                {   // nothing to join with: keep the original piece
+                    res.Add(pieces[startIndex]);
+                    continue;
+                }
+                joinedAny = true;
+                if ((chain[0].p3d | chain[chain.Count - 1].p3d) <= tolerance)
+                {   // closed: the last point is exactly the first point (in the period next to its predecessor)
+                    SurfacePoint last = chain[0];
+                    last.FixAgainstNeighbour(chain[chain.Count - 2], s1, s2);
+                    chain[chain.Count - 1] = last;
+                }
+                res.Add(new InterpolatedDualSurfaceCurve(s1, s2, ThinOut(chain, thinOutMaxTurn).ToArray(), tangential));
+            }
+            return joinedAny ? res.ToArray() : pieces;
+        }
+        /// <summary>
+        /// The maximum angle by which the tangent of the curve may turn between two neighbouring base points, which
+        /// remain after <see cref="ThinOut"/>.
+        /// </summary>
+        internal const double thinOutMaxTurn = Math.PI / 18.0; // 10 degrees
+        /// <summary>
+        /// Reduces a dense sequence of points of an intersection curve (e.g. from marching) to the base points needed for
+        /// an <see cref="InterpolatedDualSurfaceCurve"/>: the base points only guide the calculation of the curve points,
+        /// which are always computed exactly on both surfaces, so they need not be dense. A point is kept, when the
+        /// tangent of the curve turns by more than <paramref name="maxTurn"/> between the last kept point and the next one.
+        /// The tangents are estimated from the neighbouring points, so the input must be dense. The first and the last
+        /// point are always kept, and at least one inner point remains.
+        /// </summary>
+        internal static List<SurfacePoint> ThinOut(IList<SurfacePoint> points, double maxTurn)
+        {
+            int n = points.Count;
+            if (n <= 3) return new List<SurfacePoint>(points);
+            GeoVector[] tangent = new GeoVector[n];
+            for (int i = 0; i < n; i++)
+            {
+                GeoVector t = points[Math.Min(i + 1, n - 1)].p3d - points[Math.Max(i - 1, 0)].p3d;
+                tangent[i] = t.Length > 0.0 ? t.Normalized : GeoVector.NullVector;
+            }
+            double cosMax = Math.Cos(maxTurn);
+            List<SurfacePoint> res = new List<SurfacePoint> { points[0] };
+            int kept = 0;
+            for (int j = 1; j < n - 1; j++)
+            {
+                GeoVector chord = points[j + 1].p3d - points[kept].p3d;
+                bool turnsTooMuch = !tangent[kept].IsNullVector() && !tangent[j + 1].IsNullVector() && tangent[kept] * tangent[j + 1] < cosMax;
+                // the chord to the next point must still follow the tangent at the last kept point
+                if (!turnsTooMuch && !tangent[kept].IsNullVector() && chord.Length > 0.0) turnsTooMuch = chord.Normalized * tangent[kept] < cosMax;
+                if (turnsTooMuch)
+                {   // the next point is too far around the bend: j is the last point we can go to
+                    res.Add(points[j]);
+                    kept = j;
+                }
+            }
+            if (res.Count == 1) res.Add(points[n / 2]); // keep at least one inner point
+            res.Add(points[n - 1]);
+            return res;
         }
         /// <inheritdoc/>
         public override void Trim(double StartPos, double EndPos)
         {
-            // if (StartPos <= 0 && EndPos >= 1) return; ; // nichts zu tun
+            if (StartPos <= Precision.eps && EndPos >= 1 - Precision.eps) return; // trim from start to end, nothing to do
+            DualSurfaceCurveDiagnostics.Count("IDSC.Trim");
+            // the positions are positions on the approximating spline. Without it (e.g. right after Reverse, which discards
+            // it) ApproximatePosition would interpret them as indices of the base points and find other points
+            _ = ApproxBSpline;
             List<SurfacePoint> spl = new List<SurfacePoint>();
             GeoPoint2D uv1, uv2;
             GeoPoint p;
@@ -2723,12 +1858,14 @@ namespace CADability
                 for (int i = 0; i < basePoints.Length; ++i)
                 {
                     double pos = (double)i / (double)(basePoints.Length - 1);
+                    pos = PositionOf(basePoints[i].p3d);
                     // keine fast identischen Punkte zufügen, die führen zu Nullvektoren in der Differenz
                     if (pos > StartPos + 1e-3) spl.Add(basePoints[i]);
                 }
                 for (int i = 1; i < basePoints.Length; ++i)
                 {
                     double pos = (double)i / (double)(basePoints.Length - 1);
+                    pos = PositionOf(basePoints[i].p3d);
                     // keine fast identischen Punkte zufügen, die führen zu Nullvektoren in der Differenz
                     if (pos < EndPos - 1e-3) spl.Add(basePoints[i]);
                     else break;
@@ -2739,6 +1876,7 @@ namespace CADability
                 for (int i = 0; i < basePoints.Length; ++i)
                 {
                     double pos = (double)i / (double)(basePoints.Length - 1);
+                    pos = PositionOf(basePoints[i].p3d);
                     // keine fast identischen Punkte zufügen, die führen zu Nullvektoren in der Differenz
                     if (pos > StartPos + 1e-3 && pos < EndPos - 1e-3) spl.Add(basePoints[i]);
                 }
@@ -2753,30 +1891,53 @@ namespace CADability
             spl.Add(new SurfacePoint(p, uv1, uv2));
             basePoints = spl.ToArray();
             InvalidateSecondaryData();
+            BSpline init = ApproxBSpline;
         }
         /// <inheritdoc/>
         public override IGeoObject Clone()
         {
-            // BRepIntersection createNewEdges erwartet, dass die surfaces erhalten bleiben, also nicht gecloned werden
-            // wenn das von anderer Seite anders erwartet wird, dann muss eine methode zum Austausch der Surfaces gemacht werden
-#if DEBUG
-            CheckSurfaceParameters();
-#endif
-            SurfacePoint[] spnts = new SurfacePoint[basePoints.Length];
-            for (int i = 0; i < basePoints.Length; i++)
-            {   // we need a deep copy, independant surface points
-                spnts[i] = new SurfacePoint(basePoints[i].p3d, basePoints[i].psurface1, basePoints[i].psurface2);
+            return new InterpolatedDualSurfaceCurve(this);
             }
-            return new InterpolatedDualSurfaceCurve(surface1.Clone(), surface2.Clone(), spnts, forwardOriented, approxPolynom); // Clone introduced because of independant surfaces for BRep operations
-            // return new InterpolatedDualSurfaceCurve(surface1.Clone(), surface2.Clone(), basePoints.Clone() as SurfacePoint[], forwardOriented);
+        /// <summary>
+        /// A clone which shares nothing with this curve that changes while it is used, so that it can be used on another
+        /// thread. <see cref="Clone"/> keeps the approximating spline of the original, whose caches (e.g. its TetraederHull)
+        /// are filled on demand; here it is cloned as well. The surfaces are cloned in both cases.
+        /// </summary>
+        internal InterpolatedDualSurfaceCurve CloneUnshared()
+        {
+            InterpolatedDualSurfaceCurve res = new InterpolatedDualSurfaceCurve(this);
+            if (approxBSpline != null) res.approxBSpline = approxBSpline.Clone() as BSpline;
+            return res;
+        }
+        /// <summary>
+        /// The copy <see cref="Clone"/> makes: the same base points and flag, and the same approximating
+        /// spline, which is never modified in place, only replaced. The surfaces are cloned, because BRep operations
+        /// need independent surfaces.
+        /// <para>
+        /// Clone used to rebuild the curve with the constructor, which refined the inner base points again, filled
+        /// them up to nine and removed close ones. So a clone was a slightly different curve than its original, and
+        /// most constructions of this class are clones.
+        /// </para>
+        /// </summary>
+        private InterpolatedDualSurfaceCurve(InterpolatedDualSurfaceCurve toCopy)
+            : this()
+        {
+            DualSurfaceCurveDiagnostics.ConstructionProbe probe = DualSurfaceCurveDiagnostics.BeginConstruction();
+            surface1 = toCopy.surface1.Clone();
+            surface2 = toCopy.surface2.Clone();
+            basePoints = toCopy.basePoints.Clone() as SurfacePoint[];
+            isTangential = toCopy.isTangential;
+            approxBSpline = toCopy.approxBSpline;
+            DualSurfaceCurveDiagnostics.EndConstruction(probe, surface1, surface2, basePoints, isTangential);
         }
         internal void SetSurfaces(ISurface surface1, ISurface surface2, bool swapped)
         {
+            DualSurfaceCurveDiagnostics.Count("IDSC.SetSurfaces");
 #if DEBUG
             bool ok = swapped == surface1.SameGeometry(BoundingRect.UnitBoundingRect, this.surface2, BoundingRect.UnitBoundingRect, 1e-6, out ModOp2D dumy);
 #endif
-            bool ok1 = surface1.SameGeometry(BoundingRect.UnitBoundingRect, this.surface1, BoundingRect.UnitBoundingRect, Precision.eps, out ModOp2D dumy1);
-            bool ok2 = surface2.SameGeometry(BoundingRect.UnitBoundingRect, this.surface2, BoundingRect.UnitBoundingRect, Precision.eps, out ModOp2D dumy2);
+            bool ok1 = SameSurface(surface1, this.surface1);
+            bool ok2 = SameSurface(surface2, this.surface2);
             if (ok1 && ok2)
             {
                 this.surface1 = surface1;
@@ -2785,15 +1946,14 @@ namespace CADability
             }
             else
             {
-                ok1 = surface1.SameGeometry(BoundingRect.UnitBoundingRect, this.surface2, BoundingRect.UnitBoundingRect, Precision.eps, out dumy1);
-                ok2 = surface2.SameGeometry(BoundingRect.UnitBoundingRect, this.surface1, BoundingRect.UnitBoundingRect, Precision.eps, out dumy2);
+                ok1 = SameSurface(surface1, this.surface2);
+                ok2 = SameSurface(surface2, this.surface1);
                 if (ok1 && ok2)
                 {
                     this.surface1 = surface1;
                     this.surface2 = surface2;
                     // if (swapped)
                     {
-                        forwardOriented = !forwardOriented; // falls die surfaces getauscht wurden
                         if (basePoints != null)
                         {
                             for (int i = 0; i < basePoints.Length; i++)
@@ -2810,7 +1970,78 @@ namespace CADability
                 else throw new ApplicationException("Wrong surfaces in InterpolatedDualSurfaceCurve.SetSurfaces");
             }
         }
-        /// <inheritdoc/>
+        /// <summary>
+        /// Whether the two surfaces are geometrically the same, as <see cref="ISurface.SameGeometry"/> tells it, for
+        /// <see cref="SetSurfaces"/>, which is called for every edge of every cloned face and does not need the mapping
+        /// between the uv systems: for two RuledSurfaces that mapping is the expensive part.
+        /// </summary>
+        private static bool SameSurface(ISurface a, ISurface b)
+        {
+            if (a is RuledSurface ra && b is RuledSurface rb && a.GetType() == typeof(RuledSurface)) return ra.SameCurves(rb, Precision.eps);
+            return a.SameGeometry(BoundingRect.UnitBoundingRect, b, BoundingRect.UnitBoundingRect, Precision.eps, out ModOp2D _);
+        }
+        /// <summary>
+        /// A curve with the provided surfaces, base points and approximating spline, which are used as they are (not
+        /// cloned and not recalculated), and the tangential state of this curve.
+        /// </summary>
+        private InterpolatedDualSurfaceCurve SharingCopy(ISurface surface1, ISurface surface2, SurfacePoint[] basePoints, BSpline approxBSpline)
+        {
+            InterpolatedDualSurfaceCurve res = new InterpolatedDualSurfaceCurve();
+            res.surface1 = surface1;
+            res.surface2 = surface2;
+            res.basePoints = basePoints;
+            res.isTangential = isTangential;
+            res.approxBSpline = approxBSpline;
+            return res;
+        }
+        /// <summary>
+        /// This curve on <paramref name="newSurface1"/> and <paramref name="newSurface2"/>, which are geometrically the two
+        /// surfaces of this curve, but one or both of them may have been reparametrized by <paramref name="m"/> (as
+        /// <see cref="ISurface.ReverseOrientation"/> does), possibly in place. The curve in space does not change, so the
+        /// base points and the approximating spline are kept, and the uv values of the base points are converted: from
+        /// either surface of this curve, with or without <paramref name="m"/>, whatever reproduces all base points on the
+        /// new surface. When nothing does, the curve is rebuilt from its base points with the constructor, which uses
+        /// <paramref name="bounds1"/> and <paramref name="bounds2"/>.
+        /// </summary>
+        internal InterpolatedDualSurfaceCurve OnSurfaces(ISurface newSurface1, BoundingRect bounds1, ISurface newSurface2, BoundingRect bounds2, ModOp2D m, bool isTangential)
+        {
+            if (approxBSpline != null && basePoints.Length > 2
+                && TryUvOn(newSurface1, m, out GeoPoint2D[] uv1) && TryUvOn(newSurface2, m, out GeoPoint2D[] uv2))
+            {
+                SurfacePoint[] sp = new SurfacePoint[basePoints.Length];
+                for (int i = 0; i < sp.Length; i++) sp[i] = new SurfacePoint(basePoints[i].p3d, uv1[i], uv2[i]);
+                InterpolatedDualSurfaceCurve res = SharingCopy(newSurface1, newSurface2, sp, approxBSpline);
+                res.isTangential = isTangential;
+                res.AnchorBasePoints(); // into the periods where PositionOf puts them, as the constructor does
+                DualSurfaceCurveDiagnostics.Count("IDSC.OnSurfaces kept the spline");
+                return res;
+            }
+            DualSurfaceCurveDiagnostics.Count("IDSC.OnSurfaces rebuilt");
+            return new InterpolatedDualSurfaceCurve(newSurface1, bounds1, newSurface2, bounds2, new List<GeoPoint>(BasePoints), null, null, isTangential);
+        }
+        /// <summary>
+        /// The uv values of the base points on <paramref name="surface"/>: those stored for the first or for the second
+        /// surface, unchanged or converted by <paramref name="m"/>, the first of these candidates which puts every base
+        /// point onto <paramref name="surface"/>.
+        /// </summary>
+        private bool TryUvOn(ISurface surface, ModOp2D m, out GeoPoint2D[] uv)
+        {
+            double tolerance = 100 * Precision.eps;
+            uv = new GeoPoint2D[basePoints.Length];
+            for (int candidate = 0; candidate < 4; candidate++)
+            {
+                bool onSurface1 = candidate < 2, convert = (candidate & 1) == 1;
+                bool fits = true;
+                for (int i = 0; i < basePoints.Length && fits; i++)
+                {
+                    GeoPoint2D stored = onSurface1 ? basePoints[i].psurface1 : basePoints[i].psurface2;
+                    uv[i] = convert ? m * stored : stored;
+                    fits = (surface.PointAt(uv[i]) | basePoints[i].p3d) <= tolerance;
+                }
+                if (fits) return true;
+            }
+            return false;
+        }
         public override ICurve CloneModified(ModOp m)
         {
             SurfacePoint[] sp = basePoints.Clone() as SurfacePoint[];
@@ -2818,7 +2049,16 @@ namespace CADability
             {
                 sp[i].p3d = m * sp[i].p3d;
             }
-            InterpolatedDualSurfaceCurve ipdsc = new InterpolatedDualSurfaceCurve(surface1.GetModified(m), surface2.GetModified(m), sp, forwardOriented);
+            if (approxBSpline != null && m.IsIsogonal)
+            {   // an angle preserving modification maps the approximating spline to an approximation of the modified curve
+                // with the same parametrization (and normal planes), so it need not be recalculated
+                BSpline modified = approxBSpline.Clone() as BSpline;
+                modified.Modify(m);
+                InterpolatedDualSurfaceCurve res = SharingCopy(surface1.GetModified(m), surface2.GetModified(m), sp, modified);
+                res.AnchorBasePoints();
+                return res;
+            }
+            InterpolatedDualSurfaceCurve ipdsc = new InterpolatedDualSurfaceCurve(surface1.GetModified(m), surface2.GetModified(m), sp, IsTangential);
             return ipdsc;
         }
         /// <inheritdoc/>
@@ -2835,7 +2075,6 @@ namespace CADability
             if (isLinear) return PlanarState.UnderDetermined;
             if (maxDist < Precision.eps) return PlanarState.Planar;
             return PlanarState.NonPlanar;
-            throw new Exception("The method or operation is not implemented.");
         }
         /// <inheritdoc/>
         public override Plane GetPlane()
@@ -2928,6 +2167,26 @@ namespace CADability
                 return CurveOnSurface2;
             }
         }
+
+        public bool IsTangential => isTangential;
+
+        /// <summary>
+        /// True when the two surfaces clearly intersect at every inner base point, i.e. the curve is certainly no
+        /// tangential intersection. The end points are not considered, a curve may end where the surfaces touch.
+        /// </summary>
+        private bool IsTransversalAtAllInnerPoints()
+        {
+            if (basePoints.Length < 3) return false;
+            for (int i = 1; i < basePoints.Length - 1; i++)
+            {
+                GeoVector n1 = surface1.GetNormal(basePoints[i].psurface1);
+                GeoVector n2 = surface2.GetNormal(basePoints[i].psurface2);
+                if (n1.IsNullVector() || n2.IsNullVector()) return false;
+                if ((n1.Normalized ^ n2.Normalized).Length < 1e-2) return false;
+            }
+            return true;
+        }
+
         ICurve2D IDualSurfaceCurve.GetCurveOnSurface(ISurface onThisSurface)
         {
             if (onThisSurface == surface1) return CurveOnSurface1;
@@ -2937,37 +2196,20 @@ namespace CADability
 
         void IDualSurfaceCurve.SwapSurfaces()
         {
-            ISurface tmp = surface1;
-            surface1 = surface2;
-            surface2 = tmp;
+            DualSurfaceCurveDiagnostics.Count("IDSC.SwapSurfaces");
+            (surface1, surface2) = (surface2, surface1);
             for (int i = 0; i < basePoints.Length; i++)
             {
                 GeoPoint2D t = basePoints[i].psurface1;
                 basePoints[i].psurface1 = basePoints[i].psurface2;
                 basePoints[i].psurface2 = t;
             }
-            forwardOriented = !forwardOriented;
             InvalidateSecondaryData();
-            //ICurve2D tc = CurveOnSurface1;
-            //CurveOnSurface1 ... werden ja jedesmal neu berechnet. oder
         }
 
         /// <inheritdoc/>
         public override ICurve Approximate(bool linesOnly, double maxError)
         {
-#if DEBUG
-            if (maxError < 0)
-            {
-                // nur zum Polynomfunktionen Debuggen!
-                double[] knots = new double[basePoints.Length];
-                for (int i = 0; i < basePoints.Length; i++)
-                {
-                    knots[i] = (double)i / (basePoints.Length - 1);
-                }
-                ExplicitPCurve3D dbg = ExplicitPCurve3D.FromCurve(this, knots, 3, true);
-                return null;
-            }
-#endif
             if (linesOnly)
             {
                 return Curves.ApproximateLinear(this, maxError);
@@ -2993,10 +2235,13 @@ namespace CADability
         {
             if ((StartPoint | other.StartPoint) < precision && (EndPoint | other.EndPoint) < precision)
             {
-                // gleiche Richtung
+                // same direction
                 for (double par = 0.25; par < 1.0; par += 0.25)
                 {
-                    if ((PointAt(par) | other.PointAt(par)) > precision) return false;
+                    if ((PointAt(par) | other.PointAt(par)) > precision)
+                    {   // the curves may run with different "speed", so we need to test the distance (which is more expensive)
+                        if (other.DistanceTo(PointAt(par))>precision) return false;
+                    }
                 }
                 return true;
             }
@@ -3004,7 +2249,10 @@ namespace CADability
             {
                 for (double par = 0.25; par < 1.0; par += 0.25)
                 {
-                    if ((PointAt(par) | other.PointAt(1 - par)) > precision) return false;
+                    if ((PointAt(par) | other.PointAt(1 - par)) > precision) 
+                    {   // the curves may run with different "speed", so we need to test the distance (which is more expensive)
+                        if (other.DistanceTo(PointAt(par)) > precision) return false;
+                    }
                 }
                 return true;
             }
@@ -3028,20 +2276,33 @@ namespace CADability
             surface1 = info.GetValue("Surface1", typeof(ISurface)) as ISurface;
             surface2 = info.GetValue("Surface2", typeof(ISurface)) as ISurface;
             basePoints = info.GetValue("BasePoints", typeof(SurfacePoint[])) as SurfacePoint[];
-            hashedPositions = new Dictionary<double, SurfacePoint>();
-            try
-            {
-                forwardOriented = (bool)info.GetValue("ForwardOriented", typeof(bool));
-            }
-            catch (SerializationException)
-            {
-                forwardOriented = true; // fehlte früher mit subtilen Folgen
-            }
+            hashedPositions = new SortedList<double, SurfacePoint>();
+            // "ForwardOriented" is no longer read, see ForwardOrientedForOlderVersions
         }
 
-        internal void SurfacesSwapped()
+        /// <summary>
+        /// Older versions stored whether n1 x n2 runs along the curve ("ForwardOriented") and need it to read a file.
+        /// The curve no longer keeps it: <see cref="StartDirection"/> and <see cref="EndDirection"/> take the sign from
+        /// the approximating spline. So it is computed here the way those versions computed it, at an inner base point,
+        /// because the surfaces may touch at the ends. Only surface normals are used, no spline is built while writing.
+        /// </summary>
+        /// <summary>
+        /// Older versions read "Bounds1" and "Bounds2" and put the uv values into their periods with them. The curve has
+        /// no bounds any more, it writes what those versions took when there were none: the domain of the surface, and
+        /// where it has none, the extent of the uv values of the base points.
+        /// </summary>
+        private BoundingRect BoundsForOlderVersions(bool onSurface1)
         {
-            forwardOriented = !forwardOriented;
+            ISurface surface = onSurface1 ? surface1 : surface2;
+            if (surface is ISurfaceImpl simpl && simpl.HasDomain) return simpl.Domain;
+            return GetBoundingRect(onSurface1);
+        }
+        private bool ForwardOrientedForOlderVersions()
+        {
+            int n = Math.Min(basePoints.Length / 2, basePoints.Length - 2);
+            GeoVector v = surface1.GetNormal(basePoints[n].psurface1) ^ surface2.GetNormal(basePoints[n].psurface2);
+            GeoVector chord = n == 0 ? basePoints[1].p3d - basePoints[0].p3d : basePoints[n + 1].p3d - basePoints[n - 1].p3d;
+            return v * chord >= 0.0;
         }
 
         /// <summary>
@@ -3056,10 +2317,7 @@ namespace CADability
             info.AddValue("Surface1", surface1);
             info.AddValue("Surface2", surface2);
             info.AddValue("BasePoints", basePoints);
-            info.AddValue("ForwardOriented", forwardOriented);
-#if DEBUG
-            CheckSurfaceParameters();
-#endif
+            info.AddValue("ForwardOriented", ForwardOrientedForOlderVersions());
         }
         /// <inheritdoc/>
         public override void GetObjectData(IJsonWriteData data)
@@ -3068,7 +2326,10 @@ namespace CADability
             data.AddProperty("Surface1", surface1);
             data.AddProperty("Surface2", surface2);
             data.AddProperty("BasePoints", basePoints);
-            data.AddProperty("ForwardOriented", forwardOriented);
+            data.AddProperty("ForwardOriented", ForwardOrientedForOlderVersions());
+            data.AddProperty("IsTangential", isTangential);
+            data.AddProperty("Bounds1", BoundsForOlderVersions(true));
+            data.AddProperty("Bounds2", BoundsForOlderVersions(false));
         }
 
         /// <inheritdoc/>
@@ -3078,63 +2339,68 @@ namespace CADability
             surface1 = data.GetPropertyOrDefault<ISurface>("Surface1");
             surface2 = data.GetPropertyOrDefault<ISurface>("Surface2");
             basePoints = data.GetPropertyOrDefault<SurfacePoint[]>("BasePoints");
-            forwardOriented = (bool)data.GetProperty("ForwardOriented");
+            // "ForwardOriented" is no longer read, see ForwardOrientedForOlderVersions
+            if (data.Version >= 1)
+            {
+                isTangential = data.GetPropertyOrDefault<bool>("IsTangential");
+                // "Bounds1" and "Bounds2" are no longer read, see BoundsForOlderVersions
+            }
             data.RegisterForSerializationDoneCallback(this);
+        }
+        /// <summary>
+        /// A file may contain inner base points which are not on the surfaces, or whose uv values do not describe
+        /// them. UniteBug17 has such curves: they were written while CloneTrimmed handed a wrong isTangential, so their
+        /// points were computed by the solver for touching surfaces, which failed, and the unrefined points were
+        /// stored. Clone used to rebuild every curve and refined these points on the way. Clone copies now, so they
+        /// are refined here, once, when the file is read. The end points are left alone, they belong to vertices.
+        /// </summary>
+        private void RefineInconsistentInnerPoints()
+        {
+            BoundingCube ext = BoundingCube.EmptyBoundingCube;
+            for (int i = 0; i < basePoints.Length; i++) ext.MinMax(basePoints[i].p3d);
+            double tolerance = Math.Max(100 * Precision.eps, 1e-6 * ext.Size);
+            for (int i = 1; i < basePoints.Length - 1; i++)
+            {
+                if ((surface1.PointAt(basePoints[i].psurface1) | basePoints[i].p3d) <= tolerance
+                    && (surface2.PointAt(basePoints[i].psurface2) | basePoints[i].p3d) <= tolerance) continue;
+                DualSurfaceCurveDiagnostics.Count("IDSC read: an inner base point was not on the surfaces and is refined");
+                // without a spline the plane goes through the base point itself, perpendicular to the base polygon
+                approxBSpline = null;
+                ApproximatePosition((double)i / (basePoints.Length - 1), out GeoPoint2D uv1, out GeoPoint2D uv2, out basePoints[i].p3d);
+                basePoints[i].psurface1 = uv1;
+                basePoints[i].psurface2 = uv2;
+                hashedPositions.Clear();
+            }
         }
         void IJsonSerializeDone.SerializationDone(JsonSerialize jsonSerialize)
         {
-            if (surface1 is ISurfaceImpl simpl1)
+            if (jsonSerialize.GetTypeVersion(this.GetType()) < 1)
             {
-                if (simpl1.usedArea.IsEmpty() || simpl1.usedArea.IsInfinite)
+                // Parameter isTangential was introduced in version 1
+                // we have to determine it
+                isTangential = true;
+                for (int i = 1; i < basePoints.Length - 1; i++)
                 {
-                    BoundingRect ext = BoundingRect.EmptyBoundingRect;
-                    for (int i = 0; i < basePoints.Length; i++)
+                    GeoVector n1 = surface1.GetNormal(basePoints[i].psurface1).Normalized;
+                    GeoVector n2 = surface2.GetNormal(basePoints[i].psurface2).Normalized;
+                    if ((n1 ^ n2).Length > 1e-4)
                     {
-                        ext.MinMax(basePoints[i].psurface1);
+                        isTangential = false;
+                        break;
                     }
-                    simpl1.usedArea = ext;
                 }
             }
-            if (surface2 is ISurfaceImpl simpl2)
-            {
-                if (simpl2.usedArea.IsEmpty() || simpl2.usedArea.IsInfinite)
-                {
-                    BoundingRect ext = BoundingRect.EmptyBoundingRect;
-                    for (int i = 0; i < basePoints.Length; i++)
-                    {
-                        ext.MinMax(basePoints[i].psurface2);
-                    }
-                    simpl2.usedArea = ext;
-                }
-            }
-
-        }
-        void IDeserializationCallback.OnDeserialization(object sender)
-        {
-            if (surface1 is ISurfaceImpl simpl1)
-            {
-                if (simpl1.usedArea.IsEmpty() || simpl1.usedArea.IsInfinite)
-                {
-                    BoundingRect ext = BoundingRect.EmptyBoundingRect;
-                    for (int i = 0; i < basePoints.Length; i++)
-                    {
-                        ext.MinMax(basePoints[i].psurface1);
-                    }
-                    simpl1.usedArea = ext;
-                }
-            }
-            if (surface2 is ISurfaceImpl simpl2)
-            {
-                if (simpl2.usedArea.IsEmpty() || simpl2.usedArea.IsInfinite)
-                {
-                    BoundingRect ext = BoundingRect.EmptyBoundingRect;
-                    for (int i = 0; i < basePoints.Length; i++)
-                    {
-                        ext.MinMax(basePoints[i].psurface2);
-                    }
-                    simpl2.usedArea = ext;
-                }
-            }
+            jsonSerialize.InvokeSerializationDoneCallback(surface1);
+            jsonSerialize.InvokeSerializationDoneCallback(surface2);
+            // Files written while CloneTrimmed handed forwardOriented to the parameter isTangential may contain transversal
+            // curves marked as tangential. Their points would be computed with the solver for touching surfaces, which
+            // fails for them, so every point would silently remain unrefined.
+            if (isTangential && IsTransversalAtAllInnerPoints()) isTangential = false;
+            DualSurfaceCurveDiagnostics.ConstructionProbe probe = DualSurfaceCurveDiagnostics.BeginConstruction();
+            RefineInconsistentInnerPoints();
+            Init();
+            DualSurfaceCurveDiagnostics.EndConstruction(probe, surface1, surface2, basePoints, isTangential,
+                "JSON deserialization, type version " + jsonSerialize.GetTypeVersion(this.GetType()).ToString());
         }
 
         IDualSurfaceCurve[] IDualSurfaceCurve.Split(double v)
@@ -3155,6 +2421,14 @@ namespace CADability
             ApproximatePosition(u, out uv1, out uv2, out p);
             GeoVector v = surface1.GetNormal(uv1).Normalized + surface2.GetNormal(uv2).Normalized;
             return v;
+        }
+
+        void IDualSurfaceCurve.Trim(GeoPoint startPoint, GeoPoint endPoint)
+        {
+            if (Precision.IsEqual(startPoint, StartPoint) && Precision.IsEqual(endPoint, EndPoint)) return;
+            double posSp = PositionOf(startPoint);
+            double posEp = PositionOf(endPoint);
+            Trim(posSp, posEp);
         }
 
         #endregion

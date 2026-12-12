@@ -131,7 +131,7 @@ namespace CADability.GeoObject
         public override ISurface Clone()
         {
             SurfaceOfLinearExtrusion res = new SurfaceOfLinearExtrusion(basisCurve.Clone(), direction, curveStartParameter, curveEndParameter);
-            res.usedArea = usedArea;
+            res.domain = domain;
             return res;
         }
         /// <inheritdoc/>
@@ -170,7 +170,9 @@ namespace CADability.GeoObject
                     //    throw new ApplicationException("error in SurfaceOfLinearExtrusion.PositionOf");
                     //}
 #endif
-                    return new GeoPoint2D(curveStartParameter + u * (curveEndParameter - curveStartParameter), v);
+                    GeoPoint2D res = new GeoPoint2D(curveStartParameter + u * (curveEndParameter - curveStartParameter), v);
+                    if (!domain.IsEmpty()) SurfaceHelper.AdjustPeriodic(this, domain, ref res); // must be adjusted to domain
+                    return res;
                 }
             }
             Plane pl = new Plane(basisCurve.StartPoint, direction);
@@ -178,7 +180,9 @@ namespace CADability.GeoObject
             double uu = projected.PositionOf(pl.Project(p)); // assuming the projected curve and the basisCurve have the same parameter space (which is true for NURBS)
             GeoPoint start = basisCurve.PointAt(uu);
             double vv = Geometry.LinePar(start, direction, p);
-            return new GeoPoint2D(uu, vv);
+            GeoPoint2D uvres = new GeoPoint2D(uu, vv);
+            if (!domain.IsEmpty()) SurfaceHelper.AdjustPeriodic(this, domain, ref uvres); // must be adjusted to domain
+            return uvres;
             // GeoPoint2D res = base.PositionOf(p);
             // return res;
         }
@@ -240,7 +244,7 @@ namespace CADability.GeoObject
                 ICurve res = (curve2d as Curve2DAspect).Get3DCurve(this);
                 if (res != null) return res;
             }
-            if (Curve3dOfProjected<SurfaceOfLinearExtrusion>(curve2d) is ICurve onThisSurface) return onThisSurface;
+            if (Curve3dOfProjected(curve2d) is ICurve onThisSurface) return onThisSurface;
             if (curve2d is Line2D)
             {
                 Line2D l2d = curve2d as Line2D;
@@ -320,7 +324,7 @@ namespace CADability.GeoObject
         /// <inheritdoc/>
         public override void Modify(ModOp m)
         {
-            boxedSurfaceEx = null;
+            parallelepipedHull = null;
             basisCurve = basisCurve.CloneModified(m);
             direction = m * direction;
         }
@@ -329,7 +333,7 @@ namespace CADability.GeoObject
         {
             ISurface res = Clone();
             res.Modify(m);
-            (res as ISurfaceImpl).usedArea = usedArea;
+            (res as ISurfaceImpl).Domain = domain;
             return res;
         }
         /// <inheritdoc/>
@@ -387,7 +391,7 @@ namespace CADability.GeoObject
         /// <inheritdoc/>
         public override ModOp2D ReverseOrientation()
         {   // wir drehen einfach die Y-Richtung um
-            boxedSurfaceEx = null;
+            parallelepipedHull = null;
             direction = -direction;
             return new ModOp2D(1.0, 0.0, 0.0, 0.0, -1.0, 0.0);
         }
@@ -496,8 +500,8 @@ namespace CADability.GeoObject
                     sp[i] = new InterpolatedDualSurfaceCurve.SurfacePoint(p3d, new GeoPoint2D(pos, v), ips[0]);
                 }
             }
-            InterpolatedDualSurfaceCurve idsc = new InterpolatedDualSurfaceCurve(this, pl, sp, true);
-            return new IDualSurfaceCurve[] { idsc.ToDualSurfaceCurve() };
+            InterpolatedDualSurfaceCurve idsc = new InterpolatedDualSurfaceCurve(this, pl, sp, false);
+            return [idsc.ToDualSurfaceCurve()];
             //return base.GetPlaneIntersection(pl, umin, umax, vmin, vmax, precision);
         }
 

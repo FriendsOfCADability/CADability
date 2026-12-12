@@ -15,7 +15,7 @@ namespace CADability.GeoObject
     /// the offset surface is singular.
     /// </summary>
     [Serializable()]
-    public class OffsetSurface : ISurfaceImpl, ISerializable, IExportStep
+    public class OffsetSurface : ISurfaceImpl, ISerializable, IExportStep, IJsonSerialize
     {
         private ISurface baseSurface;
         private double offset;
@@ -25,8 +25,8 @@ namespace CADability.GeoObject
         /// </summary>
         /// <param name="baseSurface">the surface to offset; it is used as it is, not copied</param>
         /// <param name="offset">the distance along the normal of the base surface; negative values offset against the normal</param>
-        /// <param name="usedArea">the rectangle in parameter space that is actually used, if known; it helps methods that need to sample the surface</param>
-        public OffsetSurface(ISurface baseSurface, double offset, BoundingRect? usedArea = null) : base(usedArea)
+        /// <param name="domain">the rectangle in parameter space that is actually used, if known; it helps methods that need to sample the surface</param>
+        public OffsetSurface(ISurface baseSurface, double offset, BoundingRect? domain = null) : base(domain)
         {
             this.baseSurface = baseSurface;
             this.offset = offset;
@@ -53,103 +53,167 @@ namespace CADability.GeoObject
                 return offset;
             }
         }
+        /// <summary>
+        /// The iso curve of an <see cref="OffsetSurface"/>: the curve at a fixed u (or fixed v) parameter. The curve parameter
+        /// 0..1 runs linear from pstart to pend on the free surface parameter; pstart is greater than pend when the curve
+        /// is reversed. Point and derivative are taken from the offset surface itself, not from the iso curve of the base
+        /// surface: the latter is the curve this one is parallel to, but its points and its direction are different.
+        /// The offset surface is a copy of its own, which is never changed in place (see <see cref="Modify"/>): the surface
+        /// of a face is changed in place, e.g. <see cref="ReverseOrientation"/> of a ruled surface inverts u, and the
+        /// edges of the face keep their 3d curves. A curve sharing that surface would then describe a different curve.
+        /// </summary>
         [Serializable]
-        class FixedCurve : GeneralCurve, ISerializable
-        {   // serialisierbar machen!
-            ICurve fixedCurve;
-            bool fixedU;
-            // the offset surface, or the surface it became by a modification (see Modify)
+        class FixedCurve : GeneralCurve, ISerializable, IJsonSerialize
+        {
+            // the offset surface, or the surface it became by a modification which is not isogonal (see Modify), e.g. a NurbsSurface
             ISurface offsetSurface;
-            double param, pmin, pmax;
-            public FixedCurve(OffsetSurface offsetSurface, double param, double pmin, double pmax, bool fixedU)
-                : this(offsetSurface, fixedU ? offsetSurface.baseSurface.FixedU(param, pmin, pmax) : offsetSurface.baseSurface.FixedV(param, pmin, pmax), param, pmin, pmax, fixedU)
-            {
-            }
-            private FixedCurve(ISurface offsetSurface, ICurve fixedCurve, double param, double pmin, double pmax, bool fixedU)
+            bool fixedU; // true: u is fixed and the curve runs along v, false: v is fixed and the curve runs along u
+            double param; // the fixed parameter
+            double pstart, pend; // the free parameter at the start and at the end of the curve
+            public FixedCurve(ISurface offsetSurface, double param, double pstart, double pend, bool fixedU)
             {
                 this.fixedU = fixedU;
                 this.offsetSurface = offsetSurface;
-                this.fixedCurve = fixedCurve;
                 this.param = param;
-                this.pmin = pmin;
-                this.pmax = pmax;
+                this.pstart = pstart;
+                this.pend = pend;
+            }
+            private GeoPoint2D UvAt(double position)
+            {
+                double p = pstart + position * (pend - pstart);
+                if (fixedU) return new GeoPoint2D(param, p);
+                else return new GeoPoint2D(p, param);
             }
             protected override double[] GetBasePoints()
-            {
-                double[] res = fixedCurve.GetSavePositions();
-                return res;
+            {   // the iso curve of the base surface knows where its curvature changes (e.g. the knots of a spline),
+                // the offset curve changes at the same parameters. The base curve runs from the smaller to the greater
+                // parameter, linear in the free surface parameter like this curve.
+                double pmin = Math.Min(pstart, pend), pmax = Math.Max(pstart, pend);
+                List<double> res = new List<double>();
+                if (pmax > pmin)
+                {
+                    try
+                    {
+                        // the iso curve of the base surface, or of the surface itself after a modification which is not isogonal
+                        ISurface isoSource = offsetSurface is OffsetSurface os ? os.baseSurface : offsetSurface;
+                        ICurve baseCurve = fixedU ? isoSource.FixedU(param, pmin, pmax) : isoSource.FixedV(param, pmin, pmax);
+                        double[] sp = baseCurve?.GetSavePositions();
+                        if (sp != null)
+                        {
+                            foreach (double s in sp)
+                            {
+                                if (s > 0.0 && s < 1.0) res.Add(pstart < pend ? s : 1.0 - s);
+                            }
+                        }
+                    }
+                    catch (NotImplementedException) { }
+                    catch (ApplicationException) { }
+                }
+                res.Sort();
+                res.Insert(0, 0.0);
+                res.Add(1.0);
+                for (int i = res.Count - 2; i > 0; --i)
+                {   // keep 0 and 1, drop inner positions too close to their neighbour
+                    if (res[i] - res[i - 1] < 1e-3 || res[i + 1] - res[i] < 1e-3) res.RemoveAt(i);
+                }
+                while (res.Count < 5)
+                {   // refine the longest interval: start and end point alone are too few for the tetrahedron hull
+                    int longest = 0;
+                    for (int i = 1; i < res.Count - 1; i++) if (res[i + 1] - res[i] > res[longest + 1] - res[longest]) longest = i;
+                    res.Insert(longest + 1, (res[longest] + res[longest + 1]) / 2.0);
+                }
+                return res.ToArray();
             }
-
             public override GeoVector DirectionAt(double Position)
-            {
-                return fixedCurve.DirectionAt(Position);
-                // Das stimt nicht, mit Maxima berechnen, braucht sicherlich 2. Ableitung der Fläche
+            {   // d/dPosition of offsetSurface.PointAt(UvAt(Position)): the partial derivative of the offset surface
+                // in the free direction, scaled by the length of the parameter interval
+                GeoPoint2D uv = UvAt(Position);
+                if (fixedU) return (pend - pstart) * offsetSurface.VDirection(uv);
+                else return (pend - pstart) * offsetSurface.UDirection(uv);
             }
-
             public override GeoPoint PointAt(double Position)
             {
-                GeoPoint2D uv;
-                if (fixedU)
-                {
-                    uv = new GeoPoint2D(param, pmin + Position * (pmax - pmin));
-                }
-                else
-                {
-                    uv = new GeoPoint2D(pmin + Position * (pmax - pmin), param);
-                }
-                return offsetSurface.PointAt(uv);
+                return offsetSurface.PointAt(UvAt(Position));
             }
-
+            public override double Length
+            {
+                get
+                {   // integrate the speed, the TetraederHull estimate of GeneralCurve is too short
+                    if (pend == pstart) return 0.0;
+                    return ArcLength.FromSpeed(t => DirectionAt(t).Length, 0.0, 1.0, GetBasePoints());
+                }
+            }
             public override void Reverse()
             {
-                double tmp = pmin;
-                pmin = pmax;
-                pmax = tmp;
+                double tmp = pstart;
+                pstart = pend;
+                pend = tmp;
+                InvalidateSecondaryData();
             }
-
             public override ICurve[] Split(double Position)
             {
-                return fixedCurve.Split(Position);
+                if (Position <= 0.0 || Position >= 1.0) return new ICurve[] { Clone() as ICurve };
+                double p = pstart + Position * (pend - pstart);
+                return new ICurve[] { new FixedCurve(offsetSurface, param, pstart, p, fixedU), new FixedCurve(offsetSurface, param, p, pend, fixedU) };
             }
-
             public override void Trim(double StartPos, double EndPos)
             {
-                fixedCurve.Trim(StartPos, EndPos);
+                double p1 = pstart + StartPos * (pend - pstart);
+                double p2 = pstart + EndPos * (pend - pstart);
+                pstart = p1;
+                pend = p2;
+                InvalidateSecondaryData();
             }
-
             /// <inheritdoc/>
             public override void Modify(ModOp m)
             {   // The curve is defined by the surface. A face modifies its surface with GetModified, which returns a new surface,
                 // so the curve must modify its own reference to the surface in the same way, or it stays where it was.
+                // The surface is replaced, not changed in place: it may be shared with clones and pieces of this curve.
+                // A modification which is not isogonal turns the offset surface into an approximating NurbsSurface (#415).
                 offsetSurface = offsetSurface.GetModified(m);
-                fixedCurve.Modify(m); // only used for directions and positions
                 InvalidateSecondaryData();
             }
-
             /// <inheritdoc/>
             public override IGeoObject Clone()
             {
-                return new FixedCurve(offsetSurface, fixedCurve.Clone() as ICurve, param, pmin, pmax, fixedU);
+                return new FixedCurve(offsetSurface, param, pstart, pend, fixedU);
             }
-
             /// <inheritdoc/>
             public override void CopyGeometry(IGeoObject ToCopyFrom)
             {
-                throw new NotImplementedException();
+                FixedCurve other = ToCopyFrom as FixedCurve;
+                offsetSurface = other.offsetSurface;
+                fixedU = other.fixedU;
+                param = other.param;
+                pstart = other.pstart;
+                pend = other.pend;
+                InvalidateSecondaryData();
             }
-
+            /// <summary>
+            /// The free surface parameter of the point p, in the period closest to <paramref name="near"/>.
+            /// </summary>
+            private double FreeParameter(GeoPoint p, double near)
+            {
+                GeoPoint2D uv = offsetSurface.PositionOf(p);
+                double res = fixedU ? uv.y : uv.x;
+                bool periodic = fixedU ? offsetSurface.IsVPeriodic : offsetSurface.IsUPeriodic;
+                if (periodic)
+                {
+                    double period = fixedU ? offsetSurface.VPeriod : offsetSurface.UPeriod;
+                    if (period > 0.0) res += Math.Round((near - res) / period) * period;
+                }
+                return res;
+            }
             public override GeoPoint EndPoint
             {
                 get
                 {
                     return base.EndPoint;
                 }
-
                 set
                 {
-                    GeoPoint2D p = offsetSurface.PositionOf(value);
-                    if (fixedU) pmax = p.y;
-                    else pmax = p.x;
+                    pend = FreeParameter(value, pend);
+                    InvalidateSecondaryData();
                 }
             }
             public override GeoPoint StartPoint
@@ -158,33 +222,50 @@ namespace CADability.GeoObject
                 {
                     return base.StartPoint;
                 }
-
                 set
                 {
-                    GeoPoint2D p = offsetSurface.PositionOf(value);
-                    if (fixedU) pmin = p.y;
-                    else pmin = p.x;
+                    pstart = FreeParameter(value, pstart);
+                    InvalidateSecondaryData();
                 }
             }
 
             #region ISerializable Members
             protected FixedCurve(SerializationInfo info, StreamingContext context)
-            {
-                fixedCurve = info.GetValue("FixedCurve", typeof(ICurve)) as ICurve;
+            {   // older files also contain "FixedCurve", the iso curve of the base surface, which is no longer needed
                 fixedU = info.GetBoolean("FixedU");
                 offsetSurface = info.GetValue("OffsetSurface", typeof(ISurface)) as ISurface;
                 param = info.GetDouble("Param");
-                pmin = info.GetDouble("Pmin");
-                pmax = info.GetDouble("Pmax");
+                pstart = info.GetDouble("Pmin");
+                pend = info.GetDouble("Pmax");
             }
             void ISerializable.GetObjectData(SerializationInfo info, StreamingContext context)
             {
-                info.AddValue("FixedCurve", fixedCurve);
                 info.AddValue("FixedU", fixedU);
                 info.AddValue("OffsetSurface", offsetSurface);
                 info.AddValue("Param", param);
-                info.AddValue("Pmin", pmin);
-                info.AddValue("Pmax", pmax);
+                info.AddValue("Pmin", pstart);
+                info.AddValue("Pmax", pend);
+            }
+            #endregion
+            #region IJsonSerialize
+            protected FixedCurve() { } // for IJsonSerialize
+            public override void GetObjectData(IJsonWriteData data)
+            {
+                base.GetObjectData(data);
+                data.AddProperty("OffsetSurface", offsetSurface);
+                data.AddProperty("FixedU", fixedU);
+                data.AddProperty("Param", param);
+                data.AddProperty("PStart", pstart);
+                data.AddProperty("PEnd", pend);
+            }
+            public override void SetObjectData(IJsonReadData data)
+            {
+                base.SetObjectData(data);
+                offsetSurface = data.GetProperty<ISurface>("OffsetSurface");
+                fixedU = data.GetProperty<bool>("FixedU");
+                param = data.GetProperty<double>("Param");
+                pstart = data.GetProperty<double>("PStart");
+                pend = data.GetProperty<double>("PEnd");
             }
             #endregion
         }
@@ -195,7 +276,7 @@ namespace CADability.GeoObject
             base.GetNaturalBounds(out umin, out umax, out vmin, out vmax);
             if (umin == double.MinValue || vmin == double.MinValue)
             {
-                umin = this.umin; // diese Werte existieren immer (siehe Konstruktoren) Das Problem ist die BoxedSurface, die usedArea braucht
+                umin = this.umin; // diese Werte existieren immer (siehe Konstruktoren) Das Problem ist die BoxedSurface, die domain braucht
                 umax = this.umax;
                 vmin = this.vmin;
                 vmax = this.vmax;
@@ -235,11 +316,7 @@ namespace CADability.GeoObject
             GeoPoint loc;
             baseSurface.Derivation2At(uv, out loc, out du, out dv, out duu, out dvv, out duv);
             GeoVector crop;
-            //CndHlp3D.GeoVector3D dbg = Helper.UDirection(uv.ToCndHlp());
             crop = (dv ^ (du ^ dv));
-            //GeoVector dbg1 = -0.5 * offset * (duu * crop + (du * (dv ^ ((duu ^ dv) + (du ^ duv)))) + (du * (duv ^ (du ^ dv)))) / System.Math.Pow((du * crop), 1.5) * (du ^ dv);
-            //GeoVector dgb2 = (offset / System.Math.Pow((du * crop), 0.5)) * ((duu ^ dv) + (du ^ duv));
-            //GeoVector dgb4 = -0.5 * offset * (duu * crop + (du * (dv ^ ((duu ^ dv) + (du ^ duv)))) + (du * (duv ^ (du ^ dv)))) / System.Math.Pow((du * crop), 1.5) * (du ^ dv) + offset * ((duu ^ dv) + (du ^ duv)) / System.Math.Pow((du * crop), 0.5) + du;
             return -0.5 * offset * (duu * crop + (du * (dv ^ ((duu ^ dv) + (du ^ duv)))) + (du * (duv ^ (du ^ dv)))) / System.Math.Pow((du * crop), 1.5) * (du ^ dv) + offset * ((duu ^ dv) + (du ^ duv)) / System.Math.Pow((du * crop), 0.5) + du;
         }
         /// <inheritdoc/>
@@ -256,9 +333,7 @@ namespace CADability.GeoObject
             GeoVector du, dv, duu, dvv, duv;
             GeoPoint loc;
             baseSurface.Derivation2At(uv, out loc, out du, out dv, out duu, out dvv, out duv);
-            //CndHlp3D.GeoVector3D dbg = Helper.VDirection(uv.ToCndHlp());
             GeoVector crop = dv ^ (du ^ dv);
-            //GeoVector dbg1 = (-0.5 * offset * ((duv * crop) + (du * (dvv ^ (du ^ dv))) + (du * (dv ^ ((duv ^ dv) + (du ^ dvv))))) / System.Math.Pow(du * crop, 1.5) * (du ^ dv)) + (offset / System.Math.Pow(du * crop, 0.5) * ((duv ^ dv) + (du ^ dvv))) + dv;
             return (-0.5 * offset * ((duv * crop) + (du * (dvv ^ (du ^ dv))) + (du * (dv ^ ((duv ^ dv) + (du ^ dvv))))) / System.Math.Pow(du * crop, 1.5) * (du ^ dv)) + (offset / System.Math.Pow(du * crop, 0.5) * ((duv ^ dv) + (du ^ dvv))) + dv;
         }
         /// <inheritdoc/>
@@ -312,13 +387,13 @@ namespace CADability.GeoObject
             res.umax = umax;
             res.vmin = vmin;
             res.vmax = vmax;
-            res.usedArea = usedArea;
+            res.domain = domain;
             return res;
         }
         /// <inheritdoc/>
         public override void Modify(ModOp m)
         {   // genaugenommen geht eine Modifikation hier nicht, wird aber z.Z. nur zur Translation verwendet
-            boxedSurfaceEx = null;
+            parallelepipedHull = null;
             if (m.IsOrthogonal)
             {
                 baseSurface = baseSurface.GetModified(m);
@@ -338,7 +413,7 @@ namespace CADability.GeoObject
         /// <returns>the modified surface</returns>
         public override ISurface GetModified(ModOp m)
         {
-            if (m.IsIsogonal) return new OffsetSurface(baseSurface.GetModified(m), offset * m.Factor, usedArea);
+            if (m.IsIsogonal) return new OffsetSurface(baseSurface.GetModified(m), offset * m.Factor, domain);
             if (UsedBounds(out BoundingRect bounds))
             {   // the approximation is modified, so its deviation is scaled by up to the largest stretch of m
                 double[,] a = m.Matrix;
@@ -350,16 +425,16 @@ namespace CADability.GeoObject
             }
             // without a finite part of the parameter space there is nothing to approximate: keep the result of the versions
             // before #415 for a scaling along perpendicular axes, which has the right shape only for a uniform scaling
-            if (HasPerpendicularAxes(m)) return new OffsetSurface(baseSurface.GetModified(m), offset * m.Factor, usedArea);
+            if (HasPerpendicularAxes(m)) return new OffsetSurface(baseSurface.GetModified(m), offset * m.Factor, domain);
             throw new NotImplementedException("Modify OffsetSurface without bounds with a non orthogonal matrix");
         }
         /// <summary>
-        /// The part of the parameter space in which this surface is used: <see cref="ISurfaceImpl.usedArea"/> or the natural
+        /// The part of the parameter space in which this surface is used: <see cref="ISurfaceImpl.Domain"/> or the natural
         /// bounds, if they are finite.
         /// </summary>
         private bool UsedBounds(out BoundingRect bounds)
         {
-            bounds = usedArea;
+            bounds = domain;
             if (IsFinite(bounds)) return true;
             GetNaturalBounds(out double umin, out double umax, out double vmin, out double vmax);
             bounds = new BoundingRect(umin, vmin, umax, vmax);
@@ -480,30 +555,12 @@ namespace CADability.GeoObject
         /// <inheritdoc/>
         public override ICurve FixedU(double u, double vmin, double vmax)
         {
-            if (vmin > vmax)
-            {
-                FixedCurve fc = new FixedCurve(this, u, vmax, vmin, true);
-                fc.Reverse();
-                return fc;
-            }
-            else
-            {
-                return new FixedCurve(this, u, vmin, vmax, true);
-            }
+            return new FixedCurve(Clone() as OffsetSurface, u, vmin, vmax, true); // vmin > vmax gives the reversed curve
         }
         /// <inheritdoc/>
         public override ICurve FixedV(double u, double umin, double umax)
         {
-            if (umin > umax)
-            {
-                FixedCurve fc = new FixedCurve(this, u, umax, umin, false);
-                fc.Reverse();
-                return fc;
-            }
-            else
-            {
-                return new FixedCurve(this, u, umin, umax, false);
-            }
+            return new FixedCurve(Clone() as OffsetSurface, u, umin, umax, false); // umin > umax gives the reversed curve
         }
         /// <inheritdoc/>
         public override bool IsUPeriodic
@@ -536,7 +593,7 @@ namespace CADability.GeoObject
         /// <inheritdoc/>
         public override ModOp2D ReverseOrientation()
         {
-            boxedSurfaceEx = null;
+            parallelepipedHull = null;
             offset = -offset;
             return baseSurface.ReverseOrientation();
         }
@@ -571,6 +628,26 @@ namespace CADability.GeoObject
             info.AddValue("Umax", umax);
             info.AddValue("Vmin", vmin);
             info.AddValue("Vmax", vmax);
+        }
+
+        protected OffsetSurface() { } // for IJsonSerialize
+        public void GetObjectData(IJsonWriteData data)
+        {
+            data.AddProperty("BaseSurface", baseSurface);
+            data.AddProperty("Offset", offset);
+            data.AddProperty("Umin", umin);
+            data.AddProperty("Umax", umax);
+            data.AddProperty("Vmin", vmin);
+            data.AddProperty("Vmax", vmax);
+        }
+        public void SetObjectData(IJsonReadData data)
+        {
+            baseSurface = data.GetProperty<ISurface>("BaseSurface");
+            offset = data.GetProperty<double>("Offset");
+            umin = data.GetProperty<double>("Umin");
+            umax = data.GetProperty<double>("Umax");
+            vmin = data.GetProperty<double>("Vmin");
+            vmax = data.GetProperty<double>("Vmax");
         }
 
         int IExportStep.Export(ExportStep export, bool topLevel)

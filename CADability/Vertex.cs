@@ -32,9 +32,7 @@ namespace CADability
             edges = new HashSet<Edge>();
             uvposition = new Dictionary<Face, GeoPoint2D>();
             hashCode = System.Threading.Interlocked.Increment(ref hashCodeCounter) - 1;
-#if DEBUG
-            if (37747 == hashCode || 37844 == hashCode) { }
-#endif
+            DebugBreak.OnVertexCreated(hashCode); // breaks if this hashCode was requested, e.g. via command line "-v:3435"
         }
         internal void AddEdge(Edge edge)
         {
@@ -362,12 +360,7 @@ namespace CADability
 
         internal void AdjustCoordinate(GeoPoint p)
         {
-#if DEBUG
-            if (1070 == this.hashCode || 1063 == this.hashCode)
-            {
-
-            }
-#endif
+            DebugBreak.Hit("Vertex.AdjustCoordinate", hashCode);
             GeoPoint mp = new GeoPoint(position, p); // point in between the two starting positions
             // collect all involved surfaces
             HashSet<Face> surfaces = new HashSet<Face>();
@@ -446,6 +439,7 @@ namespace CADability
             edges = new HashSet<Edge>();
             uvposition = new Dictionary<Face, GeoPoint2D>();
             hashCode = System.Threading.Interlocked.Increment(ref hashCodeCounter) - 1;
+            DebugBreak.OnVertexCreated(hashCode);
         }
         /// <summary>
         /// Writes this vertex for the JSON serialization (<see cref="IJsonSerialize"/>): its position and its edges (only
@@ -506,6 +500,7 @@ namespace CADability
             deserializedEdges = (Edge[])info.GetValue("Edges", typeof(Edge[]));
             uvposition = new Dictionary<Face, GeoPoint2D>();
             hashCode = System.Threading.Interlocked.Increment(ref hashCodeCounter) - 1;
+            DebugBreak.OnVertexCreated(hashCode);
         }
 
         /// <summary>

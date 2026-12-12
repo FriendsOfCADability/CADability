@@ -1,0 +1,570 @@
+{
+  "Description": "The NURBS twin of ConesTangentAtMantlePoint: two identical cones touching TANGENTIALLY at one point of\ntheir mantles, then united, intersected and subtracted both ways. Neither mantle is a ConicalSurface -\nboth cones are solid.ruled between two exact nine pole NURBS circles, so both are RuledSurface and the\ncontact has to be found by the general search on ISurface rather than by the canal form of a quadric.\n\nconeA is the ruled solid between the circle r = 19 at z = 0 and the circle r = 10 at z = 18. Its mantle\nlies on the cone with apex (0, 0, 38) and half angle atan(1/2); the apex itself is cut away, which is\nwhat the ruled construction needs - a NURBS circle of radius zero is not a curve.\n\nconeB is coneA rotated by 180 degrees about the surface NORMAL of coneA at one point of its mantle:\n  P = (14.25, 0, 9.5)   a point of the ruling from (19, 0, 0) towards the apex (0, 0, 38), a quarter of\n                        the way up, so it is well inside the truncated part\n  n = (2, 0, 1)         the outward normal there - perpendicular to the ruling (-19, 0, 38), since\n                        -19*2 + 38*1 = 0, and to the circumferential direction (0, 1, 0)\n\nRotating about the normal at P fixes P and fixes the tangent plane at P, so coneB touches coneA at P and\nboth are tangent to the same plane there. That is the point of the case. A cone touches its tangent\nplane along a whole ruling, so both cones touch that plane along a ruling, and the two rulings are\ndifferent lines crossing at P. The intersection curve of the two mantles therefore has a NODE at P - two\nbranches crossing - which is the degenerate situation a surface/surface intersection has to survive.\n\nThe angle is 180 degrees on purpose: the rotation is then an involution, coneB = f(coneA) AND\nconeA = f(coneB), so the pair is symmetric and the two differences must come out equal. Under it the\nbase circle of coneA lands at centre (-1.9, 0, 3.8) and its top circle at (12.5, 0, -7), 18 apart as\nthey must be, with the axis direction (0.8, 0, -0.6).",
+  "Expected": "Both operands are the same truncated cone and coneB is a rigid image of coneA, so every measured\nquantity must come out the same for both:\n  volume      pi*18/3*(19^2 + 19*10 + 10^2) = 3906*pi = 12271.0609049217\n  area        lateral pi*(19+10)*sqrt(18^2+9^2) = pi*29*20.1246117975 plus the two lids pi*361 and\n              pi*100, together 3281.7508581065\n  edgeLength  the two circles measure as their chord polygons 4*r*sqrt(2) (see\n              RuledSolidsFromNurbsCircles), 107.4802307404 and 56.5685424949, plus the two seams\n              2*20.1246117975: 204.2979968303\nconeA reaches z from 0 to 18 and |x|, |y| <= 19; coneB is its rigid image.\n\nThe results are pinned by three exact identities, none of which needs a computed value:\n  1  volume(coneUnion) + volume(coneInter) = volume(coneA) + volume(coneB) = 7812*pi = 24542.1218098434\n  2  volume(coneAminusB) = 12271.0609049217 - volume(coneInter)\n  3  volume(coneAminusB) = volume(coneBminusA), from the involution - the sharpest of the three\n\nThe one remaining unknown was computed independently by Monte Carlo over the bounding box of coneA,\n8e6 samples, using the exact cone volume as a control variate:\n  volume(coneInter)     5182.3 +- 3.7\n  volume(coneUnion)     24542.1218098434 - that = 19359.8\n  volume(coneAminusB)   12271.0609049217 - that =  7088.8 +- 4.1 (measured directly), same for\n                        coneBminusA\nSo the results are checkable against real values to about a tenth of a percent, not merely captured.\n\nWHAT MAY LEGITIMATELY VARY. How many solids each difference falls into is NOT fixed by this prose. In\nConesTangentAtMantlePoint, where the same construction is carried out on ConicalSurface, each difference\ncame out as two solids - a main body and a pair of lobes that meet the rest only at the tangency point,\nso they are one non manifold solid and the split is right. The truncation here changes how far the\nsecond cone reaches, so the same is likely but not guaranteed; whatever comes out has to be judged\nagainst the volume identities above before its baseline is recorded.\n\nWHY THESE RADII AND NOT OTHERS - HISTORICAL, THE DEFECT IS FIXED. A planar face whose outline is a\nrational NURBS circle used to be measured through Border.Area -> BSpline2D.GetArea ->\nGeneralCurve2D.GetArea -> Approximate(false, 0.0), and for most radii that biarc approximation\ndegenerated into four straight lines, so the lid measured 2*r*r instead of pi*r*r. It was not even a\nthreshold: exact for r = 9.5, 10, 11, 12, 15, 16, 18, 19 and short by the factor 2/pi for r = 2.5, 4, 5,\n6, 8, 9, 13, 14, 17, 20, 22, 25. Every radius in this case was therefore taken from the first list, so\nthat its numbers would be the geometry and not a measurement artefact.\nSince 2026-09-21 BSpline2D integrates the swept area of a rational spline instead of approximating it\n(Gauss-Legendre with panel doubling), and every radius is exact. The radii here are left as they are -\nthey cost nothing and the case does not need rewriting - but a new case no longer has to avoid any.",
+  "Status": "OK since 2026-09-20, and the second paragraph has to be read before any recorded number of this case is.\n\nWHAT THE BOOLEAN NOW DOES, and it is right. The case was a KNOWN FAILURE from 2026-09-17, when all four\noperations hit the assertion \"loops.Count should never be 0\" inside BooleanOperation. All four return\nnow, and at ae347d29 they already did, so the repair predates 284004f1. The SHAPE is the one the\nExpected section demands:\n  coneInter     one solid, Euler 2, eight faces - four RuledSurface and four planar\n  coneUnion     one solid, Euler 2, extent -19,-19,-15 .. 19,19,19, exactly the union of the two\n                operand extents\n  coneAminusB   TWO solids, the main body and the pair of lobes that meet it only at the tangency point\n  coneBminusA   TWO solids, likewise\nand the geometry is checked against values the code under test had no part in:\n  volume(coneInter)   5183.538    against 5182.3 +- 3.7 by Monte Carlo               0.3 sigma\n  volume(coneUnion)   19358.560   against the exact identity union + intersect = coneA + coneB, which\n                      forces 24542.1218098434 - 5183.538 = 19358.584                 1.0e-06\nBoth are read with Solid.Volume through inspect.properties, and calls 15 to 20 pin them - including that\nevery part of both differences, the lobes among them, stays above 300. So a real regression of the\nboolean fails this case loudly even though its recorded fingerprint would not notice.\n\nWHAT THE RECORDED FINGERPRINT USED TO BE, AND WHY IT IS RIGHT NOW. Until 2026-09-21 ShellMetrics\nmeasured these bodies wrongly and by a lot - coneUnion 18928.1196638 against 19358.58 true (-2.2 %) and\nconeBminusA#1 202.675680244 against about 333 (-39 %). The giveaway was the second one: coneB is a rigid\nimage of coneA, so coneAminusB and coneBminusA are congruent, their lobes measured the SAME area and the\nSAME edgeLength - and different volumes, which congruent shells cannot have.\n\nThe cause was Border.Area on a rational curve: BSpline2D.GetArea fell back on the area of\nApproximate(false, 0.0), an arc approximation with no defined accuracy that degenerates into straight\nlines for a rational spline. A planar face contributes 1/3*d*A to the volume, with d the distance of its\nplane from the origin, so ONE area error produced DIFFERENT volume errors at different positions - which\nis exactly how two congruent lobes ended up 130.5 apart. BSpline2D now integrates that area instead\n(Gauss-Legendre with panel doubling), and this case moved accordingly:\n  coneBminusA#1 volume   202.675680244 -> 333.178747282, now 8.5e-05 from its congruent twin\n                         coneAminusB#1 at 333.150484119, where it was 39 % away\n  coneAminusB#1 area     867.679962462 -> 970.708699597, and coneBminusA#1 the same to 5e-08\n  coneUnion volume       18928.1196638 -> 19364.9500935, now 3.3e-04 from the 19358.58 that\n                         union + intersect = coneA + coneB forces, where it was -2.2 %\nA detail worth keeping, because it is the mechanism in one observation: coneAminusB#1 changed its AREA\nbut NOT its volume. Its planar face lies in z = 0, where the flux density is zero, so an area error\nthere never reached the volume in the first place. Position dependence, exactly as described.\n\nThe assertions of calls 15 to 20 are unaffected by any of this: they read Solid.Volume, which never went\nthrough Border.Area, and they already held while the fingerprint was wrong. They stay because they are\nwhat makes a real regression of the boolean fail this case loudly.",
+  "History": "2026-10-31: edgeLength re-recorded. There is no closed form, but two exact identities hold now: the congruent differences measure the same, coneAminusB#1 225.419820173 against coneBminusA#1 225.419820198 and both #0 223.287380523 (before 0.003 apart), and union + inter = aMinusB + bMinusA, 897.414399 against 897.414401. The intersection curves are 0.071 longer in total than before. Volumes, areas and shapes unchanged.",
+  "CaseStatus": "Ok",
+  "Repeat": 3,
+  "Verify": [
+    "coneA",
+    "coneB",
+    "coneUnion",
+    "coneInter",
+    "coneAminusB",
+    "coneBminusA"
+  ],
+  "Baseline": {
+    "coneA": {
+      "verified": "2026-09-17 GH: volume 12271.0609105 against 12271.0609049, 4.5e-10. area 3281.75085909 against the calculated 3281.7508581065 and edgeLength 204.29799683 against the predicted chord polygon 204.2979968303 - both exact.",
+      "consistent": "true",
+      "faces": "4",
+      "edges": "6",
+      "poleVertices": "0",
+      "vertices": "4",
+      "holeLoops": "0",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "12271.0609049",
+      "area": "3281.75085811",
+      "edgeLength": "222.461597503",
+      "extent": "-19, -19, 1.42108547152E-14, 19, 19, 18",
+      "surfaces": "PlaneSurface:2 RuledSurface:2"
+    },
+    "coneAminusB": {
+      "solids": "2"
+    },
+    "coneAminusB#0": {
+      "verified": "2026-09-20 GH: the main body. Congruent to coneBminusA#0 by the involution and measures it: 6756.14381266 against 6756.00752183, 2.0e-05. 2026-10-31: edgeLength 223.287380523, the same as coneBminusA#0.",
+      "consistent": "true",
+      "faces": "5",
+      "edges": "9",
+      "poleVertices": "0",
+      "vertices": "6",
+      "holeLoops": "0",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "6754.2537887",
+      "area": "2311.08880288",
+      "edgeLength": "223.306941093",
+      "extent": "-19, -18.3966708945, 1.42108547152E-14, 8.75, 18.3966708945, 18",
+      "surfaces": "PlaneSurface:3 RuledSurface:2"
+    },
+    "coneAminusB#1": {
+      "verified": "2026-09-21 GH: the pair of lobes. Its AREA moved with the fix, 867.679962462 -> 970.708699597, its VOLUME did not - the planar face of this part lies in z = 0, where the flux density is zero, so an area error there never reached the volume. Congruent to coneBminusA#1 by the involution, and now 8.5e-05 from it in volume instead of 39 %. 2026-10-31: edgeLength 225.419820173, the same as its congruent twin coneBminusA#1 to 1e-10.",
+      "consistent": "true",
+      "faces": "6",
+      "edges": "11",
+      "poleVertices": "0",
+      "vertices": "7",
+      "holeLoops": "0",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "333.264942259",
+      "area": "970.662043069",
+      "edgeLength": "225.445431509",
+      "extent": "-4.75, -19, -3.84193628022E-07, 19, 19, 9.50000055116",
+      "surfaces": "PlaneSurface:2 RuledSurface:4"
+    },
+    "coneB": {
+      "verified": "2026-09-17 GH: volume 12271.0609099 against 12271.0609049, 4.1e-10. the rigid image of coneA, and it measures the same volume to 5e-11, the same area and the same edgeLength to the last recorded digit.",
+      "consistent": "true",
+      "faces": "4",
+      "edges": "6",
+      "poleVertices": "0",
+      "vertices": "4",
+      "holeLoops": "0",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "12271.0609049",
+      "area": "3281.75085811",
+      "edgeLength": "222.461597503",
+      "extent": "-13.3, -19, -15, 18.5, 19, 19",
+      "surfaces": "PlaneSurface:2 RuledSurface:2"
+    },
+    "coneBminusA": {
+      "solids": "2"
+    },
+    "coneBminusA#0": {
+      "verified": "2026-09-20 GH: congruent to coneAminusB#0, 6756.00752183 against 6756.14381266. 2026-10-31: edgeLength 223.287380523, the same as coneAminusB#0.",
+      "consistent": "true",
+      "faces": "5",
+      "edges": "9",
+      "poleVertices": "0",
+      "vertices": "6",
+      "holeLoops": "0",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "6754.25380478",
+      "area": "2311.08882367",
+      "edgeLength": "223.306944228",
+      "extent": "-13.3, -18.3966708945, -15, 17.75, 18.3966708945, 2.55303160056E-09",
+      "surfaces": "PlaneSurface:3 RuledSurface:2"
+    },
+    "coneBminusA#1": {
+      "verified": "2026-09-21 GH: RE-RECORDED 202.675680244 -> 333.178747282. This is the value that proved the measurement defect: congruent to coneAminusB#1 by the involution, same area to 5e-08 and same edgeLength to 3e-09, and now the same volume to 8.5e-05. 2026-10-31: edgeLength 225.419820198, the same as coneAminusB#1 to 1e-10.",
+      "consistent": "true",
+      "faces": "6",
+      "edges": "11",
+      "poleVertices": "0",
+      "vertices": "7",
+      "holeLoops": "0",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "333.265041926",
+      "area": "970.662064379",
+      "edgeLength": "225.445428399",
+      "extent": "-4.75, -19, -6.20392626161E-13, 14.2500002812, 19, 19",
+      "surfaces": "PlaneSurface:2 RuledSurface:4"
+    },
+    "coneInter": {
+      "verified": "2026-09-20 GH: the recorded volume 5183.9537577 is ShellMetrics and is NOT the value to trust - see Status. Solid.Volume gives 5183.538, against 5182.3 +- 3.7 by Monte Carlo, 0.3 sigma. One solid of Euler 2, eight faces, four RuledSurface and four planar. 2026-10-31: edgeLength 265.466604; with coneUnion it sums to the edgeLength of both differences (897.414399 against 897.414401).",
+      "consistent": "true",
+      "faces": "8",
+      "edges": "15",
+      "poleVertices": "0",
+      "vertices": "9",
+      "holeLoops": "0",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "5183.54227439",
+      "area": "2017.29944635",
+      "edgeLength": "265.511776054",
+      "extent": "-4.75, -18.3966708945, -3.84193628022E-07, 18.5, 18.3966708945, 18",
+      "surfaces": "PlaneSurface:4 RuledSurface:4"
+    },
+    "coneUnion": {
+      "verified": "2026-09-21 GH: RE-RECORDED 18928.1196638 -> 19364.9500935 with the rational area fix. Now 3.3e-04 from the 19358.58 that union + intersect = coneA + coneB forces, where the old value was 2.2 % low. Solid.Volume gives 19358.560 and is unchanged by the fix, as it must be - it never went through Border.Area. 2026-10-31: edgeLength 631.947795, see coneInter.",
+      "consistent": "true",
+      "faces": "14",
+      "edges": "25",
+      "poleVertices": "0",
+      "vertices": "13",
+      "holeLoops": "0",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "19358.5803182",
+      "area": "4546.20226306",
+      "edgeLength": "631.992966685",
+      "extent": "-19, -19, -15, 19, 19, 19",
+      "surfaces": "PlaneSurface:6 RuledSurface:8"
+    }
+  },
+  "RPCCalls": [
+    {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "method": "sketch.create",
+      "params": {
+        "name": "coneBase",
+        "plane": {
+          "origin": [
+            0,
+            0,
+            0
+          ],
+          "xAxis": [
+            1,
+            0,
+            0
+          ],
+          "yAxis": [
+            0,
+            1,
+            0
+          ]
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "method": "sketch.add_nurbs",
+      "params": {
+        "sketch": {
+          "name": "coneBase"
+        },
+        "degree": 2,
+        "controlPoints": [
+          [
+            19,
+            0
+          ],
+          [
+            19,
+            19
+          ],
+          [
+            0,
+            19
+          ],
+          [
+            -19,
+            19
+          ],
+          [
+            -19,
+            0
+          ],
+          [
+            -19,
+            -19
+          ],
+          [
+            0,
+            -19
+          ],
+          [
+            19,
+            -19
+          ],
+          [
+            19,
+            0
+          ]
+        ],
+        "knots": [
+          0,
+          0,
+          0,
+          1,
+          1,
+          2,
+          2,
+          3,
+          3,
+          4,
+          4,
+          4
+        ],
+        "weights": [
+          1,
+          0.7071067811865476,
+          1,
+          0.7071067811865476,
+          1,
+          0.7071067811865476,
+          1,
+          0.7071067811865476,
+          1
+        ],
+        "isPeriodic": false,
+        "name": "coneBaseCircle"
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 3,
+      "method": "sketch.create",
+      "params": {
+        "name": "coneTop",
+        "plane": {
+          "origin": [
+            0,
+            0,
+            18
+          ],
+          "xAxis": [
+            1,
+            0,
+            0
+          ],
+          "yAxis": [
+            0,
+            1,
+            0
+          ]
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 4,
+      "method": "sketch.add_nurbs",
+      "params": {
+        "sketch": {
+          "name": "coneTop"
+        },
+        "degree": 2,
+        "controlPoints": [
+          [
+            10,
+            0
+          ],
+          [
+            10,
+            10
+          ],
+          [
+            0,
+            10
+          ],
+          [
+            -10,
+            10
+          ],
+          [
+            -10,
+            0
+          ],
+          [
+            -10,
+            -10
+          ],
+          [
+            0,
+            -10
+          ],
+          [
+            10,
+            -10
+          ],
+          [
+            10,
+            0
+          ]
+        ],
+        "knots": [
+          0,
+          0,
+          0,
+          1,
+          1,
+          2,
+          2,
+          3,
+          3,
+          4,
+          4,
+          4
+        ],
+        "weights": [
+          1,
+          0.7071067811865476,
+          1,
+          0.7071067811865476,
+          1,
+          0.7071067811865476,
+          1,
+          0.7071067811865476,
+          1
+        ],
+        "isPeriodic": false,
+        "name": "coneTopCircle"
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 5,
+      "method": "solid.ruled",
+      "params": {
+        "name": "coneA",
+        "profile1": {
+          "name": "coneBaseCircle"
+        },
+        "profile2": {
+          "name": "coneTopCircle"
+        },
+        "synchronization": "bySegments",
+        "alignment": "natural"
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 6,
+      "method": "transform.rotate",
+      "params": {
+        "objects": "coneA",
+        "name": "coneB",
+        "angle": 180,
+        "axis": {
+          "origin": [
+            14.25,
+            0,
+            9.5
+          ],
+          "direction": [
+            2,
+            0,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 7,
+      "method": "inspect.properties",
+      "params": {
+        "target": "coneA",
+        "properties": [
+          "Volume"
+        ],
+        "precision": 0.001
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 8,
+      "method": "assert.check",
+      "params": {
+        "objects": "coneA",
+        "minCount": 1,
+        "maxCount": 1,
+        "condition": "this.Volume > 12209.705600 && this.Volume < 12295.603027",
+        "message": "the ruled solid between exact circles r = 19 and r = 10 that are 18 apart is a truncated cone, V = pi*h/3*(R^2+R*r+r^2) = 3906*pi = 12271.0609"
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 9,
+      "method": "inspect.properties",
+      "params": {
+        "target": "coneB",
+        "properties": [
+          "Volume"
+        ],
+        "precision": 0.001
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 10,
+      "method": "assert.check",
+      "params": {
+        "objects": "coneB",
+        "minCount": 1,
+        "maxCount": 1,
+        "condition": "this.Volume > 12209.705600 && this.Volume < 12295.603027",
+        "message": "coneB is a rigid image of coneA and must have the same volume"
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 11,
+      "method": "solid.boolean",
+      "params": {
+        "op": "union",
+        "a": "coneA",
+        "b": "coneB",
+        "name": "coneUnion",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 12,
+      "method": "solid.boolean",
+      "params": {
+        "op": "intersect",
+        "a": "coneA",
+        "b": "coneB",
+        "name": "coneInter",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 13,
+      "method": "solid.boolean",
+      "params": {
+        "op": "difference",
+        "a": "coneA",
+        "b": "coneB",
+        "name": "coneAminusB",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 14,
+      "method": "solid.boolean",
+      "params": {
+        "op": "difference",
+        "a": "coneB",
+        "b": "coneA",
+        "name": "coneBminusA",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 15,
+      "method": "inspect.properties",
+      "params": {
+        "target": "coneInter",
+        "properties": [
+          "Volume"
+        ],
+        "precision": 0.001
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 16,
+      "method": "assert.check",
+      "params": {
+        "objects": "coneInter",
+        "minCount": 1,
+        "maxCount": 1,
+        "condition": "this.Volume > 5150 && this.Volume < 5215",
+        "message": "the intersection of the two tangent cones, 5182.3 +- 3.7 by Monte Carlo"
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 17,
+      "method": "inspect.properties",
+      "params": {
+        "target": "coneUnion",
+        "properties": [
+          "Volume"
+        ],
+        "precision": 0.001
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 18,
+      "method": "assert.check",
+      "params": {
+        "objects": "coneUnion",
+        "minCount": 1,
+        "maxCount": 1,
+        "condition": "this.Volume > 19265 && this.Volume < 19455",
+        "message": "union + intersect = coneA + coneB = 24542.1218, so the union is 24542.1218 - 5183.5 = 19358.6"
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 19,
+      "method": "assert.check",
+      "params": {
+        "objects": "coneAminusB",
+        "minCount": 2,
+        "maxCount": 2,
+        "condition": "this.Volume > 300",
+        "message": "coneA minus coneB is the main body plus the pair of lobes; every part, the lobes included, is above 300"
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 20,
+      "method": "assert.check",
+      "params": {
+        "objects": "coneBminusA",
+        "minCount": 2,
+        "maxCount": 2,
+        "condition": "this.Volume > 300",
+        "message": "the involution forces coneB minus coneA to be congruent to coneA minus coneB, so its lobes are above 300 as well"
+      }
+    }
+  ]
+}

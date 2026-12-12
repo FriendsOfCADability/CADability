@@ -1,5 +1,7 @@
-﻿using System;
+﻿using CdlToCSharp;
+using System;
 using System.Globalization;
+using System.Text.RegularExpressions;
 
 namespace CADability.UserInterface
 {
@@ -216,12 +218,15 @@ namespace CADability.UserInterface
         protected override bool TextToValue(string text, out double val)
         {
             bool success = false;
-            if (numberFormatInfo.NumberDecimalSeparator == ".")
-                text = text.Replace(",", ".");
 
-            if (numberFormatInfo.NumberDecimalSeparator == ",")
-                text = text.Replace(".", ",");
+            Match m = Match.Empty;
+            if (numberFormatInfo.NumberDecimalSeparator == ".") m = Regex.Match(text, @"^\s*-?\d+(\.\d*)?\s*$");
+            // text = text.Replace(",", ".");
 
+            if (numberFormatInfo.NumberDecimalSeparator == ",") m = Regex.Match(text, @"^\s*-?\d+(,\d*)?\s*$");
+            // text = text.Replace(".", ",");
+            if (m.Success)
+            {   // this seems to be a valid double literal
             //Remove duplicate NumberDecimalSeparator from end to start.
             text = StringHelper.RemoveExtraStrings(text, numberFormatInfo.NumberDecimalSeparator);
                 
@@ -240,6 +245,22 @@ namespace CADability.UserInterface
             }
             
             return success;
+        }
+            else
+            {
+                try
+                {
+                    object o = Evaluator.Evaluate(text, Frame.Project.NamedValues.Table);
+                    if (o is double dd)
+                    {
+                        val = dd;
+                        return true;
+                    }
+                }
+                catch { }
+                val = 0.0;
+                return false;
+            }
         }
         
         /// <inheritdoc/>

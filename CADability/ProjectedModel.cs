@@ -826,7 +826,7 @@ namespace CADability
             List<IGeoObject> octl = new List<IGeoObject>(model.octTree.GetObjectsFromRect(this.projection, pickrect, false));
             for (int i = octl.Count - 1; i >= 0; --i)
             {   // Unsichtbare ausblenden
-                if (!octl[i].IsVisible) octl.Remove(octl[i]);
+                if (!octl[i].IsVisible || Shell.IsHiddenFeatureAxis(octl[i])) octl.Remove(octl[i]);
             }
             IGeoObject[] oct = octl.ToArray();
             double zmin = double.MaxValue;
@@ -1351,6 +1351,7 @@ namespace CADability
                     ICurve cv = go as ICurve;
                     if (cv != null)
                     {
+                        if (go.Owner is Edge edg && !IsLayerVisible(edg.PrimaryFace.Layer)) continue; // no edges od invisible faces
                         Plane pl;
                         if (Curves.GetCommonPlane(Curve, cv, out pl))
                         {

@@ -1,0 +1,457 @@
+{
+  "Description": "Two NURBS cylinders whose axes cross at a right angle, with DIFFERENT radii - and that is the whole\npoint. EqualCylindersCrossedAtSeam and its NURBS twin NurbsCylindersTangentAtSeam build the same\narrangement with EQUAL radii, and then the two mantles touch tangentially at (+-r, 0, 0) and the\nintersection curve has a node there. Different radii remove exactly that and nothing else: both bodies\nare still extrusions of exact nine pole NURBS circles, the axes still meet at the origin at a right\nangle, the seams still lie where they lay - only the contact is gone.\n\n  cylZ   r = 10 about the z axis, z from -20 to 30, seam on x = 10, y = 0\n  cylY   r = 12 about the y axis, y from -20 to 25, seam on x = 12, z = 0\n\nWhy there can be no contact: the two cylinders are canal surfaces with spines the two axes and constant\nradii 10 and 12. A common normal has to be perpendicular to both spines, which leaves n = +-x, and the\nline of centres of the two touching spheres has to be parallel to it. With the axes crossing at the\norigin the centres are (0,0,s) and (0,t,0), whose difference is never parallel to x unless both are the\norigin - and then the two spheres are concentric with radii 10 and 12 and do not touch. So this case has\na perfectly regular intersection curve, and it is the reference for what the SAME construction does when\nnothing is degenerate.\n\nThe lengths are of different and asymmetric extent (z from -20 to 30, y from -20 to 25) for the reason\nEqualCylindersCrossedAtSeam gives: with symmetric cylinders the two halves a difference falls into are\ncongruent, the canonical order of the parts of a multi solid result is then not determined, and the\nrecorded extents flip from run to run.",
+  "Expected": "Two closed solids and four closed results.\n\n  cylZ   V = pi*10^2*50 = 15707.9632679490, A = 2*pi*10*50 + 2*pi*100 = 3769.9111843078,\n         extent -10, -10, -20 .. 10, 10, 30\n  cylY   V = pi*12^2*45 = 20357.5203952619, A = 2*pi*12*45 + 2*pi*144 = 4297.6987501108,\n         extent -12, -20, -12 .. 12, 25, 12\n\nThe intersection of two crossing cylinders of different radii has no elementary closed form. For a\nfixed x its cross section is the rectangle |y| <= sqrt(100-x^2), |z| <= sqrt(144-x^2), so\n\n  V = integral from -10 to 10 of 4*sqrt((100-x^2)*(144-x^2)) dx\n\nwhich is an elliptic integral. Evaluated with the substitution x = 10*sin(t), which removes the square\nroot endpoints, by composite Simpson, stationary to twelve digits over a sixteenfold refinement:\n\n  crossInter   6810.025016874\n\nand from it, exactly:\n  crossUnion     15707.9632679490 + 20357.5203952619 - 6810.0250169 = 29255.4586463\n  crossZminusY   15707.9632679490 - 6810.0250169 =  8897.9382511\n  crossYminusZ   20357.5203952619 - 6810.0250169 = 13547.4953784\n\nThe SHAPES differ, and asymmetrically, which is the part worth checking:\n  crossZminusY   TWO solids. The wider cylinder removes |z| <= sqrt(144-x^2) from every point of the\n                 thinner one's disc, and that is at least sqrt(44) = 6.63 everywhere, so the thin\n                 cylinder is cut clean through. The two parts are\n                   pi*100*20 - crossInter/2 = 2878.1727987 and pi*100*30 - crossInter/2 = 6019.7654523\n                 and they do NOT touch each other anywhere.\n  crossYminusZ   ONE solid, and one with a hole: the thin cylinder cuts a slot right through the wide\n                 one, open on both mantle sides, so what is left hangs together only around the slot.\n                 Euler 0 rather than 2 is what to expect here.\n\nWHY THESE RADII AND NOT OTHERS - HISTORICAL, THE DEFECT IS FIXED. A planar face whose outline is a\nrational NURBS circle used to be measured through Border.Area -> BSpline2D.GetArea ->\nGeneralCurve2D.GetArea -> Approximate(false, 0.0), and for most radii that biarc approximation\ndegenerated into four straight lines, so the lid measured 2*r*r instead of pi*r*r. It was not even a\nthreshold: exact for r = 9.5, 10, 11, 12, 15, 16, 18, 19 and short by the factor 2/pi for r = 2.5, 4, 5,\n6, 8, 9, 13, 14, 17, 20, 22, 25. Every radius in this case was therefore taken from the first list, so\nthat its numbers would be the geometry and not a measurement artefact.\nSince 2026-09-21 BSpline2D integrates the swept area of a rational spline instead of approximating it\n(Gauss-Legendre with panel doubling), and every radius is exact. The radii here are left as they are -\nthey cost nothing and the case does not need rewriting - but a new case no longer has to avoid any.",
+  "Status": "Green from the day it was written, 2026-09-17, and stable over 3 repeats. It is the contact free\nreference for NurbsCylindersTangentAtSeam: the same construction with the same seams, only the radii\ndiffer, and with different radii the two mantles cannot touch. All four operations return, crossZminusY\nfalls into the two predicted parts and crossYminusZ has Euler 0, the slot cut through the wider\ncylinder.\n\nTWO VALUES ARE NOT FULLY EXPLAINED and are deliberately NOT marked verified:\n  crossUnion     29259.6012503 against the derived 29255.4586463   1.4e-4 HIGH\n  crossYminusZ   13551.0949016 against the derived 13547.4953784   2.7e-4 HIGH\nwhile everything around them is far better: crossInter is 7.0e-6 from its quadrature value and the two\nparts of crossZminusY are within 1.5e-5 of theirs. The identity union + intersection = cylZ + cylY is\ntherefore met only to 1.1e-4, and the sign is the suspicious part - a volume summed over a triangulation\nof a curved body normally comes out LOW, as crossInter does. The deviation is systematic, identical over\nthree repeats, so it is not scatter. Both affected bodies are the ones that carry a large trimmed\nSurfaceOfLinearExtrusion face; whether that is a measurement defect there or a real excess of material\nis open. It is small enough not to hold the case back and large enough to be worth a look.",
+  "CaseStatus": "Ok",
+  "Repeat": 3,
+  "Verify": [
+    "cylZ",
+    "cylY",
+    "crossUnion",
+    "crossInter",
+    "crossZminusY",
+    "crossYminusZ"
+  ],
+  "Baseline": {
+    "crossInter": {
+      "verified": "2026-09-17 GH: volume 6809.9772993 against 6810.02501687, 7.0e-06. against the quadrature value given in Expected. Four SurfaceOfLinearExtrusion faces and no lid: the body stays clear of both pairs of caps, as it must.",
+      "consistent": "true",
+      "faces": "4",
+      "edges": "6",
+      "poleVertices": "0",
+      "vertices": "4",
+      "holeLoops": "0",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "6810.02422253",
+      "area": "1901.70103104",
+      "edgeLength": "160.807259658",
+      "extent": "-10, -9.95148186964, -11.9595981558, 10, 9.95148186964, 11.9595981558",
+      "surfaces": "SurfaceOfLinearExtrusion:4"
+    },
+    "crossUnion": {
+      "consistent": "true",
+      "faces": "10",
+      "edges": "18",
+      "poleVertices": "0",
+      "vertices": "12",
+      "holeLoops": "2",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "29255.4594116",
+      "area": "6165.90889955",
+      "edgeLength": "574.201416528",
+      "extent": "-12, -20, -20, 12, 25, 30",
+      "surfaces": "PlaneSurface:4 SurfaceOfLinearExtrusion:6"
+    },
+    "crossYminusZ": {
+      "consistent": "true",
+      "faces": "6",
+      "edges": "12",
+      "poleVertices": "0",
+      "vertices": "8",
+      "holeLoops": "2",
+      "euler": "0",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "13547.4961456",
+      "area": "4786.33795536",
+      "edgeLength": "401.60370703",
+      "extent": "-12, -20, -12, 12, 25, 12",
+      "surfaces": "PlaneSurface:2 SurfaceOfLinearExtrusion:4"
+    },
+    "crossZminusY": {
+      "solids": "2"
+    },
+    "crossZminusY#0": {
+      "verified": "2026-09-17 GH: volume 6019.81396645 against 6019.76545233, 8.1e-06. the upper part. Its lower extent 6.63324958071 is exactly sqrt(44) = sqrt(144-100), the smallest half thickness of the slab the wide cylinder removes - so the cut is where it belongs.",
+      "consistent": "true",
+      "faces": "4",
+      "edges": "6",
+      "poleVertices": "0",
+      "vertices": "4",
+      "holeLoops": "0",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "6019.76587256",
+      "area": "1954.79523394",
+      "edgeLength": "176.702484578",
+      "extent": "-10, -10, 6.63324958071, 10, 10, 30",
+      "surfaces": "PlaneSurface:1 SurfaceOfLinearExtrusion:3"
+    },
+    "crossZminusY#1": {
+      "verified": "2026-09-17 GH: volume 2878.21280417 against 2878.17279874, 1.4e-05. the lower part, upper extent -sqrt(44) by the same argument.",
+      "consistent": "true",
+      "faces": "4",
+      "edges": "6",
+      "poleVertices": "0",
+      "vertices": "4",
+      "holeLoops": "0",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "2878.17320032",
+      "area": "1326.47670305",
+      "edgeLength": "156.702484578",
+      "extent": "-10, -10, -20, 10, 10, -6.63324958071",
+      "surfaces": "PlaneSurface:1 SurfaceOfLinearExtrusion:3"
+    },
+    "cylY": {
+      "verified": "2026-09-17 GH: volume 20357.5203451 against 20357.5203953, 2.5e-09. the same for r = 12 over 45.",
+      "consistent": "true",
+      "faces": "4",
+      "edges": "6",
+      "poleVertices": "0",
+      "vertices": "4",
+      "holeLoops": "0",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "20357.5203608",
+      "area": "4297.69874149",
+      "edgeLength": "240.796447372",
+      "extent": "-12, -20, -12, 12, 25, 12",
+      "surfaces": "PlaneSurface:2 SurfaceOfLinearExtrusion:2"
+    },
+    "cylZ": {
+      "verified": "2026-09-17 GH: volume 15707.9632292 against 15707.9632679, 2.5e-09. two SurfaceOfLinearExtrusion faces and two lids, edgeLength exactly the predicted 2*4*10*sqrt(2) + 2*50.",
+      "consistent": "true",
+      "faces": "4",
+      "edges": "6",
+      "poleVertices": "0",
+      "vertices": "4",
+      "holeLoops": "0",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "15707.9632413",
+      "area": "3769.91117633",
+      "edgeLength": "225.663706144",
+      "extent": "-10, -10, -20, 10, 10, 30",
+      "surfaces": "PlaneSurface:2 SurfaceOfLinearExtrusion:2"
+    }
+  },
+  "RPCCalls": [
+    {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "method": "sketch.create",
+      "params": {
+        "name": "cylZBase",
+        "plane": {
+          "origin": [
+            0,
+            0,
+            -20
+          ],
+          "xAxis": [
+            1,
+            0,
+            0
+          ],
+          "yAxis": [
+            0,
+            1,
+            0
+          ]
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "method": "sketch.add_nurbs",
+      "params": {
+        "sketch": {
+          "name": "cylZBase"
+        },
+        "degree": 2,
+        "controlPoints": [
+          [
+            10,
+            0
+          ],
+          [
+            10,
+            10
+          ],
+          [
+            0,
+            10
+          ],
+          [
+            -10,
+            10
+          ],
+          [
+            -10,
+            0
+          ],
+          [
+            -10,
+            -10
+          ],
+          [
+            0,
+            -10
+          ],
+          [
+            10,
+            -10
+          ],
+          [
+            10,
+            0
+          ]
+        ],
+        "knots": [
+          0,
+          0,
+          0,
+          1,
+          1,
+          2,
+          2,
+          3,
+          3,
+          4,
+          4,
+          4
+        ],
+        "weights": [
+          1,
+          0.7071067811865476,
+          1,
+          0.7071067811865476,
+          1,
+          0.7071067811865476,
+          1,
+          0.7071067811865476,
+          1
+        ],
+        "isPeriodic": false,
+        "name": "cylZCircle"
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 3,
+      "method": "solid.extrude",
+      "params": {
+        "profile": "cylZCircle",
+        "length": 50,
+        "name": "cylZ"
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 4,
+      "method": "sketch.create",
+      "params": {
+        "name": "cylYBase",
+        "plane": {
+          "origin": [
+            0,
+            -20,
+            0
+          ],
+          "xAxis": [
+            1,
+            0,
+            0
+          ],
+          "yAxis": [
+            0,
+            0,
+            -1
+          ]
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 5,
+      "method": "sketch.add_nurbs",
+      "params": {
+        "sketch": {
+          "name": "cylYBase"
+        },
+        "degree": 2,
+        "controlPoints": [
+          [
+            12,
+            0
+          ],
+          [
+            12,
+            12
+          ],
+          [
+            0,
+            12
+          ],
+          [
+            -12,
+            12
+          ],
+          [
+            -12,
+            0
+          ],
+          [
+            -12,
+            -12
+          ],
+          [
+            0,
+            -12
+          ],
+          [
+            12,
+            -12
+          ],
+          [
+            12,
+            0
+          ]
+        ],
+        "knots": [
+          0,
+          0,
+          0,
+          1,
+          1,
+          2,
+          2,
+          3,
+          3,
+          4,
+          4,
+          4
+        ],
+        "weights": [
+          1,
+          0.7071067811865476,
+          1,
+          0.7071067811865476,
+          1,
+          0.7071067811865476,
+          1,
+          0.7071067811865476,
+          1
+        ],
+        "isPeriodic": false,
+        "name": "cylYCircle"
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 6,
+      "method": "solid.extrude",
+      "params": {
+        "profile": "cylYCircle",
+        "length": 45,
+        "name": "cylY"
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 7,
+      "method": "inspect.properties",
+      "params": {
+        "target": "cylZ",
+        "properties": [
+          "Volume"
+        ],
+        "precision": 0.001
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 8,
+      "method": "assert.check",
+      "params": {
+        "objects": "cylZ",
+        "minCount": 1,
+        "maxCount": 1,
+        "condition": "this.Volume > 15629.423452 && this.Volume < 15739.379194",
+        "message": "extruding an exact circle r = 10 over 50 is a cylinder, V = pi*r^2*h = 15707.9633"
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 9,
+      "method": "solid.boolean",
+      "params": {
+        "op": "union",
+        "a": "cylZ",
+        "b": "cylY",
+        "name": "crossUnion",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 10,
+      "method": "solid.boolean",
+      "params": {
+        "op": "intersect",
+        "a": "cylZ",
+        "b": "cylY",
+        "name": "crossInter",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 11,
+      "method": "solid.boolean",
+      "params": {
+        "op": "difference",
+        "a": "cylZ",
+        "b": "cylY",
+        "name": "crossZminusY",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 12,
+      "method": "solid.boolean",
+      "params": {
+        "op": "difference",
+        "a": "cylY",
+        "b": "cylZ",
+        "name": "crossYminusZ",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 13,
+      "method": "inspect.properties",
+      "params": {
+        "target": "crossInter",
+        "properties": [
+          "Volume"
+        ],
+        "precision": 0.001
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 14,
+      "method": "assert.check",
+      "params": {
+        "objects": "crossInter",
+        "minCount": 1,
+        "maxCount": 1,
+        "condition": "this.Volume > 6741.924767 && this.Volume < 6878.125267",
+        "message": "the intersection of two crossing cylinders r = 10 and r = 12, computed independently by quadrature as 6810.0250"
+      }
+    }
+  ]
+}

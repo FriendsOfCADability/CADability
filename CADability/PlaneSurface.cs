@@ -16,7 +16,7 @@ namespace CADability.GeoObject
         private ModOp fromUnitPlane; // projects the XY plane into this surface
         private ModOp toUnitPlane; // inverted fromUnitPlane
 
-        internal PlaneSurface(ModOp m, BoundingRect? usedArea = null) : base(usedArea)
+        internal PlaneSurface(ModOp m, BoundingRect? domain = null) : base(domain)
         {
             fromUnitPlane = m;
             toUnitPlane = fromUnitPlane.GetInverse();
@@ -163,7 +163,7 @@ namespace CADability.GeoObject
         /// <inheritdoc/>
         public override ISurface GetModified(ModOp m)
         {
-            return new PlaneSurface(m * fromUnitPlane, usedArea);
+            return new PlaneSurface(m * fromUnitPlane, domain);
         }
         /// <inheritdoc/>
         public override ICurve Make3dCurve(CADability.Curve2D.ICurve2D curve2d)
@@ -245,7 +245,7 @@ namespace CADability.GeoObject
         /// <inheritdoc/>
         public override void Modify(ModOp m)
         {
-            boxedSurfaceEx = null;
+            parallelepipedHull = null;
             fromUnitPlane = m * fromUnitPlane;
             toUnitPlane = fromUnitPlane.GetInverse();
         }
@@ -320,6 +320,11 @@ namespace CADability.GeoObject
         {
             // Hier muss beachtet werden, dass dieses PlaneSurface Objekt ein anderes uv System haben kann als
             // Plane, also begeben wir uns in das Unit System
+            if (curve is PipeContactCurve pipeContact)
+            {   // the exact 2d curve, when this is the touched surface
+                ICurve2D onThis = pipeContact.CurveOnSurface(this);
+                if (onThis != null) return onThis;
+            }
             if (curve is InterpolatedDualSurfaceCurve)
             {
                 return base.GetProjectedCurve(curve, precision);
@@ -330,7 +335,7 @@ namespace CADability.GeoObject
         /// <inheritdoc/>
         public override ModOp2D ReverseOrientation()
         {   // x- und y-Achse vertauschen
-            boxedSurfaceEx = null;
+            parallelepipedHull = null;
             fromUnitPlane = fromUnitPlane * new ModOp(0, 1, 0, 0, 1, 0, 0, 0, 0, 0, -1, 0);
             toUnitPlane = fromUnitPlane.GetInverse();
             return new ModOp2D(0, 1, 0, 1, 0, 0);
@@ -400,7 +405,19 @@ namespace CADability.GeoObject
             if (Precision.IsEqual(q + d / Normal.Length * Normal, p)) return d;
             else return -d;
         }
-        /// <inheritdoc/>
+        public override bool MayIntersectSegment(GeoPoint a, GeoPoint b)
+        {
+            GeoPoint la = Plane.ToLocal(a);
+            GeoPoint lb = Plane.ToLocal(b);
+            return Math.Sign(la.z) != Math.Sign(lb.z);
+        }
+
+        /// <summary>
+        /// Overrides <see cref="CADability.GeoObject.ISurfaceImpl.HitTest (BoundingCube, out GeoPoint2D)"/>
+        /// </summary>
+        /// <param name="bc"></param>
+        /// <param name="uv"></param>
+        /// <returns></returns>
         public override bool HitTest(BoundingCube bc, out GeoPoint2D uv)
         {
             GeoPoint[] cube = bc.Points;
@@ -452,7 +469,7 @@ namespace CADability.GeoObject
             return res;
         }
         /// <inheritdoc/>
-        public override void Intersect(ICurve curve, BoundingRect uvExtent, out GeoPoint[] ips, out GeoPoint2D[] uvOnFaces, out double[] uOnCurve3Ds)
+        protected override void GetCurveIntersectionCandidates(ICurve curve, BoundingRect uvExtent, out GeoPoint[] ips, out GeoPoint2D[] uvOnFaces, out double[] uOnCurve3Ds)
         {
             if (curve is Line)
             {
@@ -623,14 +640,14 @@ namespace CADability.GeoObject
                     return 0;
                 case ISurfaceImpl ns:
                     {
-                        GeoPoint2D[] normals = ns.BoxedSurfaceEx.PositionOfNormal(Normal);
+                        GeoPoint2D[] normals = ns.ParallelepipedHull.PositionOfNormal(Normal);
                         extremePositions = new List<Tuple<double, double, double, double>>();
                         for (int i = 0; i < normals.Length; i++)
                         {
                             if (otherBounds.Contains(normals[i])) extremePositions.Add(new Tuple<double, double, double, double>(double.NaN, double.NaN, normals[i].x, normals[i].y));
                         }
+                        return extremePositions.Count;
                     }
-                    break;
             }
             extremePositions = null;
             return -1; // means: no implementation for this combination
@@ -639,6 +656,11 @@ namespace CADability.GeoObject
         public override bool IsExtruded(GeoVector direction)
         {
             return Precision.IsPerpendicular(Normal, direction, false);
+        }
+        public override bool IsCurveOnSurface(ICurve curve)
+        {
+            if (curve.GetPlanarState() == PlanarState.Planar && curve.GetPlane().SamePlane(Plane)) return true;
+            return false;
         }
         #endregion
         #region ISerializable Members

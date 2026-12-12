@@ -1,6 +1,9 @@
 ﻿using CADability.Curve2D;
 using CADability.Shapes;
+using CADability.Substitutes;
 using CADability.UserInterface;
+using MathNet.Numerics;
+using MathNet.Numerics.Optimization;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -77,18 +80,26 @@ namespace CADability.GeoObject
         public CylindricalSurface(GeoPoint location, GeoVector directionX, GeoVector directionY, GeoVector directionZ) : base()
         {
             // this may also be a left handed system
-            ModOp m1 = ModOp.Fit(new GeoVector[] { GeoVector.XAxis, GeoVector.YAxis, GeoVector.ZAxis },
-                new GeoVector[] { directionX, directionY, directionZ });
-            ModOp m2 = ModOp.Translate(location.x, location.y, location.z);
-            toCylinder = m2 * m1;
-            toUnit = toCylinder.GetInverse();
+            try
+            {
+                ModOp m1 = ModOp.Fit(new GeoVector[] { GeoVector.XAxis, GeoVector.YAxis, GeoVector.ZAxis },
+                    new GeoVector[] { directionX, directionY, directionZ });
+                ModOp m2 = ModOp.Translate(location.x, location.y, location.z);
+                toCylinder = m2 * m1;
+                toUnit = toCylinder.GetInverse();
+            }
+            catch (Exception ex)
+            {
+                //ActiveFrame.Frame.UIService.ShowMessageBox("Error creating CylindricalSurface{" + directionX + ", " + directionY + ", " + directionZ + "}: " + ex.Message, "CylindricalSurface", MessageBoxButtons.OK);
+                //throw new ApplicationException("CylindricalSurface: " + ex.Message);
+            }
         }
         internal CylindricalSurface(CylindricalSurface toClone) : base()
         {
             this.toCylinder = toClone.toCylinder;
             toUnit = toCylinder.GetInverse();
         }
-        internal CylindricalSurface(ModOp toCylinder, BoundingRect? usedArea = null) : base(usedArea)
+        internal CylindricalSurface(ModOp toCylinder, BoundingRect? domain = null) : base(domain)
         {
             this.toCylinder = toCylinder;
             toUnit = toCylinder.GetInverse();
@@ -208,7 +219,7 @@ namespace CADability.GeoObject
         /// <inheritdoc/>
         public override ISurface GetModified(ModOp m)
         {
-            return new CylindricalSurface(m * toCylinder, usedArea);
+            return new CylindricalSurface(m * toCylinder, domain);
         }
         /// <inheritdoc/>
         public override GeoVector GetNormal(GeoPoint2D uv)
@@ -377,7 +388,7 @@ namespace CADability.GeoObject
                     return res.ToArray();
                 }
                 else
-                {   // ein paar spezielle Lösungen (mit Ellipsen als Ergebnis) abfangen. BoxedSurfaceEx.Intersect ist aber auch gut!
+                {   // ein paar spezielle Lösungen (mit Ellipsen als Ergebnis) abfangen. ParallelepipedHull.Intersect ist aber auch gut!
 
                     double dpar1, dpar2;
                     double adist = Geometry.DistLL(this.Location, this.Axis, cyl2.Location, cyl2.Axis, out dpar1, out dpar2);
@@ -386,8 +397,8 @@ namespace CADability.GeoObject
 
                     }
                     GetExtremePositions(thisBounds, other, otherBounds, out List<Tuple<double, double, double, double>> extremePositions);
-                    if (usedArea.IsInfinite || double.IsInfinity(usedArea.Size)) { usedArea = thisBounds; }
-                    ICurve[] res = BoxedSurfaceEx.Intersect(thisBounds, other, otherBounds, null, extremePositions);
+                    if (domain.IsInfinite || double.IsInfinity(domain.Size)) { Domain = thisBounds; } // via the property: the hull must be rebuilt
+                    ICurve[] res = ParallelepipedHull.Intersect(thisBounds, other, otherBounds, null, extremePositions);
                     return res;
 
                     //Unreachable code
@@ -510,12 +521,12 @@ namespace CADability.GeoObject
 
             {
                 GetExtremePositions(thisBounds, other, otherBounds, out List<Tuple<double, double, double, double>> extremePositions);
-                if (usedArea.IsInfinite || usedArea.IsEmpty()) usedArea = thisBounds;
-                return BoxedSurfaceEx.Intersect(thisBounds, other, otherBounds, null, extremePositions); // allgemeine Lösung
+                if (!HasDomain) Domain = thisBounds; // via the property: the hull must be rebuilt
+                return ParallelepipedHull.Intersect(thisBounds, other, otherBounds, null, extremePositions); // allgemeine Lösung
             }
         }
         /// <inheritdoc/>
-        public override void Intersect(ICurve curve, BoundingRect uvExtent, out GeoPoint[] ips, out GeoPoint2D[] uvOnFaces, out double[] uOnCurve3Ds)
+        protected override void GetCurveIntersectionCandidates(ICurve curve, BoundingRect uvExtent, out GeoPoint[] ips, out GeoPoint2D[] uvOnFaces, out double[] uOnCurve3Ds)
         {
             if (curve is Line)
             {
@@ -610,8 +621,20 @@ namespace CADability.GeoObject
                     return;
                 }
             }
-            base.Intersect(curve, uvExtent, out ips, out uvOnFaces, out uOnCurve3Ds);
+            base.GetCurveIntersectionCandidates(curve, uvExtent, out ips, out uvOnFaces, out uOnCurve3Ds);
         }
+        /// <inheritdoc/>
+        public override bool MayIntersectSegment(GeoPoint a, GeoPoint b)
+        {
+            double da = Geometry.DistPL(a, Location, Axis);
+            double db = Geometry.DistPL(b, Location, Axis);
+            if (da < RadiusX && db < RadiusX) return false; // both inside: no intersection
+            if (Math.Sign(da - RadiusX) != Math.Sign(db - RadiusX)) return true; // one inside, one outside: intersection
+            double dl = Geometry.DistLL(Location, Axis, a, b - a, out double par1, out double par2);
+            if (dl > RadiusX) return false; // both outside and line misses cylinder:no intersection
+            return par2 >= 0.0 && par2 <= 1.0; // intersection only if within segment
+        }
+
         /// <inheritdoc/>
         public override bool IsVanishingProjection(Projection p, double umin, double umax, double vmin, double vmax)
         {
@@ -625,7 +648,7 @@ namespace CADability.GeoObject
                 ICurve res = (curve2d as Curve2DAspect).Get3DCurve(this);
                 if (res != null) return res;
             }
-            if (Curve3dOfProjected<CylindricalSurface>(curve2d) is ICurve onThisSurface) return onThisSurface;
+            if (Curve3dOfProjected(curve2d) is ICurve onThisSurface) return onThisSurface;
             // a 2d line yields a line (v direction), an ellipse (u direction) or a helical curve (slanted)
             // a sine curve with the period 2*pi also yields an ellipse, this is handled below. And there is a special
             // 2d curve, which is the parameter curve of a surface intersected with another surface. When the other
@@ -644,7 +667,7 @@ namespace CADability.GeoObject
                 }
                 else if (Math.Abs(dir.y) < Precision.eps)
                 {
-                    // Kreis(bogen) bzw. Ellipsenbogen
+                    // circular arc resp. elliptical arc
                     Ellipse res = Ellipse.Construct();
                     res.SetArcPlaneCenterRadius(new Plane(Plane.StandardPlane.XYPlane, l2d.StartPoint.y), new GeoPoint(0.0, 0.0, l2d.StartPoint.y), 1.0);
                     res.StartPoint = new GeoPoint(Math.Cos(l2d.StartPoint.x), Math.Sin(l2d.StartPoint.x), l2d.StartPoint.y);
@@ -970,26 +993,28 @@ namespace CADability.GeoObject
                     elli.SetEllipseArcCenterAxis(ip, maxpnt - ip, top - ip, Math.PI * 2.0 - Math.PI / 2.0, Math.PI);
                     if (i == 0)
                     {   // these two points are the points where the two ellipses intersect. We return 4 ellipse arcs
-                        // BRepIntersection needs this two points as additional vertices
+                        // BRepIntersection needs this two points as additional vertices, add them if they dont exist
                         if (seeds == null) seeds = new List<GeoPoint>();
-                        seeds.Add(elli.StartPoint);
-                        seeds.Add(elli.EndPoint);
+                        bool foundsp = false, foundep = false;
+                        for (int j = 0; j < seeds.Count; j++)
+                        {
+                            foundsp |= Precision.IsEqual(seeds[j], elli.StartPoint);
+                            foundep |= Precision.IsEqual(seeds[j], elli.EndPoint);
+                        }
+                        if (!foundsp) seeds.Add(elli.StartPoint);
+                        if (!foundep) seeds.Add(elli.EndPoint);
                     }
-                    //ICurve dbg3 = (elli as ICurve).Approximate(true, 0.1);
-                    //DebuggerContainer dbg4 = new CADability.DebuggerContainer();
-                    //GeoVector dbg5 = elli.StartDirection;
-                    //GeoVector dbg6 = elli.EndDirection;
-                    //BoundingCube dbg7 = elli.GetExtent(0.0);
-                    //dbg4.Add(elli);
-                    ProjectedCurve pc1 = new CADability.ProjectedCurve(elli, this, true, thisBounds);
-                    BoundingRect common = BoundingRect.Common(pc1.GetExtent(), thisBounds);
+                    ICurve2D sc1 = this.GetProjectedCurve(elli, 0.0);
+                    SurfaceHelper.AdjustPeriodic(this, thisBounds, sc1);
+                    BoundingRect common = BoundingRect.Common(sc1.GetExtent(), thisBounds);
                     if (common.Width * common.Height > Precision.eps)
                     {
-                        ProjectedCurve pc2 = new CADability.ProjectedCurve(elli, cyl2, true, otherBounds);
-                        common = BoundingRect.Common(pc2.GetExtent(), otherBounds);
+                        ICurve2D sc2 = cyl2.GetProjectedCurve(elli, 0.0);
+                        SurfaceHelper.AdjustPeriodic(cyl2, otherBounds, sc2);
+                        common = BoundingRect.Common(sc2.GetExtent(), otherBounds);
                         if (common.Width * common.Height > Precision.eps)
                         {
-                            lres.Add(new DualSurfaceCurve(elli, this, pc1, cyl2, pc2));
+                            lres.Add(new DualSurfaceCurve(elli, this, sc1, cyl2, sc2));
                         }
                     }
                 }
@@ -1000,6 +1025,11 @@ namespace CADability.GeoObject
         /// <inheritdoc/>
         public override IDualSurfaceCurve[] GetDualSurfaceCurves(BoundingRect thisBounds, ISurface other, BoundingRect otherBounds, List<GeoPoint> seeds, List<Tuple<double, double, double, double>> extremePositions)
         {
+            // Two surfaces which are rotationally symmetric about the same axis intersect in circles, and those
+            // are found in one meridian section. This covers cylinder, cone, torus, surfaces of revolution and a
+            // sphere centered on the axis in one place; it returns null when there is no common axis.
+            IDualSurfaceCurve[] onCommonAxis = Surfaces.IntersectOnCommonAxis(this, thisBounds, other, otherBounds);
+            if (onCommonAxis != null) return onCommonAxis;
             if (seeds == null && extremePositions != null)
             {
                 if (extremePositions.Count > 0)
@@ -1106,6 +1136,7 @@ namespace CADability.GeoObject
                         List<IDualSurfaceCurve> res = new List<IDualSurfaceCurve>();
                         for (int i = 0; i < seeds.Count; i++)
                         {   // look for an appropriate middle point between this seed and touching point
+                            if (Precision.IsEqual(seeds[i], touchingpoint)) continue; // the touchingpoint was already in the seeds
                             Plane pln = new Plane(new GeoPoint(seeds[i], touchingpoint), seeds[i] - touchingpoint);
                             PlaneSurface pls = new PlaneSurface(pln);
                             IDualSurfaceCurve[] tisc = this.GetPlaneIntersection(pls, thisBounds.Left, thisBounds.Right, thisBounds.Bottom, thisBounds.Top, 0.0);
@@ -1149,9 +1180,9 @@ namespace CADability.GeoObject
                     else return base.GetDualSurfaceCurves(thisBounds, other, otherBounds, seeds, extremePositions);
                 }
                 else
-                    if (cyl2.IsRealCylinder && this.IsRealCylinder && Geometry.DistLL(Location, ZAxis, cyl2.Location, cyl2.ZAxis, out par11, out par22) < Math.Abs(this.RadiusX - cyl2.RadiusX) + Precision.eps)
+                    if (cyl2.IsRealCylinder && this.IsRealCylinder && Geometry.DistLL(Location, ZAxis, cyl2.Location, cyl2.ZAxis, out par11, out par22) < Math.Abs(this.RadiusX - cyl2.RadiusX) + Precision.eps && seeds.Count == 2)
                     {   // the smaller of this two cylinders completely penetrates the wider cylinder
-                        // so we have two intersection curves (entering and leaving)
+                        // so we have two intersection curves (entering and leaving) But since we only handle seeds.count==2, we are only looking for a single curve
                         CylindricalSurface cyl1 = this;
                         BoundingRect bounds1;
                         if (cyl2.RadiusX < cyl1.RadiusX)
@@ -1165,58 +1196,101 @@ namespace CADability.GeoObject
                             bounds1 = thisBounds;
                         }
                         // cyl1 is the smaller one
-                        GeoVector nrm = (cyl1.Axis ^ cyl2.Axis).Normalized;
-                        GeoPoint2D upos1 = cyl1.PositionOf(cyl1.Location + cyl1.XAxis.Length * nrm);
-                        GeoPoint2D upos2 = cyl2.PositionOf(cyl2.Location + cyl2.XAxis.Length * nrm);
-                        int n = Math.Max(2, (int)((bounds1.Right - bounds1.Left) / Math.PI * 4.0));
-                        double step = (bounds1.Right - bounds1.Left) / n;
-                        double uAtExtreme = upos1.x;
-                        while (uAtExtreme < bounds1.Left) uAtExtreme += Math.PI; // yes PI, both sides are extreme values
-                        while (uAtExtreme > bounds1.Right) uAtExtreme -= Math.PI;
-                        List<GeoPoint> pnts1 = new List<GeoPoint>();
-                        List<GeoPoint> pnts2 = new List<GeoPoint>();
-                        List<double> usteps = new List<double>(n + 2);
-                        for (int i = 0; i <= n; i++) usteps.Add(bounds1.Left + i * step);
-                        for (int i = 1; i < usteps.Count; i++)
+                        GeoPoint2D uv0 = cyl1.PositionOf(seeds[0]);
+                        SurfaceHelper.AdjustPeriodic(cyl1, bounds1, ref uv0);
+                        GeoPoint2D uv1 = cyl1.PositionOf(seeds[1]);
+                        SurfaceHelper.AdjustPeriodic(cyl1, bounds1, ref uv1);
+                        bool reversedSeeds = false;
+                        if (uv0.x > uv1.x)
                         {
-                            if (uAtExtreme > usteps[i - 1] + 0.01 && uAtExtreme < usteps[i] - 0.01)
+                            (uv0, uv1) = (uv1, uv0);
+                            reversedSeeds = true;
+                            seeds.Reverse();
+                        }
+                        GeoPoint2D[] ips0 = cyl2.GetLineIntersection(cyl1.PointAt(new GeoPoint2D(uv0.x, bounds1.Bottom)), cyl1.Axis);
+                        // we expect 2 intersection points. Which is closer to seeds[0]?
+                        if (ips0.Length == 2)
                             {
-                                usteps.Insert(i, uAtExtreme);
-                                break;
+                            bool firstip = false;
+                            GeoPoint ip0 = cyl2.PointAt(ips0[0]);
+                            GeoPoint ip1 = cyl2.PointAt(ips0[1]);
+                            if ((ip0 | seeds[0]) < (ip1 | seeds[0])) firstip = cyl1.PositionOf(ip0).y < cyl1.PositionOf(ip1).y;
+                            else firstip = cyl1.PositionOf(ip1).y < cyl1.PositionOf(ip0).y;
+                            double ustep = (uv1.x - uv0.x) / 9;
+                            List<GeoPoint> pnts = [seeds[0]];
+                            for (int i = 1; i < 9; i++)
+                            {
+                                ips0 = cyl2.GetLineIntersection(cyl1.PointAt(new GeoPoint2D(uv0.x + i * ustep, bounds1.Bottom)), cyl1.Axis);
+                                if (ips0.Length == 2)
+                                {
+                                    ip0 = cyl2.PointAt(ips0[0]);
+                                    ip1 = cyl2.PointAt(ips0[1]);
+                                    if ((cyl1.PositionOf(ip0).y < cyl1.PositionOf(ip1).y) == firstip) pnts.Add(ip0);
+                                    else pnts.Add(ip1);
                             }
                         }
-                        for (int i = 0; i < usteps.Count; i++)
+                            pnts.Add(seeds[1]);
+                            if (reversedSeeds)
                         {
-                            double u = usteps[i];
-                            GeoPoint loc = cyl1.PointAt(new GeoPoint2D(u, bounds1.Bottom));
-                            GeoPoint2D[] ips = cyl2.GetLineIntersection(loc, cyl1.Axis);
-                            if (ips.Length == 2)
-                            {
-                                GeoPoint p0 = cyl2.PointAt(ips[0]);
-                                GeoPoint p1 = cyl2.PointAt(ips[1]);
-                                // The two intersection point belong to different curves. 
-                                // We must consider the y component of cyl1, not of cyl2, to sort them into the correct points list.
-                                if (cyl1.PositionOf(p0).y < cyl1.PositionOf(p1).y)
-                                {
-                                    pnts1.Add(p0);
-                                    pnts2.Add(p1);
+                                pnts.Reverse();
+                                seeds.Reverse(); // undo the above
                                 }
-                                else
-                                {
-                                    pnts1.Add(p1);
-                                    pnts2.Add(p0);
-                                }
-                            }
-                            else if (ips.Length == 1)
-                            {
-                                pnts1.Add(cyl2.PointAt(ips[0]));
-                                pnts2.Add(cyl2.PointAt(ips[0]));
-                            }
-                        }
-                        // the result is not good, we need more points or extra points at the extreme position
                         return new IDualSurfaceCurve[] {
-                        new InterpolatedDualSurfaceCurve(this, thisBounds, other, otherBounds, pnts2.ToArray()),
-                        new InterpolatedDualSurfaceCurve(this, thisBounds, other, otherBounds, pnts1.ToArray()) };
+                                new InterpolatedDualSurfaceCurve(this, thisBounds, other, otherBounds, pnts.ToArray()) };
+
+                        }
+                        //GeoVector nrm = (cyl1.Axis ^ cyl2.Axis).Normalized;
+                        //GeoPoint2D upos1 = cyl1.PositionOf(cyl1.Location + cyl1.XAxis.Length * nrm);
+                        //GeoPoint2D upos2 = cyl2.PositionOf(cyl2.Location + cyl2.XAxis.Length * nrm);
+                        //int n = Math.Max(2, (int)((bounds1.Right - bounds1.Left) / Math.PI * 4.0));
+                        //double step = (bounds1.Right - bounds1.Left) / n;
+                        //double uAtExtreme = upos1.x;
+                        //while (uAtExtreme < bounds1.Left) uAtExtreme += Math.PI; // yes PI, both sides are extreme values
+                        //while (uAtExtreme > bounds1.Right) uAtExtreme -= Math.PI;
+                        //List<GeoPoint> pnts1 = new List<GeoPoint>();
+                        //List<GeoPoint> pnts2 = new List<GeoPoint>();
+                        //List<double> usteps = new List<double>(n + 2);
+                        //for (int i = 0; i <= n; i++) usteps.Add(bounds1.Left + i * step);
+                        //for (int i = 1; i < usteps.Count; i++)
+                        //{
+                        //    if (uAtExtreme > usteps[i - 1] + 0.01 && uAtExtreme < usteps[i] - 0.01)
+                        //    {
+                        //        usteps.Insert(i, uAtExtreme);
+                        //        break;
+                        //    }
+                        //}
+                        //for (int i = 0; i < usteps.Count; i++)
+                        //{
+                        //    double u = usteps[i];
+                        //    GeoPoint loc = cyl1.PointAt(new GeoPoint2D(u, bounds1.Bottom));
+                        //    GeoPoint2D[] ips = cyl2.GetLineIntersection(loc, cyl1.Axis);
+                        //    if (ips.Length == 2)
+                        //    {
+                        //        GeoPoint p0 = cyl2.PointAt(ips[0]);
+                        //        GeoPoint p1 = cyl2.PointAt(ips[1]);
+                        //        // The two intersection point belong to different curves. 
+                        //        // We must consider the y component of cyl1, not of cyl2, to sort them into the correct points list.
+                        //        if (cyl1.PositionOf(p0).y < cyl1.PositionOf(p1).y)
+                        //        {
+                        //            pnts1.Add(p0);
+                        //            pnts2.Add(p1);
+                        //        }
+                        //        else
+                        //        {
+                        //            pnts1.Add(p1);
+                        //            pnts2.Add(p0);
+                        //        }
+                        //    }
+                        //    else if (ips.Length == 1)
+                        //    {
+                        //        pnts1.Add(cyl2.PointAt(ips[0]));
+                        //        pnts2.Add(cyl2.PointAt(ips[0]));
+                        //    }
+                        //}
+                        //// the result is not good, we need more points or extra points at the extreme position
+                        //return new IDualSurfaceCurve[] {
+                        //new InterpolatedDualSurfaceCurve(this, thisBounds, other, otherBounds, pnts2.ToArray()),
+                        //new InterpolatedDualSurfaceCurve(this, thisBounds, other, otherBounds, pnts1.ToArray()) };
                     }
                     else if (cyl2.IsRealCylinder && this.IsRealCylinder && Geometry.DistLL(Location, ZAxis, cyl2.Location, cyl2.ZAxis, out par11, out par22) < Math.Abs(this.RadiusX + cyl2.RadiusX))
                     {
@@ -1224,7 +1298,21 @@ namespace CADability.GeoObject
                         // the following computes too few points, when the cylinder axis are not perpendicular
                         // it would be easy to find more points, but difficult to bring them into the right order.
                         // the base implementation does a good job, so no need to do something here.
+#if DEBUG
+                        Face dbgc1 = Face.MakeFace(this, thisBounds);
+                        Face dbgc2 = Face.MakeFace(cyl2, otherBounds);
+                        DebuggerContainer dccyl = new DebuggerContainer();
+                        dccyl.Add(dbgc1);
+                        dccyl.Add(dbgc2);
 
+                        for (int i = 0; i < seeds.Count; i++) dccyl.Add(seeds[i], System.Drawing.Color.Red, i);
+#endif
+                        for (int i = 0; i < seeds.Count; i++)
+                        {
+                            GeoPoint2D pc1 = this.PerpendicularFoot(seeds[i]).MinBy(p2d => this.PointAt(p2d) | seeds[i]);
+                            GeoPoint2D pc2 = cyl2.PerpendicularFoot(seeds[i]).MinBy(p2d => cyl2.PointAt(p2d) | seeds[i]);
+                            seeds[i] = new GeoPoint(this.PointAt(pc1), cyl2.PointAt(pc2));
+                        }
                         //GeoPoint m = new GeoPoint(Location + par11 * ZAxis, cyl2.Location + par22 * cyl2.ZAxis); // middle point between the two cylinders
                         //GeoPoint c = toUnit * (Location + par11 * ZAxis);
                         //double v1 = c.z;
@@ -1262,6 +1350,21 @@ namespace CADability.GeoObject
                         res[i] = new DualSurfaceCurve(crv, this, new Line2D(new GeoPoint2D(thisBounds.Left, pos.y), new GeoPoint2D(thisBounds.Right, pos.y)), other, other.GetProjectedCurve(crv, Precision.eps));
                     }
                     return res;
+                }
+            }
+            else if (other is ConicalSurface cone)
+            {
+                if (Precision.SameAxis(new CADability.Axis(Location, Axis), new CADability.Axis(cone.Location, cone.Axis)))
+                {
+                    ICurve line = cone.FixedU((otherBounds.Left + otherBounds.Right) / 2, otherBounds.Bottom, otherBounds.Top);
+                    double coneVMiddle = (otherBounds.Bottom + otherBounds.Top) / 2;
+                    GeoPoint2D[] uvInts = GetLineIntersection(line.StartPoint, line.StartDirection);
+                    if (uvInts.Length > 0)
+                    {
+                        GeoPoint2D uv = uvInts.MinBy(p => Math.Abs(cone.PositionOf(PointAt(p)).y - coneVMiddle));
+                        ICurve crv = FixedV(uv.y, thisBounds.Left, thisBounds.Right);
+                        return [new DualSurfaceCurve(crv, this, new Line2D(new GeoPoint2D(thisBounds.Left, uv.y), new GeoPoint2D(thisBounds.Right, uv.y)), other, other.GetProjectedCurve(crv, Precision.eps))];
+                    }
                 }
             }
             else if (other is ToroidalSurface torus)
@@ -1347,8 +1450,36 @@ namespace CADability.GeoObject
                             return new IDualSurfaceCurve[] { new DualSurfaceCurve(this.Make3dCurve(l1), this, l1, torus, l2) };
                         }
                     }
+                    else
+                    {
+                        double u = thisBounds.GetCenter().x;
+                        GeoPoint2D[] lips = torus.GetLineIntersection(PointAt(new GeoPoint2D(u, thisBounds.Bottom)), Axis);
+                        List<IDualSurfaceCurve> lres = new List<IDualSurfaceCurve>();
+                        for (int i = 0; i < lips.Length; i++)
+                        {
+                            GeoPoint ip = torus.PointAt(lips[i]);
+                            GeoPoint2D uvStartThis, uvEndThis;
+                            uvStartThis = uvEndThis = PositionOf(ip);
+                            uvStartThis.x = thisBounds.Left;
+                            uvEndThis.x = thisBounds.Right;
+                            GeoPoint2D tuv = lips[i];
+                            GeoPoint2D uvStartTorus = torus.PositionOf(PointAt(uvStartThis));
+                            GeoPoint2D uvEndTorus = torus.PositionOf(PointAt(uvEndThis));
+                            SurfaceHelper.AdjustPeriodic(torus, otherBounds, ref tuv);
+                            SurfaceHelper.AdjustPeriodic(torus, otherBounds, ref uvStartTorus);
+                            SurfaceHelper.AdjustPeriodic(torus, otherBounds, ref uvEndTorus);
+                            // uvStartTorus and uvEndTorus must have the same x value, which should be the x value of tuv. Here we force it
+                            uvStartTorus.x = uvEndTorus.x = tuv.x;
+                            Line2D l1 = new Line2D(uvStartThis, uvEndThis);
+                            Line2D l2 = new Curve2D.Line2D(uvStartTorus, uvEndTorus);
+                            lres.Add(new DualSurfaceCurve(this.Make3dCurve(l1), this, l1, torus, l2));
+                        }
+                        return lres.ToArray();
+                    }
                 }
 
+                return base.GetDualSurfaceCurves(thisBounds, other, otherBounds, seeds, extremePositions);
+                // the following returns bad results with more than two seeds, and it is too complex
 
 
                 ImplicitPSurface ips = (torus as IImplicitPSurface).GetImplicitPSurface();
@@ -1749,7 +1880,7 @@ namespace CADability.GeoObject
                     {
                         for (int j = 0; j < otherParts.Count; j++)
                         {
-                            HashSet<int> commonPoints = new HashSet<int>(thisSeeds[i].Intersect(otherSeeds[j]));
+                            HashSet<int> commonPoints = thisSeeds[i].Intersection(otherSeeds[j]);
                             if (commonPoints.Count > 1)
                             {
                                 List<GeoPoint> seedsij = new List<GeoPoint>();
@@ -1764,6 +1895,7 @@ namespace CADability.GeoObject
                 }
                 if (res.Count > 0) return res.ToArray();
             }
+            // a pipe touching this cylinder (rounding edges) is handled by ISurfaceImpl.TangentialPipeIntersection in the base implementation
             return base.GetDualSurfaceCurves(thisBounds, other, otherBounds, seeds, extremePositions);
         }
 
@@ -1839,7 +1971,9 @@ namespace CADability.GeoObject
             double u = Math.Atan2(c.y, c.x);
             if (u < 0.0) u += 2.0 * Math.PI;
             double v = c.z;
-            return new GeoPoint2D(u, v);
+            GeoPoint2D res = new GeoPoint2D(u, v);
+            if (!domain.IsEmpty()) SurfaceHelper.AdjustPeriodic(this, domain, ref res); // must be adjusted to domain
+            return res;
         }
         private GeoPoint2D PositionOfUnit(GeoPoint p)
         {
@@ -1870,12 +2004,12 @@ namespace CADability.GeoObject
         /// <inheritdoc/>
         public override ISurface Clone()
         {
-            return new CylindricalSurface(toCylinder);
+            return new CylindricalSurface(toCylinder, domain);
         }
         /// <inheritdoc/>
         public override void Modify(ModOp m)
         {
-            boxedSurfaceEx = null;
+            parallelepipedHull = null;
             toCylinder = m * toCylinder;
             toUnit = toCylinder.GetInverse();
         }
@@ -2052,6 +2186,14 @@ namespace CADability.GeoObject
             }
             return new GeoPoint[0];
         }
+        /// <summary>
+        /// Adjusts a 2d curve computed in the unit system to the periodic <see cref="ISurface.Domain"/> of this surface, if it has one.
+        /// </summary>
+        private ICurve2D AdjustedToDomain(ICurve2D res)
+        {
+            if (!domain.IsEmpty()) SurfaceHelper.AdjustPeriodic(this, domain, res); // must be adjusted to domain
+            return res;
+        }
         /// <inheritdoc/>
         public override ICurve2D GetProjectedCurve(ICurve curve, double precision)
         {
@@ -2064,7 +2206,7 @@ namespace CADability.GeoObject
                 {
                     double u = Math.Atan2(l.StartPoint.y, l.StartPoint.x);
                     if (u < 0.0) u += 2.0 * Math.PI;
-                    return new Line2D(new GeoPoint2D(u, l.StartPoint.z), new GeoPoint2D(u, l.EndPoint.z));
+                    return AdjustedToDomain(new Line2D(new GeoPoint2D(u, l.StartPoint.z), new GeoPoint2D(u, l.EndPoint.z)));
                 }
             }
             else if (crvunit is Ellipse)
@@ -2093,20 +2235,20 @@ namespace CADability.GeoObject
                         }
                         // Grenzfälle: ustart oder uend liegen auf 0.0 oder 2*pi
                         // dann weiß man nicht ob der Punkt zyklisch richtig ist
-                        return new Line2D(new GeoPoint2D(ustart, e.Center.z), new GeoPoint2D(uend, e.Center.z));
+                        return AdjustedToDomain(new Line2D(new GeoPoint2D(ustart, e.Center.z), new GeoPoint2D(uend, e.Center.z)));
                     }
                     else
                     {
                         if (forward)
-                            return new Line2D(new GeoPoint2D(0.0, e.Center.z), new GeoPoint2D(2.0 * Math.PI, e.Center.z));
+                            return AdjustedToDomain(new Line2D(new GeoPoint2D(0.0, e.Center.z), new GeoPoint2D(2.0 * Math.PI, e.Center.z)));
                         else
-                            return new Line2D(new GeoPoint2D(2.0 * Math.PI, e.Center.z), new GeoPoint2D(0.0, e.Center.z));
+                            return AdjustedToDomain(new Line2D(new GeoPoint2D(2.0 * Math.PI, e.Center.z), new GeoPoint2D(0.0, e.Center.z)));
                     }
                 }
                 else if (Math.Abs(e.Center.x) + Math.Abs(e.Center.y) < Precision.eps && Math.Abs(e.MinorRadius - 1) < Precision.eps)
                 {   // a planar section of the cylinder (center on the axis, minor axis the radius) is a sine curve in 2d
-                    if (!e.IsClosed && TryProjectEllipticalArc(curve, e) is SineCurve2D arc) return arc;
-                    if (FitSineCurve(curve, e) is SineCurve2D fitted) return fitted; // also for the closed ellipse
+                    if (!e.IsClosed && TryProjectEllipticalArc(curve, e) is SineCurve2D arc) return AdjustedToDomain(arc);
+                    if (FitSineCurve(curve, e) is SineCurve2D fitted) return AdjustedToDomain(fitted); // also for the closed ellipse
                 }
                 else
                 {
@@ -2147,7 +2289,7 @@ namespace CADability.GeoObject
                     // (all roots are the same)
                     // this method can be used when 3 points are known and the deltas of their u-parameters are also known
 
-                    if (TryProjectEllipticalArc(curve, e) is SineCurve2D res) return res;
+                    if (TryProjectEllipticalArc(curve, e) is SineCurve2D res) return AdjustedToDomain(res);
                 }
             }
             return base.GetProjectedCurve(curve, precision);
@@ -2155,7 +2297,7 @@ namespace CADability.GeoObject
         /// <inheritdoc/>
         public override ModOp2D ReverseOrientation()
         {
-            boxedSurfaceEx = null;
+            parallelepipedHull = null;
             toCylinder = toCylinder * new ModOp(-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0); // umkehrung von x
             toUnit = toCylinder.GetInverse();
             return new ModOp2D(-1, 0, Math.PI, 0, 1, 0);
@@ -2409,8 +2551,6 @@ namespace CADability.GeoObject
         public override double MaxDist(GeoPoint2D sp, GeoPoint2D ep, out GeoPoint2D mp)
         {
             mp = new GeoPoint2D(sp, ep);
-            // ACHTUNG: zyklisch wird hier nicht berücksichtigt, wird aber vom aufrufenden Kontext (Triangulierung) berücksichtigt
-            // ansonsten wäre ja auch nicht klar, welche 2d-Linie gemeint ist
             return Geometry.DistPL(PointAt(mp), PointAt(sp), PointAt(ep));
         }
         /// <inheritdoc/>
@@ -2604,8 +2744,8 @@ namespace CADability.GeoObject
             return true;
         }
         IOrientation ISurfaceOfExtrusion.Orientation => throw new NotImplementedException();
-        ICurve ISurfaceOfExtrusion.ExtrudedCurve => usedArea.IsEmpty() || usedArea.IsInfinite || usedArea.IsInvalid() ?
-            FixedV(0.0, 0.0, Math.PI) : FixedV(0.0, usedArea.Left, usedArea.Right);
+        ICurve ISurfaceOfExtrusion.ExtrudedCurve => !HasDomain ?
+            FixedV(0.0, 0.0, Math.PI) : FixedV(0.0, domain.Left, domain.Right);
 
         double ISurfaceOfArcExtrusion.Radius
         {

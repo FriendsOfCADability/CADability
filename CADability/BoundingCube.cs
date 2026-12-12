@@ -329,7 +329,7 @@ namespace CADability
         /// <summary>
         /// Infinite BoundingCube. Ranging from <see cref="double.MinValue"/> to <see cref="double.MaxValue"/>.
         /// </summary>
-        static public BoundingCube InfiniteBoundingCube
+        static public BoundingCube InfiniteBoundingBox
         {
             get
             {

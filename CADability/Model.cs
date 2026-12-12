@@ -138,6 +138,13 @@ namespace CADability
         internal OctTree<IGeoObject> octTree; // erstmal internal, mal sehen...
         private HashSet<string> runningThreads; //List with the IDs (go.UniqueID+precision) of the geo objects being recomputed in the background.
         private EventWaitHandle recalcDone;
+		// WebAssembly/browser runs single-threaded: starting a background thread (and
+		// EventWaitHandle.WaitOne / Thread.Join on the UI thread) is unsupported and would
+		// hang or throw. The synchronous display-list build below is sufficient there;
+		// progressive precision refinement (the background path) is simply skipped.
+		private static readonly bool IsBrowser =
+			System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform(
+				System.Runtime.InteropServices.OSPlatform.Create("BROWSER"));
         Thread manageBackgroundRecalc; //Background thread that queue the computation of the display list in the thread pool.
         double backgroundRecalcPrecision; //Precision used by the background thread to compute the display lists.
         CancellationTokenSource cancellationTokenSource = null; //To cancel the background threads used to compute the display lists of the geo objects.
@@ -369,7 +376,7 @@ namespace CADability
         internal void RecalcDisplayLists(IPaintTo3D paintTo3D)
         {   // wird vom Paint in ProjectedModel aufgerufen, wenn dieser "dirty" ist
             // kann aber nacheinander von mehreren ProjectedModels aufgerufen werden und soll nur einmal berechnet werden
-            if (paintTo3D.Precision < displayListPrecision && !paintTo3D.DontRecalcTriangulation)
+			if (!IsBrowser && paintTo3D.Precision < displayListPrecision && !paintTo3D.DontRecalcTriangulation)
             {
                 double recalcPrecision = paintTo3D.Precision / 2.0; // /2.0, damit es nicht sooft drankommt
                 if (manageBackgroundRecalc != null)
@@ -981,6 +988,7 @@ namespace CADability
         /// <param name="ObjectToAdd">The GeoObject to add</param>
         public void Add(IGeoObject ObjectToAdd)
         {
+			if (ObjectToAdd==null || !ObjectToAdd.HasValidData()) return; // die Objekte überprüfen sich hier selbst
             bool cancel = false;
             if (AddingGeoObjectEvent != null) AddingGeoObjectEvent(ObjectToAdd, ref cancel);
             if (cancel) return; // der Anwender hat was dagegen
@@ -1724,7 +1732,12 @@ namespace CADability
             if (GeoObjectWillChangeEvent != null) GeoObjectWillChangeEvent(Sender, Change);
             if (continousChanges != null)
             {
-                if (!Change.OnlyAttributeChanged && !continousChanges.Add(Sender))
+				// Add returns true when Sender was not yet in the set, i.e. this is the first change of
+				// this object within the current continuous change. Only then it has to be taken out of
+				// the octree; OnEndContinousChanges puts everything collected here back in.
+				// Note: this used to read "!continousChanges.Add(Sender)" because PowerCollections'
+				// Set<T>.Add returned true when the item was ALREADY present - the inverse of HashSet<T>.Add.
+				if (!Change.OnlyAttributeChanged && continousChanges.Add(Sender))
                 {
                     RemoveOctreeObjects(Sender, octTree);
                 }
@@ -1940,7 +1953,7 @@ namespace CADability
             List<IGeoObject> octl = new List<IGeoObject>(octTree.GetObjectsFromRect(projection, pickrect, false));
             for (int i = octl.Count - 1; i >= 0; --i)
             {   // Unsichtbare ausblenden
-                if (!octl[i].IsVisible) octl.Remove(octl[i]);
+				if (!octl[i].IsVisible || Shell.IsHiddenFeatureAxis(octl[i])) octl.Remove(octl[i]);
             }
             IGeoObject[] oct = octl.ToArray();
             double zmin = double.MaxValue;
@@ -2146,7 +2159,7 @@ namespace CADability
             List<IGeoObject> octl = new List<IGeoObject>(octTree.GetObjectsFromRect(area, false));
             for (int i = octl.Count - 1; i >= 0; --i)
             {   // Unsichtbare ausblenden
-                if (!octl[i].IsVisible) octl.Remove(octl[i]);
+                if (!octl[i].IsVisible || Shell.IsHiddenFeatureAxis(octl[i])) octl.Remove(octl[i]);
             }
             IGeoObject[] oct = octl.ToArray();
             double zmin = double.MaxValue;
@@ -2468,7 +2481,7 @@ namespace CADability
             List<IGeoObject> octl = new List<IGeoObject>(octTree.GetObjectsFromRect(viewDirection, false));
             for (int i = octl.Count - 1; i >= 0; --i)
             {   // Unsichtbare ausblenden
-                if (!octl[i].IsVisible) octl.Remove(octl[i]);
+				if (!octl[i].IsVisible || Shell.IsHiddenFeatureAxis(octl[i])) octl.Remove(octl[i]);
             }
             double zcurve = double.MaxValue;
             double zface = double.MaxValue;
@@ -2512,6 +2525,21 @@ namespace CADability
                 res.Add(toAdd);
             }
             return new GeoObjectList(res.ToArray());
+        }
+        /// <summary>
+        /// Returns all objects of the model that are inside ore close to the provided box.
+        /// </summary>
+        /// <param name="box">Box from which to seek objects</param>
+        /// <returns>List of objects in or close to the box</returns>
+        public GeoObjectList GetObjectsCloseTo(IOctTreeInsertable item)
+        {
+            if (octTree == null) InitOctTree();
+            HashSet<IGeoObject> res = new HashSet<IGeoObject>();
+            IGeoObject[] found = octTree.GetObjectsCloseTo(item);
+			res.AddMany(found);
+			if (item is IGeoObject go) res.Remove(go);
+			// return child objects 
+			return new GeoObjectList(res.ToArray());
         }
         /// <summary>
         /// Adjusts the point defined by <paramref name="spf"/> (<see cref="SnapPointFinder.SourcePoint"/> and <see cref="SnapPointFinder.Projection"/>)

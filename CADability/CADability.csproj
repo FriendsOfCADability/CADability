@@ -21,6 +21,8 @@
     <Platforms>AnyCPU;x64</Platforms>
     <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
     <LangVersion>12.0</LangVersion>
+    <!-- nullable reference annotations ('?') without nullable warnings: the code taken over from ShapeIt uses them -->
+    <Nullable>annotations</Nullable>
     <!-- the XML documentation goes into the package, so that the doc comments show up in the IDE of
          its users, and is the input of the API documentation on the website (.github/workflows/pages.yml).
          CS1591 (no doc comment on a public member) would be reported for thousands of members. The other
@@ -97,6 +99,8 @@
     <Compile Remove="ParametricsOffsetAction.cs" />
     <Compile Remove="ParametricsRadiusAction.cs" />
     <Compile Remove="SelectActionContextMenu.cs" />
+    <!-- from ShapeIt, where it is excluded too: smoothing for CDTriangulation, which is not used for display -->
+    <Compile Remove="TriangulationSmoothing.cs" />
     <Content Remove="@(RemoveFiles)" />
     <None Remove="@(RemoveFiles)" />
   </ItemGroup>
@@ -119,6 +123,8 @@
     <PackageReference Include="System.Drawing.Common" Version="6.0.0" />
     <!-- System.Memory is a runtime dependency of the embedded ACadSharp.dll (netstandard2.0) -->
     <PackageReference Include="System.Memory" Version="4.6.3" />
+    <!-- ImmutableHashSet, used by BooleanOperation (from ShapeIt) -->
+    <PackageReference Include="System.Collections.Immutable" Version="9.0.6" />
     <PackageReference Include="System.Text.Encoding.CodePages" Version="9.0.6" />
   </ItemGroup>
 

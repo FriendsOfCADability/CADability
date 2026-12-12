@@ -17,14 +17,21 @@ namespace CADability.UserInterface
         private IPropertyEntry[] attributeProperties; // Anzeigen für die Attribute (Ebene, Farbe u.s.w)
         private GeoPointProperty locationProperty; // wg. hotspot merken 
         private GeoPointProperty locationParallelProperty; // wg. hotspot merken 
+        private GeoPointProperty polygonCenterProperty; // wg. hotspot merken 
         private ShowPropertyHotSpot widthHotSpot;
         private ShowPropertyHotSpot heightHotSpot;
         private GeoVectorHotSpot directionHotSpot;
         private GeoVectorHotSpot directionXParallelHotSpot;
         private GeoVectorHotSpot directionYParallelHotSpot;
         private GeoPointHotSpot sizeHotSpot;
+        private GeoPointHotSpot polygonOuterRadiusHotSpot;
+        private GeoPointHotSpot polygonInnerRadiusHotSpot;
+
         private IPropertyEntry rectangleProperty; // nur gesetzt, wenn es ein Rechteck ist, die GroupProperty des Rechtecks
         private IPropertyEntry parallelProperty; // nur gesetzt, wenn es ein Rechteck ist, die GroupProperty des Rechtecks
+        private IPropertyEntry polygonProperty; // nur gesetzt, wenn es ein Rechteck ist, die GroupProperty des Rechtecks
+
+        private Plane referencePlane = Plane.Invalid;
         private class VertexIndexedGeoPoint : IIndexedGeoPoint
         {
             ShowPropertyPolyline showPropertyPolyline; // nach außen
@@ -75,6 +82,7 @@ namespace CADability.UserInterface
             base.resourceIdInternal = "Polyline.Object";
             if (polyline.IsParallelogram) base.resourceIdInternal = "Polyline.Parallel";
             if (polyline.IsRectangle) base.resourceIdInternal = "Polyline.Rectangle";
+            if (polyline.IsRegularPolygon) base.resourceIdInternal = "Polyline.Polygon";
             InitSubEntries();
         }
         private void InitSubEntries()
@@ -139,9 +147,7 @@ namespace CADability.UserInterface
 
                 subEntries[1] = vertexProperty;
             }
-            else
-
-                if (polyline.IsParallelogram)
+            else if (polyline.IsParallelogram)
             {
                 subEntries = new IPropertyEntry[2];
                 locationParallelProperty = new GeoPointProperty(Frame, "Rectangle.Location");
@@ -184,12 +190,95 @@ namespace CADability.UserInterface
 
                 subEntries[1] = vertexProperty;
             }
+            else if (polyline.IsRegularPolygon)
+            {
+                subEntries = new IPropertyEntry[2];
+                polygonCenterProperty = new GeoPointProperty(Frame, "Polygon.Center");
+                polygonCenterProperty.OnGetValue = () => polyline.PolygonPlane.Location;
+                polygonCenterProperty.OnSetValue = p => polyline.PolygonPlane = new Plane(p, polyline.PolygonPlane.DirectionX, polyline.PolygonPlane.DirectionY);
+                polygonCenterProperty.ModifyWithMouse += ModifyLocationWithMouse;
+
+                LengthProperty outerRadius = new LengthProperty(Frame, "Polygon.OuterRadius");
+                outerRadius.OnGetValue = () => polyline.PolygonOuterRadius;
+                outerRadius.OnSetValue = v => polyline.PolygonOuterRadius = v;
+                outerRadius.ModifyWithMouse += ModifyPolygonOuterRadius;
+                polygonOuterRadiusHotSpot = new GeoPointHotSpot(polyline.Vertices[0]);
+                polygonOuterRadiusHotSpot.StartDragHotspotEvent += OnOuterRadiusHotSpotStartDragHotspot;
+
+                DoubleProperty innerRadius = new DoubleProperty(Frame, "Polygon.InnerRadius");
+                innerRadius.OnGetValue = () => polyline.PolygonInnerRadius;
+                innerRadius.OnSetValue = v => polyline.PolygonInnerRadius = v;
+                polygonInnerRadiusHotSpot = new GeoPointHotSpot(new GeoPoint(polyline.Vertices[0], polyline.Vertices[1]));
+                polygonInnerRadiusHotSpot.StartDragHotspotEvent += OnInnerRadiusHotSpotStartDragHotspot;
+
+                IntegerProperty sides = new IntegerProperty(polyline.Vertices.Length, "Polygon.NumberOfSides");
+                sides.SetMinMax(3, 1000, true);
+                sides.OnGetValue = () => polyline.Vertices.Length;
+                sides.SetIntEvent += (IntegerProperty sender, int newValue) =>
+                {
+                    if (newValue < 3) newValue = 3;
+                    polyline.SetRegularPolygon(polyline.PolygonPlane, polyline.PolygonOuterRadius, 0.0, newValue);
+                };
+
+                if (Precision.SameDirection(polyline.PolygonPlane.Normal, Frame.ActiveView.Projection.DrawingPlane.Normal, false))
+                {
+                    referencePlane = Frame.ActiveView.Projection.DrawingPlane;
+                    referencePlane.Location = polyline.PolygonPlane.Location;
+                }
+
+                if (referencePlane.IsValid())
+                {
+                    double a = (referencePlane.Project(polyline.Vertices[0]) - referencePlane.Project(polyline.PolygonPlane.Location)).Angle;
+                    AngleProperty angle = new AngleProperty(Frame, "Polygon.RotationAngle");
+                    angle.OnGetValue = () => a;
+                    angle.OnSetValue = ang =>
+                    {
+                        polyline.SetRegularPolygon(referencePlane, polyline.PolygonOuterRadius, ang, polyline.Vertices.Length);
+                    };
+                    polygonProperty = new GroupProperty("Polyline.Polygon", [polygonCenterProperty, outerRadius, innerRadius, sides, angle]);
+                }
+                else
+                {
+                    polygonProperty = new GroupProperty("Polyline.Polygon", [polygonCenterProperty, outerRadius, innerRadius, sides]);
+                }
+                subEntries[0] = polygonProperty;
+                polygonProperty.PropertyEntryChangedStateEvent += OnPolygonPropertyStateChanged;
+
+                subEntries[1] = vertexProperty;
+            }
             else
             {
                 subEntries = new IPropertyEntry[1];
                 subEntries[0] = vertexProperty;
             }
             attributeProperties = polyline.GetAttributeProperties(Frame);
+        }
+        void OnOuterRadiusHotSpotStartDragHotspot(GeoPointHotSpot sender)
+        {
+            GeneralGeoPointAction gpa = new GeneralGeoPointAction(polyline.Vertices[0], polyline);
+            gpa.SetGeoPointEvent += (sender, newValue) =>
+            {
+                Plane pln = polyline.PolygonPlane;
+                GeoPoint cnt = pln.Location;
+                double oradius = newValue | cnt;
+                double a = (pln.Project(newValue) - pln.Project(cnt)).Angle;
+                polyline.SetRegularPolygon(pln, oradius, a, polyline.Vertices.Length);
+            };
+            Frame.SetAction(gpa);
+        }
+        void OnInnerRadiusHotSpotStartDragHotspot(GeoPointHotSpot sender)
+        {
+            GeneralGeoPointAction gpa = new GeneralGeoPointAction(polyline.Vertices[0], polyline);
+            gpa.SetGeoPointEvent += (sender, newValue) =>
+            {
+                Plane pln = polyline.PolygonPlane;
+                GeoPoint cnt = pln.Location;
+                double oradius = newValue | cnt;
+                double a = (pln.Project(newValue) - pln.Project(cnt)).Angle;
+                int n = polyline.Vertices.Length;
+                polyline.SetRegularPolygon(pln, oradius / Math.Cos(Math.PI / n), a - Math.PI / n, n);
+            };
+            Frame.SetAction(gpa);
         }
 
         void OnSizeHotSpotStartDragHotspot(GeoPointHotSpot sender)
@@ -247,6 +336,15 @@ namespace CADability.UserInterface
                 base.propertyPage.Refresh(this);
                 base.propertyPage.OpenSubEntries(vertexProperty, true);
             }
+            if (polygonProperty != null && !polyline.IsRegularPolygon)
+            {   // die Einträge für das Parallelogramm wegmachen
+                polygonProperty = null;
+                subEntries = new IPropertyEntry[1];
+                subEntries[0] = vertexProperty;
+                base.resourceIdInternal = "Polyline.Object";
+                base.propertyPage.Refresh(this);
+                base.propertyPage.OpenSubEntries(vertexProperty, true);
+            }
             if (vertexProperty.SubEntries.Length != polyline.Vertices.Length) vertexProperty.Refresh();
             for (int i = 0; i < subEntries.Length; ++i)
             {
@@ -266,6 +364,11 @@ namespace CADability.UserInterface
                 directionXParallelHotSpot.Position = polyline.ParallelogramLocation + polyline.ParallelogramMainDirection;
                 directionYParallelHotSpot.Position = polyline.ParallelogramLocation + polyline.ParallelogramSecondaryDirection;
                 sizeHotSpot.Position = polyline.ParallelogramLocation + polyline.ParallelogramMainDirection + polyline.ParallelogramSecondaryDirection;
+            }
+            if (polyline.IsRegularPolygon && polygonProperty != null)
+            {
+                polygonOuterRadiusHotSpot.Position = polyline.Vertices[0];
+                polygonInnerRadiusHotSpot.Position = new GeoPoint(polyline.Vertices[0], polyline.Vertices[1]);
             }
         }
 
@@ -384,6 +487,11 @@ namespace CADability.UserInterface
             Frame.SetAction(gva);
         }
 
+        private void ModifyPolygonOuterRadius(IPropertyEntry sender, bool StartModifying)
+        {
+            GeneralLengthAction gpa = new GeneralLengthAction(sender as LengthProperty, polyline.PolygonPlane.Location, polyline.PolygonPlane.DirectionX, polyline);
+            Frame.SetAction(gpa);
+        }
 
         private void OnWidthPositionChanged(GeoPoint newPosition)
         {   // an dem Hotspot für die Breite wurde gezogen
@@ -454,6 +562,31 @@ namespace CADability.UserInterface
                     HotspotChangedEvent(directionXParallelHotSpot, HotspotChangeMode.Invisible);
                     HotspotChangedEvent(directionYParallelHotSpot, HotspotChangeMode.Invisible);
                     HotspotChangedEvent(sizeHotSpot, HotspotChangeMode.Invisible);
+                }
+            }
+        }
+        private void OnPolygonPropertyStateChanged(IPropertyEntry sender, StateChangedArgs args)
+        {   // hier erfahren wir, ob die Rechteckeigenschaften aufgeklappt
+            // oder zugeklappt werden
+            if (args.EventState == StateChangedArgs.State.OpenSubEntries)
+            {
+                vertexProperty.ShowOpen(false);
+                if (HotspotChangedEvent != null)
+                {
+                    HotspotChangedEvent(polygonCenterProperty, HotspotChangeMode.Visible);
+                    HotspotChangedEvent(polygonOuterRadiusHotSpot, HotspotChangeMode.Visible);
+                    HotspotChangedEvent(polygonInnerRadiusHotSpot, HotspotChangeMode.Visible);
+                    //HotspotChangedEvent(sizeHotSpot, HotspotChangeMode.Visible);
+                }
+            }
+            else if (args.EventState == StateChangedArgs.State.CollapseSubEntries)
+            {
+                if (HotspotChangedEvent != null)
+                {
+                    HotspotChangedEvent(polygonCenterProperty, HotspotChangeMode.Invisible);
+                    HotspotChangedEvent(polygonOuterRadiusHotSpot, HotspotChangeMode.Invisible);
+                    HotspotChangedEvent(polygonInnerRadiusHotSpot, HotspotChangeMode.Invisible);
+                    //HotspotChangedEvent(sizeHotSpot, HotspotChangeMode.Invisible);
                 }
             }
         }

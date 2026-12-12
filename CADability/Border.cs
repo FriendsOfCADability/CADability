@@ -1,7 +1,8 @@
-// #undef DEBUG // zum Performancetest
+// #undef DEBUG // for performance tests
 
 using CADability.Curve2D;
 using CADability.GeoObject;
+using Color = System.Drawing.Color;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -75,14 +76,14 @@ namespace CADability.Shapes
             {
                 int next = i + 1;
                 if (next >= segment.Length) next = 0;
-                if (segment[i].EndPoint != segment[next].StartPoint)
+                if (!Precision.IsEqual(segment[i].EndPoint, segment[next].StartPoint)) // changed from != to !Precision.IsEqual 24.10.25 for performance
                 {
                     segment[next].StartPoint = segment[i].EndPoint;
                 }
             }
             if (close)
             {
-                if (segment[0].StartPoint != segment[segment.Length - 1].EndPoint)
+                if (!Precision.IsEqual(segment[0].StartPoint, segment[segment.Length - 1].EndPoint))
                 {
                     segment[0].StartPoint = segment[segment.Length - 1].EndPoint;
                 }
@@ -328,7 +329,7 @@ namespace CADability.Shapes
             DebuggerContainer dc = new DebuggerContainer();
             for (int i = 0; i < segments.Length; i++)
             {
-                dc.Add(segments[i], System.Drawing.Color.Red, i);
+                dc.Add(segments[i], Color.Red, i);
             }
 #endif
             // hier war uperiod/2.0 u.s.w. wg. NEED_REGULARIZATION.stp auf uperiod geändert
@@ -655,7 +656,7 @@ namespace CADability.Shapes
             DebuggerContainer dc = new DebuggerContainer();
             for (int i = 0; i < segments.Length; ++i)
             {
-                dc.Add(segments[i], System.Drawing.Color.Red, i);
+                dc.Add(segments[i], Color.Red, i);
             }
 #endif
             if (segments.Length >= 2)
@@ -731,7 +732,7 @@ namespace CADability.Shapes
             //DebuggerContainer dc = new DebuggerContainer();
             //for (int i = 0; i < segments.Length; ++i)
             //{
-            //    dc.Add(segments[i], System.Drawing.Color.Red, i);
+            //    dc.Add(segments[i], Color.Red, i);
             //}
 #endif
             for (int i = 0; i < segments.Length - 1; ++i)
@@ -767,7 +768,7 @@ namespace CADability.Shapes
             DebuggerContainer dc = new DebuggerContainer();
             for (int i = 0; i < segments.Length; ++i)
             {
-                dc.Add(segments[i], System.Drawing.Color.Red, i);
+                dc.Add(segments[i], Color.Red, i);
             }
 #endif
             for (int i = 1; i < segments.Length; ++i)
@@ -789,7 +790,7 @@ namespace CADability.Shapes
             DebuggerContainer dc1 = new DebuggerContainer();
             for (int i = 0; i < segments.Length; ++i)
             {
-                dc1.Add(segments[i], System.Drawing.Color.Red, i);
+                dc1.Add(segments[i], Color.Red, i);
             }
 #endif
             if (!Precision.IsEqual(segments[0].StartPoint, segments[segments.Length - 1].EndPoint)) return null;
@@ -2691,9 +2692,9 @@ namespace CADability.Shapes
                 if (a.Length > Precision.eps) curves.Add(a); // den Bogen dazu
 #if DEBUG
                 DebuggerContainer dc1 = new DebuggerContainer();
-                dc1.Add(first, System.Drawing.Color.Red, 0);
-                dc1.Add(second, System.Drawing.Color.Green, 1);
-                dc1.Add(a, System.Drawing.Color.Blue, 2);
+                dc1.Add(first, Color.Red, 0);
+                dc1.Add(second, Color.Green, 1);
+                dc1.Add(a, Color.Blue, 2);
 #endif
                 return true;
             }
@@ -2893,24 +2894,24 @@ namespace CADability.Shapes
             DebuggerContainer dc1 = new DebuggerContainer();
             //for (int i = 0; i < contcurves.Count; ++i)
             //{
-            //    dc1.Add(contcurves[i], System.Drawing.Color.Red, i);
+            //    dc1.Add(contcurves[i], Color.Red, i);
             //}
             for (int i = 0; i < segmentparts.Count; ++i)
             {
-                System.Drawing.Color clr;
+                Color clr;
                 if ((i & 1) == 0)
                 {
-                    clr = System.Drawing.Color.Blue;
+                    clr = Color.Blue;
                 }
                 else
                 {
-                    clr = System.Drawing.Color.Red;
+                    clr = Color.Red;
                 }
                 dc1.Add(segmentparts[i], clr, i);
             }
             for (int i = 0; i < segment.Length; ++i)
             {
-                dc1.Add(segment[i], System.Drawing.Color.Green, i);
+                dc1.Add(segment[i], Color.Green, i);
             }
 #endif
 
@@ -3057,14 +3058,14 @@ namespace CADability.Shapes
             DebuggerContainer dc2 = new DebuggerContainer();
             for (int i = 0; i < BrokenSegments.Count; ++i)
             {
-                if (BrokenSegments[i].orientation == Orientation.positive) dc2.Add(BrokenSegments[i], System.Drawing.Color.Red, i);
-                else if (BrokenSegments[i].orientation == Orientation.negative) dc2.Add(BrokenSegments[i], System.Drawing.Color.Green, i);
-                else dc2.Add(BrokenSegments[i], System.Drawing.Color.Black, i);
+                if (BrokenSegments[i].orientation == Orientation.positive) dc2.Add(BrokenSegments[i], Color.Red, i);
+                else if (BrokenSegments[i].orientation == Orientation.negative) dc2.Add(BrokenSegments[i], Color.Green, i);
+                else dc2.Add(BrokenSegments[i], Color.Black, i);
 
             }
             for (int i = 0; i < segment.Length; ++i)
             {
-                dc2.Add(segment[i], System.Drawing.Color.BlueViolet, i);
+                dc2.Add(segment[i], Color.BlueViolet, i);
             }
 #endif
             if (BrokenSegments.Count > 1)
@@ -3101,7 +3102,7 @@ namespace CADability.Shapes
             DebuggerContainer dc2a = new DebuggerContainer();
             for (int i = 0; i < BrokenSegments.Count; ++i)
             {
-                dc2a.Add(BrokenSegments[i], System.Drawing.Color.Red, i);
+                dc2a.Add(BrokenSegments[i], Color.Red, i);
             }
 #endif
             // Zusatz: wenn geschlossen, dann müssen alle BrokenSegments einen Anschluss an beiden Enden haben
@@ -3144,11 +3145,11 @@ namespace CADability.Shapes
             DebuggerContainer dc3 = new DebuggerContainer();
             for (int i = 0; i < BrokenSegments.Count; ++i)
             {
-                dc3.Add(BrokenSegments[i], System.Drawing.Color.Red, i);
+                dc3.Add(BrokenSegments[i], Color.Red, i);
             }
             for (int i = 0; i < segment.Length; ++i)
             {
-                dc3.Add(segment[i], System.Drawing.Color.Green, i);
+                dc3.Add(segment[i], Color.Green, i);
             }
 #endif
             // Die übrig gebliebenen Teilstücke werden zu zusammenhängenden Border Objekten
@@ -3203,9 +3204,9 @@ namespace CADability.Shapes
                 foreach (BorderInQuadTree biq in toRemove)
                 {
                     if ((oddc & 0x1) == 0)
-                        dc3a.Add(biq.border, System.Drawing.Color.Red, 0);
+                        dc3a.Add(biq.border, Color.Red, 0);
                     else
-                        dc3a.Add(biq.border, System.Drawing.Color.Blue, 0);
+                        dc3a.Add(biq.border, Color.Blue, 0);
                     ++oddc;
                 }
 #endif
@@ -3217,15 +3218,15 @@ namespace CADability.Shapes
             foreach (BorderInQuadTree biq in bdrquad.AllObjects())
             {
                 if (biq.border.orientation == Orientation.unknown)
-                    dc4.Add(biq.border, System.Drawing.Color.Black, 0);
+                    dc4.Add(biq.border, Color.Black, 0);
                 else if (biq.border.orientation == Orientation.positive)
-                    dc4.Add(biq.border, System.Drawing.Color.Red, 0);
+                    dc4.Add(biq.border, Color.Red, 0);
                 else
-                    dc4.Add(biq.border, System.Drawing.Color.Green, 0);
+                    dc4.Add(biq.border, Color.Green, 0);
             }
             for (int i = 0; i < segment.Length; ++i)
             {
-                dc4.Add(segment[i], System.Drawing.Color.Blue, i);
+                dc4.Add(segment[i], Color.Blue, i);
             }
 #endif
             // Versuche die segmente an ihren Endpunkten zu verbinden. zuerst nur die "guten" also richtig orientierten,
@@ -3413,14 +3414,14 @@ namespace CADability.Shapes
             foreach (BorderInQuadTree biq in bdrquad.AllObjects())
             {
                 if (dbgclr)
-                    dc5.Add(biq.border, System.Drawing.Color.Red, dbgint++);
+                    dc5.Add(biq.border, Color.Red, dbgint++);
                 else
-                    dc5.Add(biq.border, System.Drawing.Color.Blue, dbgint++);
+                    dc5.Add(biq.border, Color.Blue, dbgint++);
                 dbgclr = !dbgclr;
             }
             for (int i = 0; i < segment.Length; ++i)
             {
-                dc5.Add(segment[i], System.Drawing.Color.Green, i);
+                dc5.Add(segment[i], Color.Green, i);
             }
 #endif
             // Alte Methode: immer nur die kleinste Lücke schließen
@@ -3951,8 +3952,8 @@ namespace CADability.Shapes
                 {
 #if DEBUG
                     DebuggerContainer dc = new DebuggerContainer();
-                    dc.Add(curve, System.Drawing.Color.Red, 0);
-                    dc.Add(toClip, System.Drawing.Color.Blue, 1);
+                    dc.Add(curve, Color.Red, 0);
+                    dc.Add(toClip, Color.Blue, 1);
 #endif
                     GeoPoint2DWithParameter[] pwp = toClip.Intersect(curve);
                     for (int i = 0; i < pwp.Length; ++i)
@@ -4366,7 +4367,7 @@ namespace CADability.Shapes
             }
             return new Path2D(path, true);
         }
-        internal GeoObjectList DebugList
+        public GeoObjectList DebugList
         {
             get
             {
@@ -4454,8 +4455,8 @@ namespace CADability.Shapes
         internal static Border[] ClosedBordersFromList(GeoObjectList l, Plane pln, double precision)
         {
             QuadTree<ICurve2D> qt = new QuadTree<ICurve2D>();
-            var forwardUsed = new HashSet<ICurve2D>(); // schon vorwärts verwendet
-            var backwardUsed = new HashSet<ICurve2D>(); // schon rückwärts verwendet
+            var forwardUsed = new HashSet<ICurve2D>(); // already used forward
+            var backwardUsed = new HashSet<ICurve2D>(); // already used backward
             for (int i = 0; i < l.Count; ++i)
             {
                 if (l[i] is ICurve)
@@ -4548,24 +4549,6 @@ namespace CADability.Shapes
                 }
             }
             return res.ToArray();
-        }
-
-        internal void CalcRanges(RangeCounter rcLength, RangeCounter rcAngle)
-        {
-            if (segment.Length == 1)
-            {
-                rcLength.Add(segment[0].Length);
-                return; // hier macht ein Winkel keinen Sinn
-            }
-            GeoVector2D lastDir = segment[segment.Length - 1].MiddleDirection;
-            for (int i = 0; i < segment.Length; ++i)
-            {
-                GeoVector2D dir = segment[i].MiddleDirection;
-                SweepAngle sw = new SweepAngle(lastDir, dir);
-                lastDir = dir;
-                rcAngle.Add(sw.Radian);
-                rcLength.Add(segment[i].Length);
-            }
         }
 
         internal double[] Code()

@@ -272,7 +272,7 @@ namespace CADability.GeoObject
         /// <inheritdoc/>
         public override void Modify(ModOp m)
         {
-            boxedSurfaceEx = null;
+			parallelepipedHull = null;
             implicitPolynomial = null;
             location = m * location;
             xAxis = m * xAxis;

@@ -1,9 +1,9 @@
 using CADability.Attribute;
 using CADability.Curve2D;
 using CADability.UserInterface;
+using CADability.Substitutes;
 using System;
 using System.Collections.Generic;
-using System.Drawing;
 using System.Runtime.Serialization;
 using MathNet.Numerics.LinearAlgebra;
 using MathNet.Numerics.LinearAlgebra.Double;
@@ -211,9 +211,6 @@ namespace CADability.GeoObject
         protected GeneralCurve()
         {
         }
-        private GeoPoint[] tetraederBase; // Punkte auf der Kurve
-        private double[] tetraederParams; // Parameter zu tetraederBase
-        private GeoPoint[] tetraederVertex; // zu jedem tetraederBase (bis auf den letzten) gibt es zwei Punkte, so dass ein Tetraeder aufgespannt wird
         private TetraederHull tetraederHull;
         private BoundingCube extent = BoundingCube.EmptyBoundingCube;
         internal TetraederHull TetraederHull
@@ -227,6 +224,12 @@ namespace CADability.GeoObject
                 return tetraederHull;
             }
         }
+#if DEBUG
+        public ICurve DebugTetraeder()
+        {
+            return TetraederHull.Approximate(true, 0.001);
+        }
+#endif
         // die Orientierung ist dabei berücksichtigt
         protected abstract double[] GetBasePoints();
         //{
@@ -292,32 +295,6 @@ namespace CADability.GeoObject
                     vertices.Add(pm);
                 }
             }
-        }
-        protected void MakeTetraederHull()
-        {
-            // 1. Implementierung: Die Dreiecke werden richtig gebildet
-            // noch keine Aufteilung, wenn "Wendepunkt" (2. Ableitung der Kurve?)
-            double[] pos = GetBasePoints();
-            List<GeoPoint> points = new List<GeoPoint>();
-            List<double> pars = new List<double>();
-            List<GeoPoint> vertices = new List<GeoPoint>();
-            for (int i = 0; i < pos.Length - 1; ++i)
-            {
-                MakeTetraeder(pos[i], pos[i + 1], points, pars, vertices);
-            }
-            tetraederBase = points.ToArray();
-            tetraederParams = pars.ToArray();
-            tetraederVertex = vertices.ToArray();
-
-            //GeoObjectList dbg = new GeoObjectList();
-            //Face fc1 = Face.MakeFace(p1, p2, p3);
-            //dbg.Add(fc1);
-            //Face fc2 = Face.MakeFace(p1, p2, p4);
-            //dbg.Add(fc2);
-            //Face fc3 = Face.MakeFace(p1, p3, p4);
-            //dbg.Add(fc3);
-            //Face fc4 = Face.MakeFace(p2, p3, p4);
-            //dbg.Add(fc4);
         }
         protected virtual void InvalidateSecondaryData()
         {
@@ -440,7 +417,7 @@ namespace CADability.GeoObject
         public override double Position(GeoPoint fromHere, GeoVector direction, double precision)
         {
             // gesucht ist die Z-Position beim Blick von fromHere für die Pickauswahl
-            return this.TetraederHull.Position(fromHere, direction, precision);
+            return TetraederHull.Position(fromHere, direction, precision);
         }
         #endregion
         #region IColorDef Members
@@ -511,7 +488,7 @@ namespace CADability.GeoObject
         /// <inheritdoc/>
         public virtual double PositionOf(GeoPoint p)
         {
-            return this.TetraederHull.PositionOf(p);
+            return TetraederHull.PositionOf(p);
         }
         /// <inheritdoc/>
         public virtual double PositionOf(GeoPoint p, double prefer)
@@ -630,7 +607,7 @@ namespace CADability.GeoObject
         {
             if (linesOnly)
             {
-                return this.TetraederHull.Approximate(linesOnly, maxError);
+                return TetraederHull.Approximate(linesOnly, maxError);
             }
             else
             {
@@ -677,14 +654,14 @@ namespace CADability.GeoObject
         }
         BoundingCube ICurve.GetExtent()
         {
-            if (tetraederBase == null) MakeTetraederHull();
+
             // int xmin, xmax, ymin, ymax, zmin, zmax; // Indizes der extremen Vertexpunkte
             // noch nicht sauber implementiert: Gesucht werden müssen die lokalen
             // Minima und Maxima in x, y und z.
             BoundingCube res = BoundingCube.EmptyBoundingCube;
-            for (int i = 0; i < tetraederBase.Length; ++i)
+            for (int i = 0; i < TetraederHull.TetraederBase.Length; ++i)
             {
-                res.MinMax(tetraederBase[i]);
+                res.MinMax(TetraederHull.TetraederBase[i]);
             }
             // so war es vorher, das scheint nicht in Ordnung zu sein:
             //for (int i = 0; i < tetraederVertex.Length; ++i)
@@ -697,7 +674,7 @@ namespace CADability.GeoObject
         }
         bool ICurve.HitTest(BoundingCube cube)
         {
-            return this.TetraederHull.HitTest(cube);
+            return TetraederHull.HitTest(cube);
         }
         double[] ICurve.GetSavePositions()
         {
@@ -705,7 +682,7 @@ namespace CADability.GeoObject
         }
         double[] ICurve.GetExtrema(GeoVector direction)
         {
-            return this.TetraederHull.GetExtrema(direction);
+            return TetraederHull.GetExtrema(direction);
         }
         double[] ICurve.GetPlaneIntersection(Plane plane)
         {
@@ -719,7 +696,7 @@ namespace CADability.GeoObject
         public virtual double DistanceTo(GeoPoint p)
         {
             double pos = PositionOf(p);
-            if (pos > 1e-6 && pos <= 1.0 - 1e-6)
+            if (pos > 1e-6 && pos < 1.0 - 1e-6)
             {   // at the start and enpoint, especially when the curve is an intersection curve with tangential surfaces, we also should consider start- end endpoint
                 GeoPoint pCurve = PointAt(pos);
                 return pCurve | p;
@@ -737,7 +714,7 @@ namespace CADability.GeoObject
                     GeoPoint pCurve = PointAt(pos);
                     return Math.Min(p | EndPoint, pCurve | p);
                 }
-                else return Math.Min(p | StartPoint, p | EndPoint);
+                else return Math.Min(p | StartPoint, p | EndPoint); // this will be called when the position ist outside the curve
             }
         }
         /// <inheritdoc/>
@@ -840,9 +817,10 @@ namespace CADability.GeoObject
                 var minimizer = new LevenbergMarquardtMinimizer(
                     gradientTolerance: 1e-14,
                     stepTolerance: 1e-14,
-                    functionTolerance: 1e-14,
+                    functionTolerance: 1e-14, // changed from 1e-10 to 1e-14 for better precision in InterpolatedDualSurfaceCurve ApproximateBSpline
                     maximumIterations: 100);
 
+                SolverTrace.Record("MathNet.LM");
                 var result = minimizer.FindMinimum(objective, initialGuess, lowerBound, upperBound);
 
                 if (result.ReasonForExit == ExitCondition.Converged ||
@@ -938,7 +916,7 @@ namespace CADability.GeoObject
     /// Curve given by a surface and a 2d curve on this surface. Used mainly for edges.
     /// </summary>
     [Serializable()]
-    internal class CurveOnSurface : GeneralCurve, ISerializable
+    internal class CurveOnSurface : GeneralCurve, ISerializable, IJsonSerialize
     {
         private ICurve2D surfaceCurve;
         private ISurface surface;
@@ -1058,6 +1036,22 @@ namespace CADability.GeoObject
             info.AddValue("Surface", surface);
             info.AddValue("SurfaceCurve", surfaceCurve);
         }
+
+        /// <inheritdoc/>
+        public override void GetObjectData(IJsonWriteData data)
+        {
+            base.GetObjectData(data);
+            data.AddProperty("Surface", surface);
+            data.AddProperty("SurfaceCurve", surfaceCurve);
+        }
+        /// <inheritdoc/>
+        public override void SetObjectData(IJsonReadData data)
+        {
+            base.SetObjectData(data);
+            surface = data.GetProperty<ISurface>("Surface");
+            surfaceCurve = data.GetProperty<ICurve2D>("SurfaceCurve");
+        }
+
     }
 
     /// <summary>
@@ -1182,14 +1176,14 @@ namespace CADability.GeoObject
                 catch (PlaneException)
                 {
 #if DEBUG
-                    Polyline res = Polyline.Construct();
-                    int dbglen = 1000;
-                    GeoPoint[] vtx = new GeoPoint[dbglen];
-                    for (int i = 0; i < dbglen; i++)
-                    {
-                        vtx[i] = theCurve.PointAt(i * 1.0 / dbglen);
-                    }
-                    res.SetPoints(vtx, false);
+                    //Polyline res = Polyline.Construct();
+                    //int dbglen = 1000;
+                    //GeoPoint[] vtx = new GeoPoint[dbglen];
+                    //for (int i = 0; i < dbglen; i++)
+                    //{
+                    //    vtx[i] = theCurve.PointAt(i * 1.0 / dbglen);
+                    //}
+                    //res.SetPoints(vtx, false);
 #endif
                     GeoPoint pm = new GeoPoint(p1, p2);
                     AddPiece(from, to, p1, p2, pm, pm, points, pars, vertices, deepth);
@@ -1424,11 +1418,11 @@ namespace CADability.GeoObject
                     GeoPoint p4 = pl4.Intersect(ip, id);
                     // Orientierung überprüfen
                     GeoPoint pm = new GeoPoint(p1, p2, p3, p4);
+                    double dist = (p1 | p2) * 2;
+                    if (dist > Precision.eps && dist > (p1 | p3) && dist > (p1 | p4) && dist > (p2 | p3) && dist > (p2 | p4))
+                    {
                     Plane plt = new Plane(p1, p3, p2);
                     GeoPoint p11 = plt.ToLocal(pm);
-                    double dist = (p1 | p2) * 2;
-                    if (dist > (p1 | p3) && dist > (p1 | p4) && dist > (p2 | p3) && dist > (p2 | p4))
-                    {
                         if (p11.z > 0) // war vorher anders so sind die Ebenen alle so orientiert, dass sie nach außen zeigen
                                        // if ((((p2 - p1) ^ (p3 - p1)) * (p4 - p1)) < 0)
                         {
@@ -1621,6 +1615,25 @@ namespace CADability.GeoObject
                 return tetraederVertex;
             }
         }
+        private BVHTree bVHTree;
+
+        public BVHTree BVHTree
+        {
+            get
+            {
+                if (bVHTree == null)
+                {
+                    BoundingCube[] boundingBoxes = new BoundingCube[tetraederBase.Length - 1];
+                    for (int i = 0; i < boundingBoxes.Length; ++i)
+                    {
+                        BoundingCube bb = new BoundingCube(tetraederBase[i], tetraederBase[i + 1], tetraederVertex[2 * i], tetraederVertex[2 * i + 1]);
+                        boundingBoxes[i] = bb;
+                    }
+                    bVHTree = new BVHTree(boundingBoxes);
+                }
+                return bVHTree;
+            }
+        }
         private OctTree<CurveTetraeder> octTree;
         private OctTree<CurveTetraeder> OctTree
         {
@@ -1737,7 +1750,7 @@ namespace CADability.GeoObject
                             // z in der Abbildung wird hier ignoriert
                             if (IsLinear)
                             {
-                                // mach das Sinn: die Linie auf (0,0)->(1,0) abbilden
+                                // macht das Sinn: die Linie auf (0,0)->(1,0) abbilden
                                 toUnit = ModOp.Fit(new GeoPoint[] { t1, t4 }, new GeoPoint[] { GeoPoint.Origin, new GeoPoint(1.0, 0.0, 0.0) }, true);
                             }
                             else
@@ -3075,5 +3088,55 @@ namespace CADability.GeoObject
             return (center, (deriv1 ^ deriv2).Normalized, radius);
         }
 
+        internal void Intersect(ISurfaceImpl surface, BoundingRect uvExtent, out GeoPoint[] ips, out GeoPoint2D[] uvOnFaces, out double[] uOnCurve3Ds)
+        {
+            List<GeoPoint> lips = [];
+            List<GeoPoint2D> luvOnFaces = [];
+            List<double> luOnCurve3Ds = [];
+
+            // old implementation: did not consider that there might be several intersection points if this segment with the surface;
+            for (int i = 0; i < tetraederBase.Length - 1; ++i)
+            {
+                ParallelepipedHull.ParEpi[] parEpis = surface.ParallelepipedHull.FindParEpis(new CurveTetraeder(tetraederBase[i], tetraederBase[i + 1], tetraederVertex[2 * i], tetraederVertex[2 * i + 1], tetraederParams[i], tetraederParams[i + 1], this));
+                for (int j = 0; j < parEpis.Length; j++)
+                {
+                    if (parEpis[j].InterferesWithTetraeder(tetraederBase[i], tetraederBase[i + 1], tetraederVertex[2 * i], tetraederVertex[2 * i + 1], tetraederParams[i], tetraederParams[i + 1], out double t))
+                    {
+                        GeoPoint2D uv = surface.PositionOf(theCurve.PointAt(t));
+                        SurfaceHelper.AdjustPeriodic(surface, uvExtent, ref uv);
+                        // the tetraeder only provides a starting value, the surface turns it into the exact intersection
+                        // point (and tells us whether there is one at all)
+                        if (surface.RefineCurveIntersection(theCurve, ref t, ref uv, out GeoPoint ip))
+                        {
+                            if (t >= tetraederParams[i] && t <= tetraederParams[i + 1] && uvExtent.ContainsEps(uv, Precision.eps))
+                            {
+                                lips.Add(ip);
+                                luvOnFaces.Add(uv);
+                                luOnCurve3Ds.Add(t);
+                            }
+                        }
+                    }
+                }
+
+            }
+            // Overlapping ParEpis may yield the same intersection point more than once. Remove duplicates by
+            // comparing the curve parameter with a tolerance of 1e-6, keeping the first occurrence of each.
+            for (int i = luOnCurve3Ds.Count - 1; i > 0; --i)
+            {
+                for (int j = 0; j < i; ++j)
+                {
+                    if (Math.Abs(luOnCurve3Ds[i] - luOnCurve3Ds[j]) < 1e-6)
+                    {
+                        lips.RemoveAt(i);
+                        luvOnFaces.RemoveAt(i);
+                        luOnCurve3Ds.RemoveAt(i);
+                        break;
+                    }
+                }
+            }
+            ips = lips.ToArray();
+            uvOnFaces = luvOnFaces.ToArray();
+            uOnCurve3Ds = luOnCurve3Ds.ToArray();
+        }
     }
 }

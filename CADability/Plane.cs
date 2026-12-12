@@ -562,9 +562,14 @@ namespace CADability
         /// </summary>
         public static readonly Plane YZPlane = new Plane(StandardPlane.YZPlane, 0.0);
         /// <summary>
+        /// An invalid plane (its location is <see cref="GeoPoint.Invalid"/>, <see cref="IsValid"/> returns false), as a
+        /// result where no plane can be determined.
+        /// </summary>
+        public static readonly Plane Invalid = new Plane(GeoPoint.Invalid, GeoVector.XAxis, GeoVector.YAxis);
+        /// <summary>
         /// Intersects the infinite line given by <paramref name="LinePoint"/> and <paramref name="LineDir"/> with this plane.
-        /// Unlike <see cref="Intersect(GeoPoint, GeoVector)"/> this overload does not throw when the line is (almost)
-        /// parallel to the plane but returns false.
+        /// Unlike <see cref="Intersect(GeoPoint, GeoVector)"/> this overload does not return an invalid point when the line is
+        /// (almost) parallel to the plane but returns false.
         /// </summary>
         /// <param name="LinePoint">point on the line</param>
         /// <param name="LineDir">direction of the line</param>
@@ -591,11 +596,12 @@ namespace CADability
             return true;
         }
         /// <summary>
-        /// Returns the intersection plane of the line given by the parameters with this plane.
+        /// Returns the intersection point of the line given by the parameters with this plane.
         /// </summary>
         /// <param name="LinePoint">point on the line</param>
         /// <param name="LineDir">direction of the line</param>
-        /// <returns></returns>
+        /// <returns>the intersection point, <see cref="GeoPoint.Invalid"/> if the line is parallel to the plane (earlier
+        /// versions threw a <see cref="PlaneException"/> in that case)</returns>
         public GeoPoint Intersect(GeoPoint LinePoint, GeoVector LineDir)
         {
             LineDir.Norm();
@@ -604,8 +610,8 @@ namespace CADability
             ModOp toloc = this.coordSys.GlobalToLocal;
             GeoPoint sp = toloc * LinePoint;
             GeoVector dir = toloc * LineDir;
-            //if (dir.z == 0.0) throw new DivideByZeroException();
-            if (dir.z == 0.0) throw new PlaneException(PlaneException.tExceptionType.IntersectionFailed);
+            // if (dir.z == 0.0) throw new PlaneException(PlaneException.tExceptionType.IntersectionFailed);
+            if (dir.z == 0.0) return GeoPoint.Invalid;
             double l = -sp.z / dir.z; // Exception wenn dir.z==0.0
                                       //GeoPoint dbg = LinePoint + l*LineDir;
             return LinePoint + l * LineDir;
@@ -680,6 +686,11 @@ namespace CADability
         /// otherwise an empty array</returns>
         public GeoPoint[] Interfere(GeoPoint sp, GeoPoint ep)
         {
+            if (Precision.IsEqual(sp,ep))
+            {
+                if (Precision.IsPointOnPlane(sp,this)) return new GeoPoint[] { sp };
+                else return new GeoPoint[0];
+            }
             GeoPoint ip;
             if (Intersect(sp, ep - sp, out ip))
             {
@@ -802,7 +813,7 @@ namespace CADability
         /// <returns></returns>
         public bool IsValid()
         {
-            return !coordSys.Normal.IsNullVector();
+            return Location.IsValid && !coordSys.Normal.IsNullVector();
         }
         /// <summary>
         /// Returns the coordinate system corresponding to this plane. The z-axis of the coordinate system 
@@ -943,6 +954,15 @@ namespace CADability
         public GeoPoint ToGlobal(GeoPoint2D p)
         {
             return Location + p.x * DirectionX + p.y * DirectionY;
+        }
+        /// <summary>
+        /// Returns the explicit form of the plane: Ax + By + Cz + D = 0
+        /// </summary>
+        /// <returns>the coefficients A, B, C and D</returns>
+        public double[] Explicit()
+        {
+            double d = -(Normal * Location.ToVector());
+            return [Normal.x, Normal.y, Normal.z, d];
         }
         /// <summary>
         /// Returns the perpendicular projection of the given point onto this plane as a 3d point, in contrast to
@@ -1138,6 +1158,7 @@ namespace CADability
                 return CADability.GeoObject.Face.MakeFace(ps, new Shapes.SimpleShape(CADability.Shapes.Border.MakeRectangle(0, 100, 0, 100)));
             }
         }
+
 #endif
     }
 }

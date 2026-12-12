@@ -12,6 +12,8 @@ using DragEventArgs = CADability.Substitutes.DragEventArgs;
 using MouseButtons = CADability.Substitutes.MouseButtons;
 using DragDropEffects = CADability.Substitutes.DragDropEffects;
 using Keys = CADability.Substitutes.Keys;
+using CADability.Substitutes;
+using Point = CADability.Substitutes.Point;
 
 namespace CADability.Actions
 {
@@ -125,7 +127,7 @@ namespace CADability.Actions
         protected Action()
         {
             autoCursor = true; // oder?
-            changeTabInControlCenter = false; // erstmal...
+            changeTabInControlCenter = true; // changed to true because of ShapeIt
             cursor = new Dictionary<SnapPointFinder.DidSnapModes, string>();
             cursor[SnapPointFinder.DidSnapModes.DidNotSnap] = "Pen";
             cursor[SnapPointFinder.DidSnapModes.DidSnapToIntersectionPoint] = "DartIntersect";
@@ -568,10 +570,19 @@ namespace CADability.Actions
         {
             get
             {
+                if (overrideDrawingPlane.IsValid()) return overrideDrawingPlane;
                 if (CurrentMouseView != null)
                     return CurrentMouseView.Projection.DrawingPlane;
                 else
                     return actionStack.Frame.ActiveView.Projection.DrawingPlane;
+            }
+        }
+        private Plane overrideDrawingPlane = Plane.Invalid;
+        public Plane OverrideDrawingPlane
+        {
+            set
+            {
+                overrideDrawingPlane = value;
             }
         }
         /// <summary>

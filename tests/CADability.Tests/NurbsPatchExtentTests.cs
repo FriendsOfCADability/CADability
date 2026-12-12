@@ -98,8 +98,32 @@ namespace CADability.Tests
             Assert.IsTrue(sampleExp.Contains(tight), name + ": tight rect box too loose: " + tight + " vs samples " + sampleBox);
         }
 
-        // ShapeIt also checks a NURBS face with holes from a file (NurbsWithHoles.json), which is written in ShapeIt's own
-        // json format (renamed types) and cannot be read here.
+        [TestMethod]
+        [DeploymentItem(@"Files/Faces/NurbsWithHoles.json")]
+        public void patch_extent_is_guaranteed_and_tight_for_nurbs_face()
+        {
+            var path = System.IO.Path.Combine(this.TestContext.DeploymentDirectory, "NurbsWithHoles.json");
+            Assert.IsTrue(File.Exists(path), "NurbsWithHoles.json missing");
+            Face face;
+            using (var stream = File.Open(path, FileMode.Open))
+            {
+                face = new JsonSerialize().FromStream(stream) as Face;
+            }
+            Assert.IsNotNull(face, "could not load face");
+            NurbsSurface ns = face.Surface as NurbsSurface;
+            Assert.IsNotNull(ns, "surface is not a NurbsSurface");
+            CheckAllSpans(ns, 0.02, "NurbsWithHoles");
+            // arbitrary rects: aligned to spans, crossing spans partially, inside a single span
+            double umin = ns.GetKnotSpan(0, 0).Left, umax = ns.GetKnotSpan(ns.UKnotSpanCount - 1, 0).Right;
+            double vmin = ns.GetKnotSpan(0, 0).Bottom, vmax = ns.GetKnotSpan(0, ns.VKnotSpanCount - 1).Top;
+            CheckRect(ns, new BoundingRect(umin, vmin, umax, vmax), 0.02, "NurbsWithHoles full rect");
+            CheckRect(ns, new BoundingRect(umin + 0.15 * (umax - umin), vmin + 0.2 * (vmax - vmin),
+                umin + 0.7 * (umax - umin), vmin + 0.85 * (vmax - vmin)), 0.02, "NurbsWithHoles partial rect");
+            BoundingRect span0 = ns.GetKnotSpan(0, 0);
+            CheckRect(ns, new BoundingRect(span0.Left + 0.25 * span0.Width, span0.Bottom + 0.25 * span0.Height,
+                span0.Left + 0.7 * span0.Width, span0.Bottom + 0.7 * span0.Height), 0.02, "NurbsWithHoles sub span rect");
+        }
+
         [TestMethod]
         public void patch_extent_finds_inner_extremum_of_bump_patch()
         {

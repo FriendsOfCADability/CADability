@@ -162,10 +162,7 @@ namespace CADability.Actions
         /// <inheritdoc/>
         public override void OnDone()
         {
-            // ist die Shift Taste gehalten, so werden Kopien gemacht, d.h. der die Elemente
-            // des blocks werden eingefügt. Ansonsten werden die original-Objekte verändert
-            // TODO: Feedback über Cursor bei Shift-Taste fehlt noch
-            // TODO: die neuen oder veränderten Objekte sollten markiert sein.
+            // reflection inverses the orientation of the objects. For Shells and Solids this is probably not intended. So we reverse the orientation after modification
             using (Frame.Project.Undo.UndoFrame)
             {
                 if (((Frame.UIService.ModifierKeys & Keys.Shift) != 0) || copyObject)
@@ -182,6 +179,23 @@ namespace CADability.Actions
                 else
                 {
                     originals.Modify(reflectModOp);
+                    if (reflectModOp.Determinant < 0)
+                    {
+                        foreach (IGeoObject go in originals)
+                        {
+                            if (go is Solid sld)
+                            {
+                                for (int i = 0; i < sld.Shells.Length; i++)
+                                {
+                                    sld.Shells[i].ReverseOrientation();
+                                }
+                            }
+                            else if (go is Shell sh)
+                            {
+                                sh.ReverseOrientation();
+                            }
+                        }
+                    }
                 }
             }
             base.ActiveObject = null; // damit es nicht gleich eingefügt wird

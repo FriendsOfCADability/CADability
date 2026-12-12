@@ -1,4 +1,5 @@
 ﻿using CADability.GeoObject;
+using CADability.Substitutes;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -174,6 +175,18 @@ namespace CADability
         /// Return null, if you don't handle this type name (but another event consumer does)
         /// </summary>
         public static event ResolveTypeDelegate ResolveType;
+        /// <summary>
+        /// Name of the application that uses CADability (e.g. "ShapeIt"). When set together with
+        /// <see cref="ApplicationVersion"/>, every saved file gets an "Application" block next to the
+        /// "CADability" block: {"CADability":{...},"Application":{"Name":"ShapeIt","Version":"0.8.9"},"Entities":...}.
+        /// The "CADability" block keeps the library version, which is the file format version that
+        /// deserialization code compares against (see <see cref="FileVersion"/>).
+        /// </summary>
+        public static string ApplicationName { get; set; }
+        /// <summary>
+        /// Version of the application that uses CADability, see <see cref="ApplicationName"/>.
+        /// </summary>
+        public static string ApplicationVersion { get; set; }
         /// <summary>
         /// Force the StreamWriter to write numbers with InvariantInfo
         /// </summary>
@@ -446,9 +459,15 @@ namespace CADability
                 if (root.typeVersions.TryGetValue(type.FullName, out int tv) && tv == -1) return val; // maybe it was ISerialize in an old version and is now SerializeAsStruct: this would fail
                 return ConvertToType(val, type, root);
             }
+            bool IsList(Type t)
+            {
+                return t.IsGenericType &&
+                       t.GetGenericTypeDefinition() == typeof(List<>);
+            }
             T IJsonReadData.GetProperty<T>(string name)
             {
                 if (!ContainsKey(name)) return default(T);
+                if (IsList(typeof(T))) { }
                 return (T)(this as IJsonReadData).GetProperty(name, typeof(T));
             }
             bool IJsonReadData.TryGetProperty<T>(string name, out T val)
@@ -483,6 +502,105 @@ namespace CADability
 
             int IJsonReadData.Version => Version;
 
+        }
+
+        /// <summary>
+        /// Calls every GetObjectData implementation of <see cref="IJsonSerialize"/> declared along the type chain of <paramref name="val"/>
+        /// (for types that implement the interface explicitly on several levels). Not used by CADability itself: its classes
+        /// override the virtual methods and call the base implementation, so calling every level would call the overrides
+        /// several times.
+        /// </summary>
+        public void CallGetObjectDataAllLevels(object val)
+        {
+            if (val is null) return;
+
+            var iface = typeof(IJsonSerialize);
+            var runtimeType = val.GetType();
+
+            // walk the inheritance chain from the derived type to the base type (the order does not matter)
+            foreach (var t in EnumerateTypeChain(runtimeType))
+            {
+                if (!iface.IsAssignableFrom(t))
+                    continue; // this level does not implement the interface (or not visibly)
+
+                // get the interface map of *this* type: the only reliable way to find an explicit implementation
+                InterfaceMapping map;
+                try
+                {
+                    map = t.GetInterfaceMap(iface);
+                }
+                catch (ArgumentException)
+                {
+                    // t is assignable, but GetInterfaceMap may still fail in rare cases
+                    continue;
+                }
+
+                // only the implementations declared *on this level* (not inherited ones)
+                for (int i = 0; i < map.TargetMethods.Length; i++)
+                {
+                    MethodInfo target = map.TargetMethods[i];
+
+                    // only the methods of this level
+                    if (target.DeclaringType != t)
+                        continue;
+
+                    // only the GetObjectData method of the interface (map.InterfaceMethods[i] is the interface method)
+                    if (map.InterfaceMethods[i].Name != nameof(IJsonSerialize.GetObjectData))
+                        continue;
+
+                    // target is either public (implicit) or private (explicit), Invoke works for both
+                    target.Invoke(val, new object[] { this as IJsonWriteData });
+                }
+            }
+        }
+
+        /// <summary>
+        /// Calls every SetObjectData implementation of <see cref="IJsonSerialize"/> declared along the type chain of <paramref name="val"/>
+        /// (for types that implement the interface explicitly on several levels). Not used by CADability itself: its classes
+        /// override the virtual methods and call the base implementation, so calling every level would call the overrides
+        /// several times.
+        /// </summary>
+        public void CallSetObjectDataAllLevels(object val, IJsonReadData data)
+        {
+            if (val is null) return;
+
+            var iface = typeof(IJsonSerialize);
+            var runtimeType = val.GetType();
+
+            foreach (var t in EnumerateTypeChain(runtimeType))
+            {
+                if (!iface.IsAssignableFrom(t))
+                    continue;
+
+                InterfaceMapping map;
+                try
+                {
+                    map = t.GetInterfaceMap(iface);
+                }
+                catch (ArgumentException)
+                {
+                    continue;
+                }
+
+                for (int i = 0; i < map.TargetMethods.Length; i++)
+                {
+                    MethodInfo target = map.TargetMethods[i];
+
+                    if (target.DeclaringType != t)
+                        continue;
+
+                    if (map.InterfaceMethods[i].Name != nameof(IJsonSerialize.SetObjectData))
+                        continue;
+
+                    target.Invoke(val, new object[] { data });
+                }
+            }
+        }
+
+        private IEnumerable<Type> EnumerateTypeChain(Type start)
+        {
+            for (Type? t = start; t != null && t != typeof(object); t = t.BaseType)
+                yield return t;
         }
 
         /// <summary>
@@ -593,6 +711,7 @@ namespace CADability
         internal static Type ResolveTypeName(string name)
         {
             if (string.IsNullOrEmpty(name)) return null;
+            name = RenamedTypes.Resolve(name);
             Type res = Type.GetType(name, false);
             if (res != null) return res;
             Assembly[] loaded = AppDomain.CurrentDomain.GetAssemblies();
@@ -674,6 +793,7 @@ namespace CADability
         internal List<SerializationException> ReadErrors { get; } = new List<SerializationException>();
         private bool verbose;
         private string fileVersion;
+        private string fileApplicationName, fileApplicationVersion;
 
         public JsonSerialize()
         {
@@ -851,7 +971,11 @@ namespace CADability
                 if (token != Tokenizer.etoken.colon) throw new ApplicationException("Syntax error in json file");
                 res[name] = GetValue(tk);
                 if (name == "$TypeIndex") typeindex = Convert.ToInt32(res[name]);
-                if (name == "$Type") typename = res[name] as string;
+                // Resolved here rather than in CreateDeserializer, because typeVersions is keyed with it
+                // two lines further down and FromStream looks that dictionary up by the name of the type it
+                // actually created. With the old name as the key that lookup misses and OnDeserialization
+                // silently stops being called for every renamed class.
+                if (name == "$Type") typename = RenamedTypes.Resolve(res[name] as string);
                 if (name == "$TypeVersion") typeversion = Convert.ToInt32(res[name]);
                 if (name == "$Assembly") assemblyName = res[name] as string;
                 // in the header: the file escapes backslashes, so they are unescaped from here on (the header comes first)
@@ -902,6 +1026,11 @@ namespace CADability
                 {
                     fileVersion = cdb["Version"] as string;
                 }
+                if (allObjects.TryGetValue("Application", out object app) && app is JsonDict appDict)
+                {
+                    fileApplicationName = appDict.TryGetValue("Name", out object n) ? n as string : null;
+                    fileApplicationVersion = appDict.TryGetValue("Version", out object v) ? v as string : null;
+                }
                 if (!allObjects.ContainsKey("Entities")) return null;
                 List<object> entities = allObjects["Entities"] as List<object>;
                 if (entities != null)
@@ -951,6 +1080,12 @@ namespace CADability
             get { return outStream != null; }
         }
         public Version FileVersion { get { return new Version(fileVersion); } }
+        /// <summary>
+        /// Name and version of the application that wrote the file being read (the "Application" block),
+        /// or null for files without that block.
+        /// </summary>
+        public string FileApplicationName => fileApplicationName;
+        public string FileApplicationVersion => fileApplicationVersion;
         private SerializationInfo SerializationInfoFromJsonData(JsonDict data, Type tp, List<object> entities, HashSet<ulong> underConstruction)
         {
             SerializationInfo si = new SerializationInfo(tp, new FormatterConverter());
@@ -1006,7 +1141,7 @@ namespace CADability
                     }
                     else
                     {
-                        Type tpe = Type.GetType(typename);
+                        Type tpe = Type.GetType(RenamedTypes.Resolve(typename));
                         if (tpe.IsEnum)
                         {
                             string[] names = Enum.GetNames(tpe);
@@ -1394,6 +1529,16 @@ namespace CADability
             WriteProperty(StringEscapingProperty); // strings escape backslashes, see WriteString
             outStream.Write("1");
             EndObject();
+            if (!string.IsNullOrEmpty(ApplicationName) && !string.IsNullOrEmpty(ApplicationVersion))
+            {   // readers that don't know this block simply ignore it
+                WriteProperty("Application");
+                BeginObject();
+                WriteProperty("Name");
+                WriteString(ApplicationName);
+                WriteProperty("Version");
+                WriteString(ApplicationVersion);
+                EndObject();
+            }
             queue = new Queue<object>();
             serializedTypes = new Dictionary<Type, int>();
             serializedProxyTypes = new Dictionary<string, int>();
@@ -1481,6 +1626,16 @@ namespace CADability
         {
             outStream.Write("\"#" + index.ToString() + "\"");
         }
+        static bool IsValueTupleObject(object val)
+        {
+            if (val is null) return false;
+            Type t = val.GetType();
+            return t.IsValueType
+                && t.IsGenericType
+                && t.Namespace == "System"
+                && t.Name.StartsWith("ValueTuple`", StringComparison.Ordinal);
+        }
+
         private void WriteObject(object val)
         {
             BeginObject();
@@ -1650,7 +1805,7 @@ namespace CADability
                 WriteProperty("$Type");
                 WriteString(value.GetType().FullName);
                 WriteProperty("$Value");
-                (value as IJsonSerialize).GetObjectData(this);
+                (value as IJsonSerialize).GetObjectData(this); // struct is only on a single level, no type hierarchy with multiple IJsonSerialize levels
                 EndObject();
             }
             //else if (value is Hashtable) // 
@@ -1818,7 +1973,7 @@ namespace CADability
             }
             else if (serializeAsStruct)
             {
-                (value as IJsonSerialize).GetObjectData(this);
+                (value as IJsonSerialize).GetObjectData(this); // struct is only on a single level, no type hierarchy with multiple IJsonSerialize levels
             }
             else if (value is IJsonSerialize || value is ISerializable)
             {
@@ -1830,6 +1985,44 @@ namespace CADability
                     objectToIndex[value] = index;
                 }
                 WriteRefIndex(index);
+            }
+            else if (value is Array ar)
+            {
+                int dimensions = ar.Rank;
+                if (dimensions == 1)
+                {
+                    BeginArray();
+                    bool first = true;
+                    foreach (object sub in value as IEnumerable)
+                    {
+                        if (first) first = false;
+                        else Seperator();
+                        WriteValue(sub);
+                    }
+                    EndArray();
+                }
+                else if (dimensions == 2)
+                {
+                    BeginArray();
+                    bool first = true;
+                    Array arr = value as Array;
+                    for (int i = 0; i < arr.GetLength(0); i++)
+                    {
+                        if (first) first = false;
+                        else Seperator();
+                        bool innerfirst = true;
+                        BeginArray();
+                        for (int j = 0; j < arr.GetLength(1); j++)
+                        {
+                            if (innerfirst) innerfirst = false;
+                            else Seperator();
+                            WriteValue(arr.GetValue(i, j));
+                        }
+                        EndArray();
+                    }
+                    EndArray();
+                }
+                else throw new ApplicationException("more than two dimensions for array serialisation is not supported");
             }
             else if (value is IEnumerable)
             {
@@ -2005,6 +2198,7 @@ namespace CADability
             }
             data.AddProperty("$Entries", asList.ToArray());
         }
+
         public void SetObjectData(IJsonReadData data)
         {
             Type keyType = null, valType = null;
@@ -2043,6 +2237,186 @@ namespace CADability
             return res;
         }
     }
+
+    /// <summary>
+    /// A ValueTuple as written by ShapeIt (flattened items with their type names). CADability itself writes value tuples
+    /// with <see cref="JSonSubstitute"/>; this class is kept so that files written by ShapeIt can be read.
+    /// </summary>
+    internal class JsonValueTuple : IJsonSerialize, IJsonConvert
+    {
+        private Type originalType;
+        private object[] items;
+        private string[] itemTypes; // FullName per item, parallel to items
+
+        public JsonValueTuple(object tuple, Type originalType)
+        {
+            if (tuple == null) throw new ArgumentNullException(nameof(tuple));
+            this.originalType = originalType ?? throw new ArgumentNullException(nameof(originalType));
+
+            // flatten all ValueTuple lengths (including Rest)
+            List<object> litems = [];
+            List<string> litemTypes = [];
+            FlattenValueTuple(tuple, litems, litemTypes);
+            items = litems.ToArray();
+            itemTypes = litemTypes.ToArray();
+
+        }
+
+        private static bool IsValueTupleType(Type t)
+        {
+            if (t == null) return false;
+            if (!t.IsValueType) return false;
+            if (!t.IsGenericType) return false;
+
+            var def = t.GetGenericTypeDefinition();
+            return def.FullName != null && def.FullName.StartsWith("System.ValueTuple`", StringComparison.Ordinal);
+        }
+
+        private void FlattenValueTuple(object tuple, List<object> items, List<string> itemTypes)
+        {
+            if (tuple == null) throw new ArgumentNullException(nameof(tuple));
+
+            Type t = tuple.GetType();
+            if (!IsValueTupleType(t)) throw new ArgumentException("Not a ValueTuple.", nameof(tuple));
+
+            // ValueTuple has the public fields Item1..Item7 and possibly Rest
+            for (int i = 1; i <= 7; i++)
+            {
+                FieldInfo fi = t.GetField("Item" + i, BindingFlags.Public | BindingFlags.Instance);
+                if (fi == null) break; // e.g. ValueTuple`2 has only Item1 and Item2
+
+                object v = fi.GetValue(tuple);
+                items.Add(v);
+                itemTypes.Add((v?.GetType() ?? typeof(object)).FullName);
+            }
+
+            // arity 8 has "Rest" (ValueTuple`8<...>)
+            FieldInfo restFi = t.GetField("Rest", BindingFlags.Public | BindingFlags.Instance);
+            if (restFi != null)
+            {
+                object rest = restFi.GetValue(tuple);
+                if (rest != null)
+                {
+                    // Rest is a ValueTuple again
+                    FlattenValueTuple(rest, items, itemTypes);
+                }
+            }
+        }
+
+
+        // for deserialization
+        protected JsonValueTuple() { }
+
+        public void GetObjectData(IJsonWriteData data)
+        {
+            data.AddProperty("$OriginalType", originalType.FullName);
+            data.AddProperty("$ItemTypes", itemTypes);
+            data.AddProperty("$Items", items);
+        }
+
+        public void SetObjectData(IJsonReadData data)
+        {
+            originalType = JsonSerialize.ResolveTypeName(data.GetProperty<string>("$OriginalType"));
+
+            itemTypes = data.GetProperty<string[]>("$ItemTypes");
+            // "$Items" may come as List<object> or object[]
+            object rawItems = data.GetProperty<object>("$Items");
+            if (rawItems is List<object> lo) items = lo.ToArray();
+            else if (rawItems is object[] oa) items = oa;
+            else throw new ApplicationException("Unexpected $Items type in JsonValueTuple.");
+
+            // the items are converted to their types in BuildValueTuple
+        }
+
+        object IJsonConvert.Convert()
+        {
+            if (originalType == null) throw new ApplicationException("Missing original type for JsonValueTuple.");
+            if (items == null) items = Array.Empty<object>();
+
+            // reconstructs ValueTuple<...> including Rest
+            return BuildValueTuple(originalType, items, 0);
+        }
+
+        /// <summary>
+        /// Builds a ValueTuple instance of type tupleType from items[offset..].
+        /// Supports ValueTuple`1..`8 (`8 uses the Rest pattern).
+        /// </summary>
+        private static object BuildValueTuple(Type tupleType, object[] flatItems, int offset)
+        {
+            if (!tupleType.IsGenericType) throw new ArgumentException("tupleType must be generic ValueTuple type.", nameof(tupleType));
+
+            Type gdef = tupleType.GetGenericTypeDefinition();
+            Type[] gargs = tupleType.GetGenericArguments();
+
+            int arity = gargs.Length; // 1..8
+            if (arity < 1 || arity > 8) throw new NotSupportedException("Unsupported ValueTuple arity: " + arity);
+
+            // prepare the constructor parameters
+            object[] ctorArgs = new object[arity];
+
+            if (arity < 8)
+            {
+                // ValueTuple`N: ctor(T1..TN)
+                for (int i = 0; i < arity; i++)
+                {
+                    ctorArgs[i] = Coerce(flatItems[offset + i], gargs[i]);
+                }
+
+                ConstructorInfo ci = tupleType.GetConstructor(
+                    BindingFlags.Instance | BindingFlags.Public,
+                    binder: null,
+                    types: gargs,
+                    modifiers: null);
+
+                if (ci == null)
+                    throw new MissingMethodException($"No suitable ctor found for {tupleType}.");
+
+                return ci.Invoke(ctorArgs);
+            }
+            else
+            {
+                // ValueTuple`8<T1..T7, TRest> where TRest : struct
+                for (int i = 0; i < 7; i++)
+                {
+                    ctorArgs[i] = Coerce(flatItems[offset + i], gargs[i]);
+                }
+
+                Type restType = gargs[7];
+                object rest = BuildValueTuple(restType, flatItems, offset + 7);
+                ctorArgs[7] = rest;
+
+                Type[] ctorSig = new Type[8];
+                Array.Copy(gargs, ctorSig, 8);
+
+                ConstructorInfo ci = tupleType.GetConstructor(
+                    BindingFlags.Instance | BindingFlags.Public,
+                    binder: null,
+                    types: ctorSig,
+                    modifiers: null);
+
+                if (ci == null)
+                    throw new MissingMethodException($"No suitable ctor found for {tupleType}.");
+
+                return ci.Invoke(ctorArgs);
+            }
+        }
+
+        /// <summary>
+        /// Converts a tuple item to the type of its tuple component (see <see cref="JsonSerialize.ConvertToType"/>).
+        /// </summary>
+        private static object Coerce(object value, Type targetType)
+        {
+            if (value == null)
+            {
+                // null is fine for nullable and reference types, non-nullable value types get their default
+                if (!targetType.IsValueType || Nullable.GetUnderlyingType(targetType) != null) return null;
+                return Activator.CreateInstance(targetType);
+            }
+
+            return JsonSerialize.ConvertToType(value, targetType);
+        }
+    }
+
     /// <summary>
     /// Holds the data of an object whose type is unknown when a file is read (e.g. a type from an assembly that is not loaded),
     /// so that the object is written again unchanged when the file is saved.

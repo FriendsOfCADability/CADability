@@ -1,9 +1,11 @@
 using CADability.Attribute;
 using CADability.Curve2D;
 using CADability.UserInterface;
+using MathNet.Numerics.Financial;
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.Serialization;
 
 namespace CADability.GeoObject
@@ -20,10 +22,12 @@ namespace CADability.GeoObject
         /// <summary>
         /// The reason for a <see cref="PolylineException"/>: <c>General</c> for an invalid value (e.g. a width or an angle of 0),
         /// <c>NoPoints</c> when the polyline has no or too few vertices for the operation, <c>NoRectangle</c> and
-        /// <c>NoParallelogram</c> when a rectangle or parallelogram member is used on a polyline that is not one, and
-        /// <c>RectangleSameDirections</c> when <see cref="Polyline.SetRectangle"/> is called with parallel directions.
+        /// <c>NoParallelogram</c> when a rectangle or parallelogram member is used on a polyline that is not one,
+        /// <c>RectangleSameDirections</c> when <see cref="Polyline.SetRectangle"/> is called with parallel directions, and
+        /// <c>NoPolygon</c> when a regular polygon member is used on a polyline that is not a regular polygon (appended last,
+        /// so that the values of the other members stay the same).
         /// </summary>
-        public enum PolylineExceptionType { General, NoPoints, NoRectangle, NoParallelogram, RectangleSameDirections };
+        public enum PolylineExceptionType { General, NoPoints, NoRectangle, NoParallelogram, RectangleSameDirections, NoPolygon };
         /// <summary>
         /// The reason for this exception.
         /// </summary>
@@ -383,6 +387,43 @@ namespace CADability.GeoObject
             points[3] = location + directionY;
             SetPoints(points, true);
         }
+
+        public void SetRegularPolygon(Plane pln, double outerRadius, double offsteAngle, int numVertices)
+        {
+            GeoPoint[] points = new GeoPoint[numVertices];
+            double da = 2 * Math.PI / numVertices;
+            for (int i = 0; i < numVertices; i++)
+            {
+                double s = Math.Sin(i * da + offsteAngle);
+                double c = Math.Cos(i * da + offsteAngle);
+                points[i] = pln.ToGlobal(new GeoPoint2D(outerRadius * c, outerRadius * s));
+            }
+            SetPoints(points, true);
+        }
+
+        public bool IsRegularPolygon
+        {
+            get
+            {
+                if (GetPlanarState() == PlanarState.Planar)
+                {
+                    Plane pln = GetPlane();
+                    double d = vertex.Last() | vertex[0];
+                    for (int i = 1; i < vertex.Length; ++i)
+                    {
+                        if (Math.Abs(d - (vertex[i] | vertex[i - 1])) > Precision.eps) return false;
+                    }
+                    GeoPoint center = new GeoPoint(vertex);
+                    double radius = vertex[0] | center;
+                    for (int i = 1; i < vertex.Length; ++i)
+                    {
+                        if (Math.Abs(radius - (vertex[i] | center)) > Precision.eps) return false;
+                    }
+                    return true;
+                }
+                return false;
+            }
+        }
         /// <summary>
         /// The length of the first side of a rectangle (from vertex 0 to vertex 1). Setting it keeps vertex 0 and the directions
         /// of the sides and moves vertices 1 and 2; the value must not be 0. Only valid when <see cref="IsRectangle"/> is true,
@@ -407,6 +448,26 @@ namespace CADability.GeoObject
                 SetRectangle(vertex[0], dirx, diry);
             }
         }
+        public double CenteredRectangleWidth
+        {
+            set
+            {
+                if (!IsRectangle) throw new PolylineException("Attempt to set rectangle width on polyline that is no rectangle", PolylineException.PolylineExceptionType.NoRectangle);
+                if (Math.Abs(value) < Precision.eps) throw new PolylineException("Attempt to set rectangle width to 0.0", PolylineException.PolylineExceptionType.General);
+                GeoVector dirx = vertex[1] - vertex[0];
+                GeoVector diry = vertex[3] - vertex[0];
+                GeoPoint c = Center;
+                dirx.Length = value;
+                SetRectangle(c - 0.5 * dirx - 0.5 * diry, dirx, diry);
+            }
+        }
+        public GeoPoint Center
+        {
+            get
+            {
+                return new GeoPoint(vertex);
+            }
+        }
         /// <summary>
         /// The length of the second side of a rectangle (from vertex 0 to vertex 3). Setting it keeps vertex 0 and the directions
         /// of the sides and moves vertices 2 and 3. Only valid when <see cref="IsRectangle"/> is true, otherwise a
@@ -428,6 +489,18 @@ namespace CADability.GeoObject
                 GeoVector diry = vertex[3] - vertex[0];
                 diry.Length = value;
                 SetRectangle(vertex[0], dirx, diry);
+            }
+        }
+        public double CenteredRectangleHeight
+        {
+            set
+            {
+                if (!IsRectangle) throw new PolylineException("Attempt to set rectangle heigth on polyline that is no rectangle", PolylineException.PolylineExceptionType.NoRectangle);
+                GeoVector dirx = vertex[1] - vertex[0];
+                GeoVector diry = vertex[3] - vertex[0];
+                GeoPoint c = Center;
+                diry.Length = value;
+                SetRectangle(c - 0.5 * dirx - 0.5 * diry, dirx, diry);
             }
         }
         /// <summary>
@@ -530,6 +603,71 @@ namespace CADability.GeoObject
                 if (!IsParallelogram) throw new PolylineException("Attempt to set Parallelogram location on polyline that is no Parallelogram", PolylineException.PolylineExceptionType.NoParallelogram);
                 ModOp m = ModOp.Translate(value - vertex[0]);
                 this.Modify(m);
+            }
+        }
+        public Plane PolygonPlane
+        {
+            get
+            {
+                if (!IsRegularPolygon) throw new PolylineException("Attempt to get polygon center on polyline that is no polygon", PolylineException.PolylineExceptionType.NoPolygon);
+                Plane res = GetPlane();
+                GeoPoint center = new GeoPoint(vertex);
+                res.Location = center;
+                return res;
+            }
+            set
+            {
+                if (!IsRegularPolygon) throw new PolylineException("Attempt to set polygon center on polyline that is no polygon", PolylineException.PolylineExceptionType.NoPolygon);
+                Plane pln = PolygonPlane;
+                GeoPoint2D[] v2d = new GeoPoint2D[vertex.Length];
+                for (int i = 0; i < vertex.Length; i++)
+                {
+                    v2d[i] = pln.Project(vertex[i]);
+                }
+                using (new Changing(this, "SetPoints", vertex, this.closed))
+                {
+                    for (int i = 0; i < vertex.Length; i++)
+                    {
+                        vertex[i] = value.ToGlobal(v2d[i]);
+                    }
+                }
+            }
+        }
+        public double PolygonOuterRadius
+        {
+            get
+            {
+                if (!IsRegularPolygon) throw new PolylineException("Attempt to get polygon center on polyline that is no polygon", PolylineException.PolylineExceptionType.NoPolygon);
+                GeoPoint center = new GeoPoint(vertex);
+                return vertex[0] | center;
+            }
+            set
+            {
+                if (!IsRegularPolygon) throw new PolylineException("Attempt to get polygon center on polyline that is no polygon", PolylineException.PolylineExceptionType.NoPolygon);
+                GeoPoint center = new GeoPoint(vertex);
+                using (new Changing(this, "SetPoints", vertex, this.closed))
+                {
+                    for (int i = 0; i < vertex.Length; i++)
+                    {
+                        GeoVector dirv = vertex[i] - center;
+                        dirv.Length = value;
+                        vertex[i] = center + dirv;
+                    }
+                }
+            }
+        }
+        public double PolygonInnerRadius
+        {
+            get
+            {
+                if (!IsRegularPolygon) throw new PolylineException("Attempt to get polygon radius on polyline that is no polygon", PolylineException.PolylineExceptionType.NoPolygon);
+                GeoPoint center = new GeoPoint(vertex);
+                return new GeoPoint(vertex[0], vertex[1]) | center;
+            }
+            set
+            {
+                if (!IsRegularPolygon) throw new PolylineException("Attempt to set polygon radius on polyline that is no polygon", PolylineException.PolylineExceptionType.NoPolygon);
+                PolygonOuterRadius = value / Math.Cos(Math.PI / vertex.Length);
             }
         }
         /// <summary>
@@ -939,14 +1077,22 @@ namespace CADability.GeoObject
             {
                 try
                 {
-                    // Attempt to intersect with the plane
-                    GeoPoint p = GetPlane().Intersect(fromHere, direction);
+                    // The bool overload of Intersect reports a ray parallel to the plane instead of throwing:
+                    // the parameterless one used to throw a PlaneException, but that throw is commented out
+                    // and it returns GeoPoint.Invalid now, which LinePar would turn into NaN. The overload is
+                    // also the more careful one, it tests the direction against a relative tolerance rather
+                    // than comparing to zero exactly, so an almost parallel ray does not produce a point far
+                    // out in space.
+                    if (GetPlane().Intersect(fromHere, direction, out GeoPoint p))
+                    {
                     // Return parameter t on the ray for the intersection point
                     return Geometry.LinePar(fromHere, direction, p);
                 }
-                catch (PlaneException)
-                {
                     // Ray is parallel to the plane → no intersection
+                    return double.MaxValue;
+                }
+                catch (PlaneException)
+                {   // GetPlane itself can still fail on a degenerate polyline
                     return double.MaxValue;
                 }
             }
@@ -1111,7 +1257,7 @@ namespace CADability.GeoObject
             //}
             //GeoVector dir = new GeoVector(vertex[i-1],vertex[i]);
             dir.Norm();
-            return dir;
+            return Length * dir.Normalized;
         }
         /// <inheritdoc/>
         public GeoPoint PointAt(double Position)
@@ -1884,7 +2030,7 @@ namespace CADability.GeoObject
 
         BoundingCube IOctTreeInsertable.GetExtent(double precision)
         {
-            return BoundingCube.InfiniteBoundingCube; // stimmt nicht unbedingt
+            return BoundingCube.InfiniteBoundingBox; // stimmt nicht unbedingt
         }
 
         bool IOctTreeInsertable.HitTest(ref BoundingCube cube, double precision)

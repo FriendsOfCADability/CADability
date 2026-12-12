@@ -51,7 +51,7 @@ namespace CADability.Actions
         {
             if (Settings.GlobalSettings.GetBoolValue("ActionFeedBack.UseZBuffer", true)) paintTo3D.UseZBuffer(true);
 
-            Color selectColor = frame.GetColorSetting("Select.SelectColor", Color.Yellow); // die Farbe für die selektierten Objekte
+            Color selectColor = frame.GetColorSetting("Select.SelectColor", Color.Yellow); // the color of the selected objects
             // Repaint is called once for each view with that view's paintTo3D, so the feedback is painted once here (issue #308:
             // a loop over all views painted it once per view into the same view).
             for (int i = 0; i < repaintObjects.Count; ++i)
@@ -403,7 +403,7 @@ namespace CADability.Actions
         {
             CADability.GeoObject.Point gPoint = CADability.GeoObject.Point.Construct();
             gPoint.Symbol = pointSymbol;
-            Color backColor = frame.GetColorSetting("Colors.Feedback", Color.DarkGray);
+            Color backColor = frame.GetColorSetting("Colors.Feedback", Color.FromArgb(unchecked((int)0xFFA3A3A3)));
             gPoint.ColorDef = new ColorDef("", backColor);
             return gPoint;
         }

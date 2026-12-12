@@ -11,6 +11,8 @@ using System.Runtime.Serialization;
 using System.Text;
 using System.Threading;
 using System.Linq;
+using System.IO;
+using MathNet.Numerics.LinearAlgebra;
 
 using System.Drawing;
 using Point = System.Drawing.Point;
@@ -282,13 +284,7 @@ namespace CADability.GeoObject
             hashCode = System.Threading.Interlocked.Increment(ref hashCodeCounter) - 1;
             extent = BoundingCube.EmptyBoundingCube;
             if (Constructed != null) Constructed(this);
-#if DEBUG
-            if (hashCode == 288)
-            {
-
-            }
-
-#endif
+            DebugBreak.OnFaceCreated(hashCode); // breaks if this hashCode was requested, e.g. via command line "-f:47"
         }
         /// <summary>
         /// Internal use only
@@ -908,7 +904,13 @@ namespace CADability.GeoObject
                         if (curvesAreInPlane) surface = new PlaneSurface(pln);
                     }
                 }
-                ISurface canonical = surface.GetCanonicalForm(surfacePrecision);
+                // an analytic surface may replace a NURBS surface, when it deviates less than the uncertainty of the file:
+                // then the vertices and edges are still on the surface. surfacePrecision would only accept exact representations
+                // and the approximations of other CAD systems would remain NURBS surfaces, which are less reliable.
+                // Other surfaces (e.g. a SurfaceOfLinearExtrusion with a BSpline, which is almost a circle) are only replaced when
+                // they are exact: with the uncertainty of the file, they produced inconsistent faces in the STEP corpus.
+                double canonicalPrecision = surface is NurbsSurface ? Math.Min(precision, vertexExtent.Size * 1e-3) : surfacePrecision;
+                ISurface canonical = surface.GetCanonicalForm(canonicalPrecision);
                 if (canonical is ToroidalSurface ts)
                 {
                     if (ts.MinorRadius > ts.XAxis.Length * 10) canonical = null; // torus with poles are not very stable, especially when they almost resemble a sphere
@@ -1162,7 +1164,7 @@ namespace CADability.GeoObject
                                 GeoVector cdir = loops[i][j].curve.DirectionAt(0.5);
                                 cdir.NormIfNotNull();
                                 Line dl = Line.TwoPoints(ccnt, ccnt + loops[i][j].curve.Length * 0.05 * cdir);
-                                dc.Add(dl, System.Drawing.Color.Red, i * 100 + j);
+                                dc.Add(dl, Color.Red, i * 100 + j);
                             }
                             else
                             {
@@ -1172,13 +1174,13 @@ namespace CADability.GeoObject
                                 ccnt = crv.PointAt(0.5);
                                 GeoVector cdir = crv.DirectionAt(0.5).Normalized;
                                 Line dl = Line.TwoPoints(ccnt, ccnt + crv.Length * 0.05 * cdir);
-                                dc.Add(dl, System.Drawing.Color.Red, i * 100 + j);
+                                dc.Add(dl, Color.Red, i * 100 + j);
                             }
                             try
                             {
                                 GeoVector ndir = surface.GetNormal(surface.PositionOf(ccnt)).Normalized;
                                 Line dn = Line.TwoPoints(ccnt, ccnt + loops[i][j].curve.Length * 0.05 * ndir);
-                                dc.Add(dn, System.Drawing.Color.Green, i * 100 + j);
+                                dc.Add(dn, Color.Green, i * 100 + j);
                             }
                             catch { }
                             Point pnt = Point.Construct();
@@ -1222,11 +1224,11 @@ namespace CADability.GeoObject
                         {
                             ICurve2D c2d = surface.GetProjectedCurve(loops[i][j].curve, 0.0);
                             if (!loops[i][j].forward) c2d.Reverse();
-                            dc2dx.Add(c2d, System.Drawing.Color.Red, i * 100 + j);
+                            dc2dx.Add(c2d, Color.Red, i * 100 + j);
                             GeoPoint2D po;
                             if (loops[i][j].forward) po = surface.PositionOf(loops[i][j].curve.StartPoint);
                             else po = surface.PositionOf(loops[i][j].curve.EndPoint);
-                            dc2dx.Add(po, System.Drawing.Color.Red, i * 100 + j);
+                            dc2dx.Add(po, Color.Red, i * 100 + j);
                         }
                     }
                 }
@@ -1454,7 +1456,7 @@ namespace CADability.GeoObject
                             }
                             if (crv2d != null) lastEndPoint = crv2d.EndPoint;
 #if DEBUG
-                            dccrv2d.Add(crv2d, System.Drawing.Color.Red, i * 100 + j);
+                            dccrv2d.Add(crv2d, Color.Red, i * 100 + j);
 #endif
                             crv2d.UserData["EdgeDescriptor"] = loops[i][j]; // if we need to split, we need this information
                             loops[i][j].curve2d = crv2d;
@@ -1510,7 +1512,7 @@ namespace CADability.GeoObject
                                     if ((loops[i][j].curve2d.EndPoint | lastEndPoint) + (loops[i][j].curve2d.StartPoint | nextStartPoint) <
                                         (loops[i][j].curve2d.StartPoint | lastEndPoint) + (loops[i][j].curve2d.EndPoint | nextStartPoint)) loops[i][j].curve2d.Reverse();
 #if DEBUG
-                                    dccrv2d.Add(loops[i][j].curve2d, System.Drawing.Color.Green, i * 100 + j);
+                                    dccrv2d.Add(loops[i][j].curve2d, Color.Green, i * 100 + j);
 #endif
                                     ext.MinMax(loops[i][j].curve2d.GetExtent());
                                 }
@@ -1672,7 +1674,7 @@ namespace CADability.GeoObject
                         SurfaceHelper.AdjustPeriodic(surface, ext, se.curve2d);
                         if (se.curve2d.GetAreaFromPoint(loops[0][0].curve2d.StartPoint) < 0.0) se.curve2d.Reverse();
 #if DEBUG
-                        dccrv2d.Add(se.curve2d, System.Drawing.Color.Green, 1);
+                        dccrv2d.Add(se.curve2d, Color.Green, 1);
 #endif
                         ext.MinMax(se.curve2d.GetExtent());
                         openLoops.Add(1);
@@ -1862,7 +1864,7 @@ namespace CADability.GeoObject
                             loopExt[i] = BoundingRect.EmptyBoundingRect;
                             for (int j = 0; j < loops[i].Count; j++)
                             {
-                                if (loops[i][j].curve2d is ProjectedCurve pc)
+                                if (loops[i][j].curve2d is ProjectedCurve pc && !pc.IsCurveOfIntersection)
                                 {
                                     loops[i][j].curve2d = surface.GetProjectedCurve(loops[i][j].curve, surfacePrecision);
                                     if (!loops[i][j].forward) loops[i][j].curve2d.Reverse();
@@ -2033,7 +2035,7 @@ namespace CADability.GeoObject
                         List<ICurve2D> outline = new List<ICurve2D>();
                         for (int j = 0; j < edges[i].Length; j++)
                         {
-                            dc2d.Add(edges[i][j].Curve2D(fc), System.Drawing.Color.Blue, i * 100 + j);
+                            dc2d.Add(edges[i][j].Curve2D(fc), Color.Blue, i * 100 + j);
                             outline.Add(edges[i][j].Curve2D(fc));
                             try
                             {
@@ -2043,7 +2045,7 @@ namespace CADability.GeoObject
                                 arrowpnts[0] = arrowpnts[1] - arrowsize * dir + arrowsize * dir.ToLeft();
                                 arrowpnts[2] = arrowpnts[1] - arrowsize * dir + arrowsize * dir.ToRight();
                                 Polyline2D pl2d = new Polyline2D(arrowpnts);
-                                dc2d.Add(pl2d, System.Drawing.Color.Red, 0);
+                                dc2d.Add(pl2d, Color.Red, 0);
                             }
                             catch (Polyline2DException) { }
                             catch (GeoVectorException) { }
@@ -2367,7 +2369,7 @@ namespace CADability.GeoObject
                                         if (!loops[i][j].forward)
                                         {
                                             crv3d.Reverse(); // crv3d was forward oriented, now it is oriented according to loop[i][j].forward again
-                                            if (crv2d is ProjectedCurve pc) pc.IsReverse = true; // mark this projected curve as reversed
+                                            if (crv2d is ProjectedCurve pc && !pc.IsCurveOfIntersection) pc.IsReverse = true; // mark this projected curve as reversed
                                         }
                                         crv2d.UserData["EdgeDescriptor"] = loops[i][j];
                                         crv2d.UserData["Curves3DIndex"] = crvs3d.Count - 1;
@@ -2509,7 +2511,7 @@ namespace CADability.GeoObject
                     double arrowsize = ext.Size / 100.0;
                     for (int i = 0; i < crvs2d.Count; i++)
                     {
-                        dc2d.Add(crvs2d[i], System.Drawing.Color.Blue, i);
+                        dc2d.Add(crvs2d[i], Color.Blue, i);
                         GeoPoint2D[] arrowpnts = new GeoPoint2D[3];
                         GeoVector2D dir = crvs2d[i].DirectionAt(0.5);
                         if (!dir.IsNullVector())
@@ -2519,7 +2521,7 @@ namespace CADability.GeoObject
                             arrowpnts[0] = arrowpnts[1] - arrowsize * dir + arrowsize * dir.ToLeft();
                             arrowpnts[2] = arrowpnts[1] - arrowsize * dir + arrowsize * dir.ToRight();
                             Polyline2D pl2d = new Polyline2D(arrowpnts);
-                            dc2d.Add(pl2d, System.Drawing.Color.Red, 0);
+                            dc2d.Add(pl2d, Color.Red, 0);
                         }
                     }
                     for (int i = 0; i < loops.Count; i++)
@@ -2589,7 +2591,7 @@ namespace CADability.GeoObject
                     boundpnts[2] = new GeoPoint2D(umax, vmax);
                     boundpnts[3] = new GeoPoint2D(umin, vmax);
                     Polyline2D bnd2d = new Polyline2D(boundpnts);
-                    dc2d.Add(bnd2d, System.Drawing.Color.Green, 0);
+                    dc2d.Add(bnd2d, Color.Green, 0);
                     // *** check 2d split curves and directions
 #endif
                     // now we make two or four sets of curves (corresponding to the non periodic sub-patches of the surface) and make faces from each set
@@ -2734,14 +2736,14 @@ namespace CADability.GeoObject
                             {
                                 for (int j = 0; j < looplist[i].Count; j++)
                                 {
-                                    dcloops.Add(looplist[i][j], System.Drawing.Color.Blue, i * 100 + j);
+                                    dcloops.Add(looplist[i][j], Color.Blue, i * 100 + j);
                                     GeoPoint2D[] arrowpnts = new GeoPoint2D[3];
                                     GeoVector2D dir = looplist[i][j].DirectionAt(0.5).Normalized;
                                     arrowpnts[1] = looplist[i][j].PointAt(0.5);
                                     arrowpnts[0] = arrowpnts[1] - arrowsize * dir + arrowsize * dir.ToLeft();
                                     arrowpnts[2] = arrowpnts[1] - arrowsize * dir + arrowsize * dir.ToRight();
                                     Polyline2D pl2d = new Polyline2D(arrowpnts);
-                                    dcloops.Add(pl2d, System.Drawing.Color.Red, i * 100 + j);
+                                    dcloops.Add(pl2d, Color.Red, i * 100 + j);
                                 }
                             }
                             // *** check 2d curves in this patch (ui,vi)
@@ -3124,6 +3126,7 @@ namespace CADability.GeoObject
         {
             this.outline = outline;
             if (holes == null) holes = new Edge[0][];
+            if (surface is ISurfaceImpl surfaceImpl) surfaceImpl.Domain = Area.GetExtent();
         }
 
         /// <summary>
@@ -3198,6 +3201,26 @@ namespace CADability.GeoObject
                 {
                     return Face.MakeFace(new PlaneSurface(commonplane), cs.SimpleShapes[0]);
                 }
+            }
+            return null;
+        }
+        public static Face MakeFace(ICurve curveToExtrude, GeoVector extrusion)
+        {
+            if (curveToExtrude is Ellipse e && e.IsArc && Precision.SameDirection(extrusion, e.Plane.Normal, false))
+            {
+                CylindricalSurface surface = new CylindricalSurface(e.Center, e.MajorAxis, e.MinorAxis, extrusion);
+                Face res = Face.Construct();
+                Edge e1 = new Edge(res, e.Clone() as ICurve, res, surface.GetProjectedCurve(e, 0.0), true);
+                ICurve opposite = curveToExtrude.CloneModified(ModOp.Translate(extrusion));
+                opposite.Reverse();
+                Edge e3 = new Edge(res, opposite, res, surface.GetProjectedCurve(opposite, 0.0), true);
+                ICurve l2 = Line.TwoPoints(e.EndPoint, e.EndPoint + extrusion);
+                Edge e2 = new Edge(res, l2, res, surface.GetProjectedCurve(l2, 0.0), true);
+                ICurve l4 = Line.TwoPoints(e.StartPoint, e.StartPoint + extrusion);
+                l4.Reverse();
+                Edge e4 = new Edge(res, l4, res, surface.GetProjectedCurve(l4, 0.0), true);
+                res.Set(surface, [[e1, e2, e3, e4]], true);
+                return res;
             }
             return null;
         }
@@ -3373,7 +3396,7 @@ namespace CADability.GeoObject
             res.SetSurface(surface);
             Path2D p2d = outline.Outline.AsPath();
             p2d.Flatten();
-            res.surface.SetBounds(p2d.GetExtent());
+            res.surface.Domain = p2d.GetExtent();
 
             res.outline = new Edge[p2d.SubCurvesCount];
             for (int i = 0; i < p2d.SubCurvesCount; ++i)
@@ -3388,10 +3411,23 @@ namespace CADability.GeoObject
                 }
                 else
                 {
-                    res.outline[i].Vertex1 = res.outline[i].Vertex2 = new Vertex(surface.PointAt(p2d.SubCurves[i].StartPoint));
+                    if (i > 0) res.outline[i].Vertex1 = res.outline[i].Vertex2 = res.outline[i - 1].Vertex2;
+                    else res.outline[i].Vertex1 = res.outline[i].Vertex2 = new Vertex(surface.PointAt(p2d.SubCurves[i].StartPoint));
                 }
                 res.outline[i].Vertex1.AddEdge(res.outline[i], p2d.SubCurves[i].StartPoint);
                 res.outline[i].Vertex2.AddEdge(res.outline[i], p2d.SubCurves[i].EndPoint);
+            }
+            // there might be a pole, which must be connected to the correct vertices
+            for (int i = 0; i < res.outline.Length; i++)
+            {
+                if (res.outline[i].Curve3D == null)
+                {
+                    int prev = (i + res.outline.Length - 1) % res.outline.Length, next = (i + 1) % res.outline.Length;
+                    if (res.outline[prev].Vertex2 != res.outline[next].Vertex1)
+                    {
+                        res.outline[prev].Vertex2.MergeWith(res.outline[next].Vertex1);
+                    }
+                }
             }
             res.holes = new Edge[outline.NumHoles][];
             for (int i = 0; i < outline.NumHoles; ++i)
@@ -3434,7 +3470,7 @@ namespace CADability.GeoObject
         public static Face MakeFace(ISurface surface, BoundingRect br)
         {
             SimpleShape ss = new SimpleShape(br.ToBorder());
-            (surface as ISurfaceImpl).usedArea = br;
+            (surface as ISurfaceImpl).Domain = br;
             return Face.MakeFace(surface, ss);
         }
 
@@ -3505,6 +3541,88 @@ namespace CADability.GeoObject
             if (cs == null || cs.SimpleShapes.Length != 1) return null;
             PlaneSurface ps = new PlaneSurface(pln);
             return MakeFace(ps, cs.SimpleShapes[0]);
+        }
+        public static Face MakeNonPolarSphere(Ellipse Arc0, Ellipse Arc1, Ellipse Arc2)
+        {
+            GeoPoint Center = Arc0.Center;
+            GeoPoint A = Arc0.StartPoint;
+            GeoPoint B = Arc0.EndPoint;
+            GeoPoint C;
+            if (!Precision.IsEqual(Arc1.StartPoint, A) && !Precision.IsEqual(Arc1.StartPoint, B)) C = Arc1.StartPoint;
+            else C = Arc1.EndPoint;
+            // Gegeben: Center C, Radius R, drei Eckpunkte A,B,C3 und drei Bögen arcAB, arcBC, arcCA (mit .Normal)
+            // Ziel: Achsrichtung a (Einheitsvektor), deren Pole nicht im Dreieck liegen
+
+            GeoVector vA = (A - Center).Normalized;
+            GeoVector vB = (B - Center).Normalized;
+            GeoVector vC = (C - Center).Normalized;
+
+            GeoVector nAB = Arc0.Normal.Normalized;
+            GeoVector nBC = Arc1.Normal.Normalized;
+            GeoVector nCA = Arc2.Normal.Normalized;
+
+            // Innenorientierung herstellen
+            if ((nAB * vC) < 0) nAB = -nAB;
+            if ((nBC * vA) < 0) nBC = -nBC;
+            if ((nCA * vB) < 0) nCA = -nCA;
+
+            // Innenpunkt als Summe der Innen-Normalen
+            GeoVector m = (nAB + nBC + nCA);
+            if (m.Length < 1e-12) throw new InvalidOperationException("Degeneriertes sphärisches Dreieck.");
+            m = m.Normalized;
+
+            // Achse orthogonal zu m
+            GeoVector a = (m ^ vA);
+            if (a.Length < 1e-12) a = (m ^ vB);
+            if (a.Length < 1e-12) a = (m ^ vC);
+            if (a.Length < 1e-12) throw new InvalidOperationException("Numerisch instabil.");
+            a = a.Normalized; // <- gesuchte Achsrichtung
+
+            double radius = Arc0.Radius;
+            GeoVector directionz = a;
+            a.ArbitraryNormals(out GeoVector directionx, out GeoVector directiony);
+            directionx.Length = radius;
+            directiony.Length = radius;
+            directionz.Length = radius;
+            SphericalSurface sphericalSurface = new SphericalSurface(Center, directionx, directiony, directionz);
+            // it is important to set the bounds of the spherical surface according to the triangle so MakeFace can create the correct edges
+            BoundingRect domain = BoundingRect.EmptyBoundingRect;
+            domain.MinMax(sphericalSurface.PositionOf(A));
+            GeoPoint2D uv = sphericalSurface.PositionOf(B);
+            SurfaceHelper.AdjustPeriodic(sphericalSurface, domain, ref uv);
+            domain.MinMax(uv);
+            uv = sphericalSurface.PositionOf(C);
+            SurfaceHelper.AdjustPeriodic(sphericalSurface, domain, ref uv);
+            domain.MinMax(uv);
+            sphericalSurface.Domain = domain;
+
+            return MakeFace(sphericalSurface, new List<ICurve>([Arc0, Arc1, Arc2]));
+        }
+        public static Face[] MakeNonPolarSphere(GeoPoint location, GeoVector zAxis)
+        {
+            double invsqrt2 = 1.0 / Math.Sqrt(2.0);
+            // start in the unit system
+            Ellipse e0 = Ellipse.Construct();
+            // construct the reference ellipse in the xy plane
+            e0.SetArcPlaneCenterStartEndPoint(Plane.XYPlane, GeoPoint2D.Origin, new GeoPoint2D(0, invsqrt2), new GeoPoint2D(0, -invsqrt2), Plane.XYPlane, true);
+            Ellipse e1 = (e0 as ICurve).CloneModified(ModOp.Translate(0, 0, invsqrt2)) as Ellipse;
+            (e1 as ICurve).Reverse();
+            Ellipse e4 = (e0 as ICurve).CloneModified(ModOp.Rotate(GeoVector.YAxis, new SweepAngle(Math.PI)) * ModOp.Translate(0, -invsqrt2, 0) * ModOp.Rotate(GeoVector.XAxis, new SweepAngle(Math.PI / 2))) as Ellipse;
+            Ellipse e2 = (e0 as ICurve).CloneModified(ModOp.Rotate(GeoVector.YAxis, new SweepAngle(Math.PI)) * ModOp.Translate(0, invsqrt2, 0) * ModOp.Rotate(GeoVector.XAxis, new SweepAngle(-Math.PI / 2))) as Ellipse;
+            Ellipse e3 = (e0 as ICurve).CloneModified(ModOp.Translate(0, 0, -invsqrt2)) as Ellipse;
+            SphericalSurface ss = new SphericalSurface(ModOp.Identity);
+            Face fc1 = MakeFace(ss, new Edge[] {
+                new Edge(null,e1,null,ss.GetProjectedCurve(e1,0),true),
+                new Edge(null,e2,null,ss.GetProjectedCurve(e2,0),true),
+                new Edge(null,e3,null,ss.GetProjectedCurve(e3,0),true),
+                new Edge(null,e4,null,ss.GetProjectedCurve(e4,0),true)
+            });
+            Face fc2 = fc1.Clone() as Face;
+            fc2.Modify(ModOp.Rotate(GeoVector.ZAxis, new SweepAngle(Math.PI)) * ModOp.Rotate(GeoVector.XAxis, new SweepAngle(Math.PI / 2)));
+            ModOp toLocation = ModOp.Translate(location.ToVector()) * ModOp.Scale(zAxis.Length) * ModOp.Rotate(GeoPoint.Origin, GeoVector.XAxis, zAxis);
+            fc1.Modify(toLocation);
+            fc2.Modify(toLocation);
+            return new Face[] { fc1, fc2 };
         }
         /// <summary>
         /// Sets the surface of this face without touching its edges and resets the cached extent. Only used while a face is
@@ -3646,12 +3764,34 @@ namespace CADability.GeoObject
             {
                 if (edge.Curve3D is not null) edge.Curve3D.Style = EdgeStyle;
             }
-            if (surface is ISurfaceImpl si) si.usedArea = Domain;
+            if (surface is ISurfaceImpl si) si.Domain = Domain;
         }
-        internal static Face MakeFace(ISurface surface, IEnumerable<ICurve> outline)
+
+        public void Set(SimpleShape simpleShape)
+        {
+            Face tmp = Face.MakeFace(surface, simpleShape);
+            Set(this.surface, tmp.outline, tmp.holes);
+        }
+        /// <summary>
+        /// Create a face with the provided surface and an (unordered) set of ICurves, which define the outline
+        /// </summary>
+        /// <param name="surface"></param>
+        /// <param name="outline"></param>
+        /// <returns></returns>
+        public static Face MakeFace(ISurface surface, IEnumerable<ICurve> outline)
         {
             // simple linear search for best curve
-            HashSet<ICurve> allCurves = new HashSet<ICurve>(outline);
+            HashSet<ICurve> allCurves = [.. outline.Where(c => c != null).Select(c => c.Clone())]; // poles will be generated below,
+                                                                                                   // use Clone() because the curves might be reversed
+#if DEBUG
+            List<GeoPoint> startPoints = new List<GeoPoint>();
+            List<GeoPoint> endPoints = new List<GeoPoint>();
+            foreach (ICurve curve in allCurves)
+            {
+                startPoints.Add(curve.StartPoint);
+                endPoints.Add(curve.EndPoint);
+            }
+#endif
             List<ICurve> sortedCurves = new List<ICurve>();
             ICurve current = allCurves.First();
             allCurves.Remove(current);
@@ -3678,24 +3818,119 @@ namespace CADability.GeoObject
                         next = crv;
                     }
                 }
-                current = next;
                 allCurves.Remove(next);
-                if (!forward) next.Reverse();
+                if (!forward)
+                {
+                    next.Reverse();
+                }
                 sortedCurves.Add(next);
+                double dbgd = next.StartPoint | current.EndPoint;
+                current = next;
             }
-            ICurve2D[] bounds2d = new ICurve2D[sortedCurves.Count];
+
+#if DEBUG
+            foreach (ICurve curve in sortedCurves)
+            {
+                startPoints.Add(curve.StartPoint);
+                endPoints.Add(curve.EndPoint);
+            }
+#endif
+
+            List<ICurve2D> bounds2d = [];
+            BoundingRect domain = surface.Domain; // use the bounds of the surface (if any) because some InterpolatedDualSurfaceCurves might rely on it
+            // normalise an unusable domain to the empty rectangle, which is the sentinel for "not set"
+            if (!surface.HasDomain) surface.Domain = BoundingRect.EmptyBoundingRect;
+            // find a domain for the surface
+            // A cone running into its apex is the special case: there are 3 curves, and the first two may well be
+            // the lines towards the apex and away from it. Their periodic parameter is then 0 and pi, and which
+            // of the two sides is meant is arbitrary. So the sorted curves have to begin with a curve that does
+            // extend in the periodic direction.
+            // so with the following cyclic permutation we make sure the first curve goes in the periodic direction
+            int startwith = 0;
+            if (surface.IsUPeriodic || surface.IsVPeriodic)
+            {
+                for (int i = 0; i < sortedCurves.Count; i++)
+                {
+                    bool ok = !(surface.GetProjectedCurve(sortedCurves[i], 0.0) is Line2D l2d &&
+                        ((surface.IsUPeriodic && Math.Abs(l2d.StartDirection.x) < Precision.eps) ||
+                        (surface.IsVPeriodic && Math.Abs(l2d.StartDirection.y) < Precision.eps)));
+                    if (ok) // not a line with 0 extension in periodic direction
+                    {
+                        startwith = i;
+                        break;
+                    }
+                }
+            }
+            for (int i = 0; i < sortedCurves.Count; i++)
+            {
+                surface.ExtendDomainTo(sortedCurves[(i + startwith) % sortedCurves.Count].StartPoint);
+                surface.ExtendDomainTo(sortedCurves[(i + startwith) % sortedCurves.Count].PointAt(0.5));
+            }
+            for (int i = 0; i < sortedCurves.Count; i++)
+            {
+                if (sortedCurves[i] is InterpolatedDualSurfaceCurve idsc)
+                {   // the curve has been cloned above, so the surface is independant from its original source
+                    // we adjust the bounds of the surface, because projecting that curve to 2d would not adjust periodic later
+                    if (surface.SameGeometry(surface.Domain, idsc.Surface1, surface.Domain, Precision.eps, out _))
+                    {
+                        idsc.Surface1.Domain = surface.Domain; // reflect the ModOp?
+                    }
+                    if (surface.SameGeometry(surface.Domain, idsc.Surface2, surface.Domain, Precision.eps, out _))
+                    {
+                        idsc.Surface2.Domain = surface.Domain; // reflect the ModOp?
+                    }
+                }
+            }
             for (int i = 0; i < sortedCurves.Count; ++i)
             {
-                bounds2d[i] = surface.GetProjectedCurve(sortedCurves[i], 0.0);
+                bounds2d.Add(surface.GetProjectedCurve(sortedCurves[i].Clone(), 0.0)); // .Clone, because when it is a ProjectedCurve, then it must be independant from the Edge curve
+                SurfaceHelper.AdjustPeriodic(surface, surface.Domain, bounds2d[i]);
             }
-            if (!Precision.IsEqual(bounds2d[0].StartPoint, bounds2d[bounds2d.Length - 1].EndPoint)) return null;
+            double[] us = surface.GetUSingularities();
+            double[] vs = surface.GetVSingularities();
+            for (int i = 0; i < us.Length; i++)
+            {
+                SurfaceHelper.AdjustUPeriodic(surface, surface.Domain.Left, surface.Domain.Right, ref us[i]);
+                for (int j = 0; j < bounds2d.Count; j++)
+                {
+                    int k = (j + 1) % bounds2d.Count;
+                    if (Math.Abs(bounds2d[j].EndPoint.x - us[i]) < Precision.eps && Math.Abs(bounds2d[k].StartPoint.x - us[i]) < Precision.eps
+                        && !Precision.IsEqual(bounds2d[j].EndPoint, bounds2d[k].StartPoint))
+                    {   // there is a pole
+                        bounds2d.Insert(k, new Line2D(bounds2d[j].EndPoint, bounds2d[k].StartPoint));
+                        sortedCurves.Insert(k, null); // keep synchronous
+                        ++j; // skip this inserted curve
+                    }
+                }
+            }
+            for (int i = 0; i < vs.Length; i++)
+            {
+                SurfaceHelper.AdjustVPeriodic(surface, surface.Domain.Bottom, surface.Domain.Top, ref vs[i]);
+                for (int j = 0; j < bounds2d.Count; j++)
+                {
+                    int k = (j + 1) % bounds2d.Count;
+                    if (Math.Abs(bounds2d[j].EndPoint.y - vs[i]) < Precision.eps && Math.Abs(bounds2d[k].StartPoint.y - vs[i]) < Precision.eps
+                        && !Precision.IsEqual(bounds2d[j].EndPoint, bounds2d[k].StartPoint))
+                    {   // there is a pole
+                        bounds2d.Insert(k, new Line2D(bounds2d[j].EndPoint, bounds2d[k].StartPoint));
+                        sortedCurves.Insert(k, null); // keep synchronous, add a pole
+                        ++j; // skip this inserted curve
+                    }
+                }
+            }
+            // if (!Precision.IsEqual(bounds2d[0].StartPoint, bounds2d[bounds2d.Count - 1].EndPoint)) return null;
+            // why would we test the endpoints connected, when we don't test the other connetions?
             double area = Border.SignedArea(bounds2d);
             if (area < 0)
             {
+                // 1. reverse the arrays
                 sortedCurves.Reverse();
+                bounds2d.Reverse();
+                // 2. reverse the 2d and 3d curves
                 for (int i = 0; i < sortedCurves.Count; i++)
                 {
-                    sortedCurves[i].Reverse();
+                    bounds2d[i].Reverse(); // ProjectedCurves are independant from the 3d curves
+                    if (sortedCurves[i] != null) sortedCurves[i].Reverse(); // it might be a pole
                 }
             }
             Edge[] edges = new Edge[sortedCurves.Count];
@@ -3703,13 +3938,25 @@ namespace CADability.GeoObject
             res.surface = surface;
             for (int i = 0; i < sortedCurves.Count; i++)
             {
-                edges[i] = new Edge(res, sortedCurves[i], res, surface.GetProjectedCurve(sortedCurves[i], 0.0), true);
+                edges[i] = new Edge(res, sortedCurves[i], res, bounds2d[i], true);
             }
-            res.Set(surface, new Edge[][] { edges }, true);
+            for (int i = 0; i < edges.Length; i++)
+            {
+                Edge next = edges[(i + 1) % edges.Length];
+                if ((edges[i].Vertex2.Position | next.Vertex1.Position) < 100 * Precision.eps)
+                {
+                    edges[i].Vertex2.MergeWith(next.Vertex1);
+                }
+                else // should not happen, all edges must be connected
+                {
+
+                }
+            }
+            res.Set(surface, [edges], false); // outline needs not to be checked
             return res;
         }
 
-        internal static Face MakeFace(ISurface surface, Edge[] outline)
+        public static Face MakeFace(ISurface surface, Edge[] outline)
         {
             Face res = Face.Construct();
             res.surface = surface;
@@ -3719,16 +3966,41 @@ namespace CADability.GeoObject
             BoundingRect domain = BoundingRect.EmptyBoundingRect;
             for (int i = 0; i < outline.Length; i++)
             {
-                ICurve2D c2d = surface.GetProjectedCurve(outline[i].Curve3D, 0.0);
+                ICurve2D c2d = null;
+                bool forward = false;
+                if (outline[i].PrimaryFace == null)
+                {
+                    c2d = outline[i].PrimaryCurve2D;
+                    if (c2d == null)
+                    {   // if c2d is not provided, we assume curve3d is forward oriented
+                        c2d = surface.GetProjectedCurve(outline[i].Curve3D, 0.0);
+                        forward = true;
+                    }
+                    else
+                    {
+                        forward = outline[i].ForwardOnPrimaryFace; // when c2d is provided, the orientation must also be set
+                    }
+                }
+                else
+                {
+                    forward = !outline[i].ForwardOnPrimaryFace;
+                    c2d = outline[i].SecondaryCurve2D; // must be correct oriented if provided
+                    if (c2d == null)
+                    {
+                        c2d = surface.GetProjectedCurve(outline[i].Curve3D, 0.0);
+                        if (!forward) c2d.Reverse();
+                    }
+                }
                 if (i > 0) SurfaceHelper.AdjustPeriodic(surface, domain, c2d);
                 domain.MinMax(c2d.GetExtent());
                 if (outline[i].PrimaryFace == null)
                 {
-                    outline[i].SetPrimary(res, c2d, true);
+
+                    outline[i].SetPrimary(res, c2d, forward);
                 }
                 else
                 {
-                    outline[i].SetSecondary(res, c2d, !outline[i].Forward(outline[i].PrimaryFace));
+                    outline[i].SetSecondary(res, c2d, forward);
                 }
             }
             CheckOutlineDirection(res, outline, uperiod, vperiod, null);
@@ -3750,7 +4022,7 @@ namespace CADability.GeoObject
                     v2.MergeWith(v1);
                 }
             }
-            if (res.surface is ISurfaceImpl si) si.usedArea = res.Domain;
+            if (res.surface is ISurfaceImpl si) si.Domain = res.Domain;
 
             return res;
         }
@@ -3810,7 +4082,7 @@ namespace CADability.GeoObject
                 }
             }
             SimpleShape forceArea = res.Area; // das SimpleShape wird hier erstmalig berechnet
-            if (res.surface is ISurfaceImpl si) si.usedArea = res.Domain;
+            if (res.surface is ISurfaceImpl si) si.Domain = res.Domain;
             return res;
         }
         internal void SetSurfaceAndEdges(ISurface surface, Edge[] outline)
@@ -3824,7 +4096,7 @@ namespace CADability.GeoObject
             this.outline = outline;
             this.holes = new Edge[0][]; // keine Löcher
             SimpleShape forceArea = Area; // das SimpleShape wird hier erstmalig berechnet
-            if (surface is ISurfaceImpl si) si.usedArea = Domain;
+            if (surface is ISurfaceImpl si) si.Domain = Domain;
         }
 
         internal void CheckPeriodic()
@@ -3849,7 +4121,7 @@ namespace CADability.GeoObject
             DebuggerContainer dc = new DebuggerContainer();
             for (int i = 0; i < segments.Length; i++)
             {
-                dc.Add(segments[i], System.Drawing.Color.Blue, i);
+                dc.Add(segments[i], Color.Blue, i);
             }
 #endif
             // kommen null-Linien in den Segments überhaupt vor?
@@ -4037,6 +4309,7 @@ namespace CADability.GeoObject
         internal void InvalidateSecondaryData()
         {
             area = null;
+            vertices = null;
             ClearTriangulation();
         }
         internal static GeoObjectList SortForWire(GeoObjectList ToSort)
@@ -4112,7 +4385,10 @@ namespace CADability.GeoObject
                 //this.Owner.Add(dbgc2d.MakeGeoObject(new Plane(pl.Location, pl.DirectionX, pl.DirectionY))); // DEBUG!!
                 // this.Owner.Add(int2d[i].Curve3D as IGeoObject); // DEBUG!!
                 // continue; // DEBUG
+
                 ICurve2D c2d = int2d[i].GetCurveOnSurface(surface);
+                if (int2d[i].Surface1 == this.surface) c2d = int2d[i].Curve2D1;
+                else if (int2d[i].Surface2 == this.surface) c2d = int2d[i].Curve2D2;
                 if (c2d != null)
                 {
                     // bei periodischen Flächen kann es sein, dass man die Kurve um die Periode verschieben muss
@@ -4340,6 +4616,11 @@ namespace CADability.GeoObject
                     }
                     if (ok) area = new SimpleShape(soutline, sholes);   // the area has clones of the curves, because the holes are reverse oriented to the 2d curves of the face
                     // it should always be OK here, if not, something went wrong with the construction of the face and should be fixed there
+                    if (surface is ISurfaceImpl si && area != null)
+                    {
+                        if (DomainDiagnostics.Enabled) DomainDiagnostics.ObserveAreaWriteBack(si, area.GetExtent(), GetHashCode());
+                        si.Domain = area.GetExtent();
+                    }
                 }
                 if (area == null)
                 {
@@ -4353,14 +4634,14 @@ namespace CADability.GeoObject
                         // segments[i].UserData.Add("CADability.Edge", outline[i]); // mal versuchsweise die zugehörige Kante merken
                     }
                     segments = ls.ToArray();
-                    if (surface is ISurfaceImpl && ((surface as ISurfaceImpl).usedArea.IsEmpty() || (surface as ISurfaceImpl).usedArea.IsInfinite))
+                    if (surface is ISurfaceImpl && !surface.HasDomain)
                     {
                         BoundingRect ext = BoundingRect.EmptyBoundingRect;
                         for (int i = 0; i < segments.Length; i++)
                         {
                             ext.MinMax(segments[i].GetExtent());
                         }
-                        (surface as ISurfaceImpl).usedArea = ext;
+                        (surface as ISurfaceImpl).Domain = ext;
                     }
 #if DEBUG
                     //DebuggerContainer dc = new DebuggerContainer();
@@ -4440,7 +4721,7 @@ namespace CADability.GeoObject
                         }
                         Array.Reverse(holes[i]);
                     }
-                    surface.SetBounds(boutline.Extent);
+                    surface.Domain = boutline.Extent;
                     try
                     {
                         foreach (Vertex v in Vertices)
@@ -4454,6 +4735,11 @@ namespace CADability.GeoObject
                         // conical surface v-offset
                     }
                 }
+                if (surface is ISurfaceImpl si1 && area != null)
+                {
+                    if (DomainDiagnostics.Enabled) DomainDiagnostics.ObserveAreaWriteBack(si1, area.GetExtent(), GetHashCode());
+                    si1.Domain = area.GetExtent();
+                }
                 return area;
             }
         }
@@ -4464,6 +4750,13 @@ namespace CADability.GeoObject
         {
             get
             {
+                if (DomainDiagnostics.Enabled)
+                {   // whether the area had to be rebuilt decides whether agreement is guaranteed by construction
+                    bool areaWasCached = area != null;
+                    BoundingRect res = Area.GetExtent();
+                    DomainDiagnostics.ObserveFaceDomain(surface, res, GetHashCode(), areaWasCached);
+                    return res;
+                }
                 return Area.GetExtent(); // is cached in Border
             }
         }
@@ -4989,7 +5282,7 @@ namespace CADability.GeoObject
                         o2d.Add(c2d);
                     }
 #if DEBUG
-                    if (c2d != null) dc.Add(c2d, System.Drawing.Color.Red, i);
+                    if (c2d != null) dc.Add(c2d, Color.Red, i);
 #endif
                 }
             }
@@ -5253,13 +5546,13 @@ namespace CADability.GeoObject
                 for (int i = 0; i < outline.Length; ++i)
                 {
                     segments[i] = outline[i].Curve2D(this, segments);
-                    res.Add(segments[i], System.Drawing.Color.Red, outline[i].GetHashCode());
+                    res.Add(segments[i], Color.Red, outline[i].GetHashCode());
                 }
                 for (int j = 0; j < holes.Length; ++j)
                 {
                     for (int i = 0; i < holes[j].Length; ++i)
                     {
-                        res.Add(holes[j][i].Curve2D(this), System.Drawing.Color.Blue, holes[j][i].GetHashCode());
+                        res.Add(holes[j][i].Curve2D(this), Color.Blue, holes[j][i].GetHashCode());
                     }
                 }
                 return res;
@@ -5269,15 +5562,16 @@ namespace CADability.GeoObject
         {
             get
             {
+                if (triangleIndex == null) AssureTriangles(0.1);
                 DebuggerContainer res = new DebuggerContainer();
                 for (int i = 0; i < triangleIndex.Length; i = i + 3)
                 {
                     Line2D l1 = new Line2D(triangleUVPoint[triangleIndex[i]], triangleUVPoint[triangleIndex[i + 1]]);
                     Line2D l2 = new Line2D(triangleUVPoint[triangleIndex[i + 1]], triangleUVPoint[triangleIndex[i + 2]]);
                     Line2D l3 = new Line2D(triangleUVPoint[triangleIndex[i + 2]], triangleUVPoint[triangleIndex[i]]);
-                    res.Add(l1, System.Drawing.Color.Red, i);
-                    res.Add(l2, System.Drawing.Color.Red, i);
-                    res.Add(l3, System.Drawing.Color.Red, i);
+                    res.Add(l1, Color.Red, i);
+                    res.Add(l2, Color.Red, i);
+                    res.Add(l3, Color.Red, i);
                 }
                 return res;
             }
@@ -5286,6 +5580,7 @@ namespace CADability.GeoObject
         {
             get
             {
+                if (triangleIndex == null) AssureTriangles(0.1);
                 DebuggerContainer res = new DebuggerContainer();
                 for (int i = 0; i < triangleIndex.Length; i = i + 3)
                 {
@@ -5306,7 +5601,7 @@ namespace CADability.GeoObject
             {
                 DebuggerContainer res = new DebuggerContainer();
                 double ll = this.GetExtent(0.0).Size * 0.01;
-                ColorDef cd = new ColorDef("debug", System.Drawing.Color.Red);
+                ColorDef cd = new ColorDef("debug", Color.Red);
                 SimpleShape ss = Area;
                 GeoPoint2D c = ss.GetExtent().GetCenter();
                 GeoPoint pc = Surface.PointAt(c);
@@ -5317,6 +5612,68 @@ namespace CADability.GeoObject
                 res.Add(this);
                 return res;
             }
+        }
+
+        internal DebuggerContainer DebugGrid
+        {
+            get
+            {
+                DebuggerContainer res = new DebuggerContainer();
+                SimpleShape ss = Area;
+                BoundingRect ext = ss.GetExtent();
+                GeoPoint2D c = ext.GetCenter();
+                // Choose the uv step size so that the resulting 3d distance between
+                // adjacent grid lines is about 1, measured at the center of the face.
+                double ud = Surface.UDirection(c).Length;
+                double vd = Surface.VDirection(c).Length;
+                double du = (ud > Precision.eps) ? 1.0 / ud : ext.Width;
+                double dv = (vd > Precision.eps) ? 1.0 / vd : ext.Height;
+                ColorDef cd = new ColorDef("debug", Color.Red);
+                // Vertical grid lines (constant u), spanning the full v range of the extent.
+                for (double u = ext.Left; u <= ext.Right; u += du)
+                {
+                    Line2D l2d = new Line2D(new GeoPoint2D(u, ext.Bottom), new GeoPoint2D(u, ext.Top));
+                    AddClippedGridLine(res, ss, l2d, cd);
+                }
+                // Horizontal grid lines (constant v), spanning the full u range of the extent.
+                for (double v = ext.Bottom; v <= ext.Top; v += dv)
+                {
+                    Line2D l2d = new Line2D(new GeoPoint2D(ext.Left, v), new GeoPoint2D(ext.Right, v));
+                    AddClippedGridLine(res, ss, l2d, cd);
+                }
+                return res;
+            }
+        }
+
+        private void AddClippedGridLine(DebuggerContainer res, SimpleShape ss, Line2D l2d, ColorDef cd)
+        {
+            // Clip the 2d line against the area; the result are parameter pairs
+            // [t0,t1, t0,t1, ...] of the parts that lie inside the area.
+            double[] clip = ss.Clip(l2d, true);
+            for (int i = 0; i + 1 < clip.Length; i += 2)
+            {
+                if (clip[i + 1] - clip[i] < 1e-6) continue;
+                ICurve2D part = l2d.Trim(clip[i], clip[i + 1]);
+                if (part == null) continue;
+                ICurve crv = Surface.Make3dCurve(part);
+                if (crv is IGeoObject go)
+                {
+                    if (go is IColorDef cdo) cdo.ColorDef = cd;
+                    res.Add(go);
+                }
+            }
+        }
+        /// <summary>
+        /// Call this, to write this face to a file to let Claude code debug wth it.
+        /// </summary>
+        /// <param name="fileName"></param>
+        internal void WriteToFile(string fileName)
+        {
+            Stream stream = File.Open(fileName, FileMode.Create);
+            JsonSerialize js = new JsonSerialize();
+            js.ToStream(stream, this);
+            stream.Close();
+
         }
 #endif
         internal string DebugString
@@ -5338,7 +5695,7 @@ namespace CADability.GeoObject
             internal set
             {
                 surface = value;
-                if (surface is ISurfaceImpl si && outline != null) si.usedArea = Domain;
+                if (surface is ISurfaceImpl si && outline != null) si.Domain = Domain;
                 extent = BoundingCube.EmptyBoundingCube;
             }
         }
@@ -5414,6 +5771,27 @@ namespace CADability.GeoObject
             return new ShowPropertyFace(this, Frame);
         }
         /// <summary>
+        /// The copy of <paramref name="curve2d"/>, the curve of <paramref name="edge"/> on the face being cloned, for the clone
+        /// with the surface <paramref name="onSurface"/>. A curve of an intersection takes its surface from its
+        /// <see cref="InterpolatedDualSurfaceCurve"/>. On an edge whose 3d curve is that intersection curve, the clone
+        /// rebinds it to the cloned surfaces. But an edge may also carry the curve of another intersection curve, which
+        /// it lies on, e.g. an <see cref="RuledSurface"/> boundary found as the intersection with a face of the tool.
+        /// A copy of such a curve would still lie on the surface of the original face: reparametrizing the clone, as
+        /// <see cref="ReverseOrientation"/> does, would then only move its ends and modify the original. So it is
+        /// projected anew onto the cloned surface.
+        /// </summary>
+        private static ICurve2D CloneCurve2D(Edge edge, ICurve2D curve2d, bool forward, ISurface onSurface)
+        {
+            if (curve2d is ProjectedCurve pc && pc.IsCurveOfIntersection && edge.Curve3D != null && !(edge.Curve3D is InterpolatedDualSurfaceCurve))
+            {
+                ICurve2D res = onSurface.GetProjectedCurve(edge.Curve3D, 0.0);
+                if (!forward) res.Reverse();
+                SurfaceHelper.AdjustPeriodic(onSurface, curve2d.GetExtent(), res);
+                return res;
+            }
+            return curve2d.Clone();
+        }
+        /// <summary>
         /// Clones this face so that several faces of a shell can be cloned with shared edges and vertices: an edge found in
         /// <paramref name="clonedEdges"/> is reused and the clone becomes its second face, otherwise the edge is cloned and the
         /// pair original/clone is added to the dictionary; the same holds for the vertices. Used by
@@ -5437,7 +5815,7 @@ namespace CADability.GeoObject
                     // die beiden Curve2d können von der selben kante kommen, aber da sie zweimal gekloned
                     // werden, sind sie ja unabhängig
                     ICurve2D toClone = outline[i].Curve2D(this, alreadyUsed);
-                    clonedEdges[outline[i]].SetSecondary(res, toClone.Clone(), outline[i].Forward(this));
+                    clonedEdges[outline[i]].SetSecondary(res, CloneCurve2D(clonedEdges[outline[i]], toClone, outline[i].Forward(this), res.surface), outline[i].Forward(this));
                     res.outline[i] = clonedEdges[outline[i]];
                     alreadyUsed[i] = toClone;
                     // hier InterpolatedDualSurfaceCurve updaten!!!
@@ -5494,7 +5872,7 @@ namespace CADability.GeoObject
                         }
 #endif
                     }
-                    e.SetPrimary(res, outline[i].Curve2D(this).Clone(), outline[i].Forward(this));
+                    e.SetPrimary(res, CloneCurve2D(e, outline[i].Curve2D(this), outline[i].Forward(this), res.surface), outline[i].Forward(this));
                     // wenn e.curve3d InterpolatedDualSurfaceCurve ist, dann wird diese mit surface1==res.surface überschrieben
                     // damit wären u.U. beide surfaces gleich, das darf nicht sein.
                     res.outline[i] = e;
@@ -5510,7 +5888,7 @@ namespace CADability.GeoObject
                 {
                     if (clonedEdges.ContainsKey(holes[j][i]))
                     {   // die Kante gibts schon
-                        clonedEdges[holes[j][i]].SetSecondary(res, holes[j][i].Curve2D(this).Clone(), holes[j][i].Forward(this));
+                        clonedEdges[holes[j][i]].SetSecondary(res, CloneCurve2D(clonedEdges[holes[j][i]], holes[j][i].Curve2D(this), holes[j][i].Forward(this), res.surface), holes[j][i].Forward(this));
                         res.holes[j][i] = clonedEdges[holes[j][i]];
                         if (res.holes[j][i].Curve3D is InterpolatedDualSurfaceCurve)
                         {
@@ -5560,7 +5938,7 @@ namespace CADability.GeoObject
                         {
                             (e.Curve3D as InterpolatedDualSurfaceCurve).UserData.Add("Edge.Clone.ReversePrimarySecondary", holes[j][i].SecondaryFace == this);
                         }
-                        e.SetPrimary(res, holes[j][i].Curve2D(this).Clone(), holes[j][i].Forward(this));
+                        e.SetPrimary(res, CloneCurve2D(e, holes[j][i].Curve2D(this), holes[j][i].Forward(this), res.surface), holes[j][i].Forward(this));
                         res.holes[j][i] = e;
                         e.Owner = res; // welches face ist i.A. der Owner einer Kante? Das ist nicht eindeutig
                     }
@@ -5568,6 +5946,10 @@ namespace CADability.GeoObject
             }
             res.CopyAttributes(this);
             res.extent = this.extent; // struct, wird kopiert
+            if (res.surface is ISurfaceImpl si)
+            {
+                si.Domain = Domain;
+            }
             return res;
         }
 
@@ -5608,7 +5990,7 @@ namespace CADability.GeoObject
                     //bounds.Bottom = double.MinValue;
                     //bounds.Top = double.MaxValue;
                 }
-                canonical.SetBounds(bounds); // need finite bounds for boxedsurface
+                canonical.Domain = bounds; // need finite bounds for boxedsurface
                 foreach (Edge edg in Edges)
                 {
                     if (edg.Curve3D != null)
@@ -5741,7 +6123,7 @@ namespace CADability.GeoObject
                                 otherSurface = idsc.Surface1;
                             }
                         }
-                        edg.Curve3D = new InterpolatedDualSurfaceCurve(this.surface, modifiedBounds, otherSurface, otherBounds, idsc.BasePoints);
+                        edg.Curve3D = idsc.OnSurfaces(this.surface, modifiedBounds, otherSurface, otherBounds, reparameterize, false);
                         edg.PrimaryCurve2D = (edg.Curve3D as InterpolatedDualSurfaceCurve).CurveOnSurface1;
                         if (!edg.Forward(edg.PrimaryFace)) edg.PrimaryCurve2D.Reverse();
                         edg.SecondaryCurve2D = (edg.Curve3D as InterpolatedDualSurfaceCurve).CurveOnSurface2;
@@ -5762,7 +6144,7 @@ namespace CADability.GeoObject
                                 otherSurface = idsc.Surface1;
                             }
                         }
-                        edg.Curve3D = new InterpolatedDualSurfaceCurve(otherSurface, otherBounds, this.surface, modifiedBounds, idsc.BasePoints);
+                        edg.Curve3D = idsc.OnSurfaces(otherSurface, otherBounds, this.surface, modifiedBounds, reparameterize, false);
                         edg.PrimaryCurve2D = (edg.Curve3D as InterpolatedDualSurfaceCurve).CurveOnSurface1;
                         if (!edg.Forward(edg.PrimaryFace)) edg.PrimaryCurve2D.Reverse();
                         edg.SecondaryCurve2D = (edg.Curve3D as InterpolatedDualSurfaceCurve).CurveOnSurface2;
@@ -5858,13 +6240,10 @@ namespace CADability.GeoObject
         /// <param name="m"></param>
         internal void ModifySurfaceOnly(ModOp m)
         {
-#if DEBUG
-            if (hashCode == 406)
-            { }
-#endif
-            BoundingRect ext = (surface as ISurfaceImpl).usedArea;
+            DebugBreak.Hit("Face.ModifySurfaceOnly", hashCode);
+            BoundingRect ext = (surface as ISurfaceImpl).Domain;
             surface = surface.GetModified(m);
-            (surface as ISurfaceImpl).usedArea = ext; // needed for BoxedSurface
+            (surface as ISurfaceImpl).Domain = ext; // needed for BoxedSurface
             extent = BoundingCube.EmptyBoundingCube;
         }
         /// <summary>
@@ -5877,17 +6256,16 @@ namespace CADability.GeoObject
         public void ModifySurface(ModOp m)
         {
             // usually called from Shell, which modifies the edges separately
+            DebugBreak.Hit("Face.ModifySurface", hashCode);
 #if DEBUG
-            if (hashCode == 406)
-            { }
             int tc0 = System.Environment.TickCount;
 #endif
             using (new Changing(this, false)) // no undo necessary
             {   // not sure, why changing is needed here
-                BoundingRect ext = (surface as ISurfaceImpl).usedArea;
+                BoundingRect ext = (surface as ISurfaceImpl).Domain;
                 surface = surface.GetModified(m);
                 area = null; // ProjectedCurves might be wrong after surface modification
-                (surface as ISurfaceImpl).usedArea = ext; // needed for BoxedSurface
+                (surface as ISurfaceImpl).Domain = ext; // needed for BoxedSurface
                                                           // we don't modify the surface directly but get a new copy of the modified surface
                                                           // Edges with InterpolatedDualSurfaceCurves (hopefully) can deal with this
                                                           // The caller must ensure that the edges ReflectModification is beeing called
@@ -5901,6 +6279,7 @@ namespace CADability.GeoObject
                         }
                         triangleExtent = BoundingCube.EmptyBoundingCube;
                     }
+                    triangleBVH = null;
                 }
             }
 #if DEBUG
@@ -5912,10 +6291,7 @@ namespace CADability.GeoObject
         /// <inheritdoc/>
         public override void Modify(ModOp m)
         {
-#if DEBUG
-            if (hashCode == 406)
-            { }
-#endif
+            DebugBreak.Hit("Face.Modify", hashCode);
             using (new Changing(this, "ModifyInverse", m))
             {
                 ModifySurface(m);
@@ -5968,6 +6344,8 @@ namespace CADability.GeoObject
                         if (linepos < spf.faceDist)
                         {
                             spf.faceDist = linepos;
+                            Plane touchingPlane = new Plane(p, surface.UDirection(sp[i]), surface.VDirection(sp[i]));
+                            spf.planeOnSurface = touchingPlane;
                             spf.Check(spf.SourceBeam.Location + linepos * spf.SourceBeam.Direction, this, SnapPointFinder.DidSnapModes.DidSnapToFaceSurface);
                         }
                     }
@@ -6017,6 +6395,7 @@ namespace CADability.GeoObject
         private int[] triangleIndex;
         private double trianglePrecision;
         private BoundingCube triangleExtent;
+        private BVHTree triangleBVH;
         private class TraingleOctTree : IOctTreeInsertable
         {
             public int Index;
@@ -6248,62 +6627,6 @@ namespace CADability.GeoObject
             SimpleShape ss = Area; // damit es sicher bestimmt ist
                                    // wenn die Fläche Knicke hat, dann entlang der Knicke aufteilen
 
-            //Code unreachable
-            /*
-            ICurve2D[] discontinuities;
-
-            if (false)
-            // if (surface.HasDiscontinuousDerivative(out discontinuities))
-            {
-                // Das Face an den Knicken aufteilen. Die erste Aufteilung, die wirklich zwei Teilfaces
-                // liefert, ruft rekursiv die Triangulierung auf. Es muss sichergestellt werden
-                // dass die Rekursion zu Ende kommt: Einmal an einer Kante geteilt liefert Unterflächen,
-                // die an dieser Kante nicht mehr teilbar sind.
-                // Wenn es hier garnicht zur Aufteilung kommt, dann wird der Normalfall durchgeführt
-
-                // ein weiteres noch ungelöstes Problem an dieser Stelle ist, dass der Normalenvektor
-                // an der Kante eigentlich undefiniert ist bzw. zwei Werte hat.
-                // Deshalb sehen die Flächen oft nicht kantig genug aus.
-                for (int i = 0; i < discontinuities.Length; i++)
-                {
-                    Border splitWith = new Border(discontinuities[i]);
-                    CompoundShape splitted = Area.Split(splitWith);
-                    if (splitted.SimpleShapes.Length > 1)
-                    {
-                        List<GeoPoint> lsttrianglePoint = new List<GeoPoint>();
-                        List<GeoPoint2D> lsttriangleUVPoint = new List<GeoPoint2D>();
-                        List<int> lsttriangleIndex = new List<int>();
-                        for (int j = 0; j < splitted.SimpleShapes.Length; j++)
-                        {
-                            CompoundShape shrink = splitted.SimpleShapes[j].Shrink(splitted.SimpleShapes[j].GetExtent().Size * 1e-6);
-                            SimpleShape sss;
-                            if (shrink.SimpleShapes.Length == 1) sss = shrink.SimpleShapes[0];
-                            else sss = splitted.SimpleShapes[j];
-                            Face fc = Face.MakeFace(surface, sss);
-                            GeoPoint[] tmptrianglePoint;
-                            GeoPoint2D[] tmptriangleUVPoint;
-                            int[] tmptriangleIndex;
-                            BoundingCube tmptriangleExtent;
-                            fc.GetTriangulation(precision, out tmptrianglePoint, out tmptriangleUVPoint, out tmptriangleIndex, out tmptriangleExtent);
-                            for (int k = 0; k < tmptriangleIndex.Length; k++)
-                            {
-                                tmptriangleIndex[k] += lsttrianglePoint.Count;
-                            }
-                            lsttrianglePoint.AddRange(tmptrianglePoint);
-                            lsttriangleUVPoint.AddRange(tmptriangleUVPoint);
-                            lsttriangleIndex.AddRange(tmptriangleIndex);
-                        }
-                        lock (lockTriangulationData)
-                        {
-                            trianglePoint = lsttrianglePoint.ToArray();
-                            triangleUVPoint = lsttriangleUVPoint.ToArray();
-                            triangleIndex = lsttriangleIndex.ToArray();
-                        }
-                        return;
-                    }
-                }
-            }
-            */
 
 #if DEBUG
             // System.Diagnostics.Trace.WriteLine("Triangulate: " + hashCode.ToString() + ", prec: " + precision.ToString() + ", " + (System.Environment.TickCount / 100).ToString());
@@ -6314,14 +6637,11 @@ namespace CADability.GeoObject
             List<GeoPoint2D> polyoutline = new List<GeoPoint2D>();
 
             ICurve2D[] usedCurves = new ICurve2D[outline.Length];
-#if DEBUG
-            if (hashCode == 1087)
-            { }
-            if (UserData.ContainsData("StepImport.ItemNumber"))
-            {
-                IntegerProperty ip = UserData["StepImport.ItemNumber"] as IntegerProperty;
-                if (ip.IntegerValue == 3672)
-                { }
+            DebugBreak.Hit("Face.Triangulate", hashCode);
+#if DEBUG // the UserData lookup is not free, so unlike the Hit call it must not remain in a release build
+            if (UserData.ContainsData("StepImport.ItemNumber") && UserData["StepImport.ItemNumber"] is IntegerProperty ip)
+            {   // break on the item number of the STEP file this face came from, e.g. "-b:StepImport.ItemNumber:3672"
+                DebugBreak.Hit("StepImport.ItemNumber", ip.IntegerValue);
             }
 #endif
             for (int i = 0; i < outline.Length; ++i)
@@ -6414,7 +6734,7 @@ namespace CADability.GeoObject
                     GeoPoint2D sp = new GeoPoint2D(tmp[i].x / ext.Width, tmp[i].y / ext.Height);
                     GeoPoint2D ep = new GeoPoint2D(tmp[next].x / ext.Width, tmp[next].y / ext.Height);
                     Line2D l2d = new Line2D(sp, ep);
-                    dc.Add(l2d, System.Drawing.Color.Red, i);
+                    dc.Add(l2d, Color.Red, i);
                 }
 #endif
                 lock (lockTriangulationData)
@@ -6422,6 +6742,7 @@ namespace CADability.GeoObject
                     triangleUVPoint = new GeoPoint2D[0];
                     trianglePoint = new GeoPoint[0];
                     triangleIndex = new int[0];
+                    triangleBVH = null;
                 }
                 return;
             }
@@ -6492,11 +6813,13 @@ namespace CADability.GeoObject
                         int next = i + 1;
                         if (i == polylines[j].Length - 1)
                             next = 0;
-                        GeoPoint2D sp = new GeoPoint2D(polylines[j][i].x / ext.Width, polylines[j][i].y / ext.Height);
-                        GeoPoint2D ep = new GeoPoint2D(polylines[j][next].x / ext.Width, polylines[j][next].y / ext.Height);
+                        //GeoPoint2D sp = new GeoPoint2D(polylines[j][i].x / ext.Width, polylines[j][i].y / ext.Height);
+                        //GeoPoint2D ep = new GeoPoint2D(polylines[j][next].x / ext.Width, polylines[j][next].y / ext.Height);
+                        GeoPoint2D sp = new GeoPoint2D(polylines[j][i].x, polylines[j][i].y);
+                        GeoPoint2D ep = new GeoPoint2D(polylines[j][next].x, polylines[j][next].y);
 
                         Line2D l2d = new Line2D(sp, ep);
-                        dc.Add(l2d);
+                        dc.Add(l2d, Color.Blue, j * 1000 + i);
                     }
                 }
                 // double dbga = this.area.Area;
@@ -6507,6 +6830,7 @@ namespace CADability.GeoObject
                     GeoPoint2D[] tmpTriUv;
                     GeoPoint[] tmpTriPoint;
                     int[] tmpTriInd;
+                    // t.GetSimpleTriangles(out tmpTriUv, out tmpTriPoint, out tmpTriInd, true);
                     t.GetSimpleTriangles(out tmpTriUv, out tmpTriPoint, out tmpTriInd, true);
                     triangulationIncomplete |= t.ReachedMaxTriangles;
                     int tc1 = System.Environment.TickCount - tc0;
@@ -6525,6 +6849,7 @@ namespace CADability.GeoObject
                         triangleUVPoint = tmpTriUv;
                         trianglePoint = tmpTriPoint;
                         triangleIndex = tmpTriInd;
+                        triangleBVH = null;
                     }
 #if DEBUG
                     DebuggerContainer dc3d = new DebuggerContainer();
@@ -6541,31 +6866,31 @@ namespace CADability.GeoObject
                         GeoPoint2D tr1 = new GeoPoint2D(triangleUVPoint[triangleIndex[i]].x / ext.Width, triangleUVPoint[triangleIndex[i]].y / ext.Height);
                         GeoPoint2D tr2 = new GeoPoint2D(triangleUVPoint[triangleIndex[i + 1]].x / ext.Width, triangleUVPoint[triangleIndex[i + 1]].y / ext.Height);
                         GeoPoint2D tr3 = new GeoPoint2D(triangleUVPoint[triangleIndex[i + 2]].x / ext.Width, triangleUVPoint[triangleIndex[i + 2]].y / ext.Height);
-                        dc2d.Add(new Line2D(tr1, tr2), System.Drawing.Color.Blue, i);
-                        dc2d.Add(new Line2D(tr2, tr3), System.Drawing.Color.Blue, i);
-                        dc2d.Add(new Line2D(tr3, tr1), System.Drawing.Color.Blue, i);
+                        dc2d.Add(new Line2D(tr1, tr2), Color.Blue, i);
+                        dc2d.Add(new Line2D(tr2, tr3), Color.Blue, i);
+                        dc2d.Add(new Line2D(tr3, tr1), Color.Blue, i);
                         GeoPoint2D cnt = new GeoPoint2D(tr1, tr2, tr3);
-                        if ((new GeoVector(tr2 - tr1) ^ new GeoVector(tr3 - tr1)).z > 0) dc2d.Add(cnt, System.Drawing.Color.Red, i);
-                        else dc2d.Add(cnt, System.Drawing.Color.Green, i);
+                        if ((new GeoVector(tr2 - tr1) ^ new GeoVector(tr3 - tr1)).z > 0) dc2d.Add(cnt, Color.Red, i);
+                        else dc2d.Add(cnt, Color.Green, i);
                         Line ln = Line.Construct();
                         ln.SetTwoPoints(trianglePoint[triangleIndex[i]], trianglePoint[triangleIndex[i + 1]]);
-                        dc3d.Add(ln, System.Drawing.Color.Blue, triangleIndex[i]);
+                        dc3d.Add(ln, Color.Blue, triangleIndex[i]);
                         ln = Line.Construct();
                         ln.SetTwoPoints(trianglePoint[triangleIndex[i + 1]], trianglePoint[triangleIndex[i + 2]]);
-                        dc3d.Add(ln, System.Drawing.Color.Blue, triangleIndex[i + 1]);
+                        dc3d.Add(ln, Color.Blue, triangleIndex[i + 1]);
                         ln = Line.Construct();
                         ln.SetTwoPoints(trianglePoint[triangleIndex[i + 2]], trianglePoint[triangleIndex[i]]);
-                        dc3d.Add(ln, System.Drawing.Color.Blue, triangleIndex[i + 2]);
+                        dc3d.Add(ln, Color.Blue, triangleIndex[i + 2]);
                         GeoPoint cnt3d = new GeoPoint(trianglePoint[triangleIndex[i]], trianglePoint[triangleIndex[i + 1]], trianglePoint[triangleIndex[i + 2]]);
                         GeoVector n = (trianglePoint[triangleIndex[i + 1]] - trianglePoint[triangleIndex[i]]) ^ (trianglePoint[triangleIndex[i + 2]] - trianglePoint[triangleIndex[i]]);
                         n.Length = bc.Size * 0.1;
                         ln = Line.Construct();
                         ln.SetTwoPoints(cnt3d, cnt3d + n);
-                        dc3d.Add(ln, System.Drawing.Color.Red, triangleIndex[i]);
+                        dc3d.Add(ln, Color.Red, triangleIndex[i]);
                     }
 #endif
                 }
-                else
+                if (t.innerIntersection)
                 {   // there are inner intersections: we need to split the outline and holes to make several non intersecting areas
 #if DEBUG
                     DebuggerContainer dc1 = new DebuggerContainer();
@@ -6584,18 +6909,23 @@ namespace CADability.GeoObject
                             dc1.Add(l2d);
                         }
                     }
-                    //lock (lockTriangulationData)
-                    //{
-                    //    triangleUVPoint = new GeoPoint2D[0];
-                    //    trianglePoint = new GeoPoint[0];
-                    //    triangleIndex = new int[0];
-                    //}
-                    //return;
 #endif
                     List<GeoPoint2D> sumTriUv = new List<GeoPoint2D>();
                     List<GeoPoint> sumTriPoint = new List<GeoPoint>();
                     List<int> sumTriInd = new List<int>();
                     GeoPoint2D[][][] multiPolyLines = SubdevidePolylines(polylines.ToArray(), eps);
+#if DEBUG
+                    DebuggerContainer dcm = new DebuggerContainer();
+                    for (int j = 0; j < multiPolyLines.Length; ++j)
+                    {
+                        for (int k = 0; k < multiPolyLines[j].Length; ++k)
+                        {
+                            Polyline2D p2d = new Polyline2D(multiPolyLines[j][k]);
+                            Color clr = new Color();
+                            dcm.Add(p2d, Color.Red, j * 100 + k);
+                        }
+                    }
+#endif
                     for (int i = 0; i < multiPolyLines.Length; ++i)
                     {
                         GeoPoint2D[] tmpTriUv;
@@ -6628,35 +6958,15 @@ namespace CADability.GeoObject
                             {
                                 bc.MinMax(tmpTriPoint[k]);
                             }
-                            if (bc.Xmax > 10)
-                            { }
 #endif
                         }
                     }
-                    //HashSet<int> invalidIndices = new HashSet<int>();
-                    //for (int j = 0; j < sumTriUv.Count; j++)
-                    //{
-                    //    GeoPoint2D pp = sumTriUv[j];
-                    //    if (!this.Contains(ref pp, true))
-                    //    {
-                    //        invalidIndices.Add(j);
-                    //    }
-                    //}
-                    //if (invalidIndices.Count > 0)
-                    //{
-                    //    for (int j = sumTriInd.Count - 1; j >= 0; j -= 3)
-                    //    {
-                    //        if (invalidIndices.Contains(sumTriInd[j]) || invalidIndices.Contains(sumTriInd[j] - 1) || invalidIndices.Contains(sumTriInd[j - 2]))
-                    //        {
-                    //            sumTriInd.RemoveRange(j - 2, 3);
-                    //        }
-                    //    }
-                    //}
                     lock (lockTriangulationData)
                     {
                         triangleUVPoint = sumTriUv.ToArray();
                         trianglePoint = sumTriPoint.ToArray();
                         triangleIndex = sumTriInd.ToArray();
+                        triangleBVH = null;
                     }
                 }
             }
@@ -6685,7 +6995,7 @@ namespace CADability.GeoObject
         {
             area = null;
             area = Area;
-            if (surface is ISurfaceImpl si) si.usedArea = Domain;
+            if (surface is ISurfaceImpl si) si.Domain = Domain;
         }
 
         internal void ClearVertices()
@@ -6782,7 +7092,7 @@ namespace CADability.GeoObject
 #if DEBUG
             Polyline2D pl2d = new Polyline2D(polyoutline.ToArray());
             DebuggerContainer dc1 = new DebuggerContainer();
-            dc1.Add(pl2d, System.Drawing.Color.Red, 0);
+            dc1.Add(pl2d, Color.Red, 0);
 #endif
             for (int i = polyoutline.Count - 2; i >= 0; --i)
             {
@@ -6850,7 +7160,7 @@ namespace CADability.GeoObject
 #if DEBUG
             pl2d = new Polyline2D(polyoutline.ToArray());
             DebuggerContainer dc2 = new DebuggerContainer();
-            dc2.Add(pl2d, System.Drawing.Color.Red, 0);
+            dc2.Add(pl2d, Color.Red, 0);
 #endif
             if (GeoPoint2D.Area(tmp) < eps)
             {   // kommt manchmal vor: zwei entgegenlaufende Linien, hier also leeres Polygon oder falschrum
@@ -6866,6 +7176,7 @@ namespace CADability.GeoObject
                         trianglePoint = new GeoPoint[0];
                         triangleIndex = new int[0];
                         edgeIndizes = new int[0];
+                        triangleBVH = null;
                     }
                     return;
                 }
@@ -7043,62 +7354,18 @@ namespace CADability.GeoObject
                 triangleIndex = sumTriInd.ToArray();
             }
         }
+        /// <summary>
+        /// Splits the polylines that approximate the outline and the holes of this face into
+        /// groups of loops that no longer intersect each other or themselves, so that each group
+        /// can be handed to <see cref="CDTriangulation"/>. The incoming polylines may intersect,
+        /// which happens whenever two curves that touch tangentially are approximated with
+        /// different points. <paramref name="polylines"/>[0] is the counterclockwise outline, the
+        /// following entries are the clockwise holes; the result follows the same convention.
+        /// Loops with an area of less than <paramref name="eps"/> are omitted.
+        /// </summary>
         private GeoPoint2D[][][] SubdevidePolylines(GeoPoint2D[][] polylines, double eps)
         {
-            CompoundShape cs;
-            Border bdr = new Border(polylines[0]);
-            double[] sis = bdr.GetSelfIntersection(Precision.eps);
-            if (sis.Length > 0)
-            {
-                // multiple of three values: parameter1, parameter2, crossproduct of intersection direction
-                // there can only be one intersection
-                cs = new CompoundShape();
-                List<double> splitpos = new List<double>();
-                for (int i = 0; i < sis.Length; i += 3)
-                {
-                    ICurve2D[] part1 = bdr.GetPart(sis[i], sis[i + 1], sis[i + 2] < 0);
-                    Border bdr1 = new Border(part1);
-                    cs.UniteDisjunct(bdr1);
-                }
-            }
-            else
-            {
-                cs = new CompoundShape(new SimpleShape(new Border(polylines[0])));
-            }
-            double shrink = cs.GetExtent().Size * 1e-6;
-            for (int i = 1; i < polylines.Length; ++i)
-            {
-                Array.Reverse(polylines[i]);
-                if (polylines[i].Length > 0)
-                {
-                    SimpleShape hole = new SimpleShape(new Border(polylines[i]));
-                    cs = cs - hole.Shrink(shrink); // Löcher etwas verkleinern... hilft bei "ASW02880-330000-002 05.stp"
-                                                   // also bei Faces, die Löcher haben, die den Rand berühren
-                                                   // cs.Subtract(hole);
-                }
-            }
-            List<GeoPoint2D[][]> res = new List<GeoPoint2D[][]>();
-            for (int i = 0; i < cs.SimpleShapes.Length; ++i)
-            {
-                List<GeoPoint2D[]> pol = new List<GeoPoint2D[]>();
-                SimpleShape ss = cs.SimpleShapes[i];
-                GeoPoint2D[] outline = ss.Outline.Vertices;
-                if (GeoPoint2D.Area(outline) > eps)
-                {
-                    pol.Add(outline);
-                    for (int j = 0; j < ss.NumHoles; ++j)
-                    {
-                        GeoPoint2D[] hole = ss.Holes[j].Vertices;
-                        Array.Reverse(hole);
-                        if (GeoPoint2D.Area(hole) < -eps && !GeoPoint2D.InnerIntersection(hole))
-                        {
-                            pol.Add(hole);
-                        }
-                    }
-                    res.Add(pol.ToArray());
-                }
-            }
-            return res.ToArray();
+            return PolygonRegion.Subdivide(polylines, eps);
         }
         private void ClearTriangulation()
         {
@@ -7234,12 +7501,124 @@ namespace CADability.GeoObject
                     {
                         normals[i] = surface.GetNormal(triangleUVPoint[i]);
                         normals[i].NormIfNotNull();
-
                     }
-                    paintTo3D.Triangle(trianglePoint, normals, triangleIndex);
+                    SplitPoleNormals(normals, out GeoPoint[] points, out GeoVector[] pointNormals, out int[] indices);
+                    paintTo3D.Triangle(points, pointNormals, indices);
                 }
             }
         }
+        /// <summary>
+        /// The parameter values at which this face has a pole, i.e. at which the surface degenerates to a
+        /// single point. A pole shows up as an edge of the outline with no 3d curve, and it can only occur
+        /// there: a face is always cut open at a pole, so the outline is the complete list.
+        /// <para>
+        /// A pole is a whole parameter line, not a point: on a u-periodic surface (cone, sphere) it is a line
+        /// of constant v, so only the v value of its vertex identifies it, and the u value is meaningless.
+        /// On a v-periodic surface it is the other way round.
+        /// </para>
+        /// </summary>
+        /// <param name="poleIsConstantV">true when the poles are lines of constant v, so that the v value of
+        /// a parameter point decides whether it lies on one</param>
+        /// <returns>the parameter values of the poles, empty when the face has none</returns>
+        private List<double> PoleParameters(out bool poleIsConstantV)
+        {
+            poleIsConstantV = surface.IsUPeriodic;
+            List<double> res = new List<double>();
+            if (outline == null) return res;
+            for (int i = 0; i < outline.Length; i++)
+            {
+                if (outline[i].Curve3D != null) continue; // no 3d curve: the surface degenerates along this edge
+                GeoPoint2D uv = outline[i].Vertex1.GetPositionOnFace(this);
+                res.Add(poleIsConstantV ? uv.y : uv.x);
+            }
+            return res;
+        }
+
+        /// <summary>
+        /// Prepares the triangulation for <see cref="IPaintTo3D.Triangle"/> so that no vertex is left without
+        /// a usable normal at a pole.
+        /// <para>
+        /// A pole vertex has no normal of its own - at the apex of a cone the u value, and with it the
+        /// direction, is arbitrary - but every triangle meeting the pole has one. So each such triangle gets
+        /// its own copy of the vertex, carrying the normal its two other corners agree on. Passing a null
+        /// vector instead would leave it to the consumer: the shader based renderers happen to recover from
+        /// it, because they normalize the interpolated normal per fragment, but the fixed function OpenGL
+        /// path renders the tip with ambient light only, the STL export writes a facet normal that is not a
+        /// unit vector, and the winding correction of three of the renderers reads the normal of the FIRST
+        /// corner alone, where a null vector makes its decision arbitrary. None of them are wrong to do so -
+        /// <see cref="IPaintTo3D"/> does not give a null vector a meaning.
+        /// </para>
+        /// </summary>
+        /// <param name="normals">the surface normals at the triangulation points, poles included (and useless there)</param>
+        /// <param name="points">the vertices to draw, the triangulation points plus one copy per pole corner</param>
+        /// <param name="pointNormals">the normals belonging to <paramref name="points"/></param>
+        /// <param name="indices">the index triples, rewritten to address the copies</param>
+        private void SplitPoleNormals(GeoVector[] normals, out GeoPoint[] points, out GeoVector[] pointNormals, out int[] indices)
+        {
+            points = trianglePoint;
+            pointNormals = normals;
+            indices = triangleIndex;
+            List<double> poles = PoleParameters(out bool poleIsConstantV);
+            if (poles.Count == 0) return; // the common case, nothing to do
+
+            // The parameter value of a triangulation point is not bit-identical to the one of the pole vertex,
+            // so compare against the size of the parametric domain rather than exactly.
+            double lo = double.MaxValue, hi = double.MinValue;
+            for (int i = 0; i < triangleUVPoint.Length; ++i)
+            {
+                double p = poleIsConstantV ? triangleUVPoint[i].y : triangleUVPoint[i].x;
+                if (p < lo) lo = p;
+                if (p > hi) hi = p;
+                    }
+            double eps = hi > lo ? (hi - lo) * 1e-6 : Precision.eps;
+
+            bool[] atPole = new bool[trianglePoint.Length];
+            bool anyAtPole = false;
+            for (int i = 0; i < trianglePoint.Length; ++i)
+            {
+                double p = poleIsConstantV ? triangleUVPoint[i].y : triangleUVPoint[i].x;
+                for (int k = 0; k < poles.Count; k++)
+                {
+                    if (Math.Abs(p - poles[k]) < eps)
+                    {
+                        atPole[i] = true;
+                        anyAtPole = true;
+                        break;
+                }
+            }
+        }
+            if (!anyAtPole) return; // a pole edge outside the triangulated area
+
+            List<GeoPoint> pts = new List<GeoPoint>(trianglePoint);
+            List<GeoVector> nrm = new List<GeoVector>(normals);
+            // ind is rewritten below, so the corners have to be read from the unchanged triangleIndex:
+            // once a corner has been redirected to one of the copies appended here, its index is beyond
+            // the end of normals and atPole, which keep one entry per triangulation point.
+            int[] ind = (int[])triangleIndex.Clone();
+            for (int i = 0; i < triangleIndex.Length; i += 3)
+            {
+                for (int k = 0; k < 3; ++k)
+                {
+                    int vi = triangleIndex[i + k];
+                    if (!atPole[vi]) continue;
+                    // The two other corners of this triangle decide the direction here. Using the pole
+                    // vertex' own u instead - the normal a little way off the pole on ITS parameter line -
+                    // would be worse than no normal at all: the pole is often subdivided into no more than
+                    // its two end points, so that u can be most of the way around the cone from where the
+                    // triangle actually is.
+                    GeoVector n = normals[triangleIndex[i + (k + 1) % 3]] + normals[triangleIndex[i + (k + 2) % 3]];
+                    if (n.IsNullVector()) continue; // both other corners are on the pole too: 3d degenerate
+                    n.Norm();
+                    pts.Add(trianglePoint[vi]);
+                    nrm.Add(n);
+                    ind[i + k] = pts.Count - 1;
+                }
+            }
+            points = pts.ToArray();
+            pointNormals = nrm.ToArray();
+            indices = ind;
+        }
+
         /// <summary>
         /// Signature of <see cref="OnPaintTo3D"/>.
         /// </summary>
@@ -7328,9 +7707,10 @@ namespace CADability.GeoObject
                         res.MinMax(projection.ProjectUnscaled(Vertices[i].Position));
                     }
                 }
+                if (res.Size > Precision.eps) return res;
+                // there are cases where all vertices are in a line parallel to the projection, then the extent is useless
+                // fallback to triangulation
             }
-            else
-            {
                 TryAssureTriangles(projection.Precision);
                 lock (lockTriangulationData)
                 {
@@ -7342,7 +7722,6 @@ namespace CADability.GeoObject
                         }
                     }
                 }
-            }
             return res;
         }
         internal class FaceQuadTree : IQuadTreeInsertableZ
@@ -7487,6 +7866,26 @@ namespace CADability.GeoObject
             //    return triangleExtent;
             //}
         }
+
+        public BVHTree TriangleBVH
+        {
+            get
+            {
+                if (triangleBVH == null)
+                {
+                    if (triangleIndex != null)
+                    {
+                        BoundingCube[] boundingBoxes = new BoundingCube[triangleIndex.Length / 3];
+                        for (int i = 0; i < boundingBoxes.Length; i++)
+                        {
+                            boundingBoxes[i] = new BoundingCube(trianglePoint[triangleIndex[3 * i]], trianglePoint[triangleIndex[3 * i + 1]], trianglePoint[triangleIndex[3 * i + 2]]);
+                        }
+                        triangleBVH = new BVHTree(boundingBoxes, 3, BVHBuildStrategy.MedianSplit);
+                    }
+                }
+                return triangleBVH;
+            }
+        }
         /// <summary>
         /// Checks whether the provided 2d point in the parameter space of the surface is inside the bounds of this face.
         /// If the surface is periodic then it will also be checked whether the point with its periodic offset
@@ -7622,9 +8021,9 @@ namespace CADability.GeoObject
             //                              (otherwise false)
             // outside of the face          (otherwise true)
             //  =>  cube doesn't hit the face
-#if DEBUG
-            if (hashCode == 3061) { }
-#endif
+            DebugBreak.Hit("Face.HitTest", hashCode);
+            // not sure, why we need this here, but in some cases domain is undefined
+            if (!Surface.HasDomain) (Surface as ISurfaceImpl).Domain = Domain;
             GeoPoint2D uv;
             return (Surface.HitTest(bc, out uv) && Contains(ref uv, true));
         }
@@ -7828,7 +8227,7 @@ namespace CADability.GeoObject
             Line dbgl = Line.Construct();
             dbgl.SetTwoPoints(foot, foot + n);
             dc.Add(dbgl);
-            dc.Add(fromHere, System.Drawing.Color.Black, 0);
+            dc.Add(fromHere, Color.Black, 0);
 #endif
             Angle a = new Angle(n, fromHere - foot);
             if (a > Math.PI / 2.0) res = -res;
@@ -8060,7 +8459,7 @@ namespace CADability.GeoObject
                 DebuggerContainer dc = new DebuggerContainer();
                 for (int i = 0; i < segments.Length; ++i)
                 {
-                    if (segments[i] != null) dc.Add(segments[i], System.Drawing.Color.Red, i);
+                    if (segments[i] != null) dc.Add(segments[i], Color.Red, i);
                 }
 #endif
                 int counter = 0;
@@ -8324,7 +8723,7 @@ namespace CADability.GeoObject
                         DebuggerContainer dc1 = new DebuggerContainer();
                         for (int i = 0; i < segments.Length; ++i)
                         {
-                            if (segments[i] != null) dc1.Add(segments[i], System.Drawing.Color.Red, i);
+                            if (segments[i] != null) dc1.Add(segments[i], Color.Red, i);
                         }
 #endif
                         // return false; // eingeführt wg. "elettrodo-cilindrico.sat"
@@ -8335,7 +8734,7 @@ namespace CADability.GeoObject
                     DebuggerContainer dc2 = new DebuggerContainer();
                     for (int i = 0; i < segments.Length; ++i)
                     {
-                        if (segments[i] != null) dc2.Add(segments[i], System.Drawing.Color.Red, i);
+                        if (segments[i] != null) dc2.Add(segments[i], Color.Red, i);
                     }
 #endif
                     if ((segments[0].StartPoint | segments[segments.Length - 1].EndPoint) < precision)
@@ -8465,9 +8864,85 @@ namespace CADability.GeoObject
                 }
                 try
                 {
-                    Surface.SetBounds(Area.GetExtent());
+                    jsonSerialize.InvokeSerializationDoneCallback(surface);
+                    if (surface.Domain.IsEmpty())
+                    {   // this should not happen, but in old files there are surfaces without bounds, and then we have to recalculate them here.
+                        foreach (Edge edg in Edges)
+                        {
+                            jsonSerialize.InvokeSerializationDoneCallback(edg);
+                        }
+                        foreach (Vertex vtx in Vertices)
+                        {
+                            surface.ExtendDomainTo(vtx.Position); // this might already need bounds
+                        }
+                        // surface.Domain = Area.GetExtent(); // not working well,because some data is not yet read
+                    }
                 }
                 catch { }
+                // repairing poles:
+                for (int i = 0; i < outline.Length; i++)
+                {
+                    if (outline[i].Curve3D == null && outline[i].SecondaryFace == null && outline[i].Curve2D(this) is Line2D l2d)
+                    {
+                        // this is a pole, the 2d curve should be a line
+                        int before = (i + outline.Length - 1) % outline.Length;
+                        int after = (i + +1) % outline.Length;
+                        l2d.StartPoint = outline[before].Curve2D(this).EndPoint;
+                        l2d.EndPoint = outline[after].Curve2D(this).StartPoint;
+                    }
+
+                }
+                if (jsonSerialize.FileVersion <= Version.Parse("1.0.22.0"))
+                {   // fixing a bug with wrong connected 2d curves
+                    try
+                    {
+                        jsonSerialize.InvokeSerializationDoneCallback(surface);
+                        if (surface.IsUPeriodic || surface.IsVPeriodic)
+                        {
+                            foreach (Edge edg in Edges)
+                            {
+                                jsonSerialize.InvokeSerializationDoneCallback(edg);
+                            }
+                            if ((surface.IsUPeriodic && Domain.Width > surface.UPeriod) || (surface.IsVPeriodic && Domain.Height > surface.VPeriod))
+                            {
+                                BoundingRect ext = BoundingRect.EmptyBoundingRect;
+                                for (int i = 0; i < outline.Length; i++)
+                                {
+                                    GeoPoint2D uv = surface.PositionOf(outline[i].StartVertex(this).Position);
+                                    if (i > 0) SurfaceHelper.AdjustPeriodic(surface, ext, ref uv);
+                                    ext.MinMax(uv);
+                                }
+                                surface.Domain = ext;
+                                foreach (Edge edg in Edges)
+                                {
+                                    if (edg.PrimaryFace == this)
+                                    {
+                                        if (edg.Curve3D is InterpolatedDualSurfaceCurve ipdsc && ipdsc.Surface1.SameGeometry(ext, surface, ext, Precision.eps, out _))
+                                        {
+                                            ipdsc.Surface1.Domain = ext;
+                                            ipdsc.RecalcSurfacePoints(); // PositionOf puts them into the domain just set
+                                        }
+                                        edg.PrimaryCurve2D = surface.GetProjectedCurve(edg.Curve3D, 0.0);
+                                        if (!edg.Forward(this)) edg.PrimaryCurve2D.Reverse();
+                                        SurfaceHelper.AdjustPeriodic(surface, ext, edg.PrimaryCurve2D);
+                                    }
+                                    if (edg.SecondaryFace == this)
+                                    {
+                                        if (edg.Curve3D is InterpolatedDualSurfaceCurve ipdsc && ipdsc.Surface2.SameGeometry(ext, surface, ext, Precision.eps, out _))
+                                        {
+                                            ipdsc.Surface2.Domain = ext;
+                                            ipdsc.RecalcSurfacePoints(); // PositionOf puts them into the domain just set
+                                        }
+                                        edg.SecondaryCurve2D = surface.GetProjectedCurve(edg.Curve3D, 0.0);
+                                        if (!edg.Forward(this)) edg.SecondaryCurve2D.Reverse();
+                                        SurfaceHelper.AdjustPeriodic(surface, ext, edg.SecondaryCurve2D);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    catch (Exception) { }
+                }
             }
         }
         #endregion
@@ -8493,6 +8968,7 @@ namespace CADability.GeoObject
                 orientedOutward = true;
             }
             hashCode = System.Threading.Interlocked.Increment(ref hashCodeCounter) - 1;
+            DebugBreak.OnFaceCreated(hashCode);
             extent = BoundingCube.EmptyBoundingCube;
             lockTriangulationRecalc = new object();
             lockTriangulationData = new object();
@@ -9093,7 +9569,7 @@ namespace CADability.GeoObject
                     return modify;
                 }
 #if DEBUG
-                //this.colorDef = new ColorDef("DEBUG", System.Drawing.Color.Red);
+                //this.colorDef = new ColorDef("DEBUG", Color.Red);
                 //trianglePoint = null;
 #endif
             }
@@ -9105,29 +9581,87 @@ namespace CADability.GeoObject
         }
         internal void IntersectAndPosition(Edge edg, out GeoPoint[] ip, out GeoPoint2D[] uvOnFace, out double[] uOnCurve3D, out Border.Position[] position, double prec = 0.0)
         {
+#if DEBUG
+            DebugShowEdgeIntersection(edg);
+#endif
             if (prec == 0.0) prec = Precision.eps;
-            GeoPoint[] ips;
-            GeoPoint2D[] uvOnFaces;
-            double[] uOnCurve3Ds;
-            surface.Intersect(edg.Curve3D, this.GetUVBounds(), out ips, out uvOnFaces, out uOnCurve3Ds);
-            if (ips.Length == 0 && surface.GetDistance(edg.Curve3D.StartPoint) < prec && surface.GetDistance(edg.Curve3D.EndPoint) < prec && surface.GetDistance(edg.Curve3D.PointAt(0.5)) < prec)
+            RawEdgeIntersection(surface, GetUVBounds(), Domain, edg.Curve3D, prec, out GeoPoint[] ips, out GeoPoint2D[] uvOnFaces, out double[] uOnCurve3Ds);
+            ClassifyEdgeIntersections(ips, uvOnFaces, uOnCurve3Ds, prec, out ip, out uvOnFace, out uOnCurve3D, out position);
+        }
+#if DEBUG
+        /// <summary>
+        /// Shows the triangles of this face which are hit by the curve of <paramref name="edg"/>: a place for a breakpoint
+        /// when debugging <see cref="IntersectAndPosition"/>.
+        /// </summary>
+        internal void DebugShowEdgeIntersection(Edge edg)
+        {
+            if (edg.Curve3D != null)
+            {
+                TetraederHull th = new TetraederHull(edg.Curve3D);
+                this.AssureTriangles(0.1);
+                List<(int i, int j)> overlappingTriangles = TriangleBVH.Overlapping(th.BVHTree).ToList();
+                List<int> trianglesHit = TriangleBVH.Traverse(bb => edg.Curve3D.HitTest(bb)).ToList();
+                DebuggerContainer dc = new DebuggerContainer();
+                for (int i = 0; i < trianglesHit.Count; i++)
+                {
+                    Face fc = Face.MakeFace(trianglePoint[triangleIndex[trianglesHit[i] * 3]], trianglePoint[triangleIndex[trianglesHit[i] * 3 + 1]], trianglePoint[triangleIndex[trianglesHit[i] * 3 + 2]]);
+                    dc.Add(fc);
+                }
+            }
+        }
+#endif
+        /// <summary>
+        /// The first part of <see cref="IntersectAndPosition"/>: the intersection points of <paramref name="curve"/> with
+        /// <paramref name="surface"/> within <paramref name="uvBounds"/>, which still have to be classified against the area of the
+        /// face (<see cref="ClassifyEdgeIntersections"/>). <paramref name="domain"/> is the domain of the face.
+        /// <para>
+        /// This part does most of the work and depends on nothing but its parameters, so it can run on private copies of the
+        /// surface and the curve on another thread, see BooleanOperation.PrecalculateEdgeIntersections. It must stay that way:
+        /// no access to a face, an edge or a vertex here.
+        /// </para>
+        /// </summary>
+        internal static void RawEdgeIntersection(ISurface surface, BoundingRect uvBounds, BoundingRect domain, ICurve curve, double prec,
+            out GeoPoint[] ips, out GeoPoint2D[] uvOnFaces, out double[] uOnCurve3Ds)
+        {
+            surface.Intersect(curve, uvBounds, out ips, out uvOnFaces, out uOnCurve3Ds);
+#if DEBUG
+            for (int i = 0; i < ips.Length; i++)
+            {
+                GeoPoint tst = ips[i];
+                Surfaces.NewtonIntersect(surface, uvBounds, curve, ref tst);
+                double d = tst | ips[i];
+                d = surface.PointAt(uvOnFaces[i]) | tst;
+                d = curve.PointAt(uOnCurve3Ds[i]) | tst;
+            }
+#endif
+            if (ips.Length == 0 && surface.GetDistance(curve.StartPoint) < prec && surface.GetDistance(curve.EndPoint) < prec && surface.GetDistance(curve.PointAt(0.5)) < prec)
             {
                 // the curve resides in the surface
-                ips = new GeoPoint[] { edg.Curve3D.StartPoint, edg.Curve3D.EndPoint };
-                uvOnFaces = new GeoPoint2D[] { surface.PositionOf(edg.Curve3D.StartPoint), surface.PositionOf(edg.Curve3D.EndPoint) };
+                ips = new GeoPoint[] { curve.StartPoint, curve.EndPoint };
+                uvOnFaces = new GeoPoint2D[] { surface.PositionOf(curve.StartPoint), surface.PositionOf(curve.EndPoint) };
                 uOnCurve3Ds = new double[] { 0.0, 1.0 };
             }
-            if (ips.Length > 0 && edg.Curve3D is InterpolatedDualSurfaceCurve dsc && !dsc.Surface1.SameGeometry(dsc.GetBoundingRect(true), surface, Domain, prec, out _) && !dsc.Surface2.SameGeometry(dsc.GetBoundingRect(false), surface, Domain, prec, out _))
+            if (ips.Length > 0 && curve is InterpolatedDualSurfaceCurve dsc && !dsc.Surface1.SameGeometry(dsc.GetBoundingRect(true), surface, domain, prec, out _) && !dsc.Surface2.SameGeometry(dsc.GetBoundingRect(false), surface, domain, prec, out _))
             {   // this point is the intersection point of three surfaces, Surfaces.IntersectThreeSurfaces makes a better newton approximation of the point
                 for (int i = 0; i < ips.Length; i++)
                 {
+                    if ((ips[i] == curve.StartPoint || ips[i] == curve.EndPoint) && surface.GetDistance(ips[i]) < prec)
+                    {   // an end point of the curve on this surface (see ISurfaceImpl.Intersect): exact already. Near a tangential
+                        // contact the intersection of three surfaces is ill-conditioned and would only move it away
+                        continue;
+                    }
                     GeoPoint tmp = ips[i];
-                    bool ok = Surfaces.IntersectThreeSurfaces(dsc.Surface1, dsc.GetBoundingRect(true), dsc.Surface2, dsc.GetBoundingRect(false),
-                        Surface, Domain, ref ips[i], out GeoPoint2D uv1, out GeoPoint2D uv2, out GeoPoint2D uv3);
+                    GeoPoint2D uv1 = dsc.Surface1.PositionOf(tmp);
+                    GeoPoint2D uv2 = dsc.Surface2.PositionOf(tmp);
+                    GeoPoint2D uv3 = surface.PositionOf(tmp);
+                    bool ok = SurfaceIntersectionNewton.ThreeSurfacesOrLM(dsc.Surface1, dsc.Surface2, surface, ref uv1, ref uv2, ref uv3, ref ips[i]);
+                    // SurfacesIntersectionLM is better than the old IntersectThreeSurfaces at lest with DifferenceBug13 where the old method fails
+                    //bool ok = Surfaces.IntersectThreeSurfaces(dsc.Surface1, dsc.GetBoundingRect(true), dsc.Surface2, dsc.GetBoundingRect(false),
+                    //        Surface, Domain, ref ips[i], out GeoPoint2D uv1, out GeoPoint2D uv2, out GeoPoint2D uv3);
                     if (ok)
                     {
-                        uOnCurve3Ds[i] = edg.Curve3D.PositionOf(ips[i]);
-                        uvOnFaces[i] = Surface.PositionOf(ips[i]);
+                        uOnCurve3Ds[i] = curve.PositionOf(ips[i]);
+                        uvOnFaces[i] = surface.PositionOf(ips[i]);
                     }
                     else
                     {
@@ -9135,6 +9669,20 @@ namespace CADability.GeoObject
                     }
                 }
             }
+            // An edge which ends on this surface within the precision is not always found by the intersection
+            // above: when the edge meets the surface tangentially there, the curve may stay a hair outside the
+            // surface, so there is no intersection at all within Precision.eps.
+            AddCurveEndsOnSurface(surface, curve, prec, ref ips, ref uvOnFaces, ref uOnCurve3Ds);
+            // a tangential intersection may be found more than once, at slightly different positions
+            MergeTangentialDuplicates(surface, curve, prec, ref ips, ref uvOnFaces, ref uOnCurve3Ds);
+        }
+        /// <summary>
+        /// The second part of <see cref="IntersectAndPosition"/>: keeps the intersection points found by
+        /// <see cref="RawEdgeIntersection"/> which are inside this face or on its border, and says where they are.
+        /// </summary>
+        internal void ClassifyEdgeIntersections(GeoPoint[] ips, GeoPoint2D[] uvOnFaces, double[] uOnCurve3Ds, double prec,
+            out GeoPoint[] ip, out GeoPoint2D[] uvOnFace, out double[] uOnCurve3D, out Border.Position[] position)
+        {
             List<GeoPoint> lip = new List<GeoPoint>();
             List<GeoPoint2D> luvOnFace = new List<GeoPoint2D>();
             List<double> luOnCurve3D = new List<double>();
@@ -9196,6 +9744,114 @@ namespace CADability.GeoObject
             position = lposition.ToArray();
         }
 
+        /// <summary>
+        /// Appends the start and end point of <paramref name="curve"/> to the intersection points, when they are
+        /// closer to the surface than <paramref name="prec"/> and not yet contained in the result.
+        /// </summary>
+        private static void AddCurveEndsOnSurface(ISurface surface, ICurve curve, double prec, ref GeoPoint[] ips, ref GeoPoint2D[] uvOnFaces, ref double[] uOnCurve3Ds)
+        {
+            List<GeoPoint> lips = null;
+            List<GeoPoint2D> luvs = null;
+            List<double> lus = null;
+            for (int end = 0; end < 2; ++end)
+            {
+                double u = end;
+                // not PointAt(u): the ends of an approximated curve are the vertices, PointAt may deviate slightly
+                GeoPoint p = end == 0 ? curve.StartPoint : curve.EndPoint;
+                bool known = false;
+                for (int i = 0; i < ips.Length; ++i)
+                {
+                    if ((ips[i] | p) < prec)
+                    {
+                        known = true;
+                        break;
+                    }
+                }
+                if (known) continue;
+                GeoPoint2D uv = surface.PositionOf(p);
+                if ((surface.PointAt(uv) | p) >= prec) continue;
+                if (lips == null)
+                {
+                    lips = new List<GeoPoint>(ips);
+                    luvs = new List<GeoPoint2D>(uvOnFaces);
+                    lus = new List<double>(uOnCurve3Ds);
+                }
+                lips.Add(p);
+                luvs.Add(uv);
+                lus.Add(u);
+            }
+            if (lips != null)
+            {
+                ips = lips.ToArray();
+                uvOnFaces = luvs.ToArray();
+                uOnCurve3Ds = lus.ToArray();
+            }
+        }
+
+        /// <summary>
+        /// Removes intersection points which are in truth one single tangential intersection: two points closer than
+        /// 10 * <paramref name="prec"/> to each other, where the curve is tangential to the surface at both of them
+        /// (the normalized curve direction is perpendicular to the surface normal within 1e-4). A tangential
+        /// intersection is ill-conditioned, the intersection methods may find it more than once at slightly
+        /// different positions, which would give almost duplicate vertices. Of such a group the point is kept which
+        /// is an end point of the curve (it is exact), otherwise the one where the point on the surface and the
+        /// point on the curve are closest to each other.
+        /// </summary>
+        private static void MergeTangentialDuplicates(ISurface surface, ICurve curve, double prec, ref GeoPoint[] ips, ref GeoPoint2D[] uvOnFaces, ref double[] uOnCurve3Ds)
+        {
+            if (ips.Length < 2) return;
+            bool[] tangential = new bool[ips.Length];
+            for (int i = 0; i < ips.Length; ++i)
+            {
+                GeoVector normal = surface.GetNormal(uvOnFaces[i]);
+                GeoVector dir = curve.DirectionAt(uOnCurve3Ds[i]);
+                if (normal.IsNullVector() || dir.IsNullVector()) continue;
+                tangential[i] = Math.Abs(normal.Normalized * dir.Normalized) < 1e-4;
+            }
+            bool[] remove = new bool[ips.Length];
+            for (int i = 0; i < ips.Length; ++i)
+            {
+                if (remove[i] || !tangential[i]) continue;
+                for (int j = i + 1; j < ips.Length; ++j)
+                {
+                    if (remove[j] || !tangential[j]) continue;
+                    if ((ips[i] | ips[j]) >= 10 * prec) continue;
+                    // i and j are the same tangential intersection: keep the better one at position i
+                    if (IntersectionQuality(surface, curve, uvOnFaces[j], uOnCurve3Ds[j]) < IntersectionQuality(surface, curve, uvOnFaces[i], uOnCurve3Ds[i]))
+                    {
+                        ips[i] = ips[j];
+                        uvOnFaces[i] = uvOnFaces[j];
+                        uOnCurve3Ds[i] = uOnCurve3Ds[j];
+                    }
+                    remove[j] = true;
+                }
+            }
+            if (!remove.Any(r => r)) return;
+            List<GeoPoint> lips = new List<GeoPoint>();
+            List<GeoPoint2D> luvs = new List<GeoPoint2D>();
+            List<double> lus = new List<double>();
+            for (int i = 0; i < ips.Length; ++i)
+            {
+                if (remove[i]) continue;
+                lips.Add(ips[i]);
+                luvs.Add(uvOnFaces[i]);
+                lus.Add(uOnCurve3Ds[i]);
+            }
+            ips = lips.ToArray();
+            uvOnFaces = luvs.ToArray();
+            uOnCurve3Ds = lus.ToArray();
+        }
+
+        /// <summary>
+        /// The quality of an intersection point for <see cref="MergeTangentialDuplicates"/>, smaller is better: an end
+        /// point of the curve is exact (-1), otherwise the distance between the point on the surface and the point on the curve.
+        /// </summary>
+        private static double IntersectionQuality(ISurface surface, ICurve curve, GeoPoint2D uvOnFace, double uOnCurve)
+        {
+            if (uOnCurve == 0.0 || uOnCurve == 1.0) return -1.0;
+            return surface.PointAt(uvOnFace) | curve.PointAt(uOnCurve);
+        }
+
         internal void Intersect(Edge edg, out GeoPoint[] ip, out GeoPoint2D[] uvOnFace, out double[] uOnCurve3D)
         {
             GeoPoint[] ips;
@@ -9220,7 +9876,7 @@ namespace CADability.GeoObject
             uvOnFace = luvOnFace.ToArray();
             uOnCurve3D = luOnCurve3D.ToArray();
         }
-        internal void Intersect(ICurve curve, out GeoPoint[] ip, out GeoPoint2D[] uvOnFace, out double[] uOnCurve)
+        public void Intersect(ICurve curve, out GeoPoint[] ip, out GeoPoint2D[] uvOnFace, out double[] uOnCurve)
         {
             GeoPoint[] ips;
             GeoPoint2D[] uvOnFaces;
@@ -9321,7 +9977,7 @@ namespace CADability.GeoObject
                 DebuggerContainer dc = new DebuggerContainer();
                 for (int i = 0; i < outline.Length; ++i)
                 {
-                    dc.Add(outline[i].Curve2D(this), System.Drawing.Color.Blue, i);
+                    dc.Add(outline[i].Curve2D(this), Color.Blue, i);
                 }
 #endif
                 for (int i = 0; i < outline.Length; ++i)
@@ -9332,7 +9988,7 @@ namespace CADability.GeoObject
 #if DEBUG
                 for (int i = 0; i < outline.Length; ++i)
                 {
-                    dc.Add(segments[i], System.Drawing.Color.Red, i);
+                    dc.Add(segments[i], Color.Red, i);
                 }
 
 #endif
@@ -9432,6 +10088,19 @@ namespace CADability.GeoObject
         }
 
         /// <summary>
+        /// Whether <see cref="ReverseOrientation"/> makes the curve of <paramref name="edge"/> on this face anew from its 3d
+        /// curve instead of reparametrizing it: a plain projected curve, and the curve of an intersection which does not
+        /// lie on the surface of this face. The latter takes its points from the surface of its intersection curve, which
+        /// is not reversed, so a reparametrized copy would only move its ends, and it would modify the intersection curve
+        /// of another face.
+        /// </summary>
+        private bool IsProjectedAnew(Edge edge)
+        {
+            ICurve2D c2d = edge.Curve2D(this);
+            if (ProjectedCurve.IsPlain(c2d)) return true;
+            return c2d is ProjectedCurve pc && pc.IsCurveOfIntersection && edge.Curve3D != null && !ReferenceEquals(pc.Surface, surface);
+        }
+        /// <summary>
         /// Reverses the orientation of this Face. the normal vector on any point of the surface will point to
         /// the opposite direction
         /// </summary>
@@ -9450,43 +10119,40 @@ namespace CADability.GeoObject
             for (int i = 0; i < outline.Length; ++i)
             {
                 sss[i] = outline[i].Curve2D(this, sss);
-                dc.Add(sss[i], System.Drawing.Color.Red, outline[i].GetHashCode());
+                dc.Add(sss[i], Color.Red, outline[i].GetHashCode());
             }
             for (int j = 0; j < holes.Length; ++j)
             {
                 for (int i = 0; i < holes[j].Length; ++i)
                 {
-                    dc.Add(holes[j][i].Curve2D(this), System.Drawing.Color.Blue, holes[j][i].GetHashCode());
+                    dc.Add(holes[j][i].Curve2D(this), Color.Blue, holes[j][i].GetHashCode());
                 }
             }
             GeoPoint2D dbgv1 = surface.PositionOf(Vertices[0].Position);
 #endif
             BoundingRect modifiedBounds = Area.GetExtent();
-            // ModifyCurve2D replaces a ProjectedCurve by an approximation with arcs (GeneralCurve2D.GetModified), which was up to
-            // 1e-3 off: the union of two spheres, which reverses both shells, was 0.03 % too small (#459), and that of two crossing
-            // cylinders of equal radius 0.05 % too large (#458). Such a curve is approximated again below from its 3d curve, much
-            // finer. Not for a seam, whose two 2d curves on this face are told apart by the order they are modified in.
-            HashSet<Edge> projected = new HashSet<Edge>();
-            // points of the projected curves before the reversal: ModifyCurve2D approximates them with arcs, and close to the
-            // pole of a sphere this approximation is far off, so the exact curve is compared with these points instead
-            Dictionary<Edge, GeoPoint2D[]> projectedSamples = new Dictionary<Edge, GeoPoint2D[]>();
-            foreach (Edge edg in AllEdges)
-            {
-                if (edg.PrimaryFace != edg.SecondaryFace && edg.Curve3D != null && edg.Curve2D(this) is ProjectedCurve pc)
-                {
-                    projected.Add(edg);
-                    GeoPoint2D[] samples = new GeoPoint2D[7];
-                    for (int k = 0; k < samples.Length; k++) samples[k] = pc.PointAt((k + 1) / 8.0);
-                    projectedSamples[edg] = samples;
-                }
-            }
             ModOp2D m = surface.ReverseOrientation();
             modifiedBounds.Modify(m);
+            if (surface is ISurfaceImpl si && !si.Domain.IsEmpty())
+            {   // BoundingRect is a struct, so the modified copy has to be assigned back
+                BoundingRect modifiedDomain = si.Domain;
+                modifiedDomain.Modify(m);
+                si.Domain = modifiedDomain;
+            }
             ICurve2D[] segments = new ICurve2D[outline.Length];
             for (int i = 0; i < outline.Length; ++i)
             {
+                if (IsProjectedAnew(outline[i]))
+                {
+                    ICurve2D c2d = surface.GetProjectedCurve(outline[i].Curve3D, 0.0).CloneReverse(true);
+                    SurfaceHelper.AdjustPeriodic(surface, modifiedBounds, c2d);
+                    outline[i].SetCurve2D(this, c2d);
+                }
+                else
+                {
                 segments[i] = outline[i].ModifyCurve2D(this, segments, m);
                 segments[i].Reverse();
+            }
             }
             Array.Reverse(outline);
             HashSet<Edge> seam = new HashSet<Edge>(); // die Saumkurven ansammeln (jede kommt zweimal vor
@@ -9505,8 +10171,17 @@ namespace CADability.GeoObject
             {
                 for (int i = 0; i < holes[j].Length; ++i)
                 {
+                    if (IsProjectedAnew(holes[j][i]))
+                    {
+                        ICurve2D c2d = surface.GetProjectedCurve(holes[j][i].Curve3D, 0.0).CloneReverse(true);
+                        SurfaceHelper.AdjustPeriodic(surface, modifiedBounds, c2d);
+                        holes[j][i].SetCurve2D(this, c2d);
+                    }
+                    else
+                    {
                     ICurve2D modified = holes[j][i].ModifyCurve2D(this, null, m);
                     modified.Reverse();
+                }
                 }
                 Array.Reverse(holes[j]);
             }
@@ -9533,7 +10208,7 @@ namespace CADability.GeoObject
                             otherSurface = idsc.Surface2;
                             otherDomain = idsc.Domain2;
                         }
-                        edg.Curve3D = new InterpolatedDualSurfaceCurve(this.surface, modifiedBounds, otherSurface, otherDomain, (edg.Curve3D as InterpolatedDualSurfaceCurve).BasePoints);
+                        edg.Curve3D = idsc.OnSurfaces(this.surface, modifiedBounds, otherSurface, otherDomain, m, idsc.IsTangential);
                         edg.PrimaryCurve2D = (edg.Curve3D as InterpolatedDualSurfaceCurve).CurveOnSurface1;
                         if (!edg.Forward(edg.PrimaryFace)) edg.PrimaryCurve2D.Reverse();
                         edg.SecondaryCurve2D = (edg.Curve3D as InterpolatedDualSurfaceCurve).CurveOnSurface2;
@@ -9541,8 +10216,8 @@ namespace CADability.GeoObject
                     }
                     else
                     {
-                        if (edg.PrimaryFace == this) edg.Curve3D = new InterpolatedDualSurfaceCurve(this.surface, modifiedBounds, edg.SecondaryFace.surface, edg.SecondaryFace.Area.GetExtent(), (edg.Curve3D as InterpolatedDualSurfaceCurve).BasePoints);
-                        else edg.Curve3D = new InterpolatedDualSurfaceCurve(edg.PrimaryFace.surface, edg.PrimaryFace.Area.GetExtent(), this.surface, modifiedBounds, (edg.Curve3D as InterpolatedDualSurfaceCurve).BasePoints);
+                        if (edg.PrimaryFace == this) edg.Curve3D = idsc.OnSurfaces(this.surface, modifiedBounds, edg.SecondaryFace.surface, edg.SecondaryFace.Area.GetExtent(), m, idsc.IsTangential);
+                        else edg.Curve3D = idsc.OnSurfaces(edg.PrimaryFace.surface, edg.PrimaryFace.Area.GetExtent(), this.surface, modifiedBounds, m, idsc.IsTangential);
                         edg.PrimaryCurve2D = (edg.Curve3D as InterpolatedDualSurfaceCurve).CurveOnSurface1;
                         if (!edg.Forward(edg.PrimaryFace)) edg.PrimaryCurve2D.Reverse();
                         edg.SecondaryCurve2D = (edg.Curve3D as InterpolatedDualSurfaceCurve).CurveOnSurface2;
@@ -9550,57 +10225,14 @@ namespace CADability.GeoObject
                     }
                 }
                 else if (edg.Curve3D is CurveOnSurface cons && cons.Surface == Surface)
-                {   // the 2d curve of a CurveOnSurface lives in the parameter system of the surface, which has changed
-                    cons.SurfaceModified(m);
-                }
-                else if (projected.Contains(edg))
                 {
-                    ICurve2D approximated = edg.Curve2D(this);
-                    ICurve2D exact = new ProjectedCurve(edg.Curve3D, surface, true, modifiedBounds); // every point in the period of this face
-                    if (approximated != null && exact != null)
-                    {
-                        SurfaceHelper.AdjustPeriodic(surface, modifiedBounds, exact);
-                        if ((exact.StartPoint | approximated.EndPoint) < (exact.StartPoint | approximated.StartPoint)) exact.Reverse();
-                        double tolerance = 1e-6 * Math.Max(modifiedBounds.Size, 1e-6);
-                        // the same ends, and the same way between them, not the other way around a periodic surface
-                        bool same = (exact.StartPoint | approximated.StartPoint) < tolerance && (exact.EndPoint | approximated.EndPoint) < tolerance &&
-                            (exact.StartPoint | exact.EndPoint) > tolerance; // a closed curve could go either way
-                        // the exact curve must pass the points of the curve before the reversal, mapped by m. Comparing it with the
-                        // arc approximation instead failed close to the pole of a sphere, where the arcs were more than 1 % of the
-                        // length off, and the coarse approximation was kept: the face lost a part (a box united with a sphere)
-                        GeoPoint2D[] samples = projectedSamples[edg];
-                        double sampleTolerance = 1e-3 * Math.Max(exact.Length, 1e-6);
-                        for (int k = 0; k < samples.Length && same; k++)
-                        {
-                            GeoPoint2D sample = m * samples[k];
-                            SurfaceHelper.AdjustPeriodic(surface, modifiedBounds, ref sample);
-                            same = exact.MinDistance(sample) < sampleTolerance;
-                        }
-                        if (same)
-                        {   // A spline within 1e-6 of the domain, with the ends of the coarse approximation, so that the curve still
-                            // connects to its neighbours. Not the ProjectedCurve itself: it keeps the surface, which is changed in place
-                            // when the face is reversed again, and close to the pole of a sphere it made the triangulation of the face
-                            // fail at a coarse precision. Arcs within 1e-7 were about 50 times as many segments as a spline has poles,
-                            // and made the union of two spheres 8 times slower; within 1e-6 the volume of that union is 3e-8 off. The spline is parametrized by the length of
-                            // the curve in uv: Edge.GetTriangulationBasis samples a circle evenly in its parameter, and with the
-                            // parameter of the 3d circle, the samples jumped across the domain close to the pole of a sphere, and the
-                            // border of the face crossed itself.
-                            double fineTolerance = 1e-6 * Math.Max(modifiedBounds.Size, 1e-6);
-                            ICurve2D fine = BSpline2D.Approximate(ByArcLength(exact), fineTolerance);
-                            if (fine == null || (fine.StartPoint | approximated.StartPoint) > tolerance || (fine.EndPoint | approximated.EndPoint) > tolerance)
-                                fine = exact.Approximate(false, fineTolerance);
-                            if (fine != null)
-                            {
-                                if (edg.PrimaryFace == this) edg.PrimaryCurve2D = fine;
-                                else edg.SecondaryCurve2D = fine;
-                            }
-                        }
-                    }
+                    // Handle CurveOnSurface case
+                    cons.SurfaceModified(m);
                 }
             }
             area = null;
             SimpleShape ss = Area; // force area recalc
-            ClearTriangulation(); // the cached triangulation still has the old orientation (and the old parameters)
+            ClearTriangulation(); // we might also reverse the existing triangulation
 #if DEBUG
             GeoPoint2D dbgv2 = surface.PositionOf(Vertices[0].Position);
             GeoPoint2D dbgv3 = m * dbgv1;
@@ -9608,65 +10240,24 @@ namespace CADability.GeoObject
             for (int i = 0; i < outline.Length; ++i)
             {
                 sss[i] = outline[i].Curve2D(this, sss);
-                dc.Add(sss[i], System.Drawing.Color.Green, outline[i].GetHashCode());
+                dc.Add(sss[i], Color.Green, outline[i].GetHashCode());
             }
             for (int j = 0; j < holes.Length; ++j)
             {
                 for (int i = 0; i < holes[j].Length; ++i)
                 {
-                    dc.Add(holes[j][i].Curve2D(this), System.Drawing.Color.Violet, holes[j][i].GetHashCode());
+                    dc.Add(holes[j][i].Curve2D(this), Color.Violet, holes[j][i].GetHashCode());
                 }
             }
             for (int i = 0; i < sss.Length; i++)
             {
-                dc.Add(surface.Make3dCurve(sss[i]));
+                try
+                {
+                    dc.Add(surface.Make3dCurve(sss[i]) as IGeoObject);
+                }
+                catch { } // this might be a pole
             }
 #endif
-        }
-        /// <summary>
-        /// The points of <paramref name="curve"/> as a function of the normalized length along it. The length is measured at 32 points
-        /// and the parameter of the curve interpolated by a monotone cubic (Fritsch-Carlson), so that the function stays smooth and a
-        /// spline approximating it needs few poles.
-        /// </summary>
-        private static Func<double, GeoPoint2D> ByArcLength(ICurve2D curve)
-        {
-            const int n = 32;
-            double[] s = new double[n + 1]; // the length at the parameter i / n
-            GeoPoint2D last = curve.PointAt(0.0);
-            for (int i = 1; i <= n; i++)
-            {
-                GeoPoint2D p = curve.PointAt((double)i / n);
-                s[i] = s[i - 1] + (p | last);
-                last = p;
-            }
-            if (!(s[n] > 0.0)) return curve.PointAt;
-            for (int i = 1; i < n; i++)
-            {
-                s[i] /= s[n];
-                if (!(s[i] > s[i - 1])) return curve.PointAt; // a curve that stands still: no reparametrization
-            }
-            s[n] = 1.0;
-            // the parameter t(s) through (s[i], i / n), with slopes that keep it monotone
-            double[] slope = new double[n + 1];
-            double Secant(int i) => (1.0 / n) / (s[i + 1] - s[i]);
-            slope[0] = Secant(0);
-            slope[n] = Secant(n - 1);
-            for (int i = 1; i < n; i++)
-            {
-                double a = Secant(i - 1), b = Secant(i);
-                slope[i] = 2.0 / (1.0 / a + 1.0 / b); // the harmonic mean is monotone for positive secants
-            }
-            return x =>
-            {
-                x = Math.Max(0.0, Math.Min(1.0, x));
-                int i = Array.BinarySearch(s, x);
-                if (i >= 0) return curve.PointAt((double)i / n);
-                i = ~i - 1; // s[i] < x < s[i + 1]
-                double h = s[i + 1] - s[i], u = (x - s[i]) / h;
-                double h00 = (1 + 2 * u) * (1 - u) * (1 - u), h10 = u * (1 - u) * (1 - u), h01 = u * u * (3 - 2 * u), h11 = u * u * (u - 1);
-                double t = h00 * i / n + h10 * h * slope[i] + h01 * (i + 1.0) / n + h11 * h * slope[i + 1];
-                return curve.PointAt(t);
-            };
         }
         internal void MakeInverseOrientation()
         {   // Das Innere wird nach außen gekehrt
@@ -10066,7 +10657,7 @@ namespace CADability.GeoObject
 #if DEBUG
                     for (int j = 0; j < splitted.Length; ++j)
                     {
-                        dc.Add(splitted[j].Curve2D(this), System.Drawing.Color.Blue, j);
+                        dc.Add(splitted[j].Curve2D(this), Color.Blue, j);
                     }
 #endif
                     // diese kante aus den vertices entfernen
@@ -10076,7 +10667,7 @@ namespace CADability.GeoObject
 #if DEBUG
                 else
                 {
-                    dc.Add(c2d, System.Drawing.Color.Yellow, i);
+                    dc.Add(c2d, Color.Yellow, i);
                 }
 #endif
             }
@@ -10095,7 +10686,7 @@ namespace CADability.GeoObject
                 spl.MakeVertices(splitPoints.Values[i], splitPoints.Values[i + 1]);
                 intersectionEdges.Add(spl);
 #if DEBUG
-                dc.Add(l2d, System.Drawing.Color.Turquoise, i);
+                dc.Add(l2d, Color.Turquoise, i);
 #endif
             }
             foreach (Edge e in intersectionEdges)
@@ -10240,10 +10831,7 @@ namespace CADability.GeoObject
 
         internal void CombineConnectedSameSurfaceEdges()
         {
-#if DEBUG
-            if (2712 == hashCode)
-            { }
-#endif
+            DebugBreak.Hit("Face.CombineConnectedSameSurfaceEdges", hashCode);
             for (int i = 0; i < outline.Length; i++)
             {
                 if (outline[i].SecondaryFace == null) continue;
@@ -10610,6 +11198,49 @@ namespace CADability.GeoObject
             }
             return false;
         }
+        /// <summary>
+        /// Replaces <paramref name="toReplace"/> by <paramref name="replaceWith"/> in the outline or hole, which contains it. Unlike
+        /// <see cref="ReplaceEdge(Edge, Edge)"/> nothing else is changed: <paramref name="replaceWith"/> must already refer to this
+        /// face and connect the same (or replaced) vertices.
+        /// </summary>
+        internal void ExchangeEdge(Edge toReplace, Edge replaceWith)
+        {
+            foreach (Edge[] loop in new[] { outline }.Concat(holes))
+            {
+                int i = Array.IndexOf(loop, toReplace);
+                if (i >= 0)
+                {
+                    loop[i] = replaceWith;
+                    InvalidateSecondaryData();
+                    return;
+                }
+            }
+            throw new ApplicationException("ExchangeEdge: the edge is not an edge of this face");
+        }
+        /// <summary>
+        /// Inserts <paramref name="toInsert"/> into the outline or hole, which contains <paramref name="after"/>, directly after
+        /// <paramref name="after"/>. <paramref name="toInsert"/> must already refer to this face.
+        /// </summary>
+        internal void InsertEdgeAfter(Edge after, Edge toInsert)
+        {
+            if (Array.IndexOf(outline, after) >= 0)
+            {
+                outline = Inserted(outline);
+            }
+            else
+            {
+                int h = Array.FindIndex(holes, hole => Array.IndexOf(hole, after) >= 0);
+                if (h < 0) throw new ApplicationException("InsertEdgeAfter: the edge is not an edge of this face");
+                holes[h] = Inserted(holes[h]);
+            }
+            InvalidateSecondaryData();
+            Edge[] Inserted(Edge[] loop)
+            {
+                List<Edge> res = new List<Edge>(loop);
+                res.Insert(Array.IndexOf(loop, after) + 1, toInsert);
+                return res.ToArray();
+            }
+        }
         internal void ReplaceEdge(Edge toReplace, Edge replaceWith)
         {
 #if DEBUG
@@ -10646,7 +11277,7 @@ namespace CADability.GeoObject
             toReplace.Vertex1.RemoveEdge(toReplace);    // aus den Vertices entfernen, denn toreplace hat auch kein Face mehr
             toReplace.Vertex2.RemoveEdge(toReplace);
             vertices = null;
-            replaceWith.UpdateInterpolatedDualSurfaceCurve();
+            replaceWith.UpdateInterpolatedDualSurfaceCurve(replaceWith.PrimaryFace.Domain, replaceWith.SecondaryFace.Domain);
             for (int i = 0; i < outline.Length; ++i)
             {
                 if (outline[i] == toReplace)
@@ -10675,6 +11306,8 @@ namespace CADability.GeoObject
         /// <param name="sortEdges"></param>
         internal void ReplaceEdge(Edge toReplace, Edge[] replaceBy, bool sortEdges = false)
         {
+            Shell shell = this.Owner as Shell;
+            if (shell != null) shell.InvalidateEdges();
             Vertex v1 = toReplace.StartVertex(this);
             Vertex v2 = toReplace.EndVertex(this);
             if (sortEdges)
@@ -10754,7 +11387,7 @@ namespace CADability.GeoObject
                     outline = subst.ToArray();
                     area = null;
 #if DEBUG
-                    CheckConsistency();
+                    // CheckConsistency();
 #endif
                     return;
                 }
@@ -10771,7 +11404,7 @@ namespace CADability.GeoObject
                         holes[i] = subst.ToArray();
                         area = null;
 #if DEBUG
-                        CheckConsistency();
+                        // CheckConsistency();
 #endif
                         return;
                     }
@@ -10936,6 +11569,53 @@ namespace CADability.GeoObject
             }
             return res.ToArray();
         }
+
+        private static double BestPeriodShift(double amin, double amax, double bmin, double bmax, double period)
+        {
+            double bminShifted, bmaxShifted;
+            // Mittelpunkte der Intervalle
+            double centerA = 0.5 * (amin + amax);
+            double centerB = 0.5 * (bmin + bmax);
+
+            // "Ideale" (reelle) Verschiebung der Mittelpunkte
+            double kReal = (centerA - centerB) / period;
+
+            // Nur zwei ganzzahlige Kandidaten sind relevant: floor und floor+1
+            int k0 = (int)Math.Floor(kReal);
+            int k1 = k0 + 1;
+
+            double BestLength(int k, out double sBmin, out double sBmax)
+            {
+                double shift = k * period;
+                sBmin = bmin + shift;
+                sBmax = bmax + shift;
+
+                double globalMin = Math.Min(amin, sBmin);
+                double globalMax = Math.Max(amax, sBmax);
+                return globalMax - globalMin;
+            }
+
+            double len0 = BestLength(k0, out double b0min, out double b0max);
+            double len1 = BestLength(k1, out double b1min, out double b1max);
+
+            int kBest;
+            if (len0 <= len1)
+            {
+                kBest = k0;
+                bminShifted = b0min;
+                bmaxShifted = b0max;
+            }
+            else
+            {
+                kBest = k1;
+                bminShifted = b1min;
+                bmaxShifted = b1max;
+            }
+
+            // Rückgabe ist die optimale Gesamtverschiebung von B
+            return kBest * period;
+        }
+
         /// <summary>
         /// Combine this face with the provided other face. The faces must have geometrical identical surfaces.
         /// </summary>
@@ -11032,6 +11712,15 @@ namespace CADability.GeoObject
             int outerLoop = -1;
             ModOp2D toThisSurface = ModOp2D.Null;
             if (!toOtherSurface.IsNull) toThisSurface = toOtherSurface.GetInverse();
+            // find the correct common domain
+            BoundingRect otherDomain = other.Domain.GetModified(toThisSurface);
+            double du = 0.0, dv = 0.0;
+            if (surface.IsUPeriodic) du = BestPeriodShift(Domain.Left, Domain.Right, otherDomain.Left, otherDomain.Right, surface.UPeriod);
+            if (surface.IsVPeriodic) dv = BestPeriodShift(Domain.Bottom, Domain.Top, otherDomain.Bottom, otherDomain.Top, surface.VPeriod);
+            if (du != 0.0 || dv != 0.0) otherDomain.Move(new GeoVector2D(du, dv));
+            BoundingRect commonDomain = otherDomain;
+            commonDomain.MinMax(Domain);
+            this.surface.Domain = commonDomain; // so the ProjectedCurves find the correct domain when Surface is beeing replaced by ReplaceFace
             for (int i = 0; i < loops.Count; i++)
             {
                 List<ICurve2D> segments = new List<ICurve2D>();
@@ -11040,7 +11729,7 @@ namespace CADability.GeoObject
                     Edge edg = loops[i][j];
                     if (edg.PrimaryFace == other || edg.SecondaryFace == other)
                     {
-                        edg.ReplaceFace(other, this, toThisSurface);
+                        edg.ReplaceFace(other, this, toThisSurface, commonDomain);
                     }
                     segments.Add(edg.Curve2D(this).Clone());
                 }
@@ -11144,7 +11833,7 @@ namespace CADability.GeoObject
                 }
                 Array.Reverse(holes[i]);
             }
-            surface.SetBounds(boutline.Extent);
+            surface.Domain = boutline.Extent;
 
         }
 
@@ -11666,13 +12355,11 @@ namespace CADability.GeoObject
         public GeoPoint2D PositionOf(GeoPoint p)
         {
             GeoPoint2D res = surface.PositionOf(p);
-            if (surface.IsUPeriodic || surface.IsVPeriodic)
-            {
-                if (surface is ISurfaceImpl && (surface as ISurfaceImpl).usedArea != BoundingRect.EmptyBoundingRect)
-                    SurfaceHelper.AdjustPeriodic(surface, (surface as ISurfaceImpl).usedArea, ref res);
-                else
+            // PositionOf adjusts to the surface domain itself now (see the remarks on ISurface.Domain).
+            // Only a surface that carries no domain at all needs the area of this face to stand in.
+            bool surfaceCarriesDomain = surface is ISurfaceImpl si && si.Domain != BoundingRect.EmptyBoundingRect;
+            if (!surfaceCarriesDomain && (surface.IsUPeriodic || surface.IsVPeriodic))
                     SurfaceHelper.AdjustPeriodic(surface, Area.GetExtent(), ref res);
-            }
             return res;
         }
         /// <summary>
@@ -11790,24 +12477,92 @@ namespace CADability.GeoObject
             return res.ToArray();
         }
 
+        /// <summary>
+        /// Returns the axis of revolution of this face as a line, which covers exactly the axial extent of this face,
+        /// i.e. the range of the projection of the face onto the axis. Returns null, when the surface is not a
+        /// <see cref="ISurfaceOfRevolution"/> or the face has no extent in the axis direction. The line is a plain line
+        /// without user data, see <see cref="CreateFeatureAxis"/> for the axis which is displayed with the shell.
+        /// </summary>
         internal Line GetAxisOfRevolution()
         {
-            if (Surface is ISurfaceOfRevolution sr)
-            {
-                GeoPoint ll = Surface.PointAt(Domain.GetLowerLeft());
-                GeoPoint ur = Surface.PointAt(Domain.GetUpperRight());
+            if (!(Surface is ISurfaceOfRevolution sr)) return null;
                 Axis axis = sr.Axis;
-                GeoPoint sp = Geometry.DropPL(ll, axis.Location, axis.Direction);
-                GeoPoint ep = Geometry.DropPL(ur, axis.Location, axis.Direction);
-                Line ax = Line.TwoPoints(sp, ep);
-                ax.Length *= 1.1;
-                (ax as ICurve).Reverse();
-                ax.Length *= 1.1;
-                ax.UserData.Add("CADability.AxisOf", this);
-                ax.IsVisible = false;
+            GeoVector dir = axis.Direction;
+            if (dir.IsNullVector()) return null;
+            dir.Norm();
+            double tmin = double.MaxValue, tmax = double.MinValue;
+            void addPoint(GeoPoint p)
+            {
+                double t = (p - axis.Location) * dir;
+                tmin = Math.Min(tmin, t);
+                tmax = Math.Max(tmax, t);
+            }
+            // the extent along the axis is usually defined by the bounding edges
+            foreach (Edge edge in Edges)
+            {
+                if (edge.Curve3D == null) continue;
+                for (int i = 0; i <= 8; i++) addPoint(edge.Curve3D.PointAt(i / 8.0));
+            }
+            // but a face may also have an axial extremum in its interior, e.g. a torus around the top of its tube
+            BoundingRect ext = Area.GetExtent();
+            if (!ext.IsEmpty())
+            {
+                const int n = 4;
+                for (int i = 0; i <= n; i++)
+                {
+                    for (int j = 0; j <= n; j++)
+                    {
+                        GeoPoint2D uv = new GeoPoint2D(ext.Left + i * ext.Width / n, ext.Bottom + j * ext.Height / n);
+                        if (Area.Contains(uv, true)) addPoint(Surface.PointAt(uv));
+                    }
+                }
+            }
+            if (tmax - tmin < Precision.eps) return null;
+            return Line.TwoPoints(axis.Location + tmin * dir, axis.Location + tmax * dir);
+        }
+
+        /// <summary>
+        /// Creates the axis line, which is displayed for the provided faces: all faces must have a surface of revolution
+        /// with the same axis (<see cref="Precision.SameAxis"/>). The line covers the axial extent of all faces and is
+        /// extended a little at both ends. The faces are stored as a Face[] in the user data "CADability.AxisOf".
+        /// Returns null, if none of the faces yields an axis.
+        /// </summary>
+        internal static Line CreateFeatureAxis(IEnumerable<Face> faces)
+        {
+            GeoPoint start = GeoPoint.Origin;
+            GeoVector dir = GeoVector.NullVector;
+            double tmin = double.MaxValue, tmax = double.MinValue;
+            List<Face> axisOf = new List<Face>();
+            foreach (Face face in faces)
+            {
+                Line l = face.GetAxisOfRevolution();
+                if (l == null) continue;
+                if (dir.IsNullVector())
+                {   // the first axis is the reference for the parameters of the others
+                    start = l.StartPoint;
+                    dir = l.StartDirection.Normalized;
+                }
+                double t1 = (l.StartPoint - start) * dir;
+                double t2 = (l.EndPoint - start) * dir;
+                tmin = Math.Min(tmin, Math.Min(t1, t2));
+                tmax = Math.Max(tmax, Math.Max(t1, t2));
+                axisOf.Add(face);
+            }
+            if (axisOf.Count == 0) return null;
+            double extend = 0.1 * (tmax - tmin);
+            Line ax = Line.TwoPoints(start + (tmin - extend) * dir, start + (tmax + extend) * dir);
+            ax.UserData.Add("CADability.AxisOf", axisOf.ToArray());
                 return ax;
             }
-            return null;
+
+        internal double DistanceToEdges(GeoPoint p)
+        {
+            double mindist = double.MaxValue;
+            foreach (Edge edge in Edges)
+            {
+                if (edge.Curve3D!=null) mindist=Math.Min(mindist, edge.Curve3D.DistanceTo(p));
+            }
+            return mindist;
         }
     }
 }

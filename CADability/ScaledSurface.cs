@@ -273,11 +273,15 @@ namespace CADability
             throw new NotImplementedException();
         }
 
-        public void SetBounds(BoundingRect boundingRect)
+        public BoundingRect Domain
         {
-            throw new NotImplementedException();
+            get { throw new NotImplementedException(); }
+            set { throw new NotImplementedException(); }
         }
-
+        public bool HasDomain
+        {
+            get { throw new NotImplementedException(); }
+        }
         public GeoPoint2D[] PerpendicularFoot(GeoPoint fromHere)
         {
             throw new NotImplementedException();
@@ -356,6 +360,8 @@ namespace CADability
         {
             return original.GetDistance(p);
         }
+        public bool MayIntersectSegment(GeoPoint a, GeoPoint b) { return true; }
+
         public bool IsExtruded(GeoVector direction)
         {
             return original.IsExtruded(direction);
@@ -383,6 +389,11 @@ namespace CADability
         public bool IsRotated(Axis rotationAxis)
         {
             return original.IsRotated(rotationAxis);
+        }
+
+        public bool IsCurveOnSurface(ICurve curve)
+        {
+            throw new NotImplementedException();
         }
     }
 }

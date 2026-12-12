@@ -1752,6 +1752,28 @@ namespace CADability
         /// with its own spline, did not add up to the length of the whole curve (about 1e-8 relative). The exact points
         /// are found in the planes perpendicular to the approximating spline, which is a smooth parametrization.
         /// </summary>
+        /// <summary>
+        /// The length of the approximating spline: cheap, and within the precision of the approximation, but the pieces of a
+        /// split curve do not add up exactly (see <see cref="Length"/>). For internal uses which only need a scale or an
+        /// order, like a tolerance or sorting edges: the exact <see cref="Length"/> solves the intersection at every point
+        /// of a Romberg integration, and asking it for every new curve made a chamfer several times slower.
+        /// </summary>
+        internal double ApproximateLength
+        {
+            get
+            {
+                try
+                {
+                    double l = (ApproxBSpline as ICurve).Length;
+                    if (l > 0.0 && !double.IsNaN(l) && !double.IsInfinity(l)) return l;
+                }
+                catch (Exception e)
+                {
+                    if (e is System.Threading.ThreadAbortException) throw;
+                }
+                return Length;
+            }
+        }
         public override double Length
         {
             get

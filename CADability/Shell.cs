@@ -4339,9 +4339,12 @@ namespace CADability.GeoObject
         }
         private class EdgeLengthComparer : IComparer<Edge>
         {
+            private static double LengthForSorting(ICurve curve) => curve is InterpolatedDualSurfaceCurve idsc ? idsc.ApproximateLength : curve.Length;
             public int Compare(Edge e1, Edge e2)
             {
-                int res = e2.Curve3D.Length.CompareTo(e1.Curve3D.Length);
+                // the order only has to be deterministic and roughly by size: the exact length of an intersection curve is
+                // expensive (see InterpolatedDualSurfaceCurve.ApproximateLength)
+                int res = LengthForSorting(e2.Curve3D).CompareTo(LengthForSorting(e1.Curve3D));
                 if (res == 0) res = e1.GetHashCode().CompareTo(e2.GetHashCode()); // never return "equal" except for identical edges
                 return res;
             }

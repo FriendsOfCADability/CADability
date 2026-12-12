@@ -99,7 +99,11 @@ namespace CADability
         /// </summary>
         private double UvPrecision()
         {
-            double tolerance3d = Math.Max(curve3D.Length * 1e-6, Precision.eps);
+            // only a scale for the tolerance: the exact arc length of an intersection curve (InterpolatedDualSurfaceCurve.Length)
+            // solves the intersection at every point of a Romberg integration, which made a chamfer (ChamferBug2 of the BRep
+            // cases) four times slower; the length of its approximating spline is good enough here
+            double length = curve3D is InterpolatedDualSurfaceCurve idsc ? idsc.ApproximateLength : curve3D.Length;
+            double tolerance3d = Math.Max(length * 1e-6, Precision.eps);
             double scale = 0.0;
             for (int i = 0; i <= 4; i++)
             {
@@ -391,6 +395,14 @@ namespace CADability
         /// <summary>The points of this curve are the points of its approximation, which is a cubic spline.</summary>
         internal override BSpline2D CubicSplineOfThisCurve => ApproxBSpline2D.IsPolynomialCubic ? ApproxBSpline2D : null;
         public override double[] GetInflectionPoints() => ApproxBSpline2D.GetInflectionPoints();
+        /// <summary>
+        /// The length of the approximation, which follows the curve within <see cref="UvPrecision"/>. The exact arc length
+        /// of <see cref="GeneralCurve2D.Length"/> integrates <see cref="PointAt"/>, and PointAt of a projection asks the
+        /// surface for every point (PositionOf): on a <see cref="GeoObject.SweptCircleSurface"/> that made a single offset
+        /// take 35 s instead of one (OffsetTest1 of the BRep cases), because cutting borders asks for the length of every
+        /// piece. ShapeIt took the length from an approximation as well.
+        /// </summary>
+        public override double Length => ApproxBSpline2D.Length;
         public override double GetArea() => ofIntersection ? ApproxBSpline2D.GetArea() : base.GetArea();
         public override double GetAreaFromPoint(GeoPoint2D p) => ofIntersection ? ApproxBSpline2D.GetAreaFromPoint(p) : base.GetAreaFromPoint(p);
         public override BoundingRect GetExtent() => ofIntersection ? ApproxBSpline2D.GetExtent() : base.GetExtent();

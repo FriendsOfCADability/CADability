@@ -14,8 +14,7 @@ namespace CADability.GeoObject
     /// A NURBS surface implementing <see cref="ISurface"/>. 
     /// </summary>
     [Serializable()]
-    [JsonWriteAsSerializable] // the format of version 1.9.2, see JsonWriteAsSerializableAttribute
-    public class NurbsSurface : ISurfaceImpl, ISerializable, IDeserializationCallback, IExportStep, IJsonSerialize
+    public class NurbsSurface : ISurfaceImpl, ISerializable, IDeserializationCallback, IExportStep
     {
         private GeoPoint[,] poles;
         private double[,] weights;
@@ -5516,42 +5515,6 @@ namespace CADability.GeoObject
             info.AddValue("VMinRestrict", vMinRestrict, typeof(double));
             info.AddValue("VMaxRestrict", vMaxRestrict, typeof(double));
 
-        }
-        protected NurbsSurface() { } // for IJsonSerialize
-        public void GetObjectData(IJsonWriteData data)
-        {
-            data.AddProperty("Poles", poles);
-            if (weights != null) data.AddProperty("Weights", weights);
-            data.AddProperty("UKnots", uKnots);
-            data.AddProperty("VKnots", vKnots);
-            data.AddProperty("UMults", uMults);
-            data.AddProperty("VMults", vMults);
-            data.AddProperty("UDegree", uDegree);
-            data.AddProperty("VDegree", vDegree);
-            data.AddProperty("UPeriodic", uPeriodic);
-            data.AddProperty("VPeriodic", vPeriodic);
-            data.AddProperty("UMinRestrict", uMinRestrict);
-            data.AddProperty("UMaxRestrict", uMaxRestrict);
-            data.AddProperty("VMinRestrict", vMinRestrict);
-            data.AddProperty("VMaxRestrict", vMaxRestrict);
-        }
-        public void SetObjectData(IJsonReadData data)
-        {
-            poles = data.GetProperty<GeoPoint[,]>("Poles");
-            if (data.HasProperty("Weights")) weights = data.GetProperty<double[,]>("Weights");
-            else weights = null;
-            uKnots = data.GetProperty<double[]>("UKnots");
-            vKnots = data.GetProperty<double[]>("VKnots");
-            uMults = data.GetProperty<int[]>("UMults");
-            vMults = data.GetProperty<int[]>("VMults");
-            uDegree = data.GetProperty<int>("UDegree");
-            vDegree = data.GetProperty<int>("VDegree");
-            uPeriodic = data.GetProperty<bool>("UPeriodic");
-            vPeriodic = data.GetProperty<bool>("VPeriodic");
-            uMinRestrict = data.GetProperty<double>("UMinRestrict");
-            uMaxRestrict = data.GetProperty<double>("UMaxRestrict");
-            vMinRestrict = data.GetProperty<double>("VMinRestrict");
-            vMaxRestrict = data.GetProperty<double>("VMaxRestrict");
         }
 
         #endregion

@@ -10,12 +10,22 @@ namespace CADability.Tests
     /// cref="RenamedTypes"/> is what buys that freedom back, and this is the proof that it does: an object is
     /// written, its type name in the text is put back to what it used to be - which is exactly what an old
     /// file contains - and it has to come back as the class of today.
+    /// <para>
+    /// CADability itself has no entry: the renames of ShapeIt only concern files of ShapeIt, which CADability does not
+    /// read. So the tests register a rename of their own with <see cref="RenamedTypes.Add"/>, as an assembly built on top
+    /// of CADability would, under a name no file contains.
+    /// </para>
     /// </summary>
     [TestClass]
     public class RenamedTypesTests
     {
-        private const string OldName = "CADability.GeoObject.SweptCircle";
+        private const string OldName = "CADability.GeoObject.PipeSurfaceBeforeItsRename";
         private const string NewName = "CADability.GeoObject.SweptCircleSurface";
+
+        static RenamedTypesTests()
+        {
+            RenamedTypes.Add(OldName, NewName);
+        }
 
         /// <summary>
         /// A pipe around a helix. The spine has to be neither a line nor a circle, otherwise MakePipeSurface

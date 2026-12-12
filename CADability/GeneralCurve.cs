@@ -965,8 +965,7 @@ namespace CADability.GeoObject
     /// Curve given by a surface and a 2d curve on this surface. Used mainly for edges.
     /// </summary>
     [Serializable()]
-    [JsonWriteAsSerializable] // the format of version 1.9.2, see JsonWriteAsSerializableAttribute
-    internal class CurveOnSurface : GeneralCurve, ISerializable, IJsonSerialize
+    internal class CurveOnSurface : GeneralCurve, ISerializable
     {
         private ICurve2D surfaceCurve;
         private ISurface surface;
@@ -1085,21 +1084,6 @@ namespace CADability.GeoObject
             base.GetObjectData(info, context);
             info.AddValue("Surface", surface);
             info.AddValue("SurfaceCurve", surfaceCurve);
-        }
-
-        /// <inheritdoc/>
-        public override void GetObjectData(IJsonWriteData data)
-        {
-            base.GetObjectData(data);
-            data.AddProperty("Surface", surface);
-            data.AddProperty("SurfaceCurve", surfaceCurve);
-        }
-        /// <inheritdoc/>
-        public override void SetObjectData(IJsonReadData data)
-        {
-            base.SetObjectData(data);
-            surface = data.GetProperty<ISurface>("Surface");
-            surfaceCurve = data.GetProperty<ICurve2D>("SurfaceCurve");
         }
 
     }

@@ -14,8 +14,7 @@ namespace CADability
     /// the two curves. the default parameter space is 0.0 to 1.0 on u and v.
     /// </summary>
     [Serializable()]
-    [JsonWriteAsSerializable] // the format of version 1.9.2, see JsonWriteAsSerializableAttribute
-    public class RuledSurface : ISurfaceImpl, ISerializable, IExportStep, IJsonSerialize
+    public class RuledSurface : ISurfaceImpl, ISerializable, IExportStep
     {
         /// <summary>
         /// A curve of the ruled surface at a fixed v parameter: the linear interpolation between the two
@@ -24,8 +23,7 @@ namespace CADability
         /// result is not a simple line or arc.
         /// </summary>
         [Serializable()]
-        [JsonWriteAsSerializable] // the format of version 1.9.2, see JsonWriteAsSerializableAttribute
-        private class IntermediateCurve : GeneralCurve, ISerializable, IJsonSerialize
+        private class IntermediateCurve : GeneralCurve, ISerializable
         {
             private ICurve firstCurve;
             private ICurve secondCurve;
@@ -158,27 +156,6 @@ namespace CADability
                 info.AddValue("V", v);
                 info.AddValue("StartParam", startParam);
                 info.AddValue("EndParam", endParam);
-            }
-
-            #endregion
-            #region IJsonSerialize
-            protected IntermediateCurve() { } // we need this for JsonSerialisation
-            public void GetObjectData(IJsonWriteData data)
-            {
-                data.AddProperty("FirstCurve", firstCurve);
-                data.AddProperty("SecondCurve", secondCurve);
-                data.AddProperty("V", v);
-                data.AddProperty("StartParam", startParam);
-                data.AddProperty("EndParam", endParam);
-            }
-
-            public void SetObjectData(IJsonReadData data)
-            {
-                firstCurve = data.GetProperty<ICurve>("FirstCurve");
-                secondCurve = data.GetProperty<ICurve>("SecondCurve");
-                v = data.GetProperty<double>("V");
-                startParam = data.GetProperty<double>("StartParam");
-                endParam = data.GetProperty<double>("EndParam");
             }
 
             #endregion
@@ -1003,17 +980,6 @@ namespace CADability
         {
             info.AddValue("FirstCurve", firstCurve);
             info.AddValue("SecondCurve", secondCurve);
-        }
-        protected RuledSurface() { } // for IJsonSerialize
-        public void GetObjectData(IJsonWriteData data)
-        {
-            data.AddProperty("FirstCurve", firstCurve);
-            data.AddProperty("SecondCurve", secondCurve);
-        }
-        public void SetObjectData(IJsonReadData data)
-        {
-            firstCurve = data.GetProperty<ICurve>("FirstCurve");
-            secondCurve = data.GetProperty<ICurve>("SecondCurve");
         }
 
 

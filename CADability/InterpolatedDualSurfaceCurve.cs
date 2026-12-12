@@ -173,17 +173,17 @@ namespace CADability
             /// Writes the format of version 1.9.2: the 3d curve, on which of its surfaces and whether reversed. A curve this format
             /// cannot describe is written as a <see cref="CADability.ProjectedCurve"/> instead, see <see cref="IJsonWriteSubstitute"/>.
             /// </summary>
-            public new void GetObjectData(IJsonWriteData data)
+            public void GetObjectData(IJsonWriteData data)
             {
                 JSonGetObjectData(data);
                 data.AddProperty("Curve3d", IntersectionCurve);
                 data.AddProperty("OnSurface1", IsOnSurface1);
                 data.AddProperty("Reversed", IsReverse);
             }
-            /// <summary>Reads what <see cref="GetObjectData(IJsonWriteData)"/> wrote, or the format of <see cref="CADability.ProjectedCurve"/>.</summary>
-            public new void SetObjectData(IJsonReadData data)
+            /// <summary>Reads what <see cref="GetObjectData(IJsonWriteData)"/> wrote.</summary>
+            public void SetObjectData(IJsonReadData data)
             {
-                base.SetObjectData(data);
+                ReadFormatOfVersion192(data);
             }
         }
 #if DEBUG

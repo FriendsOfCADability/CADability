@@ -40,24 +40,6 @@ namespace CADability
         }
     }
     /// <summary>
-    /// Marks a class which implements both <see cref="IJsonSerialize"/> and <see cref="ISerializable"/> and is written with
-    /// <see cref="ISerializable.GetObjectData"/>, as typed values with type version -1, although it can read itself with
-    /// <see cref="IJsonSerialize.SetObjectData"/>.
-    /// <para>
-    /// Files stay exchangeable between the versions of 1.x in both directions. A reader decides by the class it knows whether
-    /// it reads an object with <see cref="IJsonSerialize"/> or with <see cref="ISerializable"/>, and the latter needs the typed
-    /// values. The classes which were <see cref="ISerializable"/> only in version 1.9.2 and have learned
-    /// <see cref="IJsonSerialize"/> since then, to read the files of ShapeIt, carry this attribute, so that 1.9.2 still reads
-    /// what this version writes. <see cref="IJsonSerialize.SetObjectData"/> is then only needed for the files of ShapeIt: an
-    /// object written with <see cref="ISerializable"/> (type version -1) is read with its constructor for
-    /// <see cref="ISerializable"/>, whichever version wrote it. Not inherited: a derived class decides for itself.
-    /// </para>
-    /// </summary>
-    [AttributeUsage(AttributeTargets.Class, Inherited = false)]
-    internal sealed class JsonWriteAsSerializableAttribute : System.Attribute
-    {
-    }
-    /// <summary>
     /// An object which is written in a file as another object, see <see cref="JsonSubstitute"/>.
     /// </summary>
     internal interface IJsonWriteSubstitute
@@ -490,15 +472,9 @@ namespace CADability
                 if (root.typeVersions.TryGetValue(type.FullName, out int tv) && tv == -1) return val; // maybe it was ISerialize in an old version and is now SerializeAsStruct: this would fail
                 return ConvertToType(val, type, root);
             }
-            bool IsList(Type t)
-            {
-                return t.IsGenericType &&
-                       t.GetGenericTypeDefinition() == typeof(List<>);
-            }
             T IJsonReadData.GetProperty<T>(string name)
             {
                 if (!ContainsKey(name)) return default(T);
-                if (IsList(typeof(T))) { }
                 return (T)(this as IJsonReadData).GetProperty(name, typeof(T));
             }
             bool IJsonReadData.TryGetProperty<T>(string name, out T val)
@@ -1349,13 +1325,6 @@ namespace CADability
             if (type == null || BypassAttributeCache) return ReadJsonVersion(type); // null: the NullReferenceException as before
             return jsonVersionCache.GetValue(type, ReadJsonVersion);
         }
-        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Type, object> writesAsSerializableCache =
-            new System.Runtime.CompilerServices.ConditionalWeakTable<Type, object>();
-        /// <summary>Whether <paramref name="type"/> carries <see cref="JsonWriteAsSerializableAttribute"/>, cached like <see cref="GetJsonVersion"/>.</summary>
-        private static bool WritesAsSerializable(Type type)
-        {
-            return (bool)writesAsSerializableCache.GetValue(type, t => t.IsDefined(typeof(JsonWriteAsSerializableAttribute), false));
-        }
         internal static bool SerializeAsStruct(Type type)
         {
             return GetJsonVersion(type).serializeAsStruct;
@@ -1732,7 +1701,7 @@ namespace CADability
                 if (verbose) (this as IJsonWriteData).AddProperty("$Type(Debug)", val.GetType().Name);
             }
             (this as IJsonWriteData).AddProperty("$TypeIndex", typeIndex);
-            if (val is IJsonSerialize && !(val is ISerializable && WritesAsSerializable(val.GetType())))
+            if (val is IJsonSerialize)
             {
                 if (firstTimeTypeDefinition)
                 {
@@ -2277,185 +2246,6 @@ namespace CADability
                 dict[item.Key] = item.Value;
             }
             return res;
-        }
-    }
-
-    /// <summary>
-    /// A ValueTuple as written by ShapeIt (flattened items with their type names). CADability itself writes value tuples
-    /// with <see cref="JSonSubstitute"/>; this class is kept so that files written by ShapeIt can be read.
-    /// </summary>
-    internal class JsonValueTuple : IJsonSerialize, IJsonConvert
-    {
-        private Type originalType;
-        private object[] items;
-        private string[] itemTypes; // FullName per item, parallel to items
-
-        public JsonValueTuple(object tuple, Type originalType)
-        {
-            if (tuple == null) throw new ArgumentNullException(nameof(tuple));
-            this.originalType = originalType ?? throw new ArgumentNullException(nameof(originalType));
-
-            // flatten all ValueTuple lengths (including Rest)
-            List<object> litems = [];
-            List<string> litemTypes = [];
-            FlattenValueTuple(tuple, litems, litemTypes);
-            items = litems.ToArray();
-            itemTypes = litemTypes.ToArray();
-
-        }
-
-        private static bool IsValueTupleType(Type t)
-        {
-            if (t == null) return false;
-            if (!t.IsValueType) return false;
-            if (!t.IsGenericType) return false;
-
-            var def = t.GetGenericTypeDefinition();
-            return def.FullName != null && def.FullName.StartsWith("System.ValueTuple`", StringComparison.Ordinal);
-        }
-
-        private void FlattenValueTuple(object tuple, List<object> items, List<string> itemTypes)
-        {
-            if (tuple == null) throw new ArgumentNullException(nameof(tuple));
-
-            Type t = tuple.GetType();
-            if (!IsValueTupleType(t)) throw new ArgumentException("Not a ValueTuple.", nameof(tuple));
-
-            // ValueTuple has the public fields Item1..Item7 and possibly Rest
-            for (int i = 1; i <= 7; i++)
-            {
-                FieldInfo fi = t.GetField("Item" + i, BindingFlags.Public | BindingFlags.Instance);
-                if (fi == null) break; // e.g. ValueTuple`2 has only Item1 and Item2
-
-                object v = fi.GetValue(tuple);
-                items.Add(v);
-                itemTypes.Add((v?.GetType() ?? typeof(object)).FullName);
-            }
-
-            // arity 8 has "Rest" (ValueTuple`8<...>)
-            FieldInfo restFi = t.GetField("Rest", BindingFlags.Public | BindingFlags.Instance);
-            if (restFi != null)
-            {
-                object rest = restFi.GetValue(tuple);
-                if (rest != null)
-                {
-                    // Rest is a ValueTuple again
-                    FlattenValueTuple(rest, items, itemTypes);
-                }
-            }
-        }
-
-
-        // for deserialization
-        protected JsonValueTuple() { }
-
-        public void GetObjectData(IJsonWriteData data)
-        {
-            data.AddProperty("$OriginalType", originalType.FullName);
-            data.AddProperty("$ItemTypes", itemTypes);
-            data.AddProperty("$Items", items);
-        }
-
-        public void SetObjectData(IJsonReadData data)
-        {
-            originalType = JsonSerialize.ResolveTypeName(data.GetProperty<string>("$OriginalType"));
-
-            itemTypes = data.GetProperty<string[]>("$ItemTypes");
-            // "$Items" may come as List<object> or object[]
-            object rawItems = data.GetProperty<object>("$Items");
-            if (rawItems is List<object> lo) items = lo.ToArray();
-            else if (rawItems is object[] oa) items = oa;
-            else throw new ApplicationException("Unexpected $Items type in JsonValueTuple.");
-
-            // the items are converted to their types in BuildValueTuple
-        }
-
-        object IJsonConvert.Convert()
-        {
-            if (originalType == null) throw new ApplicationException("Missing original type for JsonValueTuple.");
-            if (items == null) items = Array.Empty<object>();
-
-            // reconstructs ValueTuple<...> including Rest
-            return BuildValueTuple(originalType, items, 0);
-        }
-
-        /// <summary>
-        /// Builds a ValueTuple instance of type tupleType from items[offset..].
-        /// Supports ValueTuple`1..`8 (`8 uses the Rest pattern).
-        /// </summary>
-        private static object BuildValueTuple(Type tupleType, object[] flatItems, int offset)
-        {
-            if (!tupleType.IsGenericType) throw new ArgumentException("tupleType must be generic ValueTuple type.", nameof(tupleType));
-
-            Type gdef = tupleType.GetGenericTypeDefinition();
-            Type[] gargs = tupleType.GetGenericArguments();
-
-            int arity = gargs.Length; // 1..8
-            if (arity < 1 || arity > 8) throw new NotSupportedException("Unsupported ValueTuple arity: " + arity);
-
-            // prepare the constructor parameters
-            object[] ctorArgs = new object[arity];
-
-            if (arity < 8)
-            {
-                // ValueTuple`N: ctor(T1..TN)
-                for (int i = 0; i < arity; i++)
-                {
-                    ctorArgs[i] = Coerce(flatItems[offset + i], gargs[i]);
-                }
-
-                ConstructorInfo ci = tupleType.GetConstructor(
-                    BindingFlags.Instance | BindingFlags.Public,
-                    binder: null,
-                    types: gargs,
-                    modifiers: null);
-
-                if (ci == null)
-                    throw new MissingMethodException($"No suitable ctor found for {tupleType}.");
-
-                return ci.Invoke(ctorArgs);
-            }
-            else
-            {
-                // ValueTuple`8<T1..T7, TRest> where TRest : struct
-                for (int i = 0; i < 7; i++)
-                {
-                    ctorArgs[i] = Coerce(flatItems[offset + i], gargs[i]);
-                }
-
-                Type restType = gargs[7];
-                object rest = BuildValueTuple(restType, flatItems, offset + 7);
-                ctorArgs[7] = rest;
-
-                Type[] ctorSig = new Type[8];
-                Array.Copy(gargs, ctorSig, 8);
-
-                ConstructorInfo ci = tupleType.GetConstructor(
-                    BindingFlags.Instance | BindingFlags.Public,
-                    binder: null,
-                    types: ctorSig,
-                    modifiers: null);
-
-                if (ci == null)
-                    throw new MissingMethodException($"No suitable ctor found for {tupleType}.");
-
-                return ci.Invoke(ctorArgs);
-            }
-        }
-
-        /// <summary>
-        /// Converts a tuple item to the type of its tuple component (see <see cref="JsonSerialize.ConvertToType"/>).
-        /// </summary>
-        private static object Coerce(object value, Type targetType)
-        {
-            if (value == null)
-            {
-                // null is fine for nullable and reference types, non-nullable value types get their default
-                if (!targetType.IsValueType || Nullable.GetUnderlyingType(targetType) != null) return null;
-                return Activator.CreateInstance(targetType);
-            }
-
-            return JsonSerialize.ConvertToType(value, targetType);
         }
     }
 

@@ -28,10 +28,9 @@ namespace CADability
     {
         private static readonly Dictionary<string, string> renamed = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            // 2026-09-16, when the swept surfaces were given names that say they are surfaces
-            { "CADability.GeoObject.SweptCircle", "CADability.GeoObject.SweptCircleSurface" },
-            // "CADability.InterpolatedDualSurfaceCurve+ProjectedCurve" is not here: ShapeIt merged that class into
-            // CADability.ProjectedCurve, but CADability keeps it as a class of its own, which version 1.9.2 reads
+            // Empty: the renames of ShapeIt (SweptCircle -> SweptCircleSurface, the nested ProjectedCurve of
+            // InterpolatedDualSurfaceCurve -> ProjectedCurve) concern files of ShapeIt only, which CADability does not read.
+            // CADability keeps InterpolatedDualSurfaceCurve.ProjectedCurve as a class of its own, which version 1.9.2 reads.
         };
 
         /// <summary>

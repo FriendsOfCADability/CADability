@@ -15,8 +15,7 @@ namespace CADability.GeoObject
     /// the offset surface is singular.
     /// </summary>
     [Serializable()]
-    [JsonWriteAsSerializable] // the format of version 1.9.2, see JsonWriteAsSerializableAttribute
-    public class OffsetSurface : ISurfaceImpl, ISerializable, IExportStep, IJsonSerialize
+    public class OffsetSurface : ISurfaceImpl, ISerializable, IExportStep
     {
         private ISurface baseSurface;
         private double offset;
@@ -64,8 +63,7 @@ namespace CADability.GeoObject
         /// edges of the face keep their 3d curves. A curve sharing that surface would then describe a different curve.
         /// </summary>
         [Serializable]
-        [JsonWriteAsSerializable] // the format of version 1.9.2, see JsonWriteAsSerializableAttribute
-        class FixedCurve : GeneralCurve, ISerializable, IJsonSerialize
+        class FixedCurve : GeneralCurve, ISerializable
         {
             // the offset surface, or the surface it became by a modification which is not isogonal (see Modify), e.g. a NurbsSurface
             ISurface offsetSurface;
@@ -265,27 +263,6 @@ namespace CADability.GeoObject
                 catch (NotImplementedException) { }
                 catch (ApplicationException) { }
                 return Line.TwoPoints(StartPoint, EndPoint);
-            }
-            #endregion
-            #region IJsonSerialize
-            protected FixedCurve() { } // for IJsonSerialize
-            public override void GetObjectData(IJsonWriteData data)
-            {
-                base.GetObjectData(data);
-                data.AddProperty("OffsetSurface", offsetSurface);
-                data.AddProperty("FixedU", fixedU);
-                data.AddProperty("Param", param);
-                data.AddProperty("PStart", pstart);
-                data.AddProperty("PEnd", pend);
-            }
-            public override void SetObjectData(IJsonReadData data)
-            {
-                base.SetObjectData(data);
-                offsetSurface = data.GetProperty<ISurface>("OffsetSurface");
-                fixedU = data.GetProperty<bool>("FixedU");
-                param = data.GetProperty<double>("Param");
-                pstart = data.GetProperty<double>("PStart");
-                pend = data.GetProperty<double>("PEnd");
             }
             #endregion
         }
@@ -648,26 +625,6 @@ namespace CADability.GeoObject
             info.AddValue("Umax", umax);
             info.AddValue("Vmin", vmin);
             info.AddValue("Vmax", vmax);
-        }
-
-        protected OffsetSurface() { } // for IJsonSerialize
-        public void GetObjectData(IJsonWriteData data)
-        {
-            data.AddProperty("BaseSurface", baseSurface);
-            data.AddProperty("Offset", offset);
-            data.AddProperty("Umin", umin);
-            data.AddProperty("Umax", umax);
-            data.AddProperty("Vmin", vmin);
-            data.AddProperty("Vmax", vmax);
-        }
-        public void SetObjectData(IJsonReadData data)
-        {
-            baseSurface = data.GetProperty<ISurface>("BaseSurface");
-            offset = data.GetProperty<double>("Offset");
-            umin = data.GetProperty<double>("Umin");
-            umax = data.GetProperty<double>("Umax");
-            vmin = data.GetProperty<double>("Vmin");
-            vmax = data.GetProperty<double>("Vmax");
         }
 
         int IExportStep.Export(ExportStep export, bool topLevel)

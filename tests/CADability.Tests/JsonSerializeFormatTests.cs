@@ -132,9 +132,8 @@ namespace CADability.Tests
             foreach (GeoPoint2D uv in new GeoPoint2D[] { new GeoPoint2D(0.3, 0.4), new GeoPoint2D(-2.0, 0.9), new GeoPoint2D(1.0, -3.1) })
                 Assert.IsTrue((surface.PointAt(uv) | read.PointAt(uv)) < 1e-10);
 
-            // ProjectedCurve.PeriodicDomain in the ShapeIt file, where ProjectedCurve implements IJsonSerialize and writes the
-            // struct directly. CADability.ProjectedCurve reads that, but writes itself with ISerializable, as version 1.9.2 did
-            // and reads it (JsonWriteAsSerializableAttribute): a typed value, still not an entity of its own
+            // ProjectedCurve.PeriodicDomain: CADability.ProjectedCurve is ISerializable, as in version 1.9.2, so the struct is
+            // written as a typed value, still not an entity of its own
             MemoryStream written = new MemoryStream();
             Project.ReadFromFile(CdbFile("Volumes.cdb.json"), "cdb").WriteToJson(written);
             string project = System.Text.Encoding.UTF8.GetString(written.ToArray());

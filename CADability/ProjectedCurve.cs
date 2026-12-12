@@ -23,8 +23,7 @@ namespace CADability
     /// </para>
     /// </summary>
     [Serializable()]
-    [JsonWriteAsSerializable] // the format of version 1.9.2, see JsonWriteAsSerializableAttribute
-    public class ProjectedCurve : GeneralCurve2D, ISerializable, IJsonSerialize, IJsonWriteSubstitute
+    public class ProjectedCurve : GeneralCurve2D, ISerializable, IJsonWriteSubstitute
     {
         private double startParam; // start parameter on the 3d curve, together wit endParam also specifies the orientation
         private double endParam; // on the 3d curve
@@ -188,7 +187,7 @@ namespace CADability
             endParam = reverse ? 0.0 : 1.0;
             hasAnchor = true; // there is none, see periodsBeyondStoredUv
         }
-        /// <summary>Needed to read a file, see <see cref="SetObjectData"/>.</summary>
+        /// <summary>Needed to read a file by the derived <see cref="InterpolatedDualSurfaceCurve.ProjectedCurve"/>.</summary>
         protected ProjectedCurve()
         {
 #if DEBUG
@@ -196,17 +195,16 @@ namespace CADability
 #endif
         }
         /// <summary>
-        /// A curve of an intersection as files written before hold it, when it was the class
-        /// InterpolatedDualSurfaceCurve.ProjectedCurve: the 3d curve, which of its two surfaces, reversed or not, and the
-        /// periods it was moved by. The 3d curve may not be complete while it is read, the surface is taken from it on use.
+        /// A curve of an intersection in the format of the class InterpolatedDualSurfaceCurve.ProjectedCurve: the 3d curve,
+        /// which of its two surfaces, reversed or not. The 3d curve may not be complete while it is read, the surface is
+        /// taken from it on use.
         /// </summary>
-        private void InitFromOlderFile(InterpolatedDualSurfaceCurve curve3d, bool onSurface1, bool reversed, GeoVector2D offset)
+        private void InitFromOlderFile(InterpolatedDualSurfaceCurve curve3d, bool onSurface1, bool reversed)
         {
             curve3D = curve3d;
             surfaceOfIntersection = onSurface1 ? 1 : 2;
             startParam = reversed ? 1.0 : 0.0;
             endParam = reversed ? 0.0 : 1.0;
-            periodsBeyondStoredUv = offset;
             hasAnchor = true; // there is none
         }
         /// <summary>
@@ -768,16 +766,14 @@ namespace CADability
         }
         /// <summary>
         /// Reads what <see cref="AddValues"/> wrote, in this or in an older version, and also a curve of an intersection
-        /// as the class InterpolatedDualSurfaceCurve.ProjectedCurve wrote it, which this class replaces, see
-        /// <see cref="RenamedTypes"/>. For <see cref="ISerializable"/> and for <see cref="SetObjectData"/>.
+        /// as the class InterpolatedDualSurfaceCurve.ProjectedCurve writes it for <see cref="ISerializable"/>.
         /// </summary>
         private void ReadValues(Func<string, Type, object> get, Func<string, bool> has)
         {
             if (has("OnSurface1"))
             {
                 InitFromOlderFile(get("Curve3d", typeof(InterpolatedDualSurfaceCurve)) as InterpolatedDualSurfaceCurve,
-                    (bool)get("OnSurface1", typeof(bool)), (bool)get("Reversed", typeof(bool)),
-                    has("Offset") ? (GeoVector2D)get("Offset", typeof(GeoVector2D)) : GeoVector2D.NullVector);
+                    (bool)get("OnSurface1", typeof(bool)), (bool)get("Reversed", typeof(bool)));
                 return;
             }
             curve3D = get("Curve3D", typeof(ICurve)) as ICurve;
@@ -843,11 +839,6 @@ namespace CADability
             return false;
         }
 
-        public void GetObjectData(IJsonWriteData data)
-        {
-            JSonGetObjectData(data);
-            AddValues(data.AddProperty);
-        }
         /// <summary>
         /// Whether this is the curve of an intersection which the class <see cref="InterpolatedDualSurfaceCurve.ProjectedCurve"/>
         /// of version 1.9.2 can describe: the whole 3d curve, forwards or backwards, in the periods of the uv values the 3d
@@ -877,10 +868,14 @@ namespace CADability
             }
         }
 
-        public void SetObjectData(IJsonReadData data)
+        /// <summary>
+        /// Reads a curve of an intersection as the class <see cref="InterpolatedDualSurfaceCurve.ProjectedCurve"/> writes it in
+        /// JSON, see <see cref="InterpolatedDualSurfaceCurve.ProjectedCurve.SetObjectData"/>.
+        /// </summary>
+        private protected void ReadFormatOfVersion192(IJsonReadData data)
         {
             JSonSetObjectData(data);
-            ReadValues(data.GetProperty, data.HasProperty);
+            InitFromOlderFile(data.GetProperty<InterpolatedDualSurfaceCurve>("Curve3d"), data.GetProperty<bool>("OnSurface1"), data.GetProperty<bool>("Reversed"));
         }
 
         internal void InvalidateSecondaryData()

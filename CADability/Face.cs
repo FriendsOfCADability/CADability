@@ -10229,7 +10229,7 @@ namespace CADability.GeoObject
             {
                 try
                 {
-                    dc.Add(surface.Make3dCurve(sss[i]) as IGeoObject);
+                    dc.Add(surface.Make3dCurve(sss[i]));
                 }
                 catch { } // this might be a pole
             }

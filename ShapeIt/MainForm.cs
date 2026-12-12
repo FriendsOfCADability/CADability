@@ -459,7 +459,7 @@ namespace ShapeIt
             {
                 IGeoObject go = committed[i];
                 string name = (go as Solid)?.Name;
-                BoundingBox extent = go.GetExtent(0.0);
+                BoundingCube extent = go.GetExtent(0.0);
                 Trace.WriteLine($"  {(string.IsNullOrEmpty(name) ? "(unnamed)" : name)}: {go.GetType().Name}"
                     + $", extent ({extent.Xmin:F3},{extent.Ymin:F3},{extent.Zmin:F3})-({extent.Xmax:F3},{extent.Ymax:F3},{extent.Zmax:F3})");
             }

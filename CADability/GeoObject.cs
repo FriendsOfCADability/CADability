@@ -337,7 +337,7 @@ namespace CADability.GeoObject
         /// calculate the exact cube.
         /// </summary>
         /// <returns>the bounding cube</returns>
-        BoundingBox GetBoundingCube();
+        BoundingCube GetBoundingCube();
         /// <summary>
         /// When an IGeoObject changes the context that contains the lists of attributes
         /// it must replace its attributes by those given in the new context. If there are
@@ -1418,7 +1418,7 @@ namespace CADability.GeoObject
         /// Must be overridden. 
         /// </summary>
         /// <returns>the bounding cube</returns>
-        public abstract BoundingBox GetBoundingCube();
+        public abstract BoundingCube GetBoundingCube();
         /// <summary>
         /// Implements <see cref="IGeoObject.UpdateAttributes"/> for all CADability attributes.
         /// Non CADability attributes are not handled and must be handled if there are any.
@@ -1895,8 +1895,8 @@ namespace CADability.GeoObject
             }
         }
         #region IOctTreeInsertable members
-        public abstract BoundingBox GetExtent(double precision);
-        public abstract bool HitTest(ref BoundingBox cube, double precision);
+        public abstract BoundingCube GetExtent(double precision);
+        public abstract bool HitTest(ref BoundingCube cube, double precision);
         public abstract bool HitTest(Projection projection, BoundingRect rect, bool onlyInside);
         public abstract bool HitTest(Projection.PickArea area, bool onlyInside);
         public abstract double Position(GeoPoint fromHere, GeoVector direction, double precision);
@@ -1970,7 +1970,7 @@ namespace CADability.GeoObject
 #if DEBUG
 #endif
 
-        BoundingBox IFeedBack.GetExtent()
+        BoundingCube IFeedBack.GetExtent()
         {
             return this.GetExtent(1.0);
         }

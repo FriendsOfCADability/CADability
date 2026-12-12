@@ -277,13 +277,13 @@ namespace CADability
             }
         }
 
-        BoundingBox IOctTreeInsertable.GetExtent(double precision)
+        BoundingCube IOctTreeInsertable.GetExtent(double precision)
         {
 
-            return new BoundingBox(position);
+            return new BoundingCube(position);
         }
 
-        bool IOctTreeInsertable.HitTest(ref BoundingBox cube, double precision)
+        bool IOctTreeInsertable.HitTest(ref BoundingCube cube, double precision)
         {
             return cube.Contains(position, precision);
         }

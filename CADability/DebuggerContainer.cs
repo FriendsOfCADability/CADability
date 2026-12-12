@@ -246,7 +246,7 @@ namespace CADability
         {
             get
             {
-                BoundingBox bc = toShow.GetExtent();
+                BoundingCube bc = toShow.GetExtent();
                 ModOp mop;
                 if (bc.Xmax - bc.Xmin > bc.Ymax - bc.Ymin)
                 {

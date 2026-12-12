@@ -74,14 +74,14 @@ namespace CADability.Actions
             paintTo3D.UseZBuffer(true);
         }
 
-        BoundingBox IFeedBack.GetExtent()
+        BoundingCube IFeedBack.GetExtent()
         {
             GeoPoint[] pnts = new GeoPoint[4];
             pnts[0] = pln.ToGlobal(new GeoPoint2D(-width / 2, -height / 2));
             pnts[1] = pln.ToGlobal(new GeoPoint2D(width / 2, -height / 2));
             pnts[2] = pln.ToGlobal(new GeoPoint2D(width / 2, height / 2));
             pnts[3] = pln.ToGlobal(new GeoPoint2D(-width / 2, height / 2));
-            BoundingBox res = BoundingBox.EmptyBoundingBox;
+            BoundingCube res = BoundingCube.EmptyBoundingCube;
             for (int i = 0; i < 4; i++)
             {
                 res.MinMax(pnts[i]);

@@ -22,7 +22,7 @@ namespace CADability.Actions
         bool IsLayerVisible(Layer l);
         Layer[] GetVisibleLayers();
         bool AllowContextMenu { get; }
-        void SetAdditionalExtent(BoundingBox bc);
+        void SetAdditionalExtent(BoundingCube bc);
         void MakeEverythingTranparent(bool transparent);
     }
 

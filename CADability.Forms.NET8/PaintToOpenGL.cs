@@ -772,7 +772,7 @@ namespace CADability.Forms.NET8
         {
             backgroundColor = color;
         }
-        void IPaintTo3D.SetProjection(Projection projection, BoundingBox boundingCube)
+        void IPaintTo3D.SetProjection(Projection projection, BoundingCube boundingCube)
         {
             // System.Diagnostics.Trace.WriteLine("SetProjection: " + boundingCube.ToString());
             if (Wgl.wglGetCurrentContext() != renderContext) (this as IPaintTo3D).MakeCurrent();
@@ -788,7 +788,7 @@ namespace CADability.Forms.NET8
             // There is no foolproof way to handle this, but at least the most common cases should work when we alway use a equilateral (regular) cube
             double size = Math.Max(boundingCube.XDiff, Math.Max(boundingCube.YDiff, boundingCube.ZDiff));
             GeoPoint center = boundingCube.GetCenter();
-            BoundingBox boundingCubeEquilateral = new BoundingBox(new GeoPoint(center.x - size / 2, center.y - size / 2, center.z - size / 2),
+            BoundingCube boundingCubeEquilateral = new BoundingCube(new GeoPoint(center.x - size / 2, center.y - size / 2, center.z - size / 2),
                                                                     new GeoPoint(center.x + size / 2, center.y + size / 2, center.z + size / 2));
             double[,] mm;
             mm = projection.GetOpenGLProjection(0, clientwidth, 0, clientheight, boundingCubeEquilateral);
@@ -2109,12 +2109,12 @@ namespace CADability.Forms.NET8
             }
         }
         #endregion
-        public static Bitmap PaintToBitmap(GeoObjectList list, GeoVector viewDirection, int width, int height, BoundingBox? extent = null)
+        public static Bitmap PaintToBitmap(GeoObjectList list, GeoVector viewDirection, int width, int height, BoundingCube? extent = null)
         {
             Bitmap bmp = new Bitmap(width, height);
             System.Drawing.Graphics gr = System.Drawing.Graphics.FromImage(bmp);
             IntPtr dc = gr.GetHdc();
-            BoundingBox bc;
+            BoundingCube bc;
             if (extent.HasValue) bc = extent.Value;
             else bc = list.GetExtent();
             PaintToOpenGL paintTo3D = new PaintToOpenGL(bc.Size / Math.Max(width, height));

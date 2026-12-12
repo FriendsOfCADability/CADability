@@ -54,7 +54,7 @@ namespace CADability.Tests
         {
             return solid.Shells[0].Faces.Single(f =>
             {
-                BoundingBox box = f.GetBoundingCube();
+                BoundingCube box = f.GetBoundingCube();
                 double min = axis == 0 ? box.Xmin : box.Zmin, max = axis == 0 ? box.Xmax : box.Zmax;
                 return Math.Abs(min - 20) < 1e-9 && Math.Abs(max - 20) < 1e-9;
             });

@@ -235,8 +235,8 @@ namespace CADability.GeoObject
             ISurface surface2, BoundingRect bounds2, double precision)
         {
             double size = 0.0;
-            BoundingBox box1 = surface1.GetPatchExtent(bounds1, true);
-            BoundingBox box2 = surface2.GetPatchExtent(bounds2, true);
+            BoundingCube box1 = surface1.GetPatchExtent(bounds1, true);
+            BoundingCube box2 = surface2.GetPatchExtent(bounds2, true);
             if (!box1.IsEmpty && !box2.IsEmpty) size = Math.Min(box1.Size, box2.Size);
             return Math.Max(precision * 10.0, size * 1e-5);
         }
@@ -1041,8 +1041,8 @@ namespace CADability.GeoObject
             if (probe == null || target == null) return;
             if (probeBounds.Width <= 0.0 || probeBounds.Height <= 0.0) return;
 
-            BoundingBox probeBox = probe.GetPatchExtent(probeBounds, true);
-            BoundingBox targetBox = target.GetPatchExtent(targetBounds, true);
+            BoundingCube probeBox = probe.GetPatchExtent(probeBounds, true);
+            BoundingCube targetBox = target.GetPatchExtent(targetBounds, true);
             if (probeBox.IsEmpty || targetBox.IsEmpty) return;
             probeBox.Expand(Math.Max(precision * 10.0, (probeBox.Size + targetBox.Size) * 1e-6));
             if (!probeBox.Interferes(targetBox)) return; // far apart, nothing can touch
@@ -1477,7 +1477,7 @@ namespace CADability.GeoObject
             GeoPoint2D uv = uvStart;
             for (int iteration = 0; iteration < 30; iteration++)
             {
-                surface.DerivativeAt(uv, out GeoPoint location, out GeoVector du, out GeoVector dv);
+                surface.DerivationAt(uv, out GeoPoint location, out GeoVector du, out GeoVector dv);
                 GeoVector r = p - location;
                 double guu = du * du, guv = du * dv, gvv = dv * dv;
                 double det = guu * gvv - guv * guv;
@@ -1512,7 +1512,7 @@ namespace CADability.GeoObject
             GeoVector e1, GeoVector e2, out double l, out double m, out double n)
         {
             l = m = n = 0.0;
-            surface.Derivative2At(uv, out GeoPoint location, out GeoVector du, out GeoVector dv,
+            surface.Derivation2At(uv, out GeoPoint location, out GeoVector du, out GeoVector dv,
                 out GeoVector duu, out GeoVector dvv, out GeoVector duv);
             double scale = Math.Max(du.Length, dv.Length);
             // express e1 and e2 in the (du,dv) basis of the tangent plane

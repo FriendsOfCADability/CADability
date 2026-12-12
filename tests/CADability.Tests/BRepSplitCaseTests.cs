@@ -44,7 +44,7 @@ namespace CADability.Tests
             Shell[] result = BRepRunner.Execute(testCase);
             Assert.AreEqual(1, result.Length, "onlyInnerParts: one side of the cut");
             Assert.IsTrue(BRepRunner.AllShellsAreValid(result));
-            BoundingBox ext = result[0].GetExtent(0.0);
+            BoundingCube ext = result[0].GetExtent(0.0);
             Assert.AreEqual(5.0, ext.Zmax - ext.Zmin, 1e-6);
             // the part on the side the normals of the shell point to is kept
             Assert.AreEqual(normalUp ? 10.0 : 5.0, ext.Zmax, 1e-6);

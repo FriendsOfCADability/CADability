@@ -41,7 +41,7 @@ namespace CADability.Tests
                 if (!(face.Surface is ConicalSurface)) continue;
                 ++mantleFaces;
                 face.GetTriangulation(precision, out GeoPoint[] trianglePoint, out GeoPoint2D[] triangleUVPoint,
-                    out int[] triangleIndex, out BoundingBox triangleExtent);
+                    out int[] triangleIndex, out BoundingCube triangleExtent);
                 int triangleCount = triangleIndex.Length / 3;
                 double area = 0.0;
                 for (int i = 0; i < triangleIndex.Length; i += 3)

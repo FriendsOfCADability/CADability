@@ -307,7 +307,7 @@ namespace CADability.GeoObject
 
             GeoVector du, dv, duu, dvv, duv;
             GeoPoint loc;
-            baseSurface.Derivative2At(uv, out loc, out du, out dv, out duu, out dvv, out duv);
+            baseSurface.Derivation2At(uv, out loc, out du, out dv, out duu, out dvv, out duv);
             GeoVector crop;
             crop = (dv ^ (du ^ dv));
             return -0.5 * offset * (duu * crop + (du * (dv ^ ((duu ^ dv) + (du ^ duv)))) + (du * (duv ^ (du ^ dv)))) / System.Math.Pow((du * crop), 1.5) * (du ^ dv) + offset * ((duu ^ dv) + (du ^ duv)) / System.Math.Pow((du * crop), 0.5) + du;
@@ -329,7 +329,7 @@ namespace CADability.GeoObject
              */
             GeoVector du, dv, duu, dvv, duv;
             GeoPoint loc;
-            baseSurface.Derivative2At(uv, out loc, out du, out dv, out duu, out dvv, out duv);
+            baseSurface.Derivation2At(uv, out loc, out du, out dv, out duu, out dvv, out duv);
             GeoVector crop = dv ^ (du ^ dv);
             return (-0.5 * offset * ((duv * crop) + (du * (dvv ^ (du ^ dv))) + (du * (dv ^ ((duv ^ dv) + (du ^ dvv))))) / System.Math.Pow(du * crop, 1.5) * (du ^ dv)) + (offset / System.Math.Pow(du * crop, 0.5) * ((duv ^ dv) + (du ^ dvv))) + dv;
         }

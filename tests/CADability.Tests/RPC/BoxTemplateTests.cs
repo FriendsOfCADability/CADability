@@ -62,7 +62,7 @@ namespace CADability.Tests
             double expected = box.H * outer - (box.H - box.t) * inner;
             Assert.AreEqual(expected, solid.Volume(1e-4), 1e-6 * expected, $"volume of {box}");
 
-            BoundingBox ext = solid.GetExtent(0.0);
+            BoundingCube ext = solid.GetExtent(0.0);
             Assert.AreEqual(-box.L / 2, ext.Xmin, 1e-6, "length");
             Assert.AreEqual(box.L / 2, ext.Xmax, 1e-6, "length");
             Assert.AreEqual(-box.B / 2, ext.Ymin, 1e-6, "width");
@@ -129,7 +129,7 @@ namespace CADability.Tests
                 + 4 * cornerArea * (box.H - b.bossInset - box.t) - 4 * Math.PI * rh * rh * b.holeDepth;
             Assert.AreEqual(expected, solid.Volume(1e-4), 1e-6 * expected, $"volume of {b}");
 
-            BoundingBox ext = solid.GetExtent(0.0);
+            BoundingCube ext = solid.GetExtent(0.0);
             Assert.AreEqual(box.L, ext.Xmax - ext.Xmin, 1e-6, "length");
             Assert.AreEqual(box.H, ext.Zmax - ext.Zmin, 1e-6, "height");
 
@@ -214,7 +214,7 @@ namespace CADability.Tests
             double expected = ExpectedLidVolume(lid);
             Assert.AreEqual(expected, solid.Volume(1e-4), 1e-6 * expected, $"volume of {lid}");
 
-            BoundingBox ext = solid.GetExtent(0.0);
+            BoundingCube ext = solid.GetExtent(0.0);
             double reach = Math.Max(skirt ? lid.skirtDepth : 0, rim ? lid.rimHeight : 0);
             Assert.AreEqual(box.H + lid.d, ext.Zmax, 1e-6, "the plate lies on the rim");
             Assert.AreEqual(box.H - reach, ext.Zmin, 1e-6, "skirt or inner rim reach down");

@@ -9,7 +9,7 @@ namespace CADability.Tests
     /// The v parameter runs from curveStartParameter to curveEndParameter, while the 2d profile is evaluated at the
     /// normalized position, so VDirection needs the factor 1 / (curveEndParameter - curveStartParameter). It was
     /// commented out in 2017, which went unnoticed because all helical surfaces made by CADability itself use the
-    /// v range 0 to 1. Derivative2At returned a duu that was neither scaled with the radius nor placed by
+    /// v range 0 to 1. Derivation2At returned a duu that was neither scaled with the radius nor placed by
     /// toSurface, and duv was always the null vector.
     /// </summary>
     [TestClass]
@@ -86,8 +86,8 @@ namespace CADability.Tests
         }
 
         /// <summary>
-        /// Compares UDirection, VDirection and DerivativeAt with central differences of PointAt, and Derivative2At
-        /// with central differences of DerivativeAt.
+        /// Compares UDirection, VDirection and DerivationAt with central differences of PointAt, and Derivation2At
+        /// with central differences of DerivationAt.
         /// </summary>
         private static void CheckDerivatives(string what, ISurface surface, double vStart, double vEnd)
         {
@@ -99,24 +99,24 @@ namespace CADability.Tests
                 string at = $"{what} at {uv}";
                 AssertClose(fdu, surface.UDirection(uv), 1e-7, $"UDirection, {at}");
                 AssertClose(fdv, surface.VDirection(uv), 1e-7, $"VDirection, {at}");
-                surface.DerivativeAt(uv, out GeoPoint location, out GeoVector du, out GeoVector dv);
-                Assert.IsTrue((location | surface.PointAt(uv)) < 1e-10, $"DerivativeAt location, {at}");
-                AssertClose(fdu, du, 1e-7, $"DerivativeAt du, {at}");
-                AssertClose(fdv, dv, 1e-7, $"DerivativeAt dv, {at}");
+                surface.DerivationAt(uv, out GeoPoint location, out GeoVector du, out GeoVector dv);
+                Assert.IsTrue((location | surface.PointAt(uv)) < 1e-10, $"DerivationAt location, {at}");
+                AssertClose(fdu, du, 1e-7, $"DerivationAt du, {at}");
+                AssertClose(fdv, dv, 1e-7, $"DerivationAt dv, {at}");
 
-                surface.Derivative2At(uv, out GeoPoint location2, out GeoVector du2, out GeoVector dv2,
+                surface.Derivation2At(uv, out GeoPoint location2, out GeoVector du2, out GeoVector dv2,
                     out GeoVector duu, out GeoVector dvv, out GeoVector duv);
-                Assert.IsTrue((location2 | surface.PointAt(uv)) < 1e-9, $"Derivative2At location, {at}");
-                AssertClose(fdu, du2, 1e-7, $"Derivative2At du, {at}");
-                AssertClose(fdv, dv2, 1e-7, $"Derivative2At dv, {at}");
-                surface.DerivativeAt(new GeoPoint2D(uv.x + hu, uv.y), out _, out GeoVector duP, out GeoVector dvuP);
-                surface.DerivativeAt(new GeoPoint2D(uv.x - hu, uv.y), out _, out GeoVector duM, out GeoVector dvuM);
-                surface.DerivativeAt(new GeoPoint2D(uv.x, uv.y + hv), out _, out _, out GeoVector dvP);
-                surface.DerivativeAt(new GeoPoint2D(uv.x, uv.y - hv), out _, out _, out GeoVector dvM);
-                AssertClose((1.0 / (2 * hu)) * (duP - duM), duu, 1e-6, $"Derivative2At duu, {at}");
+                Assert.IsTrue((location2 | surface.PointAt(uv)) < 1e-9, $"Derivation2At location, {at}");
+                AssertClose(fdu, du2, 1e-7, $"Derivation2At du, {at}");
+                AssertClose(fdv, dv2, 1e-7, $"Derivation2At dv, {at}");
+                surface.DerivationAt(new GeoPoint2D(uv.x + hu, uv.y), out _, out GeoVector duP, out GeoVector dvuP);
+                surface.DerivationAt(new GeoPoint2D(uv.x - hu, uv.y), out _, out GeoVector duM, out GeoVector dvuM);
+                surface.DerivationAt(new GeoPoint2D(uv.x, uv.y + hv), out _, out _, out GeoVector dvP);
+                surface.DerivationAt(new GeoPoint2D(uv.x, uv.y - hv), out _, out _, out GeoVector dvM);
+                AssertClose((1.0 / (2 * hu)) * (duP - duM), duu, 1e-6, $"Derivation2At duu, {at}");
                 if (dvv.Length > 1e-8 || ((dvP - dvM).Length > 1e-8 * hv)) // a line has no second v derivative
-                    AssertClose((1.0 / (2 * hv)) * (dvP - dvM), dvv, 1e-5, $"Derivative2At dvv, {at}");
-                AssertClose((1.0 / (2 * hu)) * (dvuP - dvuM), duv, 1e-6, $"Derivative2At duv, {at}");
+                    AssertClose((1.0 / (2 * hv)) * (dvP - dvM), dvv, 1e-5, $"Derivation2At dvv, {at}");
+                AssertClose((1.0 / (2 * hu)) * (dvuP - dvuM), duv, 1e-6, $"Derivation2At duv, {at}");
             }
         }
 
@@ -160,9 +160,9 @@ namespace CADability.Tests
                 GeoPoint2D uv = new GeoPoint2D(u, 2.0);
                 GeoVector expected = (Pitch / (2.0 * Math.PI)) * AxisDirection.Normalized;
                 AssertClose(expected, surface.UDirection(uv), 1e-12, $"UDirection on the axis at u = {u}");
-                surface.Derivative2At(uv, out _, out GeoVector du, out _, out GeoVector duu, out _, out _);
-                AssertClose(expected, du, 1e-12, $"Derivative2At du on the axis at u = {u}");
-                Assert.IsTrue(duu.Length < 1e-12, $"Derivative2At duu on the axis at u = {u}: {duu}");
+                surface.Derivation2At(uv, out _, out GeoVector du, out _, out GeoVector duu, out _, out _);
+                AssertClose(expected, du, 1e-12, $"Derivation2At du on the axis at u = {u}");
+                Assert.IsTrue(duu.Length < 1e-12, $"Derivation2At duu on the axis at u = {u}: {duu}");
             }
         }
     }

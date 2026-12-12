@@ -407,7 +407,7 @@ namespace CADability.GeoObject
 				GeoPoint lastEndPoint = BeginWith.EndPoint;
 				do
 				{
-					BoundingBox ext = new BoundingBox(lastEndPoint);
+					BoundingCube ext = new BoundingCube(lastEndPoint);
 					IGeoObject[] list = model.octTree.GetObjectsFromBox(ext);
 					ICurve found = null;
 					for (int i = 0; i < list.Length; ++i)
@@ -449,7 +449,7 @@ namespace CADability.GeoObject
 				lastEndPoint = BeginWith.StartPoint;
 				do
 				{
-					BoundingBox ext = new BoundingBox(lastEndPoint);
+					BoundingCube ext = new BoundingCube(lastEndPoint);
 					IGeoObject[] list = model.octTree.GetObjectsFromBox(ext);
 					ICurve found = null;
 					for (int i = 0; i < list.Length; ++i)
@@ -501,7 +501,7 @@ namespace CADability.GeoObject
 		}
 		//public static Path[] CreateFromCurves(ICurve[] curves)
 		//{
-		//    BoundingBox bc = BoundingBox.EmptyBoundingCube;
+		//    BoundingCube bc = BoundingCube.EmptyBoundingCube;
 		//    for (int i = 0; i < curves.Length; i++)
 		//    {
 		//        bc.MinMax(curves[i].GetExtent());
@@ -1304,9 +1304,9 @@ namespace CADability.GeoObject
 		/// Overrides <see cref="CADability.GeoObject.IGeoObjectImpl.GetBoundingCube ()"/>
 		/// </summary>
 		/// <returns></returns>
-		public override BoundingBox GetBoundingCube()
+		public override BoundingCube GetBoundingCube()
 		{
-			BoundingBox res = BoundingBox.EmptyBoundingBox;
+			BoundingCube res = BoundingCube.EmptyBoundingCube;
 			for (int i = 0; i < subCurves.Length; ++i)
 			{
 				res.MinMax((subCurves[i] as IGeoObject).GetBoundingCube());
@@ -1390,17 +1390,17 @@ namespace CADability.GeoObject
 		/// </summary>
 		/// <param name="precision"></param>
 		/// <returns></returns>
-		public override BoundingBox GetExtent(double precision)
+		public override BoundingCube GetExtent(double precision)
 		{
 			return GetBoundingCube();
 		}
 		/// <summary>
-		/// Overrides <see cref="CADability.GeoObject.IGeoObjectImpl.HitTest (ref BoundingBox, double)"/>
+		/// Overrides <see cref="CADability.GeoObject.IGeoObjectImpl.HitTest (ref BoundingCube, double)"/>
 		/// </summary>
 		/// <param name="cube"></param>
 		/// <param name="precision"></param>
 		/// <returns></returns>
-		public override bool HitTest(ref BoundingBox cube, double precision)
+		public override bool HitTest(ref BoundingCube cube, double precision)
 		{
 			for (int i = 0; i < subCurves.Length; ++i)
 			{
@@ -2154,7 +2154,7 @@ namespace CADability.GeoObject
 			return position * Length;
 		}
 
-		BoundingBox ICurve.GetExtent()
+		BoundingCube ICurve.GetExtent()
 		{
 			return GetExtent(0.0);
 		}
@@ -2162,7 +2162,7 @@ namespace CADability.GeoObject
 		{
 			return false;
 		}
-		bool ICurve.HitTest(BoundingBox cube)
+		bool ICurve.HitTest(BoundingCube cube)
 		{
 			return HitTest(ref cube, 0.0);
 		}
@@ -2554,11 +2554,11 @@ namespace CADability.GeoObject
 		}
 		#region IOctTreeInsertable Members
 
-		BoundingBox IOctTreeInsertable.GetExtent(double precision)
+		BoundingCube IOctTreeInsertable.GetExtent(double precision)
 		{
 			if (infinite)
 			{
-				return BoundingBox.InfiniteBoundingBox;
+				return BoundingCube.InfiniteBoundingBox;
 			}
 			else
 			{
@@ -2566,7 +2566,7 @@ namespace CADability.GeoObject
 			}
 		}
 
-		bool IOctTreeInsertable.HitTest(ref BoundingBox cube, double precision)
+		bool IOctTreeInsertable.HitTest(ref BoundingCube cube, double precision)
 		{
 			for (int i = 0; i < subCurves.Length; ++i)
 			{

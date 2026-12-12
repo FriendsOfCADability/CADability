@@ -45,7 +45,7 @@ namespace CADability.Tests
         {
             return solid.Shells[0].Faces.Single(f =>
             {
-                BoundingBox b = f.GetBoundingCube();
+                BoundingCube b = f.GetBoundingCube();
                 (double min, double max) = axis switch { 0 => (b.Xmin, b.Xmax), 1 => (b.Ymin, b.Ymax), _ => (b.Zmin, b.Zmax) };
                 return f.Surface is PlaneSurface && Math.Abs(min - value) < 1e-9 && Math.Abs(max - value) < 1e-9;
             });
@@ -70,7 +70,7 @@ namespace CADability.Tests
                 reversed.ReverseOrientation();
                 faces.Add(reversed);
             }
-            BoundingBox ext = BoundingBox.EmptyBoundingBox;
+            BoundingCube ext = BoundingCube.EmptyBoundingCube;
             ext.MinMax(faces);
             Shell.ConnectFaces(faces.ToArray(), Math.Max(Precision.eps, ext.Size * 1e-6));
             Shell feature = Shell.FromFaces(faces.ToArray());

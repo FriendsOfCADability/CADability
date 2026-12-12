@@ -107,7 +107,7 @@ namespace CADability.Tests
                 if (normal * radial < 0) normal = -normal;
                 AssertWallAlong(solid, new GeoPoint(p1, p2), wall * normal, a.t, "transition" + at);
             }
-            BoundingBox ext = solid.GetExtent(0.0);
+            BoundingCube ext = solid.GetExtent(0.0);
             Assert.AreEqual(-a.L1, ext.Zmin, 1e-6, "open end of the first stub");
             Assert.AreEqual(a.Lt + a.L2, ext.Zmax, 1e-6, "open end of the second stub");
         }

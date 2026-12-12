@@ -201,7 +201,7 @@ public static class CurveOps
             foreach (ICurve2D c in items.Cast<ICurve2D>()) br.MinMax(c.GetExtent());
             return br;
         }
-        BoundingBox ext = BoundingBox.EmptyBoundingBox;
+        BoundingCube ext = BoundingCube.EmptyBoundingCube;
         foreach (object o in items)
         {   // solids, faces and other geometric objects too, e.g. to tell the parts of a split apart
             if (o is IGeoObject go) ext.MinMax(go.GetExtent(0.0));
@@ -1170,7 +1170,7 @@ public static class Evaluator
                             if (bs.Equals("bounds"))
                             {
                                 BoundingRect br = BoundingRect.EmptyBoundingRect;
-                                BoundingBox bc = BoundingBox.EmptyBoundingBox;
+                                BoundingCube bc = BoundingCube.EmptyBoundingCube;
                                 foreach (object obj in seqa)
                                 {
                                     if (obj is CompoundShape cs) br.MinMax(cs.GetExtent());

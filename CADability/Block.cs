@@ -128,9 +128,9 @@ namespace CADability.GeoObject
         /// Overrides <see cref="CADability.GeoObject.IGeoObjectImpl.GetBoundingCube ()"/>
         /// </summary>
         /// <returns></returns>
-        public override BoundingBox GetBoundingCube()
+        public override BoundingCube GetBoundingCube()
         {
-            BoundingBox res = BoundingBox.EmptyBoundingBox;
+            BoundingCube res = BoundingCube.EmptyBoundingCube;
             // lock (this)
             {
                 for (int i = 0; i < containedObjects.Count; ++i)
@@ -591,17 +591,17 @@ namespace CADability.GeoObject
         /// </summary>
         /// <param name="precision"></param>
         /// <returns></returns>
-        public override BoundingBox GetExtent(double precision)
+        public override BoundingCube GetExtent(double precision)
         {
             return GetBoundingCube();
         }
         /// <summary>
-        /// Overrides <see cref="CADability.GeoObject.IGeoObjectImpl.HitTest (ref BoundingBox, double)"/>
+        /// Overrides <see cref="CADability.GeoObject.IGeoObjectImpl.HitTest (ref BoundingCube, double)"/>
         /// </summary>
         /// <param name="cube"></param>
         /// <param name="precision"></param>
         /// <returns></returns>
-        public override bool HitTest(ref BoundingBox cube, double precision)
+        public override bool HitTest(ref BoundingCube cube, double precision)
         {
             // lock (this)
             {

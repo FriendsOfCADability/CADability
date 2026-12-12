@@ -563,7 +563,7 @@ namespace ShapeIt
         // JSON helpers
         // -------------------------
 
-        private BoundingBox ReadBoundingBox(JsonElement pointEl)
+        private BoundingCube ReadBoundingBox(JsonElement pointEl)
         {
             double xmin = RequireDouble(pointEl, "xmin");
             double ymin = RequireDouble(pointEl, "ymin");
@@ -571,7 +571,7 @@ namespace ShapeIt
             double xmax = RequireDouble(pointEl, "xmax");
             double ymax = RequireDouble(pointEl, "ymax");
             double zmax = RequireDouble(pointEl, "zmax");
-            return new BoundingBox(xmin, xmax, ymin, ymax, zmin, zmax);
+            return new BoundingCube(xmin, xmax, ymin, ymax, zmin, zmax);
         }
 
         private static void AssertIsObject(JsonElement root)
@@ -1095,7 +1095,7 @@ namespace ShapeIt
             }
         }
 
-        private BoundingBox RequireBoundingBox(JsonElement obj, string? prop)
+        private BoundingCube RequireBoundingBox(JsonElement obj, string? prop)
         {
             JsonElement el;
             if (string.IsNullOrEmpty(prop)) el = obj; // the element is already resolved
@@ -1106,7 +1106,7 @@ namespace ShapeIt
                 if (pname.ValueKind == JsonValueKind.String)
                 {
                     string? name = pname.GetString();
-                    if (name != null && namedItems.TryGetValue(name, out object? o) && o is BoundingBox res) return res;
+                    if (name != null && namedItems.TryGetValue(name, out object? o) && o is BoundingCube res) return res;
                 }
             }
             else if (el.TryGetProperty("xmin", out _) && el.TryGetProperty("ymin", out _) && el.TryGetProperty("zmin", out _)
@@ -1499,7 +1499,7 @@ namespace ShapeIt
                     T? extremeObject = null;
                     foreach (T toTest in fromsT)
                     {
-                        BoundingBox bb = BoundingBox.EmptyBoundingBox;
+                        BoundingCube bb = BoundingCube.EmptyBoundingCube;
                         if (toTest is Face face) bb = face.GetBoundingCube();
                         if (toTest is Solid sld) bb = sld.GetBoundingCube();
                         if (toTest is Edge edge && edge.Curve3D is IGeoObject go) bb = go.GetBoundingCube();
@@ -1675,7 +1675,7 @@ namespace ShapeIt
                         if (filter.TryGetProperty("closeTo", out je))
                         {
                             GeoPoint p = RequirePoint3D(je, null);
-                            BoundingBox pbox = new BoundingBox(p, Precision.eps);
+                            BoundingCube pbox = new BoundingCube(p, Precision.eps);
                             if (toTest is Face face && Math.Abs(face.Distance(p)) > Precision.eps) continue;
                             if (toTest is Solid solid && !solid.HitTest(ref pbox, Precision.eps) && !solid.Shell.Contains(p)) continue;
                             if (toTest is Edge edge && edge.Curve3D is IGeoObject go && !go.HitTest(ref pbox, Precision.eps)) continue;
@@ -1683,7 +1683,7 @@ namespace ShapeIt
                         if (filter.TryGetProperty("inside", out je))
                         {
                             if (je.ValueKind != JsonValueKind.Object) throw new JsonRpcException(-32602, "Invalid params: 'inside' must be an object");
-                            BoundingBox bbox = RequireBoundingBox(je, null);
+                            BoundingCube bbox = RequireBoundingBox(je, null);
                             if (toTest is Face face && !bbox.Contains(face.GetExtent(0.0))) continue;
                             if (toTest is Solid sld && !bbox.Contains(sld.GetExtent(0.0))) continue;
                             if (toTest is Edge edge && edge.Curve3D is IGeoObject go && !bbox.Contains(go.GetExtent(0.0))) continue;
@@ -1691,7 +1691,7 @@ namespace ShapeIt
                         if (filter.TryGetProperty("touchedBy", out je))
                         {
                             if (je.ValueKind != JsonValueKind.Object) throw new JsonRpcException(-32602, "Invalid params: 'touchedBy' must be an object");
-                            BoundingBox bbox = RequireBoundingBox(je, null);
+                            BoundingCube bbox = RequireBoundingBox(je, null);
                             if (toTest is Face face && !face.HitTest(ref bbox, 0.0)) continue;
                             if (toTest is Solid sld && !sld.HitTest(ref bbox, 0.0)) continue;
                             if (toTest is Edge edge && edge.Curve3D is IGeoObject go && !go.HitTest(ref bbox, 0.0)) continue;
@@ -1709,7 +1709,7 @@ namespace ShapeIt
                             double maxValue = GetOptionalDouble(je, "maxValue", double.MaxValue);
                             if (minValue != double.MinValue) minValue -= Precision.eps;
                             if (maxValue != double.MaxValue) maxValue += Precision.eps;
-                            BoundingBox bb = BoundingBox.EmptyBoundingBox;
+                            BoundingCube bb = BoundingCube.EmptyBoundingCube;
                             if (toTest is Face face) bb = face.GetBoundingCube();
                             if (toTest is Solid sld) bb = sld.GetBoundingCube();
                             if (toTest is Edge edge && edge.Curve3D is IGeoObject go) bb = go.GetBoundingCube();
@@ -2043,7 +2043,7 @@ namespace ShapeIt
                 }
             }
             public int EdgeCount => face.AllEdges.Length;
-            public BoundingBox bounds => face.GetExtent(0.0);
+            public BoundingCube bounds => face.GetExtent(0.0);
             public GeoPoint[] Vertices => [.. face.Vertices.Select(v => v.Position)];
         }
 
@@ -2082,7 +2082,7 @@ namespace ShapeIt
             public GeoVector directionAt(double u) => edge.Curve3D.DirectionAt(u);
             public GeoVector startDirection => edge.Curve3D.StartDirection;
             public GeoVector endDirection => edge.Curve3D.EndDirection;
-            public BoundingBox bounds => edge.Curve3D.GetExtent();
+            public BoundingCube bounds => edge.Curve3D.GetExtent();
         }
 
         private class SolidWrapperForEvaluator
@@ -2096,7 +2096,7 @@ namespace ShapeIt
             }
 
             public double Volume => solid.Shell.Volume(bounds.Size * inspectPrecision); // reduced from 1e-5 to 1e-4 for performance reasons
-            public BoundingBox bounds => solid.GetExtent(0.0);
+            public BoundingCube bounds => solid.GetExtent(0.0);
             // positions of the topological vertices of all shells
             public GeoPoint[] Vertices => [.. solid.Shells.SelectMany(sh => sh.Vertices).Select(v => v.Position)];
         }
@@ -5732,7 +5732,7 @@ namespace ShapeIt
             GeoVector v => new JsonObject { ["x"] = v.x, ["y"] = v.y, ["z"] = v.z },
             GeoPoint2D p2 => new JsonObject { ["x"] = p2.x, ["y"] = p2.y },
             GeoVector2D v2 => new JsonObject { ["x"] = v2.x, ["y"] = v2.y },
-            BoundingBox bb => BoundingBoxToJson(bb),
+            BoundingCube bb => BoundingBoxToJson(bb),
             BoundingRect br => BoundingRectToJson(br),
             Vertex vtx => EvalResultToJson(vtx.Position),
             // lists (e.g. Shell.Vertices) become arrays; string was handled above
@@ -5777,7 +5777,7 @@ namespace ShapeIt
 
             var objects = new JsonArray();
             var geoObjs = new List<(IGeoObject obj, Color color)>();
-            var sceneBB = BoundingBox.EmptyBoundingBox;
+            var sceneBB = BoundingCube.EmptyBoundingCube;
             int colorIdx = 0;
 
             foreach (string name in names)
@@ -5801,7 +5801,7 @@ namespace ShapeIt
                 foreach (var (go, col) in itemGeos.Select(g => (g, color)))
                     geoObjs.Add((go, col));
 
-                var itemBB = BoundingBox.EmptyBoundingBox;
+                var itemBB = BoundingCube.EmptyBoundingCube;
                 foreach (var (go, _) in geoObjs.TakeLast(itemGeos.Count))
                     itemBB.MinMax(go.GetBoundingCube());
                 if (BoundingBoxToJson(itemBB) is JsonObject bbJson)
@@ -6016,12 +6016,12 @@ namespace ShapeIt
                 case List<Edge> el:
                     s["count"] = el.Count;
                     SetBoundingBox(s, CombineBoundingBoxes(el, x =>
-                        x.Curve3D is IGeoObject go ? go.GetBoundingCube() : BoundingBox.EmptyBoundingBox));
+                        x.Curve3D is IGeoObject go ? go.GetBoundingCube() : BoundingCube.EmptyBoundingCube));
                     break;
                 case List<ICurve> cl:
                     s["count"] = cl.Count;
                     SetBoundingBox(s, CombineBoundingBoxes(cl, x =>
-                        x is IGeoObject go ? go.GetBoundingCube() : BoundingBox.EmptyBoundingBox));
+                        x is IGeoObject go ? go.GetBoundingCube() : BoundingCube.EmptyBoundingCube));
                     break;
                 case List<ICurve2D> cl2:
                     s["count"] = cl2.Count;
@@ -6034,7 +6034,7 @@ namespace ShapeIt
                     break;
                 case List<GeoPoint> pl:
                     s["count"] = pl.Count;
-                    BoundingBox pointsBox = BoundingBox.EmptyBoundingBox;
+                    BoundingCube pointsBox = BoundingCube.EmptyBoundingCube;
                     foreach (GeoPoint p in pl) pointsBox.MinMax(p);
                     SetBoundingBox(s, pointsBox);
                     break;
@@ -6052,7 +6052,7 @@ namespace ShapeIt
         /// Adds the "boundingBox" property, but only for a non-empty box. An empty list of objects has
         /// no extent; "count": 0 alone says so, and a box property would have to carry infinities.
         /// </summary>
-        private static void SetBoundingBox(JsonObject target, BoundingBox bb)
+        private static void SetBoundingBox(JsonObject target, BoundingCube bb)
         {
             if (BoundingBoxToJson(bb) is JsonObject json) target["boundingBox"] = json;
         }
@@ -6069,7 +6069,7 @@ namespace ShapeIt
         /// Serializing it would either throw or (with AllowNamedFloatingPointLiterals) hand the
         /// client an "Infinity" it has to interpret. Callers omit the property instead.
         /// </summary>
-        private static JsonObject? BoundingBoxToJson(BoundingBox bb) => bb.IsEmpty ? null : new JsonObject
+        private static JsonObject? BoundingBoxToJson(BoundingCube bb) => bb.IsEmpty ? null : new JsonObject
         {
             ["minX"] = bb.Xmin,
             ["minY"] = bb.Ymin,
@@ -6093,9 +6093,9 @@ namespace ShapeIt
             ["height"] = r.Height
         };
 
-        private static BoundingBox CombineBoundingBoxes<T>(IEnumerable<T> items, Func<T, BoundingBox> getBB)
+        private static BoundingCube CombineBoundingBoxes<T>(IEnumerable<T> items, Func<T, BoundingCube> getBB)
         {
-            var bb = BoundingBox.EmptyBoundingBox;
+            var bb = BoundingCube.EmptyBoundingCube;
             foreach (var item in items)
                 bb.MinMax(getBB(item));
             return bb;

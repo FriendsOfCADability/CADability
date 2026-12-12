@@ -78,7 +78,7 @@ namespace CADability.Actions
                 {
                     Face fc = TheGeoObjects[i] as Face;
                     // man könnte hier den Tangentialpunkt bestimmen, vorläufig nur mit Ebenen Flächen
-                    //BoundingBox bc = fc.GetBoundingCube();
+                    //BoundingCube bc = fc.GetBoundingCube();
                     //bc.GetCenter();
                     //Edge e = new Edge(null,
                     //fc.Intersect(

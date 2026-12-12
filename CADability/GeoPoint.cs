@@ -1132,7 +1132,7 @@ namespace CADability
         {
         }
 
-        public Line Clip(BoundingBox ext)
+        public Line Clip(BoundingCube ext)
         {
             Line res = Line.Construct();
             if (ext.ClipAxis(this, out GeoPoint startPoint, out GeoPoint endPoint))

@@ -697,9 +697,9 @@ namespace CADability.GeoObject
         /// Overrides <see cref="CADability.GeoObject.IGeoObjectImpl.GetBoundingCube ()"/>
         /// </summary>
         /// <returns></returns>
-        public override BoundingBox GetBoundingCube()
+        public override BoundingCube GetBoundingCube()
         {
-            BoundingBox res = BoundingBox.EmptyBoundingBox;
+            BoundingCube res = BoundingCube.EmptyBoundingCube;
             if (vertex != null)
             {
                 for (int i = 0; i < vertex.Length; ++i)
@@ -841,17 +841,17 @@ namespace CADability.GeoObject
         /// </summary>
         /// <param name="precision"></param>
         /// <returns></returns>
-        public override BoundingBox GetExtent(double precision)
+        public override BoundingCube GetExtent(double precision)
         {
             return GetBoundingCube();
         }
         /// <summary>
-        /// Overrides <see cref="CADability.GeoObject.IGeoObjectImpl.HitTest (ref BoundingBox, double)"/>
+        /// Overrides <see cref="CADability.GeoObject.IGeoObjectImpl.HitTest (ref BoundingCube, double)"/>
         /// </summary>
         /// <param name="cube"></param>
         /// <param name="precision"></param>
         /// <returns></returns>
-        public override bool HitTest(ref BoundingBox cube, double precision)
+        public override bool HitTest(ref BoundingCube cube, double precision)
         {
             for (int i = 0; i < vertex.Length - 1; ++i)
             {
@@ -889,7 +889,7 @@ namespace CADability.GeoObject
             {
                 for (int i = 0; i < vertex.Length; ++i)
                 {
-                    if (!BoundingBox.UnitBoundingCube.Contains(area.ToUnitBox * vertex[i])) return false;
+                    if (!BoundingCube.UnitBoundingCube.Contains(area.ToUnitBox * vertex[i])) return false;
                 }
                 return true;
             }
@@ -900,10 +900,10 @@ namespace CADability.GeoObject
                 for (int i = 1; i < vertex.Length; ++i)
                 {
                     GeoPoint thisPoint = area.ToUnitBox * vertex[i];
-                    if (BoundingBox.UnitBoundingCube.Interferes(ref lastPoint, ref thisPoint)) return true;
+                    if (BoundingCube.UnitBoundingCube.Interferes(ref lastPoint, ref thisPoint)) return true;
                     lastPoint = thisPoint;
                 }
-                if (closed && BoundingBox.UnitBoundingCube.Interferes(ref lastPoint, ref firstPoint)) return true;
+                if (closed && BoundingCube.UnitBoundingCube.Interferes(ref lastPoint, ref firstPoint)) return true;
                 return false;
             }
         }
@@ -1630,11 +1630,11 @@ namespace CADability.GeoObject
         {
             return false;
         }
-        BoundingBox ICurve.GetExtent()
+        BoundingCube ICurve.GetExtent()
         {
             return GetExtent(0.0);
         }
-        bool ICurve.HitTest(BoundingBox cube)
+        bool ICurve.HitTest(BoundingCube cube)
         {
             return HitTest(ref cube, 0.0);
         }
@@ -1865,12 +1865,12 @@ namespace CADability.GeoObject
 
         #region IOctTreeInsertable Members
 
-        BoundingBox IOctTreeInsertable.GetExtent(double precision)
+        BoundingCube IOctTreeInsertable.GetExtent(double precision)
         {
-            return BoundingBox.InfiniteBoundingBox; // stimmt nicht unbedingt
+            return BoundingCube.InfiniteBoundingBox; // stimmt nicht unbedingt
         }
 
-        bool IOctTreeInsertable.HitTest(ref BoundingBox cube, double precision)
+        bool IOctTreeInsertable.HitTest(ref BoundingCube cube, double precision)
         {
             for (int i = 1; i < vertex.Length - 3; ++i)
             {

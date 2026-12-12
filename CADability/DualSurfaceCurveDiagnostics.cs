@@ -448,7 +448,7 @@ namespace CADability
 
         private static double Tolerance3d(InterpolatedDualSurfaceCurve.SurfacePoint[] basePoints)
         {
-            BoundingBox ext = BoundingBox.EmptyBoundingBox;
+            BoundingCube ext = BoundingCube.EmptyBoundingCube;
             for (int i = 0; i < basePoints.Length; i++) ext.MinMax(basePoints[i].p3d);
             return Math.Max(100 * Precision.eps, 1e-6 * ext.Size);
         }

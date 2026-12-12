@@ -192,7 +192,7 @@ namespace CADability
         private static double EvaluateCurveAndSurface(ISurface surface, ICurve curve, ReadOnlySpan<double> x, Span<double> r, Span<double> jac,
             out GeoPoint s, out GeoPoint c)
         {
-            surface.DerivativeAt(new GeoPoint2D(x[0], x[1]), out s, out GeoVector su, out GeoVector sv);
+            surface.DerivationAt(new GeoPoint2D(x[0], x[1]), out s, out GeoVector su, out GeoVector sv);
             GeoVector ct = CurveDerivative(curve, x[2], out c);
             r[0] = s.x - c.x;
             r[1] = s.y - c.y;
@@ -249,8 +249,8 @@ namespace CADability
             }
             public double Evaluate(ReadOnlySpan<double> x, Span<double> f, Span<double> jac)
             {
-                surface1.DerivativeAt(new GeoPoint2D(x[0], x[1]), out GeoPoint p1, out GeoVector du1, out GeoVector dv1);
-                surface2.DerivativeAt(new GeoPoint2D(x[2], x[3]), out GeoPoint p2, out GeoVector du2, out GeoVector dv2);
+                surface1.DerivationAt(new GeoPoint2D(x[0], x[1]), out GeoPoint p1, out GeoVector du1, out GeoVector dv1);
+                surface2.DerivationAt(new GeoPoint2D(x[2], x[3]), out GeoPoint p2, out GeoVector du2, out GeoVector dv2);
                 GeoVector n = normal;
                 // S1 - S2 = 0 and the middle of both points in the plane
                 f[0] = p1.x - p2.x;
@@ -276,9 +276,9 @@ namespace CADability
             }
             public double Evaluate(ReadOnlySpan<double> x, Span<double> f, Span<double> jac)
             {
-                surface1.DerivativeAt(new GeoPoint2D(x[0], x[1]), out GeoPoint p1, out GeoVector du1, out GeoVector dv1);
-                surface2.DerivativeAt(new GeoPoint2D(x[2], x[3]), out GeoPoint p2, out GeoVector du2, out GeoVector dv2);
-                surface3.DerivativeAt(new GeoPoint2D(x[4], x[5]), out GeoPoint p3, out GeoVector du3, out GeoVector dv3);
+                surface1.DerivationAt(new GeoPoint2D(x[0], x[1]), out GeoPoint p1, out GeoVector du1, out GeoVector dv1);
+                surface2.DerivationAt(new GeoPoint2D(x[2], x[3]), out GeoPoint p2, out GeoVector du2, out GeoVector dv2);
+                surface3.DerivationAt(new GeoPoint2D(x[4], x[5]), out GeoPoint p3, out GeoVector du3, out GeoVector dv3);
                 // S1 - S2 = 0 and S2 - S3 = 0
                 f[0] = p1.x - p2.x;
                 f[1] = p1.y - p2.y;

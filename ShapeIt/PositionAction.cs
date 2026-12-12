@@ -98,7 +98,7 @@ namespace ShapeIt
             Dictionary<Vertex, Vertex> clonedVertices = new Dictionary<Vertex, Vertex>();
             List<Face> faces = featureFaces.Select(f => f.Clone(clonedEdges, clonedVertices)).ToList();
             faces.AddRange(connection.Select(f => f.Clone() as Face));
-            BoundingBox ext = BoundingBox.EmptyBoundingBox;
+            BoundingCube ext = BoundingCube.EmptyBoundingCube;
             foreach (Face face in faces) ext.MinMax(face.GetExtent(0.0));
             Shell.ConnectFaces(faces.ToArray(), Math.Max(Precision.eps, ext.Size * 1e-6));
             Shell feature = Shell.FromFaces(faces.ToArray());

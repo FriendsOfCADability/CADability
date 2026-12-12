@@ -118,7 +118,7 @@ namespace CADability.Tests
                 bool radial = rf < gear.m * gear.z / 2 * Math.Cos(gear.alpha * Math.PI / 180);
                 Assert.AreEqual(gear.z * (radial ? 6 : 4) + 2, solid.Shells[0].Faces.Length, "faces");
             }
-            BoundingBox ext = solid.GetExtent(0.0);
+            BoundingCube ext = solid.GetExtent(0.0);
             Assert.AreEqual(gear.b, ext.Zmax - ext.Zmin, 1e-6, "face width");
             // the tip circle bounds the gear; a tooth on the x-axis reaches it exactly
             Assert.IsTrue(ext.Xmax <= ra + 1e-6 && ext.Xmax > ra - 1e-3 * gear.m, $"tip circle {ra}, extent {ext.Xmax}");
@@ -225,7 +225,7 @@ namespace CADability.Tests
             // per tooth two flanks, the tip and the root behind it, the root before the first tooth, the two ends and
             // the back, and the two side faces
             Assert.AreEqual(4 * rack.z + 4 + 2, solid.Shells[0].Faces.Length, "faces");
-            BoundingBox ext = solid.GetExtent(0.0);
+            BoundingCube ext = solid.GetExtent(0.0);
             Assert.AreEqual(0, ext.Xmin, 1e-6);
             Assert.AreEqual(rack.z * p, ext.Xmax, 1e-6, "z pitches long");
             Assert.AreEqual(ha, ext.Ymax, 1e-6, "tip line");
@@ -312,7 +312,7 @@ namespace CADability.Tests
             double expected = ring.b * (Math.PI * ring.dOut * ring.dOut / 4 - HoleArea(ring, out double rai, out double rfi));
             double volume = solid.Volume(1e-3 * ring.m);
             Assert.AreEqual(expected, volume, 1e-5 * expected, $"volume of {ring}");
-            BoundingBox ext = solid.GetExtent(0.0);
+            BoundingCube ext = solid.GetExtent(0.0);
             Assert.AreEqual(ring.b, ext.Zmax - ext.Zmin, 1e-6, "face width");
             Assert.AreEqual(ring.dOut / 2, ext.Xmax, 1e-6, "outer diameter");
             // a gap is centered on the x-axis, a tooth on the angle 180°/z
@@ -448,7 +448,7 @@ namespace CADability.Tests
                 Assert.AreEqual(g.z * (geo.df < geo.db ? 6 : 4) + 6, solid.Shells[0].Faces.Length, "faces");
             }
             double ha = g.haP * g.m, sd = Math.Sin(geo.d), cd = Math.Cos(geo.d);
-            BoundingBox ext = solid.GetExtent(0.0);
+            BoundingCube ext = solid.GetExtent(0.0);
             Assert.AreEqual(0, ext.Zmin, 1e-6, "back face");
             Assert.AreEqual(geo.BackW - geo.k * (geo.Re * cd - ha * sd), ext.Zmax, 1e-6, "the inner end of the tip cone is nearest to the apex");
             Assert.AreEqual(geo.Re * sd + ha * cd, ext.Xmax, 1e-6, "the tooth on the x-axis reaches the outer end of the tip cone");

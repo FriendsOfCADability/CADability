@@ -202,7 +202,7 @@ namespace CADability.GeoObject
         {
             return UDirection(uv) ^ VDirection(uv);
         }
-        public override void Derivative2At(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv, out GeoVector duu, out GeoVector dvv, out GeoVector duv)
+        public override void Derivation2At(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv, out GeoVector duu, out GeoVector dvv, out GeoVector duv)
         {
             if (IsUPeriodic)
             {
@@ -357,12 +357,12 @@ namespace CADability.GeoObject
             return res;
         }
         /// <summary>
-        /// Overrides <see cref="CADability.GeoObject.ISurfaceImpl.HitTest (BoundingBox, out GeoPoint2D)"/>
+        /// Overrides <see cref="CADability.GeoObject.ISurfaceImpl.HitTest (BoundingCube, out GeoPoint2D)"/>
         /// </summary>
         /// <param name="bc"></param>
         /// <param name="uv"></param>
         /// <returns></returns>
-        public override bool HitTest(BoundingBox bc, out GeoPoint2D uv)
+        public override bool HitTest(BoundingCube bc, out GeoPoint2D uv)
         {
             Plane p = new Plane(GeoPoint.Origin, direction);
             PlaneSurface ps = new PlaneSurface(p);

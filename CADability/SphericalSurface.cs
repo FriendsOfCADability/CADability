@@ -187,7 +187,7 @@ namespace CADability.GeoObject
         {
             return toSphere * new GeoVector(-Math.Cos(uv.x) * Math.Sin(uv.y), -Math.Sin(uv.x) * Math.Sin(uv.y), Math.Cos(uv.y));
         }
-        public override void Derivative2At(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv, out GeoVector duu, out GeoVector dvv, out GeoVector duv)
+        public override void Derivation2At(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv, out GeoVector duu, out GeoVector dvv, out GeoVector duv)
         {
             location = PointAt(uv);
             du = UDirection(uv);
@@ -588,7 +588,7 @@ namespace CADability.GeoObject
             //return ((p|Location) - d);
         }
         /// <summary>
-        /// Overrides <see cref="CADability.GeoObject.ISurfaceImpl.HitTest (BoundingBox, out GeoPoint2D)"/>: true, when the sphere
+        /// Overrides <see cref="CADability.GeoObject.ISurfaceImpl.HitTest (BoundingCube, out GeoPoint2D)"/>: true, when the sphere
         /// passes through <paramref name="bc"/>. <paramref name="uv"/> is then the position of a point of the sphere inside the box.
         /// <para>
         /// In the system of the unit sphere the box is a parallelepiped K and the sphere is |p| == 1. K is convex and connected, so
@@ -598,7 +598,7 @@ namespace CADability.GeoObject
         /// in the box. It runs very often (Face.HitBoundingCube), so the cheap cases come first and nothing is allocated.
         /// </para>
         /// </summary>
-        public override bool HitTest(BoundingBox bc, out GeoPoint2D uv)
+        public override bool HitTest(BoundingCube bc, out GeoPoint2D uv)
         {
             uv = GeoPoint2D.Origin;
             UnitBox box = new UnitBox(toUnit, bc);

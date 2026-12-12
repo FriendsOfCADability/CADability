@@ -125,7 +125,7 @@ namespace ShapeIt
         // JSON helpers
         // -------------------------
 
-        private BoundingBox ReadBoundingBox(JsonElement pointEl)
+        private BoundingCube ReadBoundingBox(JsonElement pointEl)
         {
             double xmin = RequireDouble(pointEl, "xmin");
             double ymin = RequireDouble(pointEl, "ymin");
@@ -133,7 +133,7 @@ namespace ShapeIt
             double xmax = RequireDouble(pointEl, "xmax");
             double ymax = RequireDouble(pointEl, "ymax");
             double zmax = RequireDouble(pointEl, "zmax");
-            return new BoundingBox(xmin, xmax, ymin, ymax, zmin, zmax);
+            return new BoundingCube(xmin, xmax, ymin, ymax, zmin, zmax);
         }
         private static void AssertIsObject(JsonElement root)
         {
@@ -599,7 +599,7 @@ namespace ShapeIt
             }
         }
 
-        private BoundingBox RequireBoundingBox(JsonElement obj, string? prop)
+        private BoundingCube RequireBoundingBox(JsonElement obj, string? prop)
         {
             JsonElement el;
             if (string.IsNullOrEmpty(prop)) el = obj; // the element is already resolved
@@ -610,7 +610,7 @@ namespace ShapeIt
                 if (pname.ValueKind == JsonValueKind.String)
                 {
                     string? name = pname.GetString();
-                    if (name != null && namedItems.TryGetValue(name, out object? o) && o is BoundingBox res) return res;
+                    if (name != null && namedItems.TryGetValue(name, out object? o) && o is BoundingCube res) return res;
                 }
             }
             else if (el.TryGetProperty("xmin", out _) && el.TryGetProperty("ymin", out _) && el.TryGetProperty("zmin", out _)
@@ -988,7 +988,7 @@ namespace ShapeIt
                     T? extremeObject = null;
                     foreach (T toTest in fromsT)
                     {
-                        BoundingBox bb = BoundingBox.EmptyBoundingBox;
+                        BoundingCube bb = BoundingCube.EmptyBoundingCube;
                         if (toTest is Face face) bb = face.GetBoundingCube();
                         if (toTest is Solid sld) bb = sld.GetBoundingCube();
                         if (toTest is Edge edge && edge.Curve3D is IGeoObject go) bb = go.GetBoundingCube();
@@ -1156,7 +1156,7 @@ namespace ShapeIt
                         if (filter.TryGetProperty("closeTo", out je))
                         {
                             GeoPoint p = RequirePoint3D(je, null);
-                            BoundingBox pbox = new BoundingBox(p, Precision.eps);
+                            BoundingCube pbox = new BoundingCube(p, Precision.eps);
                             if (toTest is Face face && Math.Abs(face.Distance(p)) > Precision.eps) continue;
                             if (toTest is Solid solid && !solid.HitTest(ref pbox, Precision.eps) && !solid.Shell.Contains(p)) continue;
                             if (toTest is Edge edge && edge.Curve3D is IGeoObject go && !go.HitTest(ref pbox, Precision.eps)) continue;
@@ -1164,7 +1164,7 @@ namespace ShapeIt
                         if (filter.TryGetProperty("inside", out je))
                         {
                             if (je.ValueKind != JsonValueKind.Object) throw new JsonRpcException(-32602, "Invalid params: 'inside' must be an object");
-                            BoundingBox bbox = RequireBoundingBox(je, null);
+                            BoundingCube bbox = RequireBoundingBox(je, null);
                             if (toTest is Face face && !bbox.Contains(face.GetExtent(0.0))) continue;
                             if (toTest is Solid sld && !bbox.Contains(sld.GetExtent(0.0))) continue;
                             if (toTest is Edge edge && edge.Curve3D is IGeoObject go && !bbox.Contains(go.GetExtent(0.0))) continue;
@@ -1172,7 +1172,7 @@ namespace ShapeIt
                         if (filter.TryGetProperty("touchedBy", out je))
                         {
                             if (je.ValueKind != JsonValueKind.Object) throw new JsonRpcException(-32602, "Invalid params: 'touchedBy' must be an object");
-                            BoundingBox bbox = RequireBoundingBox(je, null);
+                            BoundingCube bbox = RequireBoundingBox(je, null);
                             if (toTest is Face face && !face.HitTest(ref bbox, 0.0)) continue;
                             if (toTest is Solid sld && !sld.HitTest(ref bbox, 0.0)) continue;
                             if (toTest is Edge edge && edge.Curve3D is IGeoObject go && !go.HitTest(ref bbox, 0.0)) continue;
@@ -1190,7 +1190,7 @@ namespace ShapeIt
                             double maxValue = GetOptionalDouble(je, "maxValue", double.MaxValue);
                             if (minValue != double.MinValue) minValue -= Precision.eps;
                             if (maxValue != double.MaxValue) maxValue += Precision.eps;
-                            BoundingBox bb = BoundingBox.EmptyBoundingBox;
+                            BoundingCube bb = BoundingCube.EmptyBoundingCube;
                             if (toTest is Face face) bb = face.GetBoundingCube();
                             if (toTest is Solid sld) bb = sld.GetBoundingCube();
                             if (toTest is Edge edge && edge.Curve3D is IGeoObject go) bb = go.GetBoundingCube();

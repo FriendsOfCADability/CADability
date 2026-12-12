@@ -137,7 +137,7 @@ namespace ShapeIt
             // and more cases
             else
             {   // default: the extent of facesToBeCentered
-                BoundingBox ext = new BoundingBox(facesToBeCentered);
+                BoundingCube ext = new BoundingCube(facesToBeCentered);
                 pointToCenter = ext.GetCenter();
             }
             if (centerOntoObjects.Count() == 1)

@@ -109,7 +109,7 @@ namespace CADability.Tests
             Assert.AreEqual(0, shell.OpenEdges.Length, "the shell must be closed");
             AssertCylindricalFacesAreOnTheSweep(shell, axis, 6.0, 2);
             // the profile covers z in [0,4], the sweep starts at the height 2.5 and rises by 6
-            BoundingBox bb = shell.GetExtent(0.001);
+            BoundingCube bb = shell.GetExtent(0.001);
             Assert.AreEqual(2.5, bb.Zmin, 0.05);
             Assert.AreEqual(12.5, bb.Zmax, 0.05);
         }
@@ -139,7 +139,7 @@ namespace CADability.Tests
                 Shell shell = Make3D.MakeHelicalSolid(MakeTriangle(), axis, 6.0, 6.0, 2.5, true);
                 Assert.IsNotNull(shell, "|direction| = " + length);
                 Assert.AreEqual(0, shell.OpenEdges.Length, "|direction| = " + length);
-                BoundingBox bb = shell.GetExtent(0.001);
+                BoundingCube bb = shell.GetExtent(0.001);
                 Assert.AreEqual(2.5, bb.Zmin, 0.05, "|direction| = " + length);
                 Assert.AreEqual(12.5, bb.Zmax, 0.05, "|direction| = " + length);
             }

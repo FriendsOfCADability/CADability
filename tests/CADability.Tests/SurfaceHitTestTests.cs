@@ -4,7 +4,7 @@ using CADability.GeoObject;
 namespace CADability.Tests
 {
     /// <summary>
-    /// HitTest(BoundingBox, out GeoPoint2D) of the sphere, the torus and the cone (the cylinder has its own tests in
+    /// HitTest(BoundingCube, out GeoPoint2D) of the sphere, the torus and the cone (the cylinder has its own tests in
     /// CylindricalSurfaceHitTestTests). It is used by Face.HitBoundingCube to sort faces into an octtree: a missed hit loses the
     /// face in that part of the octtree, a returned point which is not on the surface or not inside the box makes the face test
     /// the wrong point.
@@ -17,47 +17,47 @@ namespace CADability.Tests
         private static ToroidalSurface Torus(double major, double minor)
             => new ToroidalSurface(GeoPoint.Origin, GeoVector.XAxis, GeoVector.YAxis, GeoVector.ZAxis, major, minor);
 
-        private static void AssertHit(ISurface surface, BoundingBox box)
+        private static void AssertHit(ISurface surface, BoundingCube box)
         {
             Assert.IsTrue(surface.HitTest(box, out GeoPoint2D uv), "the surface passes through the box, but HitTest says no");
             AssertValidPoint(surface, box, uv, "");
         }
-        private static void AssertValidPoint(ISurface surface, BoundingBox box, GeoPoint2D uv, string what)
+        private static void AssertValidPoint(ISurface surface, BoundingCube box, GeoPoint2D uv, string what)
         {
             GeoPoint p = surface.PointAt(uv);
             Assert.IsTrue(surface.GetDistance(p) < 1e-6, $"{what}the point {p} is not on the surface");
-            BoundingBox enlarged = box;
+            BoundingCube enlarged = box;
             enlarged.Expand(1e-6 * Math.Max(1.0, box.Size));
             Assert.IsTrue(enlarged.Contains(p), $"{what}the point {p} is not inside the box");
         }
 
         /// <summary>Neither a corner nor an edge nor an extreme point of the sphere is in the box: missed before.</summary>
         [TestMethod]
-        public void SphereSlab() => AssertHit(Sphere(10), new BoundingBox(8, 9, -20, 20, -20, 20));
+        public void SphereSlab() => AssertHit(Sphere(10), new BoundingCube(8, 9, -20, 20, -20, 20));
 
         [TestMethod]
-        public void SphereInsideTheBox() => AssertHit(Sphere(1), new BoundingBox(-5, 5, -5, 5, -5, 5));
+        public void SphereInsideTheBox() => AssertHit(Sphere(1), new BoundingCube(-5, 5, -5, 5, -5, 5));
 
         [TestMethod]
         public void SphereNoHit()
         {
-            Assert.IsFalse(Sphere(10).HitTest(new BoundingBox(-3, 3, -3, 3, -3, 3), out _), "inside");
-            Assert.IsFalse(Sphere(10).HitTest(new BoundingBox(8, 9, 8, 9, -1, 1), out _), "outside, close to the sphere");
+            Assert.IsFalse(Sphere(10).HitTest(new BoundingCube(-3, 3, -3, 3, -3, 3), out _), "inside");
+            Assert.IsFalse(Sphere(10).HitTest(new BoundingCube(8, 9, 8, 9, -1, 1), out _), "outside, close to the sphere");
         }
 
         /// <summary>A slab through the tube: the returned point was on the other side of the torus before.</summary>
         [TestMethod]
-        public void TorusSlabThroughTheTube() => AssertHit(Torus(10, 2), new BoundingBox(9.9, 10.1, -20, 20, -5, 5));
+        public void TorusSlabThroughTheTube() => AssertHit(Torus(10, 2), new BoundingCube(9.9, 10.1, -20, 20, -5, 5));
 
         /// <summary>A slab across the hole, the torus only crosses the interior of its faces: missed before.</summary>
         [TestMethod]
-        public void TorusSlabAcrossTheHole() => AssertHit(Torus(10, 4), new BoundingBox(-30, 30, -30, 30, 0.5, 0.6));
+        public void TorusSlabAcrossTheHole() => AssertHit(Torus(10, 4), new BoundingCube(-30, 30, -30, 30, 0.5, 0.6));
 
         [TestMethod]
         public void TorusNoHit()
         {
-            Assert.IsFalse(Torus(10, 2).HitTest(new BoundingBox(-3, 3, -3, 3, -1, 1), out _), "in the hole");
-            Assert.IsFalse(Torus(10, 2).HitTest(new BoundingBox(9.5, 10.5, -0.5, 0.5, -0.5, 0.5), out _), "inside the tube");
+            Assert.IsFalse(Torus(10, 2).HitTest(new BoundingCube(-3, 3, -3, 3, -1, 1), out _), "in the hole");
+            Assert.IsFalse(Torus(10, 2).HitTest(new BoundingCube(9.5, 10.5, -0.5, 0.5, -0.5, 0.5), out _), "inside the tube");
         }
 
         /// <summary>A tilted cone, its axis passes through a slab: the point must be inside the slab.</summary>
@@ -67,16 +67,16 @@ namespace CADability.Tests
             GeoVector z = new GeoVector(0.5, 0, 1); z.Norm();
             GeoVector x = GeoVector.YAxis ^ z; x.Norm();
             GeoVector y = z ^ x;
-            AssertHit(new ConicalSurface(GeoPoint.Origin, x, y, z, Math.PI / 4), new BoundingBox(-30, 30, -30, 30, 10, 10.4));
+            AssertHit(new ConicalSurface(GeoPoint.Origin, x, y, z, Math.PI / 4), new BoundingCube(-30, 30, -30, 30, 10, 10.4));
         }
 
         [TestMethod]
         public void ConeNoHit()
         {
             ConicalSurface cone = new ConicalSurface(GeoPoint.Origin, GeoVector.XAxis, GeoVector.YAxis, GeoVector.ZAxis, Math.PI / 4);
-            Assert.IsFalse(cone.HitTest(new BoundingBox(-1, 1, -1, 1, 5, 6), out _), "inside the upper half");
-            Assert.IsFalse(cone.HitTest(new BoundingBox(-1, 1, -1, 1, -6, -5), out _), "inside the lower half");
-            Assert.IsFalse(cone.HitTest(new BoundingBox(10, 11, -1, 1, -1, 1), out _), "outside");
+            Assert.IsFalse(cone.HitTest(new BoundingCube(-1, 1, -1, 1, 5, 6), out _), "inside the upper half");
+            Assert.IsFalse(cone.HitTest(new BoundingCube(-1, 1, -1, 1, -6, -5), out _), "inside the lower half");
+            Assert.IsFalse(cone.HitTest(new BoundingCube(10, 11, -1, 1, -1, 1), out _), "outside");
         }
 
         /// <summary>
@@ -117,7 +117,7 @@ namespace CADability.Tests
                 }
                 double x0 = -15 + 30 * random.NextDouble(), y0 = -15 + 30 * random.NextDouble(), z0 = -15 + 30 * random.NextDouble();
                 double size = Math.Pow(2, random.Next(-3, 4));
-                BoundingBox box = new BoundingBox(x0, x0 + size * (0.2 + random.NextDouble()), y0, y0 + size * (0.2 + random.NextDouble()),
+                BoundingCube box = new BoundingCube(x0, x0 + size * (0.2 + random.NextDouble()), y0, y0 + size * (0.2 + random.NextDouble()),
                     z0, z0 + size * (0.2 + random.NextDouble()));
 
                 bool negative = false, positive = false;

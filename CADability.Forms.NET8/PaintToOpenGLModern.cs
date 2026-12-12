@@ -305,7 +305,7 @@ namespace CADability.Forms.NET8
         //  Projection
         // ─────────────────────────────────────────────────────────────────
 
-        void IPaintTo3D.SetProjection(Projection projection, BoundingBox boundingCube)
+        void IPaintTo3D.SetProjection(Projection projection, BoundingCube boundingCube)
         {
             // Use CADability's own matrix builder – same as old glLoadMatrixd call.
             // GetOpenGLProjection returns a column-major [4,4] double array.

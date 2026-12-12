@@ -69,7 +69,7 @@ namespace ShapeIt
 
             // Seed a sensible default mirror: a plane perpendicular to the drawing plane through the center of
             // the objects (same default as CADability's ReflectObjects).
-            BoundingBox result = BoundingBox.EmptyBoundingBox;
+            BoundingCube result = BoundingCube.EmptyBoundingCube;
             foreach (IGeoObject go in originals) result.MinMax(go.GetBoundingCube());
             GeoPoint center = result.GetCenter();
             base.BasePoint = center;

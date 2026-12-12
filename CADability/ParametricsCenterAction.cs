@@ -130,7 +130,7 @@ namespace CADability.Actions
             GeoVector normal = GeoVector.NullVector; // this vector defines a plane for the movement
             GeoPoint startPoint = GeoPoint.Invalid, endPoint = GeoPoint.Invalid;
             // preliminary: only extent implemented
-            BoundingBox ext = new BoundingBox(facesToBeCentered);
+            BoundingCube ext = new BoundingCube(facesToBeCentered);
             pointToCenter = ext.GetCenter();
             if (centerOntoObjects.Count() == 1)
             {   // if we have a single axis, this is the center, regardless of ratio

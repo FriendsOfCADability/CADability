@@ -62,7 +62,7 @@ namespace ShapeIt
                 return null;
             }
 
-            BoundingBox boundingBox = BoundingBox.EmptyBoundingBox;
+            BoundingCube boundingBox = BoundingCube.EmptyBoundingCube;
             foreach (var item in list)
             {
                 boundingBox.MinMax(item.obj.GetExtent(0.0));
@@ -103,7 +103,7 @@ namespace ShapeIt
             if (list.Count == 0) return null;
 
             // Combined 3-D bounding box for depth range and Z-fit.
-            BoundingBox boundingCube = BoundingBox.EmptyBoundingBox;
+            BoundingCube boundingCube = BoundingCube.EmptyBoundingCube;
             foreach (var (obj, _) in list)
                 boundingCube.MinMax(obj.GetBoundingCube());
             if (boundingCube.IsEmpty) return null;

@@ -52,9 +52,9 @@ namespace CADability.Tests
 
         private static double Volume(List<Solid> solids) => solids.Sum(s => s.Volume(1e-4));
 
-        private static BoundingBox Extent(List<Solid> solids)
+        private static BoundingCube Extent(List<Solid> solids)
         {
-            BoundingBox ext = BoundingBox.EmptyBoundingBox;
+            BoundingCube ext = BoundingCube.EmptyBoundingCube;
             foreach (Solid s in solids) ext.MinMax(s.GetExtent(0.0));
             return ext;
         }
@@ -67,7 +67,7 @@ namespace CADability.Tests
             Assert.IsTrue(cloud.Count > 0);
             double volume = Volume(cloud);
             Assert.IsTrue(volume > 0, $"volume {volume} must be positive");
-            BoundingBox ext = Extent(cloud);
+            BoundingCube ext = Extent(cloud);
             Assert.AreEqual(0.0, ext.Zmin, 1e-6, "the relief stands on the x/y plane");
             Assert.IsTrue(ext.Zmax > 0 && ext.Zmax < 20, $"top {ext.Zmax} must lie between 0 and about the highest value");
             Assert.IsTrue(ext.Xmin > -60 && ext.Xmax < 60 && ext.Ymin > -40 && ext.Ymax < 40, $"extent {ext} must lie inside the rectangle");
@@ -116,7 +116,7 @@ namespace CADability.Tests
             const double sink = 0.25;
             List<Solid> trunk = Instantiate(server, "t", "\"path\":[[0,0,0],[0,40,0],[0,80,0]],\"startDiameter\":4,\"endDiameter\":12,\"deviation\":0,\"sink\":0.25", "trunkRelief");
             Assert.AreEqual(1, trunk.Count);
-            BoundingBox ext = Extent(trunk);
+            BoundingCube ext = Extent(trunk);
             Console.WriteLine($"extent {ext}, volume {Volume(trunk)}");
             Assert.AreEqual(0.0, ext.Zmin, 1e-6, "the trunk lies on the x/y plane");
             Assert.AreEqual(0.0, ext.Ymin, 1e-3, "ends in the first half circle");
@@ -141,7 +141,7 @@ namespace CADability.Tests
             var watch = System.Diagnostics.Stopwatch.StartNew();
             List<Solid> trunk = Instantiate(server, "t", FormattableString.Invariant($"\"seed\":{seed},\"profilePoints\":{profilePoints},\"deviation\":{deviation}"), "trunkRelief");
             long buildMs = watch.ElapsedMilliseconds;
-            BoundingBox ext = Extent(trunk);
+            BoundingCube ext = Extent(trunk);
             Console.WriteLine($"seed {seed}: {trunk.Count} part(s), extent {ext}, volume {Volume(trunk)}, built in {buildMs} ms");
             Assert.AreEqual(1, trunk.Count, "one trunk");
             Assert.AreEqual(0.0, ext.Zmin, 1e-6, "the trunk lies on the x/y plane");
@@ -159,7 +159,7 @@ namespace CADability.Tests
             server.namedItems["axis"] = Polyline.Construct();
             ((Polyline)server.namedItems["axis"]).SetPoints(new[] { new GeoPoint(0, 0, 0), new GeoPoint(30, 10, 0), new GeoPoint(60, 0, 0) }, false);
             List<Solid> trunk = Instantiate(server, "t", "\"path\":\"axis\"", "trunkRelief");
-            BoundingBox ext = Extent(trunk);
+            BoundingCube ext = Extent(trunk);
             Assert.AreEqual(1, trunk.Count);
             Assert.IsTrue(ext.Xmin > -8 && ext.Xmax < 68 && ext.Ymax < 18, $"extent {ext}");
         }
@@ -173,7 +173,7 @@ namespace CADability.Tests
             arc.SetArcPlaneCenterRadiusAngles(Plane.XYPlane, GeoPoint.Origin, 80, 0, Math.PI / 2);
             server.namedItems["axis"] = arc;
             List<Solid> trunk = Instantiate(server, "t", "\"path\":\"axis\",\"deviation\":0", "trunkRelief");
-            BoundingBox ext = Extent(trunk);
+            BoundingCube ext = Extent(trunk);
             Console.WriteLine($"extent {ext}");
             Assert.AreEqual(1, trunk.Count);
             Assert.AreEqual(0.0, ext.Zmin, 1e-6);
@@ -187,7 +187,7 @@ namespace CADability.Tests
         {
             MCPServer server = ServerWithTemplates();
             List<Solid> trunk = Instantiate(server, "t", "\"path\":[[[40,30,0],[40,70,0]],[[0,0,0],[40,30,0]]]", "trunkRelief");
-            BoundingBox ext = Extent(trunk);
+            BoundingCube ext = Extent(trunk);
             Assert.AreEqual(1, trunk.Count);
             Assert.IsTrue(ext.Ymax > 69 && ext.Ymax < 71 && ext.Xmin < 2, $"extent {ext}");
         }

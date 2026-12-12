@@ -55,14 +55,14 @@ namespace CADability
             return scale * original.PositionOf(p);
         }
 
-        public void DerivativeAt(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv)
+        public void DerivationAt(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv)
         {
-            original.DerivativeAt(unscale * uv, out location, out du, out dv); // du und dv noch skalieren?
+            original.DerivationAt(unscale * uv, out location, out du, out dv); // du und dv noch skalieren?
         }
 
-        public void Derivative2At(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv, out GeoVector duu, out GeoVector dvv, out GeoVector duv)
+        public void Derivation2At(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv, out GeoVector duu, out GeoVector dvv, out GeoVector duv)
         {
-            original.Derivative2At(unscale * uv, out location, out du, out dv, out duu, out dvv, out duv); // du und dv noch skalieren?
+            original.Derivation2At(unscale * uv, out location, out du, out dv, out duu, out dvv, out duv); // du und dv noch skalieren?
         }
 
         public IDualSurfaceCurve[] GetPlaneIntersection(PlaneSurface pl, double umin, double umax, double vmin, double vmax, double precision)
@@ -228,12 +228,12 @@ namespace CADability
             throw new NotImplementedException();
         }
 
-        public bool HitTest(BoundingBox cube, double umin, double umax, double vmin, double vmax)
+        public bool HitTest(BoundingCube cube, double umin, double umax, double vmin, double vmax)
         {
             throw new NotImplementedException();
         }
 
-        public bool HitTest(BoundingBox cube, out GeoPoint2D uv)
+        public bool HitTest(BoundingCube cube, out GeoPoint2D uv)
         {
             throw new NotImplementedException();
         }
@@ -253,7 +253,7 @@ namespace CADability
             throw new NotImplementedException();
         }
 
-        public BoundingBox GetPatchExtent(BoundingRect uvPatch, bool rough)
+        public BoundingCube GetPatchExtent(BoundingRect uvPatch, bool rough)
         {
             throw new NotImplementedException();
         }

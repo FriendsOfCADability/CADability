@@ -229,15 +229,15 @@ namespace ShapeIt
         /// </summary>
         public static double SizeOf(Shell shell)
         {
-            BoundingBox box = ExactExtentOf(shell);
+            BoundingCube box = ExactExtentOf(shell);
             double size = box.IsEmpty ? 1.0 : box.Size;
             return Math.Max(size, 1e-6);
         }
 
         /// <summary>The extent of the shell from vertices and edge curves only, see <see cref="SizeOf"/>.</summary>
-        private static BoundingBox ExactExtentOf(Shell shell)
+        private static BoundingCube ExactExtentOf(Shell shell)
         {
-            BoundingBox box = BoundingBox.EmptyBoundingBox;
+            BoundingCube box = BoundingCube.EmptyBoundingCube;
             foreach (Vertex vertex in shell.Vertices) box.MinMax(vertex.Position);
             foreach (Edge edge in shell.Edges) if (edge.Curve3D != null) box.MinMax(edge.Curve3D.GetExtent());
             return box;
@@ -511,7 +511,7 @@ namespace ShapeIt
         /// </summary>
         public static double IntegratedVolume(Shell shell, double precision)
         {
-            BoundingBox box = ExactExtentOf(shell);
+            BoundingCube box = ExactExtentOf(shell);
             GeoPoint center = box.IsEmpty ? GeoPoint.Origin : box.GetCenter();
             double size = SizeOf(shell);
             double sum = 0.0;
@@ -580,7 +580,7 @@ namespace ShapeIt
         /// <summary>
         /// The integral of <paramref name="integrand"/>, a function of S, Su and Sv, over the parameter domain of a
         /// face, as the boundary integral of <see cref="GreenFaceIntegral"/>. Volume and area differ only in the
-        /// integrand. The derivatives come from <see cref="ISurface.DerivativeAt"/> when that passes
+        /// integrand. The derivatives come from <see cref="ISurface.DerivationAt"/> when that passes
         /// <see cref="DerivativesAreConsistent"/>, otherwise from central differences of PointAt.
         /// </summary>
         /// <param name="scale">The magnitude the tolerance is relative to, size^3 for a volume, size^2 for an area</param>
@@ -600,7 +600,7 @@ namespace ShapeIt
         }
 
         /// <summary>
-        /// The integrand at a parameter point, with S, Su and Sv from DerivativeAt. At a pole one of the derivatives
+        /// The integrand at a parameter point, with S, Su and Sv from DerivationAt. At a pole one of the derivatives
         /// is the null vector and the value is a genuine 0. Where the surface cannot be evaluated at all the result
         /// is NaN, so that the face goes to the fallback instead of silently integrating a zero there.
         /// </summary>
@@ -608,7 +608,7 @@ namespace ShapeIt
         {
             try
             {
-                surface.DerivativeAt(uv, out GeoPoint location, out GeoVector du, out GeoVector dv);
+                surface.DerivationAt(uv, out GeoPoint location, out GeoVector du, out GeoVector dv);
                 double res = integrand(location, du, dv);
                 return double.IsInfinity(res) ? double.NaN : res;
             }
@@ -637,10 +637,10 @@ namespace ShapeIt
         }
 
         /// <summary>
-        /// Whether <see cref="ISurface.DerivativeAt"/> really is the derivative of <see cref="ISurface.PointAt"/>,
+        /// Whether <see cref="ISurface.DerivationAt"/> really is the derivative of <see cref="ISurface.PointAt"/>,
         /// checked against central differences at 3 x 3 points of the domain rectangle.
         /// <para>
-        /// The integrand is built from DerivativeAt, the tetrahedron sum only from points, so a surface that gets its
+        /// The integrand is built from DerivationAt, the tetrahedron sum only from points, so a surface that gets its
         /// derivatives wrong makes the integral wrong while the triangles stay right - and such a surface exists:
         /// SurfaceOfRevolution returns the v derivative with respect to the normalized position on its profile
         /// curve instead of the v parameter, 24 percent off in SurfaceOfRevolution1. Its mantle then contributed
@@ -660,7 +660,7 @@ namespace ShapeIt
                     for (int j = 1; j <= 3; j++)
                     {
                         GeoPoint2D uv = new GeoPoint2D(rect.Left + i * rect.Width / 4.0, rect.Bottom + j * rect.Height / 4.0);
-                        surface.DerivativeAt(uv, out GeoPoint _, out GeoVector du, out GeoVector dv);
+                        surface.DerivationAt(uv, out GeoPoint _, out GeoVector du, out GeoVector dv);
                         GeoVector differenceU = (1.0 / (2.0 * hu)) * (surface.PointAt(new GeoPoint2D(uv.x + hu, uv.y)) - surface.PointAt(new GeoPoint2D(uv.x - hu, uv.y)));
                         GeoVector differenceV = (1.0 / (2.0 * hv)) * (surface.PointAt(new GeoPoint2D(uv.x, uv.y + hv)) - surface.PointAt(new GeoPoint2D(uv.x, uv.y - hv)));
                         // relative to the larger of the two, because one of them may vanish at a pole
@@ -678,7 +678,7 @@ namespace ShapeIt
         /// <summary>Step of the central differences, relative to the width and height of the domain.</summary>
         private const double DifferenceStep = 1e-5;
         /// <summary>
-        /// How far DerivativeAt may differ from the central difference. The difference itself is good to about 1e-9
+        /// How far DerivationAt may differ from the central difference. The difference itself is good to about 1e-9
         /// with the step above, a wrong scaling is off by percent - this sits far from both.
         /// </summary>
         private const double DerivativeConsistency = 1e-5;
@@ -1050,7 +1050,7 @@ namespace ShapeIt
                 GeoVector fromSurface;
                 try
                 {
-                    surface.DerivativeAt(uv, out GeoPoint _, out GeoVector du, out GeoVector dv);
+                    surface.DerivationAt(uv, out GeoPoint _, out GeoVector du, out GeoVector dv);
                     fromSurface = du ^ dv;
                 }
                 catch (Exception) { continue; }
@@ -1106,7 +1106,7 @@ namespace ShapeIt
             return string.Join(" ", counts.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => kv.Key + ":" + kv.Value));
         }
 
-        private static string FormatExtent(BoundingBox box)
+        private static string FormatExtent(BoundingCube box)
         {
             double[] values = { box.Xmin, box.Ymin, box.Zmin, box.Xmax, box.Ymax, box.Zmax };
             return string.Join(", ", values.Select(BRepSummary.Format));
@@ -1130,7 +1130,7 @@ namespace ShapeIt
             var keyed = shells.Select(s => (shell: s, volume: Safe(() => IntegratedVolume(s)), faces: s.Faces.Length,
                 area: Safe(() => SurfaceArea(s)), extent: ExactExtentOf(s), size: SizeOf(s))).ToList();
             // a stable sort: the input order only decides between shells that agree in every key
-            return keyed.OrderBy(k => k, Comparer<(Shell shell, double volume, int faces, double area, BoundingBox extent, double size)>.Create(
+            return keyed.OrderBy(k => k, Comparer<(Shell shell, double volume, int faces, double area, BoundingCube extent, double size)>.Create(
                 (a, b) =>
                 {
                     int byVolume = CompareDescending(a.volume, b.volume);

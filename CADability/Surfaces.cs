@@ -1362,7 +1362,7 @@ namespace CADability.GeoObject
         {
             Face fc1 = Face.MakeFace(surface1, new SimpleShape(ext1.ToBorder()));
             Face fc2 = Face.MakeFace(surface2, new SimpleShape(ext2.ToBorder()));
-            BoundingBox ext = fc1.GetExtent(0.0) + fc1.GetExtent(0.0);
+            BoundingCube ext = fc1.GetExtent(0.0) + fc1.GetExtent(0.0);
             bool found = false;
             GeoPoint seed = GeoPoint.Invalid;
             bool SplitTestFunction(OctTree<Face>.Node<Face> node, Face objectToAdd)
@@ -1580,18 +1580,18 @@ namespace CADability.GeoObject
             // Residual r(p), p = [u1, v1, u2, v2]; the observed vector is ignored (target is the zero vector).
             Vector<double> Residual(Vector<double> p, Vector<double> observed)
             {
-                surface1.DerivativeAt(new GeoPoint2D(p[0], p[1]), out GeoPoint P1, out GeoVector S1u, out GeoVector S1v);
-                surface2.DerivativeAt(new GeoPoint2D(p[2], p[3]), out GeoPoint P2, out GeoVector S2u, out GeoVector S2v);
+                surface1.DerivationAt(new GeoPoint2D(p[0], p[1]), out GeoPoint P1, out GeoVector S1u, out GeoVector S1v);
+                surface2.DerivationAt(new GeoPoint2D(p[2], p[3]), out GeoPoint P2, out GeoVector S2u, out GeoVector S2v);
                 GeoVector d = P1 - P2;
                 return new DenseVector(new double[] { d * S1u, d * S1v, d * S2u, d * S2v });
             }
 
             // Analytic Jacobian J = d r / d p (4 x 4); this is the Hessian of 1/2 * |P1 - P2|^2.
-            // It needs the second derivatives, so both surfaces must implement Derivative2At.
+            // It needs the second derivatives, so both surfaces must implement Derivation2At.
             Matrix<double> Jacobian(Vector<double> p, Vector<double> observed)
             {
-                surface1.Derivative2At(new GeoPoint2D(p[0], p[1]), out GeoPoint P1, out GeoVector S1u, out GeoVector S1v, out GeoVector S1uu, out GeoVector S1vv, out GeoVector S1uv);
-                surface2.Derivative2At(new GeoPoint2D(p[2], p[3]), out GeoPoint P2, out GeoVector S2u, out GeoVector S2v, out GeoVector S2uu, out GeoVector S2vv, out GeoVector S2uv);
+                surface1.Derivation2At(new GeoPoint2D(p[0], p[1]), out GeoPoint P1, out GeoVector S1u, out GeoVector S1v, out GeoVector S1uu, out GeoVector S1vv, out GeoVector S1uv);
+                surface2.Derivation2At(new GeoPoint2D(p[2], p[3]), out GeoPoint P2, out GeoVector S2u, out GeoVector S2v, out GeoVector S2uu, out GeoVector S2vv, out GeoVector S2uv);
                 GeoVector d = P1 - P2;
                 Matrix<double> J = new DenseMatrix(4, 4);
                 // d (d/du1, d/dv1) = (S1u, S1v); d (d/du2, d/dv2) = (-S2u, -S2v)
@@ -1646,8 +1646,8 @@ namespace CADability.GeoObject
                 GeoPoint2D ruv2 = new GeoPoint2D(result.MinimizingPoint[2], result.MinimizingPoint[3]);
                 if (!bounds1.ContainsEps(ruv1, bounds1.Size * 1e-6) || !bounds2.ContainsEps(ruv2, bounds2.Size * 1e-6)) return false;
 
-                surface1.DerivativeAt(ruv1, out GeoPoint p1, out GeoVector s1u, out GeoVector s1v);
-                surface2.DerivativeAt(ruv2, out GeoPoint p2, out GeoVector s2u, out GeoVector s2v);
+                surface1.DerivationAt(ruv1, out GeoPoint p1, out GeoVector s1u, out GeoVector s1v);
+                surface2.DerivationAt(ruv2, out GeoPoint p2, out GeoVector s2u, out GeoVector s2v);
                 GeoVector dir = p1 - p2;
                 double dist = dir.Length;
                 if (dist < Precision.eps) return false; // intersection point: perpendicularity is undefined, reject

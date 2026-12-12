@@ -99,7 +99,7 @@ namespace CADability.Tests
         {
             ImportStep import = new ImportStep();
             GeoObjectList imported = import.Read(StepFile("arc_degree_styled.stp"));
-            BoundingBox ext = BoundingBox.EmptyBoundingBox;
+            BoundingCube ext = BoundingCube.EmptyBoundingCube;
             foreach (IGeoObject go in imported) ext.MinMax(go.GetBoundingCube());
             const double eps = 1e-5;
             Assert.AreEqual(3.872983, ext.Xmin, eps, "xmin");
@@ -179,13 +179,13 @@ namespace CADability.Tests
         private static void AssertSolidExtents(List<Solid> solids, params double[][] expected)
         {
             Assert.AreEqual(expected.Length, solids.Count, "number of solids");
-            List<BoundingBox> found = solids.Select(s => s.GetBoundingCube()).OrderBy(b => b.Xmin).ThenBy(b => b.Ymin).ToList();
+            List<BoundingCube> found = solids.Select(s => s.GetBoundingCube()).OrderBy(b => b.Xmin).ThenBy(b => b.Ymin).ToList();
             double[][] sorted = expected.OrderBy(e => e[0]).ThenBy(e => e[1]).ToArray();
             const double eps = 1e-6;
             for (int i = 0; i < sorted.Length; i++)
             {
                 double[] e = sorted[i];
-                BoundingBox b = found[i];
+                BoundingCube b = found[i];
                 double[] actual = { b.Xmin, b.Ymin, b.Zmin, b.Xmax, b.Ymax, b.Zmax };
                 for (int k = 0; k < 6; k++) Assert.AreEqual(e[k], actual[k], eps, $"solid {i}, value {k}");
             }
@@ -196,7 +196,7 @@ namespace CADability.Tests
             ImportStep import = new ImportStep();
             GeoObjectList imported = import.Read(StepFile(file));
             Solid box = Solids(imported).Single();
-            BoundingBox ext = box.GetBoundingCube();
+            BoundingCube ext = box.GetBoundingCube();
             const double eps = 1e-6;
             Assert.AreEqual(xmin, ext.Xmin, eps, "xmin");
             Assert.AreEqual(ymin, ext.Ymin, eps, "ymin");

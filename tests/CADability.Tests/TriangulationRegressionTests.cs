@@ -86,7 +86,7 @@ namespace CADability.Tests
             const double precision = 0.076973493975904292;
             foreach (Face face in faces)
             {
-                face.GetTriangulation(precision, out GeoPoint[] p3d, out GeoPoint2D[] uv, out int[] idx, out BoundingBox bb);
+                face.GetTriangulation(precision, out GeoPoint[] p3d, out GeoPoint2D[] uv, out int[] idx, out BoundingCube bb);
                 Assert.IsTrue(idx.Length > 0, "no triangles produced");
                 AssertStructurallyValid(uv, idx, "touching holes");
                 // the mesh is the polygonal approximation of a face bounded by arcs, so it stays
@@ -129,7 +129,7 @@ namespace CADability.Tests
                     if (!(go is Face face)) continue;
                     ++found;
                     string what = "helical cut, precision " + precision.ToString();
-                    face.GetTriangulation(precision, out GeoPoint[] p3d, out GeoPoint2D[] uv, out int[] idx, out BoundingBox bb);
+                    face.GetTriangulation(precision, out GeoPoint[] p3d, out GeoPoint2D[] uv, out int[] idx, out BoundingCube bb);
                     Assert.IsTrue(idx.Length > 0, what + ": no triangles produced");
                     AssertStructurallyValid(uv, idx, what);
                     double mesh = MeshArea2d(uv, idx);
@@ -160,7 +160,7 @@ namespace CADability.Tests
                 Border inner = new Border(new Arc2D(GeoPoint2D.Origin, innerRadius, 0.3, Math.PI * 2.0));
                 Face face = Face.MakeFace(new PlaneSurface(Plane.XYPlane), new SimpleShape(outer, inner));
 
-                face.GetTriangulation(0.05, out GeoPoint[] p3d, out GeoPoint2D[] uv, out int[] idx, out BoundingBox bb);
+                face.GetTriangulation(0.05, out GeoPoint[] p3d, out GeoPoint2D[] uv, out int[] idx, out BoundingCube bb);
                 Assert.IsTrue(idx.Length > 0, "no triangles produced");
                 AssertStructurallyValid(uv, idx, "thin ring r=" + innerRadius);
 

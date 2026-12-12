@@ -92,7 +92,7 @@ namespace CADability.GeoObject
         public override GeoVector VDirection(GeoPoint2D uv)
             => frame.AxesAndDerivativesAt(uv.y, 1)[1].Evaluate(ProfilePointAt(uv.x));
 
-        public override void DerivativeAt(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv)
+        public override void DerivationAt(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv)
         {
             IReadOnlyList<SweepAxes> axes = frame.AxesAndDerivativesAt(uv.y, 1);
             GeoPoint profile = ProfilePointAt(uv.x);
@@ -101,7 +101,7 @@ namespace CADability.GeoObject
             dv = axes[1].Evaluate(profile);
         }
 
-        public override void Derivative2At(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv,
+        public override void Derivation2At(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv,
                                            out GeoVector duu, out GeoVector dvv, out GeoVector duv)
         {
             // S(u,v) = F(v) applied to p(u). Differentiating by u touches only p, by v only F, and the

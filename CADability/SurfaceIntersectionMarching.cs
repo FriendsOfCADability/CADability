@@ -98,7 +98,7 @@ namespace CADability.GeoObject
             if (nominalStep <= 0.0) return new IDualSurfaceCurve[0];
 
             // a rough measure of the size of the two patches, only used to limit the number of steps
-            BoundingBox extent = surface1.GetPatchExtent(bounds1, true);
+            BoundingCube extent = surface1.GetPatchExtent(bounds1, true);
             extent.MinMax(surface2.GetPatchExtent(bounds2, true));
             double size = extent.Size;
 
@@ -334,7 +334,7 @@ namespace CADability.GeoObject
             }
             bounds1.Inflate(bounds1.Size * 1e-6);
             bounds2.Inflate(bounds2.Size * 1e-6);
-            BoundingBox extent = surface1.GetPatchExtent(bounds1, true);
+            BoundingCube extent = surface1.GetPatchExtent(bounds1, true);
             extent.MinMax(surface2.GetPatchExtent(bounds2, true));
             double size = extent.Size;
             if (!(size > 0.0)) return res.ToArray();

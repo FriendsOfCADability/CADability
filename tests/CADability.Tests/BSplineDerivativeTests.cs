@@ -113,7 +113,7 @@ namespace CADability.Tests
         /// The same for <see cref="BSpline2D"/>: it returned the derivatives by the knot parameter, while DirectionAt
         /// and the interface ask for the derivatives by the normalized position. Wrong by the length of the knot
         /// range (squared for the second derivative), which made the Newton steps of GeneralCurve2D too long by that
-        /// factor and HelicalSurface.Derivative2At wrong for a BSpline2D profile.
+        /// factor and HelicalSurface.Derivation2At wrong for a BSpline2D profile.
         /// </summary>
         [TestMethod]
         public void the_derivatives_of_a_BSpline2D_are_the_derivatives()

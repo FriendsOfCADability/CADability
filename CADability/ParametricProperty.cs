@@ -865,7 +865,7 @@ namespace CADability
 
         public override object GetAnchor()
         {
-            BoundingBox ext = new BoundingBox(facesToCenter);
+            BoundingCube ext = new BoundingCube(facesToCenter);
             return ext.GetCenter();
         }
 

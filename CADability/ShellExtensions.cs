@@ -386,7 +386,7 @@ namespace CADability.GeoObject
             for (int iter = 0; iter < maxIter; iter++)
             {
                 // First- and second-order surface data
-                surface.Derivative2At(
+                surface.Derivation2At(
                     uv, out GeoPoint loc, out GeoVector du, out GeoVector dv,
                     out GeoVector duu, out GeoVector dvv, out GeoVector duv);
 
@@ -670,7 +670,7 @@ namespace CADability.GeoObject
                     }
                     Face res = Face.MakeFace(toroidalSurface, new SimpleShape(bdr));
                     // orientation for the toroidalSurface is difficult, so we fix it here
-                    res.Surface.DerivativeAt(bdr.Extent.GetCenter(), out GeoPoint loc, out GeoVector du, out GeoVector dv);
+                    res.Surface.DerivationAt(bdr.Extent.GetCenter(), out GeoPoint loc, out GeoVector du, out GeoVector dv);
                     GeoPoint locOnAxis = axis.Curve3D.PointAt(axis.Curve3D.PositionOf(loc));
                     double dd = (du ^ dv) * (locOnAxis - loc);
                     if (Math.Sign(dd) == Math.Sign(radius)) res.ReverseOrientation();
@@ -681,7 +681,7 @@ namespace CADability.GeoObject
                 else
                 {
                     Face res = Face.MakeFace(toroidalSurface, new SimpleShape(bdr));
-                    res.Surface.DerivativeAt(bdr.Extent.GetCenter(), out GeoPoint loc, out GeoVector du, out GeoVector dv);
+                    res.Surface.DerivationAt(bdr.Extent.GetCenter(), out GeoPoint loc, out GeoVector du, out GeoVector dv);
                     GeoPoint locOnAxis = axis.Curve3D.PointAt(axis.Curve3D.PositionOf(loc));
                     double dd = (du ^ dv) * (locOnAxis - loc);
                     if (Math.Sign(dd) == Math.Sign(radius)) res.ReverseOrientation();
@@ -1797,7 +1797,7 @@ namespace CADability.GeoObject
                 GeoPoint dbgp = sweptCircle.PointAt(new GeoPoint2D(0.3, 1.5));
                 GeoPoint2D dbg2d = sweptCircle.PositionOf(dbgp);
                 Face dbgfc = Face.MakeFace(sweptCircle, SimpleShape.MakeCircle(new GeoPoint2D(0.5, Math.PI), 0.5));
-                dbgfc.GetTriangulation(0.01, out GeoPoint[] trianglePoint, out GeoPoint2D[] triangleUVPoint, out int[] triangleIndex, out BoundingBox triangleExtent);
+                dbgfc.GetTriangulation(0.01, out GeoPoint[] trianglePoint, out GeoPoint2D[] triangleUVPoint, out int[] triangleIndex, out BoundingCube triangleExtent);
                 GeoObjectList dbgtr = new GeoObjectList();
                 for (int i = 0; i < triangleIndex.Length; i += 3)
                 {
@@ -2949,11 +2949,11 @@ namespace CADability.GeoObject
             List<Shell> result = [shell];
             foreach (Shell inner in innerShells)
             {
-                BoundingBox innerExtent = inner.GetExtent(0.0);
+                BoundingCube innerExtent = inner.GetExtent(0.0);
                 List<Shell> next = [];
                 foreach (Shell part in result)
                 {   // a cavity in one part of the result does not touch the other parts
-                    if (BoundingBox.Disjoint(part.GetExtent(0.0), innerExtent))
+                    if (BoundingCube.Disjoint(part.GetExtent(0.0), innerExtent))
                     {
                         next.Add(part);
                         continue;
@@ -2979,7 +2979,7 @@ namespace CADability.GeoObject
             Face[] innerPart = innerOffset == 0.0 ? (shell.Clone() as Shell).Faces : GetOffsetParts(shell, -innerOffset, out innerIsConnected);
             foreach (Face face in outerPart) face.ReverseOrientation(); // orientation is for BooleanOperation, will be reversed at the end
             // close the open edges of the outer and inner parts with side faces
-            BoundingBox outerBB = BoundingBox.EmptyBoundingBox;
+            BoundingCube outerBB = BoundingCube.EmptyBoundingCube;
             foreach (Face face in outerPart) outerBB.MinMax(face.GetExtent(0.0));
             //OctTree<Edge> outeropenEdges = new OctTree<Edge>(outerBB, outerBB.Size * 1e-6);
             //outeropenEdges.AddMany(outerPart.SelectMany(f => f.Edges).Where(e => e.SecondaryFace == null).ToHashSet());

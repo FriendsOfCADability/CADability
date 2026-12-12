@@ -6820,7 +6820,7 @@ namespace CADability.Actions
             {
                 if (vw is IActionInputView)
                 {
-                    (vw as IActionInputView).SetAdditionalExtent(BoundingBox.EmptyBoundingBox);
+                    (vw as IActionInputView).SetAdditionalExtent(BoundingCube.EmptyBoundingCube);
                 }
             }
 

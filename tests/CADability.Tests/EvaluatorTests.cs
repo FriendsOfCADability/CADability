@@ -64,14 +64,14 @@ namespace CADability.Tests
         [TestMethod]
         public void MethodCallWithArgument()
         {
-            var values = new Dictionary<string, object> { ["box"] = new BoundingBox(GeoPoint.Origin, new GeoPoint(2, 4, 6)) };
+            var values = new Dictionary<string, object> { ["box"] = new BoundingCube(GeoPoint.Origin, new GeoPoint(2, 4, 6)) };
             Assert.AreEqual(true, Eval("box.Contains(p(1,1,1))", values));
         }
 
         [TestMethod]
         public void MethodCallWithoutArgument()
         {
-            var values = new Dictionary<string, object> { ["box"] = new BoundingBox(GeoPoint.Origin, new GeoPoint(2, 4, 6)) };
+            var values = new Dictionary<string, object> { ["box"] = new BoundingCube(GeoPoint.Origin, new GeoPoint(2, 4, 6)) };
             object center = Eval("box.GetCenter()", values);
             Assert.IsInstanceOfType(center, typeof(GeoPoint));
             Assert.AreEqual(new GeoPoint(1, 2, 3), (GeoPoint)center);
@@ -80,7 +80,7 @@ namespace CADability.Tests
         [TestMethod]
         public void MethodCallFollowedByProperty()
         {
-            var values = new Dictionary<string, object> { ["box"] = new BoundingBox(GeoPoint.Origin, new GeoPoint(2, 4, 6)) };
+            var values = new Dictionary<string, object> { ["box"] = new BoundingCube(GeoPoint.Origin, new GeoPoint(2, 4, 6)) };
             Assert.AreEqual(3.0, Convert.ToDouble(Eval("box.GetCenter().z", values)), 1e-12);
         }
 

@@ -23,7 +23,7 @@ namespace CADability
     }
 
     /// <summary>
-    /// Immutable bounding volume hierarchy over a list of axis aligned boxes (<see cref="BoundingBox"/>).
+    /// Immutable bounding volume hierarchy over a list of axis aligned boxes (<see cref="BoundingCube"/>).
     /// The tree is built once from the boxes passed to the constructor and cannot be modified afterwards
     /// (in contrast to <see cref="OctTree{T}"/>, which supports dynamic insertion and removal).
     /// All query results are indices into the original list, so the caller can keep the actual objects
@@ -41,7 +41,7 @@ namespace CADability
         /// </summary>
         private struct Node
         {
-            public BoundingBox box; // union of all item boxes below this node
+            public BoundingCube box; // union of all item boxes below this node
             public int leftChild;   // index of the left child, the right child is leftChild + 1; only valid when count == 0
             public int start;       // start of the range in itemIndices; only valid when count > 0
             public int count;       // number of items in this leaf, 0 for inner nodes
@@ -52,7 +52,7 @@ namespace CADability
 
         private readonly Node[] nodes; // flattened tree, nodes[0] is the root (empty when Count == 0)
         private readonly int[] itemIndices; // permutation of 0..Count-1, leaves reference ranges herein
-        private readonly BoundingBox[] itemBoxes; // the item boxes in original order
+        private readonly BoundingCube[] itemBoxes; // the item boxes in original order
         private int maxDepth; // depth of the deepest node, used to size traversal stacks
 
         /// <summary>
@@ -63,12 +63,12 @@ namespace CADability
         /// <summary>
         /// The overall extent of all items, i.e. the box of the root node.
         /// </summary>
-        public BoundingBox Extent => nodes.Length > 0 ? nodes[0].box : BoundingBox.EmptyBoundingBox;
+        public BoundingCube Extent => nodes.Length > 0 ? nodes[0].box : BoundingCube.EmptyBoundingCube;
 
         /// <summary>
         /// Gets the bounding box of the item with the provided index (as passed to the constructor).
         /// </summary>
-        public BoundingBox this[int index] => itemBoxes[index];
+        public BoundingCube this[int index] => itemBoxes[index];
 
         /// <summary>
         /// Builds the hierarchy from the provided boxes. The box at index i corresponds to index i
@@ -77,12 +77,12 @@ namespace CADability
         /// <param name="boxes">One axis aligned box per item</param>
         /// <param name="leafSize">Maximum number of items per leaf node</param>
         /// <param name="strategy">How to choose the split position, see <see cref="BVHBuildStrategy"/></param>
-        public BVHTree(IReadOnlyList<BoundingBox> boxes, int leafSize = DefaultLeafSize, BVHBuildStrategy strategy = BVHBuildStrategy.BinnedSAH)
+        public BVHTree(IReadOnlyList<BoundingCube> boxes, int leafSize = DefaultLeafSize, BVHBuildStrategy strategy = BVHBuildStrategy.BinnedSAH)
         {
             if (boxes == null) throw new ArgumentNullException(nameof(boxes));
             if (leafSize < 1) leafSize = 1;
             int n = boxes.Count;
-            itemBoxes = new BoundingBox[n];
+            itemBoxes = new BoundingCube[n];
             for (int i = 0; i < n; i++) itemBoxes[i] = boxes[i];
             itemIndices = new int[n];
             for (int i = 0; i < n; i++) itemIndices[i] = i;
@@ -103,12 +103,12 @@ namespace CADability
             double[][] centroid = { cx, cy, cz };
             double[] sortKeys = new double[n]; // scratch for the median split
             // scratch for the binned SAH build, reused for every node (the build is single threaded)
-            BoundingBox[] binBoxes = new BoundingBox[3 * SAHBinCount];
+            BoundingCube[] binBoxes = new BoundingCube[3 * SAHBinCount];
             int[] binCounts = new int[3 * SAHBinCount];
-            BoundingBox[] suffixBoxes = new BoundingBox[SAHBinCount];
+            BoundingCube[] suffixBoxes = new BoundingCube[SAHBinCount];
             List<Node> nodeList = new List<Node>(Math.Max(1, 2 * n / leafSize));
 
-            double SurfaceArea(ref BoundingBox b)
+            double SurfaceArea(ref BoundingCube b)
             {
                 // half the surface, the constant factor cancels out in the cost comparison
                 double dx = b.Xmax - b.Xmin, dy = b.Ymax - b.Ymin, dz = b.Zmax - b.Zmin;
@@ -135,7 +135,7 @@ namespace CADability
             {
                 for (int i = 0; i < 3 * SAHBinCount; i++)
                 {
-                    binBoxes[i] = BoundingBox.EmptyBoundingBox;
+                    binBoxes[i] = BoundingCube.EmptyBoundingCube;
                     binCounts[i] = 0;
                 }
                 double kx = cxmax > cxmin ? SAHBinCount / (cxmax - cxmin) : 0.0;
@@ -160,7 +160,7 @@ namespace CADability
                 {
                     int off = axis * SAHBinCount;
                     // suffix pass: suffixBoxes[s] = union of the bins [s..SAHBinCount)
-                    BoundingBox acc = BoundingBox.EmptyBoundingBox;
+                    BoundingCube acc = BoundingCube.EmptyBoundingCube;
                     for (int s = SAHBinCount - 1; s > 0; s--)
                     {
                         acc.MinMax(binBoxes[off + s]);
@@ -168,7 +168,7 @@ namespace CADability
                     }
                     // prefix pass, evaluating the cost at every bin boundary; on a degenerate
                     // axis all items fall into bin 0 and no boundary yields two non empty parts
-                    BoundingBox leftBox = BoundingBox.EmptyBoundingBox;
+                    BoundingCube leftBox = BoundingCube.EmptyBoundingCube;
                     int leftCount = 0;
                     for (int s = 1; s < SAHBinCount; s++)
                     {
@@ -215,7 +215,7 @@ namespace CADability
             {
                 if (depth > maxDepth) maxDepth = depth;
                 Node node = default;
-                node.box = BoundingBox.EmptyBoundingBox;
+                node.box = BoundingCube.EmptyBoundingCube;
                 for (int i = 0; i < count; i++) node.box.MinMax(itemBoxes[itemIndices[start + i]]);
                 int mid = 0; // size of the left part, 0 (or count) means: make this node a leaf
                 if (count > leafSize)
@@ -273,7 +273,7 @@ namespace CADability
 
         /// <summary>
         /// Creates a BVH over the triangles of a triangulation as produced by
-        /// <see cref="GeoObject.Face.GetTriangulation(double, out GeoPoint[], out GeoPoint2D[], out int[], out BoundingBox)"/>.
+        /// <see cref="GeoObject.Face.GetTriangulation(double, out GeoPoint[], out GeoPoint2D[], out int[], out BoundingCube)"/>.
         /// Result index k corresponds to the triangle with the vertices
         /// trianglePoint[triangleIndex[3*k]], trianglePoint[triangleIndex[3*k+1]], trianglePoint[triangleIndex[3*k+2]].
         /// </summary>
@@ -282,10 +282,10 @@ namespace CADability
             if (trianglePoint == null) throw new ArgumentNullException(nameof(trianglePoint));
             if (triangleIndex == null) throw new ArgumentNullException(nameof(triangleIndex));
             int n = triangleIndex.Length / 3;
-            BoundingBox[] boxes = new BoundingBox[n];
+            BoundingCube[] boxes = new BoundingCube[n];
             for (int i = 0; i < n; i++)
             {
-                BoundingBox box = BoundingBox.EmptyBoundingBox;
+                BoundingCube box = BoundingCube.EmptyBoundingCube;
                 box.MinMax(trianglePoint[triangleIndex[3 * i]]);
                 box.MinMax(trianglePoint[triangleIndex[3 * i + 1]]);
                 box.MinMax(trianglePoint[triangleIndex[3 * i + 2]]);
@@ -300,7 +300,7 @@ namespace CADability
         /// that whenever it fails for a box it also fails for every box contained in it (which is the case
         /// for all natural conditions like "intersects a given box / ray / plane / sphere").
         /// </summary>
-        public IEnumerable<int> Traverse(Func<BoundingBox, bool> nodeTest)
+        public IEnumerable<int> Traverse(Func<BoundingCube, bool> nodeTest)
         {
             if (nodeTest == null) throw new ArgumentNullException(nameof(nodeTest));
             if (Count == 0) yield break;
@@ -330,7 +330,7 @@ namespace CADability
         /// <summary>
         /// Yields the indices of all items whose box interferes with the provided box.
         /// </summary>
-        public IEnumerable<int> Overlapping(BoundingBox box)
+        public IEnumerable<int> Overlapping(BoundingCube box)
         {
             return Traverse(b => b.Interferes(box));
         }
@@ -447,7 +447,7 @@ namespace CADability
             return i < j ? (i, j) : (j, i);
         }
 
-        private static double ExtentSum(ref BoundingBox box)
+        private static double ExtentSum(ref BoundingCube box)
         {
             // heuristic size measure used to decide which node to descend in the dual traversal
             return (box.Xmax - box.Xmin) + (box.Ymax - box.Ymin) + (box.Zmax - box.Zmin);
@@ -474,12 +474,12 @@ namespace CADability
 
         public T this[int index] => items[index];
 
-        public BVH(IReadOnlyList<T> items, Func<T, BoundingBox> getBox, int leafSize = BVHTree.DefaultLeafSize, BVHBuildStrategy strategy = BVHBuildStrategy.BinnedSAH)
+        public BVH(IReadOnlyList<T> items, Func<T, BoundingCube> getBox, int leafSize = BVHTree.DefaultLeafSize, BVHBuildStrategy strategy = BVHBuildStrategy.BinnedSAH)
         {
             if (items == null) throw new ArgumentNullException(nameof(items));
             if (getBox == null) throw new ArgumentNullException(nameof(getBox));
             this.items = items;
-            BoundingBox[] boxes = new BoundingBox[items.Count];
+            BoundingCube[] boxes = new BoundingCube[items.Count];
             for (int i = 0; i < items.Count; i++) boxes[i] = getBox(items[i]);
             Tree = new BVHTree(boxes, leafSize, strategy);
         }
@@ -487,7 +487,7 @@ namespace CADability
         /// <summary>
         /// Yields all items whose box satisfies the provided test, see <see cref="BVHTree.Traverse"/>.
         /// </summary>
-        public IEnumerable<T> Traverse(Func<BoundingBox, bool> nodeTest)
+        public IEnumerable<T> Traverse(Func<BoundingCube, bool> nodeTest)
         {
             foreach (int i in Tree.Traverse(nodeTest)) yield return items[i];
         }
@@ -495,7 +495,7 @@ namespace CADability
         /// <summary>
         /// Yields all items whose box interferes with the provided box.
         /// </summary>
-        public IEnumerable<T> Overlapping(BoundingBox box)
+        public IEnumerable<T> Overlapping(BoundingCube box)
         {
             foreach (int i in Tree.Overlapping(box)) yield return items[i];
         }

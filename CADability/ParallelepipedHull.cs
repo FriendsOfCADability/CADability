@@ -54,12 +54,12 @@ namespace CADability.GeoObject
 #endif
             }
             #region IOctTreeInsertable Members
-            BoundingBox IOctTreeInsertable.GetExtent(double precision)
+            BoundingCube IOctTreeInsertable.GetExtent(double precision)
             {
                 GeoPoint locz = loc + normal;
-                return new BoundingBox(loc, loc + diru, loc + dirv, loc + diru + dirv, locz, locz + diru, locz + dirv, locz + diru + dirv);
+                return new BoundingCube(loc, loc + diru, loc + dirv, loc + diru + dirv, locz, locz + diru, locz + dirv, locz + diru + dirv);
             }
-            bool IOctTreeInsertable.HitTest(ref BoundingBox cube, double precision)
+            bool IOctTreeInsertable.HitTest(ref BoundingCube cube, double precision)
             {
                 return cube.Interferes(loc, diru, dirv, normal);
             }
@@ -106,7 +106,7 @@ namespace CADability.GeoObject
                 }
                 else
                 {
-                    return BoundingBox.UnitBoundingCube.Interferes(toUnit * startPoint, toUnit * direction, maxdist, onlyForward);
+                    return BoundingCube.UnitBoundingCube.Interferes(toUnit * startPoint, toUnit * direction, maxdist, onlyForward);
                 }
             }
             public bool Interferes(GeoPoint startPoint, GeoPoint endPoint)
@@ -130,14 +130,14 @@ namespace CADability.GeoObject
                 {
                     startPoint = toUnit * startPoint;
                     endPoint = toUnit * endPoint;
-                    return BoundingBox.UnitBoundingCube.Interferes(ref startPoint, ref endPoint);
+                    return BoundingCube.UnitBoundingCube.Interferes(ref startPoint, ref endPoint);
                 }
             }
             public bool ClipLine(ref GeoPoint sp, ref GeoPoint ep)
             {
                 GeoPoint usp = toUnit * sp;
                 GeoPoint uep = toUnit * ep;
-                if (BoundingBox.UnitBoundingCube.ClipLine(ref usp, ref uep))
+                if (BoundingCube.UnitBoundingCube.ClipLine(ref usp, ref uep))
                 {
                     ModOp inv = toUnit.GetInverse();
                     sp = inv * usp;
@@ -200,17 +200,17 @@ namespace CADability.GeoObject
                     return GetSolid();
                 }
             }
-            internal BoundingBox BoundingBox
+            internal BoundingCube BoundingCube
             {
                 get
                 {
                     GeoPoint locz = loc + normal;
-                    return new BoundingBox(loc, loc + diru, loc + dirv, loc + diru + dirv, locz, locz + diru, locz + dirv, locz + diru + dirv);
+                    return new BoundingCube(loc, loc + diru, loc + dirv, loc + diru + dirv, locz, locz + diru, locz + dirv, locz + diru + dirv);
                 }
             }
             internal bool Interferes(GeoPoint tb1, GeoPoint tb2, GeoPoint t3, GeoPoint t4)
             {   // test against tetraeder
-                return BoundingBox.UnitBoundingCube.Interferes(toUnit * tb1, toUnit * tb2, toUnit * t3, toUnit * t4);
+                return BoundingCube.UnitBoundingCube.Interferes(toUnit * tb1, toUnit * tb2, toUnit * t3, toUnit * t4);
             }
             internal bool Interferes(ParEpi other)
             {
@@ -233,14 +233,14 @@ namespace CADability.GeoObject
                         return other.Interferes(this);
                     }
                 }
-                return BoundingBox.UnitBoundingCube.Interferes(toUnit * other.loc, toUnit * other.diru, toUnit * other.dirv, toUnit * other.normal);
+                return BoundingCube.UnitBoundingCube.Interferes(toUnit * other.loc, toUnit * other.diru, toUnit * other.dirv, toUnit * other.normal);
             }
             internal bool Interferes(ICurve curve, double u1, double u2, GeoPoint tb1, GeoPoint tb2, GeoPoint t3, GeoPoint t4)
             {   // does the curve segment pass through this ParEpi?
                 // end points are tested too often, should make a private method without end point test!
                 if (!Interferes(tb1, tb2, t3, t4)) return false;
-                if (BoundingBox.UnitBoundingCube.Contains(toUnit * tb1)) return true;
-                if (BoundingBox.UnitBoundingCube.Contains(toUnit * tb2)) return true;
+                if (BoundingCube.UnitBoundingCube.Contains(toUnit * tb1)) return true;
+                if (BoundingCube.UnitBoundingCube.Contains(toUnit * tb2)) return true;
                 // start and end point not inside, but the tetraeder is, so it must be split
                 if (u2 - u1 > 1e-3)
                 {
@@ -253,7 +253,7 @@ namespace CADability.GeoObject
             }
             internal bool Contains(GeoPoint p)
             {
-                return BoundingBox.UnitBoundingCube.Contains(toUnit * p);
+                return BoundingCube.UnitBoundingCube.Contains(toUnit * p);
             }
 
             /// <summary>
@@ -482,7 +482,7 @@ namespace CADability.GeoObject
         GeoPoint2D[] extrema;
         // the extents the two trees were created with, kept for the copy, see ParallelepipedHull(ParallelepipedHull, ISurface)
         BoundingRect quadtreeExtent;
-        BoundingBox octtreeExtent;
+        BoundingCube octtreeExtent;
         public ParallelepipedHull(ISurface surface, BoundingRect extent)
         {
             if (extent.IsEmpty() || extent.IsInfinite) throw new ApplicationException("ParallelepipedHull with undefined extent");
@@ -913,7 +913,7 @@ namespace CADability.GeoObject
                 if (m.IsValid())
                 {
                     // first we use a cube, since the minima/maxima are easier to determine here
-                    BoundingBox bc = new BoundingBox(m * pll, m * plr, m * pul, m * pur);
+                    BoundingCube bc = new BoundingCube(m * pll, m * plr, m * pul, m * pur);
                     // determine minima and maxima in all 6 directions
                     GeoVector[] dirs = new GeoVector[6];
                     dirs[0] = normal;
@@ -962,7 +962,7 @@ namespace CADability.GeoObject
 
                     // TEST:
                     //m = Matrix.RowVector(cube.diru, cube.dirv, cube.normal).Inverse();
-                    //bc = new BoundingBox(cube.toUnit * cube.pll, cube.toUnit * cube.plr, cube.toUnit * cube.pul, cube.toUnit * cube.pur);
+                    //bc = new BoundingCube(cube.toUnit * cube.pll, cube.toUnit * cube.plr, cube.toUnit * cube.pul, cube.toUnit * cube.pur);
                 }
                 else
                 {   // at least two vectors are linearly dependent, this should not happen
@@ -1027,7 +1027,7 @@ namespace CADability.GeoObject
                 else if (surface is NurbsSurface nurbsSurface && nurbsSurface.GetPatchHullPoints(cube.uvPatch, hullPoints))
                 {   // a NURBS patch lies in the convex hull of its Bézier control points: enclose them (and the corners)
                     m = (Matrix)m.Inverse();
-                    BoundingBox bc = new BoundingBox(m * cube.pll, m * cube.plr, m * cube.pul, m * cube.pur);
+                    BoundingCube bc = new BoundingCube(m * cube.pll, m * cube.plr, m * cube.pul, m * cube.pur);
                     for (int i = 0; i < hullPoints.Count; i++) bc.MinMax(m * hullPoints[i]);
                     if (bc.XDiff == 0.0) bc.Xmax = bc.Xmin + Precision.eps;
                     if (bc.YDiff == 0.0) bc.Ymax = bc.Ymin + Precision.eps;
@@ -1062,7 +1062,7 @@ namespace CADability.GeoObject
                 try
                 {
                     Matrix m = (Matrix)DenseMatrix.OfColumnArrays(cube.diru, cube.dirv, cube.normal).Inverse();
-                    BoundingBox bc = new BoundingBox(m * cube.pll, m * cube.plr, m * cube.pul, m * cube.pur);
+                    BoundingCube bc = new BoundingCube(m * cube.pll, m * cube.plr, m * cube.pul, m * cube.pur);
                     // for the new method (7.7.2016)
                     //                GeoPoint2D found;
                     //                bool innerMaximum = false;
@@ -1193,9 +1193,9 @@ namespace CADability.GeoObject
                     cube.toUnit.SetData(m, m * (-cube.loc));
 
 #if DEBUGx
-                    BoundingBox dbgext = new BoundingBox(cube.pll, cube.plr, cube.pul, cube.pur);
+                    BoundingCube dbgext = new BoundingCube(cube.pll, cube.plr, cube.pul, cube.pur);
                     // System.Diagnostics.Trace.WriteLine("ParallelEpiped " + cube.id.ToString() + ": " + cube.Volume.ToString());
-                    //if (dbgext.Size < cube.BoundingBox.Size * 0.01)
+                    //if (dbgext.Size < cube.BoundingCube.Size * 0.01)
                     if (cube.Volume > 1000)
                     {
                         GeoObjectList dbgl = new GeoObjectList();
@@ -1225,7 +1225,7 @@ namespace CADability.GeoObject
 
                     // TEST:
                     //m = Matrix.RowVector(cube.diru, cube.dirv, cube.normal).Inverse();
-                    bc = new BoundingBox(cube.toUnit * cube.pll, cube.toUnit * cube.plr, cube.toUnit * cube.pul, cube.toUnit * cube.pur);
+                    bc = new BoundingCube(cube.toUnit * cube.pll, cube.toUnit * cube.plr, cube.toUnit * cube.pul, cube.toUnit * cube.pur);
                 }
                 catch (System.ApplicationException)
                 {   // the matrix is singular, meaning the u and v directions are parallel
@@ -1248,7 +1248,7 @@ namespace CADability.GeoObject
                 }
             }
         }
-        public BoundingBox GetRawExtent()
+        public BoundingCube GetRawExtent()
         {
             return octtree.Extend;
         }
@@ -1275,7 +1275,7 @@ namespace CADability.GeoObject
         /// <param name="test"></param>
         /// <param name="uv"></param>
         /// <returns></returns>
-        public bool HitTest(BoundingBox test, out GeoPoint2D uv)
+        public bool HitTest(BoundingCube test, out GeoPoint2D uv)
         {
             ParEpi[] hits = octtree.GetObjectsFromBox(test);
             List<ParEpi> totest = new List<ParEpi>();
@@ -1441,7 +1441,7 @@ namespace CADability.GeoObject
             extrema = extr.ToArray();
         }
 
-        private bool SplitHit(ParEpi toSplit, BoundingBox test, out GeoPoint2D uv, List<ParEpi> unknown)
+        private bool SplitHit(ParEpi toSplit, BoundingCube test, out GeoPoint2D uv, List<ParEpi> unknown)
         {
             // split toSplit until either a hit with test is found
             // or there is no overlap anymore
@@ -1589,7 +1589,7 @@ namespace CADability.GeoObject
                 double size = octtree.Extend.Size / 10000;
                 while (cubes.Length == 0)
                 {
-                    cubes = octtree.GetObjectsFromBox(new BoundingBox(p3d, size));
+                    cubes = octtree.GetObjectsFromBox(new BoundingCube(p3d, size));
                     size *= 2.0;
                 }
             }
@@ -1785,7 +1785,7 @@ namespace CADability.GeoObject
             {
                 norm.Norm();
 
-                surface.Derivative2At(result, out location, out du, out dv, out duu, out dvv, out duv);
+                surface.Derivation2At(result, out location, out du, out dv, out duu, out dvv, out duv);
                 GeoVector d2u = 0.5 * duu;
                 GeoVector d2v = 0.5 * dvv;
 #if DEBUG
@@ -1842,7 +1842,7 @@ namespace CADability.GeoObject
                     result = sp + t * ab;
                     uc = result.x; // for the next t
                     vc = result.y;
-                    surface.Derivative2At(result, out location, out du, out dv, out duu, out dvv, out duv);
+                    surface.Derivation2At(result, out location, out du, out dv, out duu, out dvv, out duv);
                     d2u = 0.5 * duu;
                     d2v = 0.5 * dvv;
                     bduvz = (b * duv.z); // for the next t
@@ -1902,7 +1902,7 @@ namespace CADability.GeoObject
             try // e.g. when the derivatives become 0
             {
                 normal.NormIfNotNull();
-                surface.Derivative2At(result, out location, out du, out dv, out duu, out dvv, out duv);
+                surface.Derivation2At(result, out location, out du, out dv, out duu, out dvv, out duv);
 #if DEBUG
                 DebuggerContainer dc = new DebuggerContainer();
                 GeoPoint lastPoint = location;
@@ -1928,7 +1928,7 @@ namespace CADability.GeoObject
                         double te;
                         do
                         {
-                            surface.Derivative2At(result + step, out location, out du, out dv, out duu, out dvv, out duv);
+                            surface.Derivation2At(result + step, out location, out du, out dv, out duu, out dvv, out duv);
                             te = Math.Abs(du.Normalized * normal) + Math.Abs(dv.Normalized * normal);
                             if (te < err) break;
                             step = 0.3 * step; // if the error does not get smaller, take a third of the step
@@ -2842,7 +2842,7 @@ namespace CADability.GeoObject
                 ParEpi[] cubes = octtree.GetObjectsCloseTo(curve as IOctTreeInsertable);
                 for (int j = 0; j < cubes.Length; ++j)
                 {
-                    BoundingBox bc = cubes[j].BoundingBox;
+                    BoundingCube bc = cubes[j].BoundingCube;
                     if (cubes[j].uvPatch.Interferes(ref uvExtent) && (curve as IOctTreeInsertable).HitTest(ref bc, 0.0))
                     {   // only check the relevant cubes
                         if (curve is Line line)
@@ -3090,7 +3090,7 @@ namespace CADability.GeoObject
                             ParEpi[] splitted = SplitCube(cube);
                             for (int i = 0; i < splitted.Length; ++i)
                             {
-                                BoundingBox bc = splitted[i].BoundingBox;
+                                BoundingCube bc = splitted[i].BoundingCube;
                                 // the test is unfortunately rather weak, but modifying the curve with ToUnit and then testing is
                                 // too expensive. Perhaps make an extra interface that allows the test with a parallelepiped
                                 if ((curve as IOctTreeInsertable).HitTest(ref bc, 0.0))
@@ -4310,8 +4310,8 @@ namespace CADability.GeoObject
                     lip.ui1 = lip.vi1 = lip.ui2 = lip.vi2 = -1;
                     GeoVector diru1, dirv1, diru2, dirv2;
                     GeoPoint ip;
-                    surface1.DerivativeAt(lip.uv1, out ip, out diru1, out dirv1);
-                    surface2.DerivativeAt(lip.uv2, out ip, out diru2, out dirv2);
+                    surface1.DerivationAt(lip.uv1, out ip, out diru1, out dirv1);
+                    surface2.DerivationAt(lip.uv2, out ip, out diru2, out dirv2);
                     GeoVector n1 = (diru1 ^ dirv1).Normalized;
                     GeoVector n2 = (diru2 ^ dirv2).Normalized;
                     lip.cross = n1 ^ n2;
@@ -4357,8 +4357,8 @@ namespace CADability.GeoObject
                 lip.AdjustPeriodic(surface1, surface2, bounds1, bounds2);
                 lip.ui1 = lip.vi1 = lip.ui2 = lip.vi2 = -1;
                 GeoVector diru1, dirv1, diru2, dirv2;
-                surface1.DerivativeAt(lip.uv1, out ip, out diru1, out dirv1);
-                surface2.DerivativeAt(lip.uv2, out ip, out diru2, out dirv2);
+                surface1.DerivationAt(lip.uv1, out ip, out diru1, out dirv1);
+                surface2.DerivationAt(lip.uv2, out ip, out diru2, out dirv2);
                 GeoVector n1 = (diru1 ^ dirv1).Normalized;
                 GeoVector n2 = (diru2 ^ dirv2).Normalized;
                 lip.cross = n1 ^ n2;
@@ -4385,12 +4385,12 @@ namespace CADability.GeoObject
                 return lip;
             }
 
-            BoundingBox IOctTreeInsertable.GetExtent(double precision)
+            BoundingCube IOctTreeInsertable.GetExtent(double precision)
             {
-                return new CADability.BoundingBox(ip);
+                return new CADability.BoundingCube(ip);
             }
 
-            bool IOctTreeInsertable.HitTest(ref BoundingBox cube, double precision)
+            bool IOctTreeInsertable.HitTest(ref BoundingCube cube, double precision)
             {
                 return cube.Contains(ip);
             }
@@ -6355,7 +6355,7 @@ namespace CADability.GeoObject
             bool converged = false;
             for (int iteration = 0; iteration < maxIterations; iteration++)
             {
-                surface.Derivative2At(uv, out GeoPoint loc, out GeoVector su, out GeoVector sv, out GeoVector suu, out GeoVector svv, out GeoVector suv);
+                surface.Derivation2At(uv, out GeoPoint loc, out GeoVector su, out GeoVector sv, out GeoVector suu, out GeoVector svv, out GeoVector suv);
                 double f1 = su * n;
                 double f2 = sv * n;
                 double a = suu * n, b = suv * n, c = svv * n;

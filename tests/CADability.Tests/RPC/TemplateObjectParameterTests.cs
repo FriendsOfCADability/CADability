@@ -132,7 +132,7 @@ namespace CADability.Tests
                 Assert.IsNull(Error(response), response);
                 List<Solid> rays = (List<Solid>)server.namedItems[$"rays{n}"];
                 Assert.AreEqual(n, rays.Count);
-                BoundingBox ext = BoundingBox.EmptyBoundingBox;
+                BoundingCube ext = BoundingCube.EmptyBoundingCube;
                 foreach (Solid ray in rays) ext.MinMax(ray.GetExtent(0.0));
                 // rays of length 200 start at the origin; 3 is the radius of the profile
                 Assert.IsTrue(ext.Zmax <= 200 * Math.Sin(top * Math.PI / 180) + 3 + 1e-6, $"n={n}: a ray is above {top}°");

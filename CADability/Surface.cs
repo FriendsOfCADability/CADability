@@ -94,7 +94,7 @@ namespace CADability.GeoObject
         /// <param name="location">Resulting 3D point</param>
         /// <param name="du">Resulting derivation in u</param>
         /// <param name="dv">Resulting derivation in v</param>
-        void DerivativeAt(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv);
+        void DerivationAt(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv);
         /// <summary>
         /// Returns the point, the two first derivations and the three second derivations of the surface at the provided parameter position.
         /// 
@@ -106,7 +106,7 @@ namespace CADability.GeoObject
         /// <param name="duu"></param>
         /// <param name="dvv"></param>
         /// <param name="duv"></param>
-        void Derivative2At(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv, out GeoVector duu, out GeoVector dvv, out GeoVector duv);
+        void Derivation2At(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv, out GeoVector duu, out GeoVector dvv, out GeoVector duv);
         /// <summary>
         /// Returns the intersection curve(s) of this surface with the given plane. An empty array is returned if there is no intersection.
         /// umin, umax, vmin, vmax define the Parameterspace of this surface (not of the PlaneSurface) for the intersection. It is also the periodic domain
@@ -313,12 +313,12 @@ namespace CADability.GeoObject
         /// <param name="vmin">Minimum for the v parameter</param>
         /// <param name="vmax">Maximum for the v parameter</param>
         /// <returns>true if the cube and the surface interfere</returns>
-        bool HitTest(BoundingBox cube, double umin, double umax, double vmin, double vmax);
+        bool HitTest(BoundingCube cube, double umin, double umax, double vmin, double vmax);
         /// <summary>
         /// Returns true, if this surface interferes with the provided cube. If this is the case
         /// uv will contain a point (in the parameter system of the surface) which is inside the cube
         /// </summary>
-        bool HitTest(BoundingBox cube, out GeoPoint2D uv);
+        bool HitTest(BoundingCube cube, out GeoPoint2D uv);
         /// <summary>
         /// Returns true, if this surface divides the space into two parts. If the surfaces is Oriented 
         /// <see cref="Orientation"/> returns a valid result
@@ -346,7 +346,7 @@ namespace CADability.GeoObject
         /// <param name="vmin"></param>
         /// <param name="vmax"></param>
         /// <returns></returns>
-        BoundingBox GetPatchExtent(BoundingRect uvPatch, bool rough = false);
+        BoundingCube GetPatchExtent(BoundingRect uvPatch, bool rough = false);
         /// <summary>
         /// Returns a curve where the u parameter of this surface is fixed and the v parameter starts a vmin and ends at vmax
         /// </summary>
@@ -1322,7 +1322,7 @@ namespace CADability.GeoObject
                     value = new GeoPoint(0, 0, 0);
                     return false;
                 }
-                surface.DerivativeAt(xap, out loctemp, out dutemp, out dvtemp);
+                surface.DerivationAt(xap, out loctemp, out dutemp, out dvtemp);
                 loc = direction.x * loctemp.x + direction.y * loctemp.y + direction.z * loctemp.z;
                 du2 = direction * dutemp;
                 dv2 = direction * dvtemp;
@@ -1461,7 +1461,7 @@ namespace CADability.GeoObject
                     value = new GeoPoint(0, 0, 0);
                     return false;
                 }
-                surface.DerivativeAt(xap, out loctemp, out dutemp, out dvtemp);
+                surface.DerivationAt(xap, out loctemp, out dutemp, out dvtemp);
                 loc = direction.x * loctemp.x + direction.y * loctemp.y + direction.z * loctemp.z;
                 du2 = direction * dutemp;
                 dv2 = direction * dvtemp;
@@ -1689,7 +1689,7 @@ namespace CADability.GeoObject
         {
             verfahren = '1';
 
-            surface.Derivative2At(x, out loctemp, out dutemp, out dvtemp, out duutemp, out dvvtemp, out duvtemp);
+            surface.Derivation2At(x, out loctemp, out dutemp, out dvtemp, out duutemp, out dvvtemp, out duvtemp);
             loc = direction.x * loctemp.x + direction.y * loctemp.y + direction.z * loctemp.z;
             du = direction * dutemp;
             dv = direction * dvtemp;
@@ -1750,7 +1750,7 @@ namespace CADability.GeoObject
                     return false;
                 }
 
-                surface.Derivative2At(x, out loctemp, out dutemp, out dvtemp, out duutemp, out dvvtemp, out duvtemp);
+                surface.Derivation2At(x, out loctemp, out dutemp, out dvtemp, out duutemp, out dvvtemp, out duvtemp);
                 loc = direction.x * loctemp.x + direction.y * loctemp.y + direction.z * loctemp.z;
                 du = direction * dutemp;
                 dv = direction * dvtemp;
@@ -1785,7 +1785,7 @@ namespace CADability.GeoObject
         private bool StartNewtonLine()
         {
             verfahren = '2';
-            surface.Derivative2At(x, out loctemp, out dutemp, out dvtemp, out duutemp, out dvvtemp, out duvtemp);
+            surface.Derivation2At(x, out loctemp, out dutemp, out dvtemp, out duutemp, out dvvtemp, out duvtemp);
             loc = direction.x * loctemp.x + direction.y * loctemp.y + direction.z * loctemp.z;
             du = direction * dutemp;
             dv = direction * dvtemp;
@@ -1840,7 +1840,7 @@ namespace CADability.GeoObject
                     return false;
                 }
 
-                surface.Derivative2At(x, out loctemp, out dutemp, out dvtemp, out duutemp, out dvvtemp, out duvtemp);
+                surface.Derivation2At(x, out loctemp, out dutemp, out dvtemp, out duutemp, out dvvtemp, out duvtemp);
                 loc = direction.x * loctemp.x + direction.y * loctemp.y + direction.z * loctemp.z;
                 du = direction * dutemp;
                 dv = direction * dvtemp;
@@ -1880,7 +1880,7 @@ namespace CADability.GeoObject
             verfahren = '3';
             duv = 0;
 
-            surface.DerivativeAt(x, out loctemp, out dutemp, out dvtemp);
+            surface.DerivationAt(x, out loctemp, out dutemp, out dvtemp);
             loc = direction.x * loctemp.x + direction.y * loctemp.y + direction.z * loctemp.z;
             du = direction * dutemp;
             dv = direction * dvtemp;
@@ -1897,7 +1897,7 @@ namespace CADability.GeoObject
 
             ap = new GeoPoint2D(steplength * p.x, steplength * p.y);
 
-            surface.DerivativeAt(xap, out loctemp, out dutemp, out dvtemp);
+            surface.DerivationAt(xap, out loctemp, out dutemp, out dvtemp);
             du2 = direction * dutemp;
             dv2 = direction * dvtemp;
 
@@ -1932,7 +1932,7 @@ namespace CADability.GeoObject
                 return false;
             }
 
-            surface.DerivativeAt(xap, out loctemp, out dutemp, out dvtemp);
+            surface.DerivationAt(xap, out loctemp, out dutemp, out dvtemp);
             loc = direction.x * loctemp.x + direction.y * loctemp.y + direction.z * loctemp.z;
             du2 = direction * dutemp;
             dv2 = direction * dvtemp;
@@ -2019,7 +2019,7 @@ namespace CADability.GeoObject
                 }
 
                 // Bestimmt die Werte am neuen Punkt.
-                surface.DerivativeAt(xap, out loctemp, out dutemp, out dvtemp);
+                surface.DerivationAt(xap, out loctemp, out dutemp, out dvtemp);
                 loc = direction.x * loctemp.x + direction.y * loctemp.y + direction.z * loctemp.z;
                 du2 = direction * dutemp;
                 dv2 = direction * dvtemp;
@@ -2049,7 +2049,7 @@ namespace CADability.GeoObject
             verfahren = '4';
             dir = new GeoVector2D(end.x - start.x, end.y - start.y).Normalized;
 
-            surface.DerivativeAt(x, out loctemp, out dutemp, out dvtemp);
+            surface.DerivationAt(x, out loctemp, out dutemp, out dvtemp);
             loc = direction.x * loctemp.x + direction.y * loctemp.y + direction.z * loctemp.z;
             du = direction * dutemp;
             dv = direction * dvtemp;
@@ -2075,7 +2075,7 @@ namespace CADability.GeoObject
             }
 
 
-            surface.DerivativeAt(xap, out loctemp, out dutemp, out dvtemp);
+            surface.DerivationAt(xap, out loctemp, out dutemp, out dvtemp);
             du2 = direction * dutemp;
             dv2 = direction * dvtemp;
             gradient2 = dir.x * du2 + dir.y * dv2;
@@ -2113,7 +2113,7 @@ namespace CADability.GeoObject
 
             // Obiges diente soweit dazu, eine ganz gute erste Annäherung zu finden. Genaueres steht im SR1Rectangle
 
-            surface.DerivativeAt(xap, out loctemp, out dutemp, out dvtemp);
+            surface.DerivationAt(xap, out loctemp, out dutemp, out dvtemp);
             loc = direction.x * loctemp.x + direction.y * loctemp.y + direction.z * loctemp.z;
             du2 = direction * dutemp;
             dv2 = direction * dvtemp;
@@ -2200,7 +2200,7 @@ namespace CADability.GeoObject
                     return false;
                 }
 
-                surface.DerivativeAt(xap, out loctemp, out dutemp, out dvtemp);
+                surface.DerivationAt(xap, out loctemp, out dutemp, out dvtemp);
                 loc = direction.x * loctemp.x + direction.y * loctemp.y + direction.z * loctemp.z;
                 du2 = direction * dutemp;
                 dv2 = direction * dvtemp;
@@ -2935,7 +2935,7 @@ namespace CADability.GeoObject
                     GeoVector dirx;
                     GeoVector diry;
                     GeoPoint loc;
-                    this.DerivativeAt(res, out loc, out dirx, out diry);
+                    this.DerivationAt(res, out loc, out dirx, out diry);
                     Matrix mtx = DenseMatrix.OfRowArrays(dirx, diry, dirx ^ diry);
                     Vector b = new DenseVector(p - loc);
                     if (!Precision.IsNullVector(dirx) && !Precision.IsNullVector(diry))
@@ -2960,20 +2960,20 @@ namespace CADability.GeoObject
             // return new GeoPoint2D(Helper.PositionOf(p.ToCndHlp()));
         }
         /// <summary>
-        /// Implements <see cref="CADability.GeoObject.ISurface.DerivativeAt (GeoPoint2D, out GeoPoint, out GeoVector, out GeoVector)"/>
+        /// Implements <see cref="CADability.GeoObject.ISurface.DerivationAt (GeoPoint2D, out GeoPoint, out GeoVector, out GeoVector)"/>
         /// </summary>
         /// <param name="uv"></param>
         /// <param name="location"></param>
         /// <param name="du"></param>
         /// <param name="dv"></param>
-        public virtual void DerivativeAt(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv)
+        public virtual void DerivationAt(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv)
         {
             location = (this as ISurface).PointAt(uv);
             du = (this as ISurface).UDirection(uv);
             dv = (this as ISurface).VDirection(uv);
         }
         /// <summary>
-        /// Implements <see cref="CADability.GeoObject.ISurface.Derivative2At (GeoPoint2D, out GeoPoint, out GeoVector, out GeoVector, out GeoVector, out GeoVector, out GeoVector)"/> numerically. If possible, implement a derivative
+        /// Implements <see cref="CADability.GeoObject.ISurface.Derivation2At (GeoPoint2D, out GeoPoint, out GeoVector, out GeoVector, out GeoVector, out GeoVector, out GeoVector)"/> numerically. If possible, implement a derivative
         /// </summary>
         /// <param name="uv"></param>
         /// <param name="location"></param>
@@ -2982,7 +2982,7 @@ namespace CADability.GeoObject
         /// <param name="duu"></param>
         /// <param name="dvv"></param>
         /// <param name="duv"></param>
-        public virtual void Derivative2At(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv, out GeoVector duu, out GeoVector dvv, out GeoVector duv)
+        public virtual void Derivation2At(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv, out GeoVector duu, out GeoVector dvv, out GeoVector duv)
         {
             BoundingRect uvminmax = domain;
             double hu, hv;
@@ -3270,7 +3270,7 @@ namespace CADability.GeoObject
             }
             if (precision <= 0.0)
             {
-                BoundingBox ext = BoundingBox.EmptyBoundingBox;
+                BoundingCube ext = BoundingCube.EmptyBoundingCube;
                 foreach (double u in us) foreach (double v in vs) ext.MinMax(Sample(u, v));
                 precision = ext.Size * 1e-6;
                 if (precision <= 0.0) precision = Precision.eps; // all points coincide
@@ -3700,7 +3700,7 @@ namespace CADability.GeoObject
         /// <param name="numericPrecision">Residual below which no further improvement is possible</param>
         private void CurveIntersectionScale(GeoPoint2D uvOnSurface, ICurve curve, double uOnCurve, out double lengthScale, out double numericPrecision)
         {
-            DerivativeAt(uvOnSurface, out GeoPoint location, out GeoVector du, out GeoVector dv);
+            DerivationAt(uvOnSurface, out GeoPoint location, out GeoVector du, out GeoVector dv);
             lengthScale = Math.Max(Math.Max(du.Length, dv.Length), curve.DirectionAt(uOnCurve).Length);
             if (lengthScale < 1e-30) lengthScale = 1.0; // totally degenerate, don't divide by zero
             numericPrecision = 1e-13 * Math.Max(lengthScale, location.ToVector().Length);
@@ -3813,7 +3813,7 @@ namespace CADability.GeoObject
             {
                 if (tangential)
                 {
-                    Derivative2At(uvp, out surfacePoint, out GeoVector su, out GeoVector sv, out GeoVector suu, out GeoVector svv, out GeoVector suv);
+                    Derivation2At(uvp, out surfacePoint, out GeoVector su, out GeoVector sv, out GeoVector suu, out GeoVector svv, out GeoVector suv);
                     IReadOnlyList<GeoVector> cd = curve.PointAndDerivativesAt(up, 2); // point, 1st and 2nd derivative
                     curvePoint = new GeoPoint(cd[0].x, cd[0].y, cd[0].z);
                     GeoVector ct = cd[1];
@@ -3844,7 +3844,7 @@ namespace CADability.GeoObject
                 }
                 else
                 {
-                    DerivativeAt(uvp, out surfacePoint, out GeoVector su, out GeoVector sv);
+                    DerivationAt(uvp, out surfacePoint, out GeoVector su, out GeoVector sv);
                     curvePoint = curve.PointAt(up);
                     GeoVector ct = curve.DirectionAt(up);
                     GeoVector d = surfacePoint - curvePoint;
@@ -4029,7 +4029,7 @@ namespace CADability.GeoObject
             }
         }
         /// <summary>
-        /// Implements <see cref="CADability.GeoObject.ISurface.HitTest (BoundingBox, double, double, double, double)"/>
+        /// Implements <see cref="CADability.GeoObject.ISurface.HitTest (BoundingCube, double, double, double, double)"/>
         /// </summary>
         /// <param name="cube"></param>
         /// <param name="umin"></param>
@@ -4037,17 +4037,17 @@ namespace CADability.GeoObject
         /// <param name="vmin"></param>
         /// <param name="vmax"></param>
         /// <returns></returns>
-        public virtual bool HitTest(BoundingBox cube, double umin, double umax, double vmin, double vmax)
+        public virtual bool HitTest(BoundingCube cube, double umin, double umax, double vmin, double vmax)
         {
             throw new NotImplementedException("HitTest must be implemented");
         }
         /// <summary>
-        /// Implements <see cref="CADability.GeoObject.ISurface.HitTest (BoundingBox, out GeoPoint2D)"/>
+        /// Implements <see cref="CADability.GeoObject.ISurface.HitTest (BoundingCube, out GeoPoint2D)"/>
         /// </summary>
         /// <param name="cube"></param>
         /// <param name="uv"></param>
         /// <returns></returns>
-        public virtual bool HitTest(BoundingBox cube, out GeoPoint2D uv)
+        public virtual bool HitTest(BoundingCube cube, out GeoPoint2D uv)
         {
             Polynom implicitSurface = GetImplicitPolynomial();
             uv = GeoPoint2D.Origin;
@@ -4147,7 +4147,7 @@ namespace CADability.GeoObject
             }
             return this.ParallelepipedHull.HitTest(cube, out uv);
         }
-        private bool DebugNewHitTest(BoundingBox cube, out GeoPoint2D uv)
+        private bool DebugNewHitTest(BoundingCube cube, out GeoPoint2D uv)
         {
             Polynom implicitSurface = GetImplicitPolynomial();
             uv = GeoPoint2D.Origin;
@@ -4344,9 +4344,9 @@ namespace CADability.GeoObject
         /// </summary>
         /// <param name="uvPatch"></param>
         /// <returns></returns>
-        public virtual BoundingBox GetPatchExtent(BoundingRect uvPatch, bool rough)
+        public virtual BoundingCube GetPatchExtent(BoundingRect uvPatch, bool rough)
         {   // kann natürlich in den einzelnen flächen besser gelöst werden
-            BoundingBox res = BoundingBox.EmptyBoundingBox;
+            BoundingCube res = BoundingCube.EmptyBoundingCube;
             GeoPoint2D[] extr = GetExtrema();
             for (int i = 0; i < extr.Length; ++i)
             {
@@ -4498,7 +4498,7 @@ namespace CADability.GeoObject
             GeoPoint2D pos = PositionOf(fromHere);
             GeoPoint loc;
             GeoVector du, dv;
-            DerivativeAt(pos, out loc, out du, out dv);
+            DerivationAt(pos, out loc, out du, out dv);
             double d = Geometry.DistPL(fromHere, loc, du ^ dv);
             // if (Precision.IsEqual(fromHere, loc) || Precision.SameDirection(du ^ dv, fromHere - loc, false))
             // bei PositionOf in der BoxedSurfaces ist das Abbruchkriterium der Abstand des Punktes von der Normalen in pos.
@@ -5225,7 +5225,7 @@ namespace CADability.GeoObject
                 mp = sp + u0 * (ep - sp);
                 GeoPoint location;
                 GeoVector du, dv, duu, dvv, duv;
-                this.Derivative2At(mp, out location, out du, out dv, out duu, out dvv, out duv);
+                this.Derivation2At(mp, out location, out du, out dv, out duu, out dvv, out duv);
 
                 double len2 = sp | ep;
                 double a = (ep.x - sp.x) / len2;
@@ -5843,12 +5843,12 @@ namespace CADability.GeoObject
 
         #region IOctTreeInsertable Members
 
-        BoundingBox IOctTreeInsertable.GetExtent(double precision)
+        BoundingCube IOctTreeInsertable.GetExtent(double precision)
         {   // IOctTreeInsertable wird nur verwendet um octtree.GetObjectsCloseTo aufzurufen, das sollte keinen extent verlangen
             throw new Exception("The method or operation is not implemented.");
         }
 
-        bool IOctTreeInsertable.HitTest(ref BoundingBox cube, double precision)
+        bool IOctTreeInsertable.HitTest(ref BoundingCube cube, double precision)
         {
             GeoPoint2D uv;
             return HitTest(cube, out uv);
@@ -5922,7 +5922,7 @@ namespace CADability.GeoObject
             else return null;
             if (pes.Count == 0) return new IDualSurfaceCurve[0]; // no intersection, because there are no common parepis
             // find a rough estimate of the size of the intersection curves
-            BoundingBox ext = BoundingBox.EmptyBoundingBox;
+            BoundingCube ext = BoundingCube.EmptyBoundingCube;
             foreach (var parepi in pes)
             {
                 ext.MinMax(parepi.pll);
@@ -7162,7 +7162,7 @@ namespace CADability.GeoObject
         }
         public static void MinMaxCurvature(ISurface surface, GeoPoint2D uv, out ICurve minCurvature, out ICurve maxCurvature)
         {   // to be tested
-            surface.Derivative2At(uv, out GeoPoint location, out GeoVector du, out GeoVector dv, out GeoVector duu, out GeoVector dvv, out GeoVector duv);
+            surface.Derivation2At(uv, out GeoPoint location, out GeoVector du, out GeoVector dv, out GeoVector duu, out GeoVector dvv, out GeoVector duv);
             Matrix I = DenseMatrix.Create(2, 2, 0);
             I[0, 0] = du * du;
             I[0, 1] = I[1, 0] = du * dv;

@@ -373,9 +373,9 @@ namespace CADability.GeoObject
             }
             return res;
         }
-        public BoundingBox GetExtent()
+        public BoundingCube GetExtent()
         {
-            BoundingBox res = BoundingBox.EmptyBoundingBox;
+            BoundingCube res = BoundingCube.EmptyBoundingCube;
             foreach (IGeoObject go in list)
             {
                 res.MinMax(go.GetBoundingCube());

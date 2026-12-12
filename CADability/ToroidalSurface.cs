@@ -268,7 +268,7 @@ namespace CADability.GeoObject
                 minorRadius * Math.Cos(uv.y));
 
         }
-        public override void Derivative2At(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv, out GeoVector duu, out GeoVector dvv, out GeoVector duv)
+        public override void Derivation2At(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv, out GeoVector duu, out GeoVector dvv, out GeoVector duv)
         {
             location = PointAt(uv);
             du = UDirection(uv);
@@ -2404,7 +2404,7 @@ namespace CADability.GeoObject
         }
 
         /// <summary>
-        /// Overrides <see cref="CADability.GeoObject.ISurfaceImpl.HitTest (BoundingBox, out GeoPoint2D)"/>: true, when the torus
+        /// Overrides <see cref="CADability.GeoObject.ISurfaceImpl.HitTest (BoundingCube, out GeoPoint2D)"/>: true, when the torus
         /// passes through <paramref name="bc"/>. <paramref name="uv"/> is then the position of a point of the torus inside the box.
         /// <para>
         /// In the system of the unit torus the signed distance from the surface is |p - core circle| - minorRadius. A sphere around
@@ -2415,11 +2415,11 @@ namespace CADability.GeoObject
         /// divided (twice at most): the new edges cross the faces and find it.
         /// </para>
         /// </summary>
-        public override bool HitTest(BoundingBox bc, out GeoPoint2D uv)
+        public override bool HitTest(BoundingCube bc, out GeoPoint2D uv)
         {
             return HitTest(bc, 2, out uv);
         }
-        private bool HitTest(BoundingBox bc, int divisions, out GeoPoint2D uv)
+        private bool HitTest(BoundingCube bc, int divisions, out GeoPoint2D uv)
         {
             uv = GeoPoint2D.Origin;
             UnitBox box = new UnitBox(toUnit, bc);
@@ -2495,7 +2495,7 @@ namespace CADability.GeoObject
             double xm = (bc.Xmin + bc.Xmax) / 2.0, ym = (bc.Ymin + bc.Ymax) / 2.0, zm = (bc.Zmin + bc.Zmax) / 2.0;
             for (int i = 0; i < 8; ++i)
             {
-                BoundingBox part = new BoundingBox((i & 1) == 0 ? bc.Xmin : xm, (i & 1) == 0 ? xm : bc.Xmax,
+                BoundingCube part = new BoundingCube((i & 1) == 0 ? bc.Xmin : xm, (i & 1) == 0 ? xm : bc.Xmax,
                     (i & 2) == 0 ? bc.Ymin : ym, (i & 2) == 0 ? ym : bc.Ymax, (i & 4) == 0 ? bc.Zmin : zm, (i & 4) == 0 ? zm : bc.Zmax);
                 if (HitTest(part, divisions - 1, out uv)) return true;
             }

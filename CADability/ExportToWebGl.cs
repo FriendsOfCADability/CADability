@@ -517,7 +517,7 @@ namespace CADability
             [DataMember]
             public List<MemSeg> msg;
             [DataMember]
-            public BoundingBox ext;
+            public BoundingCube ext;
             [DataMember]
             public GeoVector ipd; // initialProjectionDirection
             [DataMember]

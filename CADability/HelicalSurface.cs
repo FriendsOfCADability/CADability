@@ -237,11 +237,11 @@ namespace CADability.GeoObject
                 return VDirection(new GeoPoint2D(0.0, uv.y)).Normalized ^ VDirection(new GeoPoint2D(Math.PI / 2.0, uv.y)).Normalized;
             }
         }
-        public override void Derivative2At(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv, out GeoVector duu, out GeoVector dvv, out GeoVector duv)
+        public override void Derivation2At(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv, out GeoVector duu, out GeoVector dvv, out GeoVector duv)
         {
             if (!basisCurve2D.TryPointDeriv2At(GetPos(uv.y), out GeoPoint2D p2d, out GeoVector2D deriv1, out GeoVector2D deriv2))
             {
-                base.Derivative2At(uv, out location, out du, out dv, out duu, out dvv, out duv);
+                base.Derivation2At(uv, out location, out du, out dv, out duu, out dvv, out duv);
                 return;
             }
             location = PointAt(uv);

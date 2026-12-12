@@ -219,9 +219,9 @@ namespace CADability.GeoObject
         /// Overrides <see cref="CADability.GeoObject.IGeoObjectImpl.GetBoundingCube ()"/>
         /// </summary>
         /// <returns></returns>
-        public override BoundingBox GetBoundingCube()
+        public override BoundingCube GetBoundingCube()
         {
-            BoundingBox res = BoundingBox.EmptyBoundingBox;
+            BoundingCube res = BoundingCube.EmptyBoundingCube;
             res.MinMax(startPoint);
             res.MinMax(endPoint);
             return res;
@@ -294,17 +294,17 @@ namespace CADability.GeoObject
         /// </summary>
         /// <param name="precision"></param>
         /// <returns></returns>
-        public override BoundingBox GetExtent(double precision)
+        public override BoundingCube GetExtent(double precision)
         {
             return GetBoundingCube();
         }
         /// <summary>
-        /// Overrides <see cref="CADability.GeoObject.IGeoObjectImpl.HitTest (ref BoundingBox, double)"/>
+        /// Overrides <see cref="CADability.GeoObject.IGeoObjectImpl.HitTest (ref BoundingCube, double)"/>
         /// </summary>
         /// <param name="cube"></param>
         /// <param name="precision"></param>
         /// <returns></returns>
-        public override bool HitTest(ref BoundingBox cube, double precision)
+        public override bool HitTest(ref BoundingCube cube, double precision)
         {
             return cube.Interferes(ref startPoint, ref endPoint);
         }
@@ -339,12 +339,12 @@ namespace CADability.GeoObject
             GeoPoint ep = area.ToUnitBox * endPoint;
             if (onlyInside)
             {
-                return BoundingBox.UnitBoundingCube.Contains(sp) && BoundingBox.UnitBoundingCube.Contains(ep);
+                return BoundingCube.UnitBoundingCube.Contains(sp) && BoundingCube.UnitBoundingCube.Contains(ep);
             }
             else
             {
                 // im Falle !isPerspective ginge es natürlich einfacher, s.o.
-                return BoundingBox.UnitBoundingCube.Interferes(ref sp, ref ep);
+                return BoundingCube.UnitBoundingCube.Interferes(ref sp, ref ep);
             }
         }
         /// <summary>
@@ -697,7 +697,7 @@ namespace CADability.GeoObject
         {
             return position;
         }
-        BoundingBox ICurve.GetExtent()
+        BoundingCube ICurve.GetExtent()
         {
             return GetExtent(0.0);
         }
@@ -710,7 +710,7 @@ namespace CADability.GeoObject
             }
             return true;
         }
-        bool ICurve.HitTest(BoundingBox cube)
+        bool ICurve.HitTest(BoundingCube cube)
         {
             return HitTest(ref cube, 0.0);
         }
@@ -991,12 +991,12 @@ namespace CADability.GeoObject
 
         #region IOctTreeInsertable Members
 
-        BoundingBox IOctTreeInsertable.GetExtent(double precision)
+        BoundingCube IOctTreeInsertable.GetExtent(double precision)
         {
-            return BoundingBox.InfiniteBoundingBox;
+            return BoundingCube.InfiniteBoundingBox;
         }
 
-        bool IOctTreeInsertable.HitTest(ref BoundingBox cube, double precision)
+        bool IOctTreeInsertable.HitTest(ref BoundingCube cube, double precision)
         {
             return cube.Interferes(start, dir, precision, false);
         }
@@ -1049,9 +1049,9 @@ namespace CADability.GeoObject
 
         #region IOctTreeInsertable Members
 
-        BoundingBox IOctTreeInsertable.GetExtent(double precision)
+        BoundingCube IOctTreeInsertable.GetExtent(double precision)
         {
-            BoundingBox bc = new BoundingBox(start);
+            BoundingCube bc = new BoundingCube(start);
             GeoPoint p = new GeoPoint();
             if (dir.x > 0) p.x = double.MaxValue;
             else p.x = double.MinValue;
@@ -1063,7 +1063,7 @@ namespace CADability.GeoObject
             return bc;
         }
 
-        bool IOctTreeInsertable.HitTest(ref BoundingBox cube, double precision)
+        bool IOctTreeInsertable.HitTest(ref BoundingCube cube, double precision)
         {
             return cube.Interferes(start, dir, precision, true);
         }
@@ -1131,12 +1131,12 @@ namespace CADability.GeoObject
 
         #region IOctTreeInsertable Members
 
-        BoundingBox IOctTreeInsertable.GetExtent(double precision)
+        BoundingCube IOctTreeInsertable.GetExtent(double precision)
         {
-            return new BoundingBox(startPoint, endPoint);
+            return new BoundingCube(startPoint, endPoint);
         }
 
-        bool IOctTreeInsertable.HitTest(ref BoundingBox cube, double precision)
+        bool IOctTreeInsertable.HitTest(ref BoundingCube cube, double precision)
         {
             return cube.Interferes(ref startPoint, ref endPoint);
         }
@@ -1171,12 +1171,12 @@ namespace CADability.GeoObject
 
         #region IOctTreeInsertable Members
 
-        BoundingBox IOctTreeInsertable.GetExtent(double precision)
+        BoundingCube IOctTreeInsertable.GetExtent(double precision)
         {
-            return new BoundingBox(p1, p2, p3);
+            return new BoundingCube(p1, p2, p3);
         }
 
-        bool IOctTreeInsertable.HitTest(ref BoundingBox cube, double precision)
+        bool IOctTreeInsertable.HitTest(ref BoundingCube cube, double precision)
         {
             return cube.Interferes(ref p1, ref p2, ref p3);
         }
@@ -1212,12 +1212,12 @@ namespace CADability.GeoObject
 
         #region IOctTreeInsertable Members
 
-        BoundingBox IOctTreeInsertable.GetExtent(double precision)
+        BoundingCube IOctTreeInsertable.GetExtent(double precision)
         {
-            return new BoundingBox(p1, p2, p3, p4);
+            return new BoundingCube(p1, p2, p3, p4);
         }
 
-        bool IOctTreeInsertable.HitTest(ref BoundingBox cube, double precision)
+        bool IOctTreeInsertable.HitTest(ref BoundingCube cube, double precision)
         {
             return cube.Interferes(p1, p2, p3, p4);
         }

@@ -35,7 +35,7 @@ class Program
             import.HierarchyToBlocks = Settings.GlobalSettings.GetBoolValue("ImportStep.UseHierarchy", true);
             GeoObjectList all = import.Read(file) ?? new GeoObjectList();
             sb.AppendLine($"# time {F1(sw.Elapsed.TotalSeconds)}s, top level {all.Count}");
-            BoundingBox ext = BoundingBox.EmptyBoundingBox;
+            BoundingCube ext = BoundingCube.EmptyBoundingCube;
             foreach (IGeoObject go in all) ext.MinMax(go.GetBoundingCube());
             sb.AppendLine("# extent " + Cube(ext));
             Dictionary<int, string> problems = import.Problems;
@@ -60,7 +60,7 @@ class Program
     static string F(double d) => d.ToString("G6", CultureInfo.InvariantCulture);
     static string F1(double d) => d.ToString("F1", CultureInfo.InvariantCulture);
     static string OneLine(string s) => (s ?? "").Replace("\r", " ").Replace("\n", " ");
-    static string Cube(BoundingBox c) => c.IsEmpty ? "empty" : $"[{F(c.Xmin)},{F(c.Ymin)},{F(c.Zmin)} .. {F(c.Xmax)},{F(c.Ymax)},{F(c.Zmax)}]";
+    static string Cube(BoundingCube c) => c.IsEmpty ? "empty" : $"[{F(c.Xmin)},{F(c.Ymin)},{F(c.Zmin)} .. {F(c.Xmax)},{F(c.Ymax)},{F(c.Zmax)}]";
 
     static void Dump(IGeoObject go, string indent, StringBuilder sb)
     {

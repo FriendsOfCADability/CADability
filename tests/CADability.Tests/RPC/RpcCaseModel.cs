@@ -55,7 +55,7 @@ namespace CADability.Tests.Rpc
                 // A copy: the shell belongs to the run that produced it, and moving the original would put the
                 // body somewhere else than where its own summary was measured.
                 Shell shell = (Shell)body.Value.Clone();
-                BoundingBox box = shell.GetExtent(PrecisionOf(shell));
+                BoundingCube box = shell.GetExtent(PrecisionOf(shell));
                 Solid solid = Solid.MakeSolid(shell);
                 solid.Name = body.Key;
                 if (style != null) solid.Style = style;

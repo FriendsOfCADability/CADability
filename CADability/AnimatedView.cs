@@ -764,7 +764,7 @@ namespace CADability
             ipaintTo3D.Clear(BackgroundColor);
 
             ipaintTo3D.UseZBuffer(true);
-            BoundingBox bc = model.Extent;
+            BoundingCube bc = model.Extent;
             bc.MinMax(model.MinExtend);
             // sicherstellen, dass die komplette Rasterebene auch mit angezeigt wird
             BoundingRect ext = BoundingRect.EmptyBoundingRect;

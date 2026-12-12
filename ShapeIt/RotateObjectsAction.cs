@@ -81,7 +81,7 @@ namespace ShapeIt
 
             // Seed a sensible default axis: through the center of the objects, perpendicular to their common
             // plane if there is one, otherwise along the drawing plane normal.
-            BoundingBox result = BoundingBox.EmptyBoundingBox;
+            BoundingCube result = BoundingCube.EmptyBoundingCube;
             foreach (IGeoObject go in originals) result.MinMax(go.GetBoundingCube());
             axisPoint = result.GetCenter();
             base.BasePoint = axisPoint;

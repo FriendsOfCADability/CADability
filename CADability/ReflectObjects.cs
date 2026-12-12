@@ -134,7 +134,7 @@ namespace CADability.Actions
 
 
             base.SetInput(reflectPoint, reflectLine, reflectPlane, copy);
-            BoundingBox result = BoundingBox.EmptyBoundingBox;
+            BoundingCube result = BoundingCube.EmptyBoundingCube;
             foreach (IGeoObject go in originals)
             {
                 result.MinMax(go.GetBoundingCube());

@@ -123,7 +123,7 @@ namespace CADability.Tests
             Ok(server, "solid.rotate", "{\"profile\":\"section\",\"axis\":{\"origin\":[0,0,0],\"direction\":[0,0,1]},\"angle\":360,\"name\":\"ring\"}");
             Solid ring = Single(server, "ring");
             Assert.AreEqual(Math.PI * 21 * 3, ring.Volume(1e-4), 1e-6 * Math.PI * 63);
-            BoundingBox ext = ring.GetExtent(0.0);
+            BoundingCube ext = ring.GetExtent(0.0);
             Assert.AreEqual(0, ext.Zmin, 1e-9, "the sketch y-axis is the z-axis");
             Assert.AreEqual(3, ext.Zmax, 1e-9);
             Assert.AreEqual(5, ext.Xmax, 1e-9);

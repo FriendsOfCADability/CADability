@@ -2524,7 +2524,7 @@ namespace ShapeIt
                 string component = RequireString(boundingBoxEl, "component");
                 foreach (Edge edge in res.Clone())
                 {
-                    BoundingBox ext = edge.Curve3D.GetExtent();
+                    BoundingCube ext = edge.Curve3D.GetExtent();
                     switch (component)
                     {
 
@@ -2625,7 +2625,7 @@ namespace ShapeIt
                 }
             }
             public int EdgeCount => face.AllEdges.Length;
-            public BoundingBox bounds => face.GetExtent(0.0);
+            public BoundingCube bounds => face.GetExtent(0.0);
         }
         private class EdgeWrapperForEvaluator
         {
@@ -2661,7 +2661,7 @@ namespace ShapeIt
             public GeoVector directionAt(double u) => edge.Curve3D.DirectionAt(u);
             public GeoVector startDirection => edge.Curve3D.StartDirection;
             public GeoVector endDirection => edge.Curve3D.EndDirection;
-            public BoundingBox bounds => edge.Curve3D.GetExtent();
+            public BoundingCube bounds => edge.Curve3D.GetExtent();
         }
         private static object? wrapForEvaluator(object item)
         {

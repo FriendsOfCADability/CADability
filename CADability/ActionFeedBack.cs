@@ -147,7 +147,7 @@ namespace CADability.Actions
 
         void OnFeedBackChanged(IFeedBack sender)
         {
-            BoundingBox ext = BoundingBox.EmptyBoundingBox;
+            BoundingCube ext = BoundingCube.EmptyBoundingCube;
             for (int i = 0; i < repaintObjects.Count; i++)
             {
                 ext.MinMax(repaintObjects[i].GetExtent());

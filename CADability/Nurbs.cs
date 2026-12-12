@@ -1308,7 +1308,7 @@ namespace CADability
         // Derivative control points per maxderiv. They only depend on poles and knots, which are never changed
         // after construction (the same assumption InitDerivS makes for derivs), so they are computed once.
         // Without the cache every SurfaceDeriv call rebuilt them for the whole pole net, which dominated
-        // NurbsSurface.DerivativeAt/Derivative2At. The arrays are only read after being filled, so sharing them
+        // NurbsSurface.DerivationAt/Derivation2At. The arrays are only read after being filled, so sharing them
         // between threads is fine; a race merely computes the same values twice.
         private DerivsKL[] surfaceDerivCptsCache;
         private DerivsKL SurfaceDeriveCpts(int maxderiv)

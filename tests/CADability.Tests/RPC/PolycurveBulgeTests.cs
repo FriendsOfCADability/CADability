@@ -39,7 +39,7 @@ namespace CADability.Tests
             double expected = 20 * (36 + 0.75 * Math.PI * 25);
             Assert.AreEqual(expected, Math.Abs(solid.Volume(1e-4)), 1e-6 * expected, "volume");
 
-            BoundingBox ext = solid.GetExtent(0.0);
+            BoundingCube ext = solid.GetExtent(0.0);
             Assert.AreEqual(1, ext.Xmin, 1e-6, "xmin");
             Assert.AreEqual(12, ext.Xmax, 1e-6, "xmax");
             Assert.AreEqual(1, ext.Ymin, 1e-6, "ymin");

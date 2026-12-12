@@ -24,11 +24,11 @@ namespace CADability
         private int[] neighbors; // three entries per triangle: the triangle sharing the edge (corner i, corner i+1), -1 if there is none
         private GeoVector[] normals; // normalized normal of each triangle
         private double[] areas; // area of each triangle
-        private BoundingBox extent = BoundingBox.EmptyBoundingBox;
+        private BoundingCube extent = BoundingCube.EmptyBoundingCube;
 
         public int TriangleCount => triangleVertices.Count / 3;
         public int VertexCount => vertices.Count;
-        public BoundingBox Extent => extent;
+        public BoundingCube Extent => extent;
         public GeoPoint GetVertex(int vertexIndex) { return vertices[vertexIndex]; }
         public int GetTriangleVertex(int triangle, int corner) { return triangleVertices[3 * triangle + corner]; }
         public GeoPoint GetTrianglePoint(int triangle, int corner) { return vertices[triangleVertices[3 * triangle + corner]]; }

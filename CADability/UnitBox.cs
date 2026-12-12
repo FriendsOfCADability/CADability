@@ -4,7 +4,7 @@ namespace CADability.GeoObject
 {
     /// <summary>
     /// An axis parallel box, transformed into the system of a unit surface (the toUnit of CylindricalSurface, SphericalSurface,
-    /// ConicalSurface, ToroidalSurface), where it is a parallelepiped. The helpers for the HitTest(BoundingBox, out GeoPoint2D)
+    /// ConicalSurface, ToroidalSurface), where it is a parallelepiped. The helpers for the HitTest(BoundingCube, out GeoPoint2D)
     /// of these surfaces, which run very often when faces are sorted into an octtree (Face.HitBoundingCube): nothing here
     /// allocates, the corners are kept in fixed buffers.
     /// <para>
@@ -26,7 +26,7 @@ namespace CADability.GeoObject
         /// <summary><see cref="Precision.eps"/> of the world in the unit system (an upper bound).</summary>
         public double Tolerance;
 
-        public UnitBox(ModOp toUnit, BoundingBox bc)
+        public UnitBox(ModOp toUnit, BoundingCube bc)
         {
             double wx = bc.Xmax - bc.Xmin, wy = bc.Ymax - bc.Ymin, wz = bc.Zmax - bc.Zmin;
             GeoVector ux = toUnit * GeoVector.XAxis, uy = toUnit * GeoVector.YAxis, uz = toUnit * GeoVector.ZAxis;
@@ -159,7 +159,7 @@ namespace CADability.GeoObject
         /// <paramref name="eps"/>. <paramref name="s"/> is then the parameter of a point of the line inside the box. The box is
         /// axis parallel, so this is the slab method: the parameter interval of the line inside each slab.
         /// </summary>
-        public static bool LinePassesThrough(GeoPoint loc, GeoVector dir, BoundingBox bc, double eps, out double s)
+        public static bool LinePassesThrough(GeoPoint loc, GeoVector dir, BoundingCube bc, double eps, out double s)
         {
             double sMin = double.NegativeInfinity, sMax = double.PositiveInfinity;
             s = 0.0;

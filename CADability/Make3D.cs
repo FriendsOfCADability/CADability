@@ -1997,7 +1997,7 @@ namespace CADability.GeoObject
             }
 #endif
             List<Vertex> allVertices = new List<Vertex>();
-            BoundingBox ext = BoundingBox.EmptyBoundingBox;
+            BoundingCube ext = BoundingCube.EmptyBoundingCube;
             for (int i = 0; i < faces.Length; i++)
             {
                 Vertex[] v = faces[i].Vertices;
@@ -3203,7 +3203,7 @@ namespace CADability.GeoObject
                             if (fc != null) faces.Add(fc);
 #if DEBUG
                             bool ccok = faces[faces.Count - 1].CheckConsistency();
-                            faces[faces.Count - 1].GetTriangulation(0.01, out GeoPoint[] tp, out GeoPoint2D[] uv, out int[] ind, out BoundingBox bc);
+                            faces[faces.Count - 1].GetTriangulation(0.01, out GeoPoint[] tp, out GeoPoint2D[] uv, out int[] ind, out BoundingCube bc);
                             DebuggerContainer dc3 = faces[faces.Count - 1].DebugTriangulation3D;
                             DebuggerContainer dc1 = faces[faces.Count - 1].DebugTriangulation;
 #endif
@@ -3289,7 +3289,7 @@ namespace CADability.GeoObject
                 path = c2d.MakeGeoObject(pln) as Path; // jetzt sicher eben
                 if (path == null) return null;
             }
-            BoundingBox ext = shell.GetExtent(0.0);
+            BoundingCube ext = shell.GetExtent(0.0);
             ModOp moveback = ModOp.Translate(-ext.Size * pln.Normal);
             path.Modify(moveback);
             Solid sld = MakePrism(path, ext.Size * 2 * pln.Normal, null, false) as Solid;

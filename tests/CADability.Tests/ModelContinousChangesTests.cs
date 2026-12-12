@@ -35,7 +35,7 @@ namespace CADability.Tests
                 model.Add(anchor);
             }
             // Model.OctTree returns the raw field, it does not build the tree. GetObjectsFromBox does.
-            model.GetObjectsFromBox(new BoundingBox(new GeoPoint(0, 0, 0), 1.0));
+            model.GetObjectsFromBox(new BoundingCube(new GeoPoint(0, 0, 0), 1.0));
             return model;
         }
 

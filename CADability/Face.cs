@@ -9579,8 +9579,12 @@ namespace CADability.GeoObject
                 DebuggerContainer dc = new DebuggerContainer();
                 for (int i = 0; i < trianglesHit.Count; i++)
                 {
-                    Face fc = Face.MakeFace(trianglePoint[triangleIndex[trianglesHit[i] * 3]], trianglePoint[triangleIndex[trianglesHit[i] * 3 + 1]], trianglePoint[triangleIndex[trianglesHit[i] * 3 + 2]]);
-                    dc.Add(fc);
+                    try
+                    {
+                        Face fc = Face.MakeFace(trianglePoint[triangleIndex[trianglesHit[i] * 3]], trianglePoint[triangleIndex[trianglesHit[i] * 3 + 1]], trianglePoint[triangleIndex[trianglesHit[i] * 3 + 2]]);
+                        dc.Add(fc);
+                    }
+                    catch (PlaneException) { } // a degenerate triangle, e.g. at the pole of a sphere
                 }
             }
         }

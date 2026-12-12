@@ -958,7 +958,12 @@ namespace CADability.GeoObject
                                 if (Math.Sign(fm) != Math.Sign(fa)) t2 = tm;
                                 else { t1 = tm; fa = fm; }
                             }
-                            splits.Add((t1 + t2) / 2.0);
+                            // the remainder of a periodic bound also changes its sign half a period away from the bound,
+                            // where it jumps from -period/2 to +period/2: that is no crossing. Such splits did no harm on
+                            // the half spheres of Make3D.MakeSphere, where it is the other bound, but cut the arcs on the
+                            // faces of Face.MakeNonPolarSphere into parts without a vertex, which BooleanOperation dropped.
+                            if (Math.Abs(f(surface.PositionOf(circle.PointAt((t1 + t2) / 2.0)))) < 1e-3)
+                                splits.Add((t1 + t2) / 2.0);
                         }
                         f0 = f2;
                     }

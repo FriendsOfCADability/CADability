@@ -5420,7 +5420,25 @@ namespace CADability
             while (a > 2.0 * Math.PI) a -= 2.0 * Math.PI;
             return a;
         }
+        private int findLoopDepth; // recursion depth of FindLoop, see there
         private List<Edge> FindLoop(Edge edg, Vertex startVertex, Face onThisFace, HashSet<Edge> intersectionEdges, HashSet<Edge> originalEdges)
+        {
+            // Every recursion starts with another edge at a branching vertex, so it can never be deeper than there are edges.
+            // When the intersection edges are inconsistent (an edge twice, on the wrong face) it can run in a circle and crash
+            // the process with a stack overflow, which no caller can catch; this throws like the other loop failures below.
+            if (findLoopDepth > intersectionEdges.Count + originalEdges.Count + 1)
+                throw new ApplicationException("BRepOperation: cannot find loop, the edges run in a circle");
+            ++findLoopDepth;
+            try
+            {
+                return FindLoopRecursive(edg, startVertex, onThisFace, intersectionEdges, originalEdges);
+            }
+            finally
+            {
+                --findLoopDepth;
+            }
+        }
+        private List<Edge> FindLoopRecursive(Edge edg, Vertex startVertex, Face onThisFace, HashSet<Edge> intersectionEdges, HashSet<Edge> originalEdges)
         {
             List<Edge> res = new List<Edge>();
             res.Add(edg);

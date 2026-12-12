@@ -90,6 +90,17 @@ namespace CADability.GeoObject
                 return vEnd;
             }
         }
+        /// <summary>
+        /// Takes over the v range of <paramref name="other"/> when it is known: it may differ from the range of the curve, for a
+        /// surface read from an old file in the 2d representation.
+        /// </summary>
+        private void CopyRange(SurfaceOfRevolution other)
+        {
+            if (!other.rangeKnown) return;
+            vStart = other.vStart;
+            vEnd = other.vEnd;
+            rangeKnown = true;
+        }
         private void CalculateRange()
         {
             vStart = curveToRotate.PositionToParameter(0.0);
@@ -596,6 +607,7 @@ namespace CADability.GeoObject
         {
             SurfaceOfRevolution res = new SurfaceOfRevolution(curveToRotate, Location, Axis);
             res.domain = domain;
+            res.CopyRange(this); // the constructor takes the range from the curve, this one may differ (an old file)
             return res;
         }
         /// <summary>
@@ -606,7 +618,15 @@ namespace CADability.GeoObject
         public override void Modify(ModOp m)
         {
             parallelepipedHull = null;
+            double start = vStart, end = vEnd;
+            bool known = rangeKnown;
             SetCurve(curveToRotate.CloneModified(m));
+            if (known)
+            {   // the uv parameters are kept, so v keeps its range, also one that differs from the curve (an old file)
+                vStart = start;
+                vEnd = end;
+                rangeKnown = true;
+            }
             axisLocation = m * axisLocation;
             axisDirection = m * axisDirection;
             // A reflection reverses the sense of rotation: m * R(u) = R'(-u) * m with R' the rotation about m*axis.

@@ -1,3 +1,6 @@
+# 2026-12-12, ShapeIt kernel merged into CADability: in0.edgeLength and out0.edgeLength changed only because the length of a
+# CurveOnSurface is the integrated arc length now (ShapeIt's approximation was 0.07% long, checked against a 200000 segment
+# polyline). Everything else is unchanged.
 case.operation    = Union
 case.markedEdges  = 0
 in0.consistent    = true
@@ -11,7 +14,7 @@ in0.closed        = true
 in0.openEdges     = 0
 in0.volume        = 54449.1241432
 in0.area          = 12872.6397023
-in0.edgeLength    = 1287.94824972
+in0.edgeLength    = 1287.64801057
 in0.extent        = 0, 0, 0, 80, 30, 59
 in0.surfaces      = CylindricalSurface:1 HelicalSweepSurface:2 PlaneSurface:8
 in1.consistent    = true
@@ -41,6 +44,6 @@ out0.closed       = true
 out0.openEdges    = 0
 out0.volume       = 57318.8718485
 out0.area         = 13989.7835858
-out0.edgeLength   = 1457.52765736
+out0.edgeLength   = 1456.27838402
 out0.extent       = 0, 0, 0, 80, 30, 60
 out0.surfaces     = CylindricalSurface:2 HelicalSweepSurface:2 PlaneSurface:9

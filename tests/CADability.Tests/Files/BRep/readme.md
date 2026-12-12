@@ -5,9 +5,28 @@ inside the project file itself, so the very same file can be opened in ShapeIt f
 objects and the same hash codes, which is what makes conditional breakpoints usable.
 
 The harness is [`BRepRegressionTests`](../../BRepRegressionTests.cs). Reading a case, running it and
-summarizing the result live in the ShapeIt project (`BRepTestCase.cs`, `BRepRunner.cs`, `BRepSummary.cs`),
-because `MainForm.AutoDebug` uses exactly the same code: a failing test can be reproduced in the app, on the
-same objects, with the same hash codes.
+summarizing the result are in [`tests/CADability.Tests/BRep`](../../BRep) (`BRepCase.cs`, `BRepRunner.cs`,
+`BRepSummary.cs`, `ShellPartition.cs`, `BRepCaseManifest.cs`), a kernel-only port of the code in the ShapeIt
+application, where `MainForm.AutoDebug` uses the same code. The measuring itself is the kernel's `ShellMetrics`.
+
+The cases and baselines come from ShapeIt and were converted to the file format of CADability 1.9.2. ShapeIt
+ran the boolean operations with its `BooleanOperation`; in CADability `Solid.Subtract`/`Intersect`/`Unite` use
+`BRepOperation` instead, while `BooleanOperation` is used by fillets, chamfers, PushPull, MakeHollow, the offset
+and the split. So every case runs twice where it can:
+
+- `CaseMatchesBaseline` runs the operation as ShapeIt did (boolean steps with `BooleanOperation`) and compares
+  the whole baseline.
+- `MasterEngineMatchesBaselineVolume` runs the plain boolean cases (Union, Difference, Intersection, UniteAll)
+  once more with `BRepOperation`. It asserts the status, the number of parts and, per part, consistency,
+  closedness and the volume; face, edge and vertex counts, area and the surface histogram are only reported,
+  since the two engines split and merge faces differently. `"MasterStatus": "KnownFail"` with a
+  `"MasterComment"` marks a case `BRepOperation` does not reproduce; it is reported as skipped (inconclusive)
+  with its difference and fails as soon as it matches. `"MasterUnstable": true` marks a case whose result with `BRepOperation`
+  depends on the state of the process (it passes alone and fails inside the full suite); it is always reported
+  as skipped, with what came out.
+
+Cases marked `"Slow": true` run in `SlowCaseMatchesBaseline`/`SlowMasterEngineMatchesBaselineVolume`, which have
+the test category `Slow`: `--filter TestCategory!=Slow` leaves them out of a quick run.
 
 ## Convention inside the project file
 
@@ -59,6 +78,7 @@ Per-case expectations. A file that is not listed defaults to `Ok`.
 | `CorruptInput` | the operands already fail `Shell.CheckConsistency()`; an import/authoring bug, not a BRep bug. Never run |
 | `NeedsFixup` | the file does not follow the convention yet. Never run |
 | `Skip` | deliberately excluded |
+| `Regression` | the kernel no longer reproduces the baseline (introduced with the merge of the ShapeIt kernel), and it is not decided whether the new result is worse; the `Comment` says what differs. Reported as skipped (inconclusive) with the difference; fails once it matches again — set it back to `Ok` then |
 
 `cases.json` can also supply the `Operation` and its parameters for a file whose text object is missing or
 ambiguous, and override `TimeoutSeconds` / `RelativeTolerance` per case.

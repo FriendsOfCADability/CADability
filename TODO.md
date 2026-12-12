@@ -518,8 +518,19 @@ two new limitations are a sphere touching the bottom of a box from inside within
   recognition of ShapeIt is internal and off by default (30 to 60 times slower).
 - [ ] Not taken over: ShapeIt's `System.Drawing` removal (needed for WebAssembly/Avalonia; for 2.0), the single
   part STEP export and product structure of the import, `CDTriangulation` for display, the ShapeIt application and
-  its tests (RPC, BRep runner). ShapeIt's BRep regression cases (`tests/CADability.Tests/Files/BRep`) have no
-  runner in this repository yet.
+  its tests (RPC, BRep runner). ShapeIt's BRep regression cases (`tests/CADability.Tests/Files/BRep`) run in
+  `BRepRegressionTests` (kernel-only port of ShapeIt's runner, `tests/CADability.Tests/BRep`).
+- [ ] BRep cases (`BRepRegressionTests`, details in `Files/BRep/cases.json`). Fixed with the runner: `BooleanOperation`
+  got closed edges from `CombineConnectedFaces` again (master combines two halves of a circle into one edge, ShapeIt's
+  boolean operation cannot handle that; now only `BRepOperation` and the parametrics get them), and two 20-fold slowdowns
+  from master's exact arc lengths (`ProjectedCurve.Length`, `InterpolatedDualSurfaceCurve.ApproximateLength`). Open:
+  - master's `BRepOperation` regressed by the merge on DifferenceBug2, DifferenceBug7, DifferenceTest4 and UniteBug10
+    (master 3f59b15 gives the baseline volume): tangential circles of coaxial cones and of a cylinder touching a torus
+    come out duplicated or on the wrong face, so the ShapeIt intersection code that `BRepOperation` calls now does not
+    respect the face bounds the way master's did. Nine more boolean cases fail with master's engine as before the merge.
+  - ShapeIt's `BooleanOperation` no longer reproduces UniteBug1 (+5.2e-4 volume, euler 2 instead of 1, maybe better),
+    ChamferBug2 (-0.12 % volume), DifferenceTest3 (exception) and DifferenceTest4 (no shell); the last three may come
+    from the conversion of the files to the 1.9.2 format, ShapeIt itself cannot read the converted NURBS files.
 - [ ] Minor: an intersection 2d curve moved by a period or trimmed reaches 1.9.2 as a plain projection, a plane
   projection with a non-isometric modification as a BSpline2D; the binary (BinaryFormatter) writer does not
   substitute. `Shell.GetOffset` of ruled solids and solids of revolution returns nothing or takes minutes.

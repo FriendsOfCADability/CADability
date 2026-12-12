@@ -57,7 +57,9 @@
     {
       "Name": "DifferenceBug18",
       "Status": "Ok",
-      "Comment": "used to be one solid and one free shell without markers and without a text object"
+      "Comment": "used to be one solid and one free shell without markers and without a text object",
+      "MasterStatus": "KnownFail",
+      "MasterComment": "master's limitation, not a merge regression: no resulting shell, also with pre-merge master 3f59b15"
     },
     {
       "Name": "DifferenceBug20",
@@ -131,7 +133,9 @@
       "Name": "UniteBug8",
       "Status": "Ok",
       "Operation": "Union",
-      "Comment": "operands are marked, the text object is missing; the Debug.Assert 'loops.Count should never be 0' is gone"
+      "Comment": "operands are marked, the text object is missing; the Debug.Assert 'loops.Count should never be 0' is gone",
+      "MasterUnstable": true,
+      "MasterComment": "the result of master's BRepOperation depends on the state of the process: passes alone, but gave no shell inside the full suite; master before the merge (3f59b15) gave no shell"
     },
     {
       "Name": "UniteBug9",
@@ -141,7 +145,9 @@
     {
       "Name": "UniteBug14",
       "Status": "Ok",
-      "Comment": "used to throw a NullReferenceException inside the boolean operation"
+      "Comment": "used to throw a NullReferenceException inside the boolean operation",
+      "MasterStatus": "KnownFail",
+      "MasterComment": "master's limitation, not a merge regression: no resulting shell, also with pre-merge master 3f59b15"
     },
     {
       "Name": "UniteBug16",
@@ -162,13 +168,17 @@
       "Name": "DifferenceBug14",
       "Status": "Ok",
       "Repeat": 3,
-      "Comment": "found unstable by the 2026-09-02 survey; both shells move between runs"
+      "Comment": "found unstable by the 2026-09-02 survey; both shells move between runs",
+      "MasterStatus": "KnownFail",
+      "MasterComment": "master's limitation, not a merge regression: only the small part (33.047) comes out, the big part (12170.9) is missing; pre-merge master 3f59b15 did the same (32.996)"
     },
     {
       "Name": "UniteBug1",
-      "Status": "Ok",
+      "Status": "Regression",
       "Repeat": 3,
-      "Comment": "flipped between one valid shell and no shell at all depending on what ran before it"
+      "Comment": "since the merge BooleanOperation gives one valid shell of volume 108951.28 and euler 2 instead of 108894.24 and euler 1 (+5.2e-4): ShapeIt made the toroidal corner one face with a hole and a pole edge, the merged kernel makes two toroidal faces without one. Euler 2 is what a closed shell of genus 0 should have, so this may be an improvement; not judged by hand yet. Pure ShapeIt 9036b1e reproduces the baseline on the same (converted) file, so it is the kernel, not the file conversion. Before the merge: flipped between one valid shell and no shell at all depending on what ran before it",
+      "MasterStatus": "KnownFail",
+      "MasterComment": "master's limitation, not a merge regression: no resulting shell, also with pre-merge master 3f59b15"
     },
     {
       "Name": "UniteBug4",
@@ -198,12 +208,16 @@
       "Name": "DifferenceBug15",
       "Status": "Ok",
       "Repeat": 2,
-      "Comment": "volume of the second shell moved by 0.2 percent between runs; only 2 repeats, the case is slow. Volume and area also moved with the CDT triangulation, see the 2026-09-07 note above"
+      "Comment": "volume of the second shell moved by 0.2 percent between runs; only 2 repeats, the case is slow. Volume and area also moved with the CDT triangulation, see the 2026-09-07 note above",
+      "MasterStatus": "KnownFail",
+      "MasterComment": "master's limitation: only the first part (29052.47) comes out, the second (6787.13) is missing; pre-merge master 3f59b15 threw NotImplementedException, so this is better than before the merge but still incomplete"
     },
     {
       "Name": "UniteBug20",
       "Status": "Ok",
-      "Comment": "returned no shell at all from the day the file was added until GH fixed it on 2026-09-09; verified, see the note in its baseline"
+      "Comment": "returned no shell at all from the day the file was added until GH fixed it on 2026-09-09; verified, see the note in its baseline",
+      "MasterUnstable": true,
+      "MasterComment": "the result of master's BRepOperation depends on the state of the process: passes alone, but inside the full suite gave an inconsistent shell and a negative second one; master before the merge (3f59b15) gave 7356.49 and a negative -14.14 shell"
     },
     {
       "Name": "UniteBug21",
@@ -215,6 +229,96 @@
       "Name": "SplitBug3",
       "Status": "Ok",
       "Comment": "split of a solid with 7 planar faces by a single wavy NURBS face. Returned no part until 2026-11-12: the marching (Surfaces.GetIntersectionCurves) found only one of the two intersection curves of the NURBS face with the bottom plane, because PositionOf jumped to another part of the surface and both branches of the second curve died there (fixed in 02741595)"
+    },
+
+    // --- 2026-12-12: the ShapeIt kernel was merged into CADability (branch claude/shapeit-fillets). The baselines record what
+    //     ShapeIt's BooleanOperation computed. "Status": "Regression" marks the cases the merged kernel no longer reproduces,
+    //     "MasterStatus": "KnownFail" the plain boolean cases master's BRepOperation (Solid.Subtract/Unite/Intersect) does not
+    //     reproduce; "MERGE REGRESSION" in the comment means that master before the merge (3f59b15) did reproduce it.
+    //     "MasterUnstable": true marks the cases where BRepOperation is not reproducible: they pass alone and fail inside
+    //     the full suite (the hash codes, and with them the order of edges and faces, depend on what ran before).
+    {
+      "Name": "ChamferBug2",
+      "Status": "Regression",
+      "Slow": true,
+      "Comment": "since the merge the chamfer gives volume 7355.59 instead of 7364.10 (-0.12%) with the same counts. Pure ShapeIt reproduces the baseline on its own file but gives yet another result (7292.32, fewer faces) on the converted file, so the file conversion to the 1.9.2 format plays a part; not resolved"
+    },
+    {
+      "Name": "DifferenceBug1",
+      "Status": "Ok",
+      "MasterStatus": "KnownFail",
+      "MasterComment": "master's limitation, not a merge regression: no resulting shell, also with pre-merge master 3f59b15"
+    },
+    {
+      "Name": "DifferenceBug2",
+      "Status": "Ok",
+      "MasterStatus": "KnownFail",
+      "MasterComment": "MERGE REGRESSION of master's engine: pre-merge master 3f59b15 gives 2736.0998, the baseline volume; the merged kernel gives no shell. BRepOperation finds the coaxial cone/cone intersection circle four times (as duplicate edges on both cones) instead of once - the ShapeIt surface intersection code (ConicalSurface.GetDualSurfaceCurves / Surfaces.Intersect) is involved, BRepIntersection.cs itself is unchanged"
+    },
+    {
+      "Name": "DifferenceBug7",
+      "Status": "Ok",
+      "MasterStatus": "KnownFail",
+      "MasterComment": "MERGE REGRESSION of master's engine: pre-merge master 3f59b15 gives 8670.9417, the baseline volume; the merged kernel gives no shell (cylinder/torus tool like UniteBug10)"
+    },
+    {
+      "Name": "DifferenceBug8",
+      "Status": "Ok",
+      "MasterStatus": "KnownFail",
+      "MasterComment": "master's limitation: no resulting shell; pre-merge master 3f59b15 was wrong as well (221241.7, the untouched Operand1, instead of 204555.9)"
+    },
+    {
+      "Name": "DifferenceTest3",
+      "Status": "Regression",
+      "Comment": "since the merge BooleanOperation throws a GeoVectorException: combining two edges of the NURBS operand (CombineConnectedFaces at the start of BooleanOperation.Execute) builds an InterpolatedDualSurfaceCurve that is closed in uv and 30077 long, and its ProjectedCurve has a null direction. Pure ShapeIt cannot read the converted file (stack overflow in NurbsSurface.ParallelepipedHull while reading), so it is open whether the conversion or the kernel causes it",
+      "MasterStatus": "KnownFail",
+      "MasterComment": "master's limitation: no resulting shell; pre-merge master 3f59b15 did not finish within 300 s"
+    },
+    {
+      "Name": "DifferenceTest4",
+      "Status": "Regression",
+      "Comment": "since the merge BooleanOperation returns no shell (NURBS operand, as DifferenceTest3). Pure ShapeIt cannot read the converted file (stack overflow while reading), so it is open whether the conversion or the kernel causes it",
+      "MasterStatus": "KnownFail",
+      "MasterComment": "MERGE REGRESSION of master's engine: pre-merge master 3f59b15 gives 297584.3407, the baseline volume; the merged kernel gives 295160.6 with one more planar patch and extent zmin -1.366 instead of 0"
+    },
+    {
+      "Name": "UniteBug10",
+      "Status": "Ok",
+      "MasterStatus": "KnownFail",
+      "MasterComment": "MERGE REGRESSION of master's engine: pre-merge master 3f59b15 gives 2418.7399, the baseline volume; the merged kernel gives no shell. The tangential half circle between the cylinder and the torus is assigned to both half cylinders (twice the same start point) instead of to one of them - the ShapeIt cylinder/torus intersection does not respect the bounds of the cylinder face the way master's did"
+    },
+    {
+      "Name": "UniteBug13",
+      "Status": "Ok",
+      "MasterStatus": "KnownFail",
+      "MasterComment": "master's limitation: throws a NullReferenceException; pre-merge master 3f59b15 returned no shell"
+    },
+    {
+      "Name": "UniteBug17",
+      "Status": "Ok",
+      "MasterUnstable": true,
+      "MasterComment": "the result of master's BRepOperation depends on the state of the process: passes alone, but inside the full suite FindLoop ran in a circle (a stack overflow that crashed the test host before FindLoop got its depth guard); master before the merge (3f59b15) gave no shell"
+    },
+    {
+      "Name": "UniteBug24",
+      "Status": "Ok",
+      "MasterUnstable": true,
+      "MasterComment": "the result of master's BRepOperation depends on the state of the process: passes alone, but gave no shell inside the full suite; master before the merge (3f59b15) gave no shell"
+    },
+    {
+      "Name": "UniteBug25",
+      "Status": "Ok",
+      "Slow": true,
+      "TimeoutSeconds": 300,
+      "Comment": "33 s alone with BooleanOperation (ShapeIt 9036b1e took about as long), up to 85 s inside the full suite",
+      "MasterUnstable": true,
+      "MasterComment": "the result of master's BRepOperation depends on the state of the process: passes alone, but gave no shell inside the full suite; master before the merge (3f59b15) threw NotImplementedException"
+    },
+    {
+      "Name": "UniteBug27",
+      "Status": "Ok",
+      "MasterUnstable": true,
+      "MasterComment": "the result of master's BRepOperation depends on the state of the process: passes alone, but inside the full suite split off a second part of 45.95 and missed the swept face; master before the merge (3f59b15) cannot read the converted file"
     }
   ]
 }

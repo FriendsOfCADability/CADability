@@ -2,6 +2,9 @@
 # reaches far beyond the box - 10276.38 of its 21687.62 lie inside - and it goes right through, so the
 # result is the box with one through hole: 389578.9568 - 10276.38 = 379302.576001, euler 0 for genus 1,
 # the extent of the box unchanged, and 7 patches - the 6 planes plus the one cylinder of the bore.
+# 2026-12-12, ShapeIt kernel merged into CADability: edgeLength of out0 is 978.048086029 instead of 977.898757682. Only the
+# length of the elliptic edges changed: CADability measures Ellipse.Length with the exact elliptic integral (ArcLength),
+# ShapeIt took it from a 2d approximation, which was 0.15% short (checked against a 200000 segment polyline). Nothing else moved.
 case.operation    = Difference
 case.markedEdges  = 0
 in0.consistent    = true
@@ -45,6 +48,6 @@ out0.closed       = true
 out0.openEdges    = 0
 out0.volume       = 379303.750646
 out0.area         = 35207.8638882
-out0.edgeLength   = 977.898757682
+out0.edgeLength   = 978.048086029
 out0.extent       = 22.632, 16.648, -20, 92.68, 86.168, 60
 out0.surfaces     = CylindricalSurface:1 PlaneSurface:6

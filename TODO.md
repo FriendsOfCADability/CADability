@@ -486,6 +486,35 @@ larger parts, both with ShapeIt 9036b1e against master d319e02:
   rounded together. All its chamfers return null. ShapeIt gets every one
   of these cases right, and `MakeHollow` too (box open at the top, wall 1).
 
+### Merge of the ShapeIt kernel (branch `claude/shapeit-fillets`, 2026-12-12)
+
+Decided on 2026-12-12 (option C): the geometric core of ShapeIt (develop 9036b1e) is merged three-way into master
+(common ancestor v1.0.22, 2b5bc19), limited to `CADability/` and its tests. Policy in `CLAUDE.md`. ShapeIt's renames of
+public names (`BoundingBox`, `DerivativeAt`, `Derivative2At`) were reverted before the merge, its removal of
+`System.Drawing` (82d54ba6) was not taken over, `Solid.Subtract`/`Intersect`/`Unite`/`SplitByPlane` stay on master's
+`BRepOperation`, display triangulation, STEP, DXF and serialization stay master's. After the merge the 755 lines master
+had added since the base and that were missing were audited one by one; lost fixes were restored.
+
+State: all 1398 tests of `CADability.Tests` run in parallel without a crash, 1382 pass, 16 skipped (master: 1063
+tests); `CADability.ImportTests` 113 pass. Boolean sweep: 711 OK, 37 LIMITATION in 85 s (master 713/35 in 83 s; the
+two new limitations are a sphere touching the bottom of a box from inside within 1e-6 and 1e-5, which ShapeIt's
+`Face.AddCurveEndsOnSurface` counts as touching). New: `Shell.RoundEdges` for cylinder and concave edges,
+`ChamferEdges`, `PushPull`, `MakeHollow` give the exact volumes in all cases measured (master returned null).
+
+- [ ] Before a release: release notes with the binary breaks - the public nested class
+  `InterpolatedDualSurfaceCurve.ProjectedCurve` is gone (one `ProjectedCurve`), `ISurface` got `Domain`,
+  `HasDomain`, `IsCurveOnSurface`, `IDualSurfaceCurve` got `Trim(GeoPoint, GeoPoint)` and `Reverse()` (external
+  implementers must add them), `Plane.Intersect(point, dir)` returns `GeoPoint.Invalid` instead of throwing, new public
+  API (`ImportSTL.RecognizeSurfaces`, `SurfaceExtension`, `Shell` extensions, swept surfaces, ...). A minor version.
+- [ ] Decide: BSpline is now written as JSON with ShapeIt's properties; CADability 1.9.x probably cannot read
+  BSplines from files written by the merged version. Keep, or write master's format.
+- [ ] Decide: `Make3D.MakeSphere` stays master's (two half spheres with poles); ShapeIt's has no poles.
+  `RoundEdges` builds ShapeIt's sphere itself (`Face.MakeNonPolarSphere`).
+- [ ] Not taken over: ShapeIt's `System.Drawing` removal (needed for WebAssembly/Avalonia; a major version), the
+  single part STEP export and product structure of the import, `CDTriangulation` for display, the ShapeIt
+  application and its tests (RPC, BRep runner). ShapeIt's BRep regression cases (`tests/CADability.Tests/Files/BRep`)
+  have no runner in this repository yet.
+
 ## Documentation
 
 - [x] The about 440 broken doc comments (wrong `param` names, unresolved

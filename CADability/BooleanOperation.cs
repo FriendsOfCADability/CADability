@@ -2009,8 +2009,8 @@ namespace CADability
             {
                 if (shell1IsClosed && shell1.HasOpenEdgesExceptPoles()) shell1.TryConnectOpenEdges(precision);
                 if (shell2IsClosed && shell2.HasOpenEdgesExceptPoles()) shell2.TryConnectOpenEdges(precision);
-                if (shell1IsClosed) shell1.CombineConnectedFaces(false);
-                if (shell2IsClosed) shell2.CombineConnectedFaces(false);
+                if (shell1IsClosed) shell1.CombineConnectedFaces(false, false);
+                if (shell2IsClosed) shell2.CombineConnectedFaces(false, false);
             }
 
 #if DEBUG
@@ -3377,7 +3377,7 @@ namespace CADability
                 }
                 if (allowOpenEdges || !shell.HasOpenEdgesExceptPoles())
                 {
-                    if (!dontCombineConnectedFaces) shell.CombineConnectedFaces(false); // two connected faces which have the same surface are merged into one face
+                    if (!dontCombineConnectedFaces) shell.CombineConnectedFaces(false, false); // two connected faces which have the same surface are merged into one face
                                                                                    // reversing the orientation moved to the end, ater the shells and the holes are combined
 #if DEBUG
                     System.Diagnostics.Debug.Assert(shell.CheckConsistency());
@@ -3399,7 +3399,7 @@ namespace CADability
                         shell.TryConnectOpenEdges(precision);
                         if (!shell.HasOpenEdgesExceptPoles())
                         {
-                            if (!dontCombineConnectedFaces) shell.CombineConnectedFaces(false); // two connected faces which have the same surface are merged into one face
+                            if (!dontCombineConnectedFaces) shell.CombineConnectedFaces(false, false); // two connected faces which have the same surface are merged into one face
                                                                                            // this shell is still in the orientation of the intersection, it is reversed at the end together with all other shells.
                                                                                            // For a union the shells have been reversed, so there the enclosed volume has to be negative
                             double volume = shell.Volume(triangulationPrecision);
@@ -3443,7 +3443,7 @@ namespace CADability
                         if (!IsClosedPart(part)) continue; // all parts should be closed
                         if (!IsInsideShell(part, other)) continue; // the material behind this part is not inside the other shell
                         Shell untouchedShell = Shell.MakeShell(part.ToArray());
-                        untouchedShell.CombineConnectedFaces(false);
+                        untouchedShell.CombineConnectedFaces(false, false);
                         res.Add(untouchedShell);
                     }
                 }
@@ -3460,7 +3460,7 @@ namespace CADability
                     Shell connectedShell = Shell.MakeShell(remainingFaces.ToArray(), true);
                     if (!connectedShell.HasOpenEdgesExceptPoles())
                     {
-                        connectedShell.CombineConnectedFaces(false);
+                        connectedShell.CombineConnectedFaces(false, false);
                         // two identical shells yield a solid whose cavity is its own outside: it encloses no
                         // volume at all and must not become part of the result
                         if (Math.Abs(connectedShell.Volume(triangulationPrecision)) > triangulationPrecision) res.Add(connectedShell);

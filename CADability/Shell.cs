@@ -5574,7 +5574,11 @@ namespace CADability.GeoObject
         /// <see cref="BooleanOperation"/>) is in no model and can not be undone, and cloning it costs as much as combining it.
         /// </summary>
         /// <param name="undoable">false: no copy of the shell is made for undo</param>
-        internal int CombineConnectedFaces(bool undoable)
+        /// <param name="allowClosedEdges">false: two edges are never combined into a single closed edge (a full circle with
+        /// one vertex). <see cref="BooleanOperation"/>, which ShapeIt's fillets, chamfers, PushPull, MakeHollow and offsets
+        /// are built on, does not support closed edges and passes false, as ShapeIt's combineEdges always did. Master's
+        /// <see cref="BRepOperation"/> and the parametrics handle them, and parametrics prefer them.</param>
+        internal int CombineConnectedFaces(bool undoable, bool allowClosedEdges = true)
         {
 #if DEBUG
             if (!CheckConsistency()) { }
@@ -5707,7 +5711,7 @@ namespace CADability.GeoObject
                     }
                     int dbgedgecount = face.AllEdgesCount;
 #endif
-                    face.CombineConnectedSameSurfaceEdges();
+                    face.CombineConnectedSameSurfaceEdges(allowClosedEdges);
                     face.Owner = this;
 #if DEBUG
                     if (!face.CheckConsistency())

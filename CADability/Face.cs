@@ -10815,7 +10815,8 @@ namespace CADability.GeoObject
             return res;
         }
 
-        internal void CombineConnectedSameSurfaceEdges()
+        /// <param name="allowClosedEdges">see <see cref="combineEdges"/></param>
+        internal void CombineConnectedSameSurfaceEdges(bool allowClosedEdges = true)
         {
             DebugBreak.Hit("Face.CombineConnectedSameSurfaceEdges", hashCode);
             for (int i = 0; i < outline.Length; i++)
@@ -10833,7 +10834,7 @@ namespace CADability.GeoObject
                     GeoVector dir2 = (outline[j].Forward(this) ? outline[j].Curve3D.StartDirection : -outline[j].Curve3D.EndDirection);
                     // only combine edges if they connect tangentially
                     // Counter example: two cylinders crossing, the two edges at the tangential point: we do not want to connect those.
-                    if (Precision.SameDirection(dir1, dir2, false) && combineEdges(outline[i], outline[j]))
+                    if (Precision.SameDirection(dir1, dir2, false) && combineEdges(outline[i], outline[j], allowClosedEdges))
                     {
                         --i; // outline[j] will be removed, iteration must stay at i
                         vertices = null; // collect vertices next time Vertices (get) is called
@@ -10854,7 +10855,7 @@ namespace CADability.GeoObject
                         GeoVector dir1 = (holes[k][i].Forward(this) ? holes[k][i].Curve3D.EndDirection : -holes[k][i].Curve3D.StartDirection);
                         GeoVector dir2 = (holes[k][j].Forward(this) ? holes[k][j].Curve3D.StartDirection : -holes[k][j].Curve3D.EndDirection);
                         // see above: only combine edges if they connect tangentially
-                        if (Precision.SameDirection(dir1, dir2, false) && combineEdges(holes[k][i], holes[k][j]))
+                        if (Precision.SameDirection(dir1, dir2, false) && combineEdges(holes[k][i], holes[k][j], allowClosedEdges))
                         {
                             --i; // holes[k][j] will be removed, iteration must stay at i
                             vertices = null; // collect vertices next time Vertices (get) is called
@@ -10869,7 +10870,9 @@ namespace CADability.GeoObject
         /// <param name="edg1"></param>
         /// <param name="edg2"></param>
         /// <returns></returns>
-        internal bool combineEdges(Edge edg1, Edge edg2)
+        /// <param name="allowClosedEdges">false: refuse to combine the two edges when the result would be a closed edge
+        /// (see <see cref="Shell.CombineConnectedFaces(bool, bool)"/>)</param>
+        internal bool combineEdges(Edge edg1, Edge edg2, bool allowClosedEdges = true)
         {
             ICurve curve1 = edg1.Curve3D.Clone();
             ICurve curve2 = edg2.Curve3D.Clone();
@@ -10877,8 +10880,10 @@ namespace CADability.GeoObject
             if (!edg2.Forward(this)) curve2.Reverse();
             ICurve combined = Curves.Combine(curve1, curve2, Precision.eps);
             if (combined == null) return false; // too many problems, when the curves cannot easily be combined
-            // ShapeIt also refuses a closed result here, because its boolean operations do not support closed edges.
-            // CADability does support them (and parametrics prefer them), so two halves of a circle are still combined.
+            // BooleanOperation (ShapeIt's boolean operations, used by fillets, chamfers, PushPull, MakeHollow and offsets)
+            // does not support closed edges and refuses a closed result. BRepOperation and the parametrics do support
+            // them (and parametrics prefer them), so for them two halves of a circle are still combined.
+            if (!allowClosedEdges && combined.IsClosed) return false;
             Face otherface = edg1.OtherFace(this);
             if (edg2.OtherFace(this) != otherface) return false; // the other face of both edges must be the same
             if (edg1.EndVertex(this) != edg2.StartVertex(this)) return false; // edg2 must be the follower of edg1

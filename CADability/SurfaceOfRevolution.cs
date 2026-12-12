@@ -1766,6 +1766,8 @@ namespace CADability.GeoObject
         /// <param name="context">the source of the deserialization</param>
         protected SurfaceOfRevolution(SerializationInfo info, StreamingContext context) : base()
         {
+            // NaN marks a range that the file does not contain, OnDeserialization takes it from the curve then
+            curveStartParameter = curveEndParameter = double.NaN;
             SerializationInfoEnumerator e = info.GetEnumerator();
             while (e.MoveNext())
             {
@@ -1810,6 +1812,9 @@ namespace CADability.GeoObject
             info.AddValue("CurveToRotate", curveToRotate, typeof(ICurve));
             info.AddValue("AxisDirection", axisDirection, typeof(GeoVector));
             info.AddValue("AxisLocation", axisLocation, typeof(GeoPoint));
+            // the v range, which the 2d curves of the faces refer to (older versions did not write it)
+            info.AddValue("CurveStartParameter", curveStartParameter, typeof(double));
+            info.AddValue("CurveEndParameter", curveEndParameter, typeof(double));
         }
 
         int IExportStep.Export(ExportStep export, bool topLevel)
@@ -1839,7 +1844,7 @@ namespace CADability.GeoObject
 
         }
         /// <summary>
-        /// Writes the curve to rotate, the axis location and the axis direction for the JSON serialization
+        /// Writes the curve to rotate, the axis location, the axis direction and the v range for the JSON serialization
         /// (<see cref="IJsonSerialize"/>). A surface that was read in the old 2d representation is converted first.
         /// </summary>
         /// <param name="data">receives the properties</param>
@@ -1856,6 +1861,10 @@ namespace CADability.GeoObject
             data.AddProperty("CurveToRotate", curveToRotate);
             data.AddProperty("AxisDirection", axisDirection);
             data.AddProperty("AxisLocation", axisLocation);
+            // the v range, which the 2d curves of the faces refer to. Versions up to 1.9.2 did not write it and ignore it
+            // when reading, see SetObjectData.
+            data.AddProperty("CurveStartParameter", curveStartParameter);
+            data.AddProperty("CurveEndParameter", curveEndParameter);
         }
 
         void IDeserializationCallback.OnDeserialization(object sender)
@@ -1868,6 +1877,20 @@ namespace CADability.GeoObject
                 axisLocation = toSurface * GeoPoint.Origin;
                 axisDirection = toSurface * GeoVector.YAxis;
             }
+            if (double.IsNaN(curveStartParameter) || double.IsNaN(curveEndParameter)) SetParameterRangeFromCurve();
+        }
+        /// <summary>
+        /// Sets the v range to the natural parameter range of <see cref="curveToRotate"/>, as the public constructor does.
+        /// Used when a file does not contain the range: files written in the 3d representation by version 1.9.2 and
+        /// before only contain the curve and the axis. Without this, the range stayed empty (0 to 0), so that every v
+        /// was mapped to an infinite position on the curve: the 2d curves of the faces no longer fit the surface,
+        /// volumes came out wrong and computing with the solid took minutes.
+        /// </summary>
+        private void SetParameterRangeFromCurve()
+        {
+            curveStartParameter = curveToRotate.PositionToParameter(0.0);
+            curveEndParameter = curveToRotate.PositionToParameter(1.0);
+            curveParameterOffset = 0.0;
         }
 
         /// <summary>
@@ -1880,6 +1903,14 @@ namespace CADability.GeoObject
             curveToRotate = data.GetProperty<ICurve>("CurveToRotate");
             axisDirection = data.GetProperty<GeoVector>("AxisDirection");
             axisLocation = data.GetProperty<GeoPoint>("AxisLocation");
+            // the curve has already been read (references are resolved before an object is set up), so its parameter range
+            // is known here. Files of version 1.9.2 and before do not contain the range.
+            if (data.HasProperty("CurveStartParameter") && data.HasProperty("CurveEndParameter"))
+            {
+                curveStartParameter = data.GetProperty<double>("CurveStartParameter");
+                curveEndParameter = data.GetProperty<double>("CurveEndParameter");
+            }
+            else SetParameterRangeFromCurve();
             data.RegisterForSerializationDoneCallback(this);
         }
 

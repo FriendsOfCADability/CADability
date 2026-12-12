@@ -364,6 +364,15 @@ Compared again on 2026-11-17 with ShapeIt 282ea58 (27 commits since
   and tori made the same way are fine. Wrong since at least 1.0.18. Still
   wrong after the `SurfaceOfRevolution` fixes of 1.8.4 (checked on
   2026-11-23 with a BSpline profile from r = 10 to 12, cut at z = 5).
+- [x] Found while checking the file compatibility of the ShapeIt merge
+  (2026-12-12): reading a `SurfaceOfRevolution` left its v range empty
+  (0 to 0), because neither the JSON nor the binary format contained it and
+  the reader did not take it from the curve. Since 1.8.4 the surface maps v
+  through that range, so a solid of `Make3D.Rotate` with a BSpline profile
+  came back with the volume 942.35 instead of 3529.23 and computing with it
+  took minutes. Fixed in 1.9.3: the reader takes the range from the curve
+  when the file has none, and the range is written as well
+  (`SurfaceOfRevolutionSerializationTests`).
 
 Compared again on 2026-11-23 with ShapeIt 570d479 (master 29b4c21 plus
 #565), ported in 1.8.4:

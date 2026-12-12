@@ -11,6 +11,12 @@
   </PropertyGroup>
   <!-- A configuration set here is no global property, so the referenced projects would still be built with
        their own default (Debug). Hand it on explicitly. -->
+  <!-- "dotnet build tests/CADability.Tests" picks up CADability.Tests.slnx, and a solution build unsets the
+       configuration for referenced projects that are not in the solution (CADability, ACadSharp), so they were
+       built as Debug, with the Debug.Assert statements of BooleanOperation active, even with -c Release. -->
+  <PropertyGroup>
+    <ShouldUnsetParentConfigurationAndPlatform>false</ShouldUnsetParentConfigurationAndPlatform>
+  </PropertyGroup>
   <ItemDefinitionGroup>
     <ProjectReference>
       <AdditionalProperties>Configuration=$(Configuration)</AdditionalProperties>

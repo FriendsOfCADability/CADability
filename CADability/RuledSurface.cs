@@ -14,6 +14,7 @@ namespace CADability
     /// the two curves. the default parameter space is 0.0 to 1.0 on u and v.
     /// </summary>
     [Serializable()]
+    [JsonWriteAsSerializable] // the format of version 1.9.2, see JsonWriteAsSerializableAttribute
     public class RuledSurface : ISurfaceImpl, ISerializable, IExportStep, IJsonSerialize
     {
         /// <summary>
@@ -23,6 +24,7 @@ namespace CADability
         /// result is not a simple line or arc.
         /// </summary>
         [Serializable()]
+        [JsonWriteAsSerializable] // the format of version 1.9.2, see JsonWriteAsSerializableAttribute
         private class IntermediateCurve : GeneralCurve, ISerializable, IJsonSerialize
         {
             private ICurve firstCurve;

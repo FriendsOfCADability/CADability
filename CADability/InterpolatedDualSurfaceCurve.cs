@@ -129,6 +129,63 @@ namespace CADability
 
             #endregion
         }
+        /// <summary>
+        /// The 2d curve of an <see cref="InterpolatedDualSurfaceCurve"/> on one of its two surfaces, as version 1.9.2 had it. The 2d
+        /// curves of an intersection are <see cref="CADability.ProjectedCurve"/> objects now (<see cref="CurveOnSurface1"/>,
+        /// <see cref="CurveOnSurface2"/>), which took over everything this class did. It remains for two reasons: programs built
+        /// against 1.9.2 may use it, and it is the format of the files. Version 1.9.2 reads the 2d curve of an intersection only
+        /// under this name, with the properties "Curve3d", "OnSurface1" and "Reversed", so a <see cref="CADability.ProjectedCurve"/>
+        /// of an intersection is written as an object of this class whenever that format can describe it (see
+        /// <see cref="CADability.ProjectedCurve.FitsFormatOfVersion192"/>), and the files of 1.9.2 make objects of this class.
+        /// </summary>
+        [Serializable()]
+        [Obsolete("The 2d curves of an InterpolatedDualSurfaceCurve are CADability.ProjectedCurve objects (CurveOnSurface1, CurveOnSurface2). This class remains for compatibility with version 1.9.2.")]
+        public class ProjectedCurve : CADability.ProjectedCurve, IJsonSerialize
+        {
+            /// <summary>The curve of <paramref name="curve3d"/> on its first or on its second surface, in the direction of <paramref name="curve3d"/>.</summary>
+            public ProjectedCurve(InterpolatedDualSurfaceCurve curve3d, bool onSurface1)
+                : base(curve3d, onSurface1, false)
+            {
+            }
+            /// <summary>The curve of <paramref name="curve3d"/> on the surface and in the direction of <paramref name="toCloneFrom"/>.</summary>
+            public ProjectedCurve(InterpolatedDualSurfaceCurve curve3d, ProjectedCurve toCloneFrom)
+                : base(curve3d, toCloneFrom.IsOnSurface1, toCloneFrom.IsReverse)
+            {
+            }
+            /// <summary>The curve of <paramref name="curve3d"/> on its first or on its second surface, backwards when <paramref name="reversed"/>.</summary>
+            public ProjectedCurve(InterpolatedDualSurfaceCurve curve3d, bool onSurface1, bool reversed)
+                : base(curve3d, onSurface1, reversed)
+            {
+            }
+            /// <summary>A <see cref="BSpline2D"/> through this curve, see <see cref="GeneralCurve2D.ToBspline(double)"/>.</summary>
+            public new BSpline2D ToBspline(double precision)
+            {
+                return base.ToBspline(precision);
+            }
+            /// <summary>Needed to read a file, see <see cref="SetObjectData"/>.</summary>
+            protected ProjectedCurve() { }
+            /// <summary>For the binary format; it reads both the format of this class and that of <see cref="CADability.ProjectedCurve"/>.</summary>
+            protected ProjectedCurve(SerializationInfo info, StreamingContext context)
+                : base(info, context)
+            {
+            }
+            /// <summary>
+            /// Writes the format of version 1.9.2: the 3d curve, on which of its surfaces and whether reversed. A curve this format
+            /// cannot describe is written as a <see cref="CADability.ProjectedCurve"/> instead, see <see cref="IJsonWriteSubstitute"/>.
+            /// </summary>
+            public new void GetObjectData(IJsonWriteData data)
+            {
+                JSonGetObjectData(data);
+                data.AddProperty("Curve3d", IntersectionCurve);
+                data.AddProperty("OnSurface1", IsOnSurface1);
+                data.AddProperty("Reversed", IsReverse);
+            }
+            /// <summary>Reads what <see cref="GetObjectData(IJsonWriteData)"/> wrote, or the format of <see cref="CADability.ProjectedCurve"/>.</summary>
+            public new void SetObjectData(IJsonReadData data)
+            {
+                base.SetObjectData(data);
+            }
+        }
 #if DEBUG
         static int idcnt = 0;
         int id;
@@ -190,10 +247,18 @@ namespace CADability
             BSpline toUpdateBasepoints = ApproxBSpline;
             DualSurfaceCurveDiagnostics.EndConstruction(probe, this.surface1, this.surface2, this.basePoints, this.isTangential);
         }
+        /// <summary>
+        /// Completes a curve read from a file. The uv values of the base points stay in the periods they were written in,
+        /// unlike in the constructors, which put them where <see cref="ISurface.PositionOf"/> puts them (<see cref="AnchorBasePoints"/>):
+        /// the 2d curves of this curve lie in the periods of these uv values (see <see cref="CADability.ProjectedCurve"/>, and
+        /// the class of version 1.9.2 likewise), and the other edges of their faces were written to fit them. PositionOf
+        /// depends on the domain of the surface, which the file does not keep, so after reading it may return other periods
+        /// than when the file was written; moving the uv values there tore the outlines of the faces apart (two cylinders
+        /// crossing each other lost 13% of their volume).
+        /// </summary>
         private void Init()
         {
             if (basePoints.Length == 2) RefineBasePoints();
-            AnchorBasePoints();
             BSpline toUpdateBasepoints = ApproxBSpline;
         }
         /// <summary>

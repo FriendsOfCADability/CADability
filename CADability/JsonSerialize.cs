@@ -40,6 +40,38 @@ namespace CADability
         }
     }
     /// <summary>
+    /// Marks a class which implements both <see cref="IJsonSerialize"/> and <see cref="ISerializable"/> and is written with
+    /// <see cref="ISerializable.GetObjectData"/>, as typed values with type version -1, although it can read itself with
+    /// <see cref="IJsonSerialize.SetObjectData"/>.
+    /// <para>
+    /// Files stay exchangeable between the versions of 1.x in both directions. A reader decides by the class it knows whether
+    /// it reads an object with <see cref="IJsonSerialize"/> or with <see cref="ISerializable"/>, and the latter needs the typed
+    /// values. The classes which were <see cref="ISerializable"/> only in version 1.9.2 and have learned
+    /// <see cref="IJsonSerialize"/> since then, to read the files of ShapeIt, carry this attribute, so that 1.9.2 still reads
+    /// what this version writes. <see cref="IJsonSerialize.SetObjectData"/> is then only needed for the files of ShapeIt: an
+    /// object written with <see cref="ISerializable"/> (type version -1) is read with its constructor for
+    /// <see cref="ISerializable"/>, whichever version wrote it. Not inherited: a derived class decides for itself.
+    /// </para>
+    /// </summary>
+    [AttributeUsage(AttributeTargets.Class, Inherited = false)]
+    internal sealed class JsonWriteAsSerializableAttribute : System.Attribute
+    {
+    }
+    /// <summary>
+    /// An object which is written in a file as another object, see <see cref="JsonSubstitute"/>.
+    /// </summary>
+    internal interface IJsonWriteSubstitute
+    {
+        /// <summary>
+        /// The object which is written instead of this one, or null to write this one. It is written at the place of this
+        /// object, so the references to this object refer to it, and when the file is read, they get it. So it must be an
+        /// object which can stand in for this one: of a class derived from the class of this object, or of a class from
+        /// which this object is made again when it is read. Used to write the format older versions read, where this one
+        /// cannot express itself in it.
+        /// </summary>
+        object JsonSubstitute { get; }
+    }
+    /// <summary>
     /// Intended for types which provide their assembly name and format version by code instead of by the <see cref="JsonVersion"/>
     /// attribute. Not evaluated by <see cref="JsonSerialize"/>, currently unused.
     /// </summary>
@@ -1317,6 +1349,13 @@ namespace CADability
             if (type == null || BypassAttributeCache) return ReadJsonVersion(type); // null: the NullReferenceException as before
             return jsonVersionCache.GetValue(type, ReadJsonVersion);
         }
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Type, object> writesAsSerializableCache =
+            new System.Runtime.CompilerServices.ConditionalWeakTable<Type, object>();
+        /// <summary>Whether <paramref name="type"/> carries <see cref="JsonWriteAsSerializableAttribute"/>, cached like <see cref="GetJsonVersion"/>.</summary>
+        private static bool WritesAsSerializable(Type type)
+        {
+            return (bool)writesAsSerializableCache.GetValue(type, t => t.IsDefined(typeof(JsonWriteAsSerializableAttribute), false));
+        }
         internal static bool SerializeAsStruct(Type type)
         {
             return GetJsonVersion(type).serializeAsStruct;
@@ -1657,6 +1696,10 @@ namespace CADability
             {
                 val = new JSonSubstitute(val);
             }
+            else if (val is IJsonWriteSubstitute ws && ws.JsonSubstitute is object substitute)
+            {   // the format older versions read, see IJsonWriteSubstitute
+                val = substitute;
+            }
 
             int typeIndex;
             bool firstTimeTypeDefinition = false;
@@ -1689,7 +1732,7 @@ namespace CADability
                 if (verbose) (this as IJsonWriteData).AddProperty("$Type(Debug)", val.GetType().Name);
             }
             (this as IJsonWriteData).AddProperty("$TypeIndex", typeIndex);
-            if (val is IJsonSerialize)
+            if (val is IJsonSerialize && !(val is ISerializable && WritesAsSerializable(val.GetType())))
             {
                 if (firstTimeTypeDefinition)
                 {

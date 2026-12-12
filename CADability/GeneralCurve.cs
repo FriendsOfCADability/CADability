@@ -91,7 +91,7 @@ namespace CADability.GeoObject
     public abstract class GeneralCurve : IGeoObjectImpl, IColorDef, ICurve, ILineWidth, ILinePattern, IExportStep
     {
         [Serializable]
-        private class ProjectedCurve : GeneralCurve2D, ISerializable
+        private class ProjectedCurve : GeneralCurve2D, ISerializable, IJsonWriteSubstitute
         {
             private ICurve curve;
             private Plane plane;
@@ -187,7 +187,37 @@ namespace CADability.GeoObject
                 base.GetObjectData(info, context);
                 info.AddValue("Plane", plane);
                 info.AddValue("Curve", curve);
-                info.AddValue("Modify", modify);
+                // not needed for the identity, the usual case: JsonSubstitute writes any other modification in a way version 1.9.2 reads
+                if (!modify.IsIdentity) info.AddValue("Modify", modify);
+            }
+            /// <summary>
+            /// Version 1.9.2 does not know "Modify" and would read the curve without it. A modification which keeps lengths
+            /// and angles (moving, rotating, mirroring) goes into the plane: the projection onto the plane with the moved axes
+            /// is the modified projection. Any other modification can only be written as an approximation, which is what
+            /// version 1.9.2 made of a modified curve itself.
+            /// </summary>
+            object IJsonWriteSubstitute.JsonSubstitute
+            {
+                get
+                {
+                    if (modify.IsIdentity) return null;
+                    double[,] m = modify.Matrix;
+                    GeoVector2D ex = new GeoVector2D(m[0, 0], m[1, 0]), ey = new GeoVector2D(m[0, 1], m[1, 1]); // the images of the axes
+                    if (Math.Abs(ex.Length - 1.0) < 1e-12 && Math.Abs(ey.Length - 1.0) < 1e-12 && Math.Abs(ex * ey) < 1e-12)
+                    {
+                        try
+                        {
+                            ModOp2D inverse = modify.GetInverse();
+                            Plane moved = new Plane(plane.ToGlobal(inverse * GeoPoint2D.Origin), plane.ToGlobal(inverse * GeoVector2D.XAxis),
+                                plane.ToGlobal(inverse * GeoVector2D.YAxis));
+                            return new ProjectedCurve(curve, moved);
+                        }
+                        catch (PlaneException) { }
+                        catch (ModOpException) { }
+                    }
+                    double precision = Math.Max(Length * 1e-6, Precision.eps);
+                    return BSpline2D.Approximate(PointAt, precision);
+                }
             }
 
             public override bool TryPointDeriv2At(double position, out GeoPoint2D point, out GeoVector2D deriv, out GeoVector2D deriv2)
@@ -935,6 +965,7 @@ namespace CADability.GeoObject
     /// Curve given by a surface and a 2d curve on this surface. Used mainly for edges.
     /// </summary>
     [Serializable()]
+    [JsonWriteAsSerializable] // the format of version 1.9.2, see JsonWriteAsSerializableAttribute
     internal class CurveOnSurface : GeneralCurve, ISerializable, IJsonSerialize
     {
         private ICurve2D surfaceCurve;

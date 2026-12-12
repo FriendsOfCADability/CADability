@@ -30,9 +30,8 @@ namespace CADability
         {
             // 2026-09-16, when the swept surfaces were given names that say they are surfaces
             { "CADability.GeoObject.SweptCircle", "CADability.GeoObject.SweptCircleSurface" },
-            // 2026-09-23, when the two ProjectedCurve classes became one: the 2d curves of an
-            // InterpolatedDualSurfaceCurve are ProjectedCurves which read the format of the nested class too
-            { "CADability.InterpolatedDualSurfaceCurve+ProjectedCurve", "CADability.ProjectedCurve" },
+            // "CADability.InterpolatedDualSurfaceCurve+ProjectedCurve" is not here: ShapeIt merged that class into
+            // CADability.ProjectedCurve, but CADability keeps it as a class of its own, which version 1.9.2 reads
         };
 
         /// <summary>

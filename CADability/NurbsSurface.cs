@@ -14,6 +14,7 @@ namespace CADability.GeoObject
     /// A NURBS surface implementing <see cref="ISurface"/>. 
     /// </summary>
     [Serializable()]
+    [JsonWriteAsSerializable] // the format of version 1.9.2, see JsonWriteAsSerializableAttribute
     public class NurbsSurface : ISurfaceImpl, ISerializable, IDeserializationCallback, IExportStep, IJsonSerialize
     {
         private GeoPoint[,] poles;

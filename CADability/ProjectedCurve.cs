@@ -23,7 +23,8 @@ namespace CADability
     /// </para>
     /// </summary>
     [Serializable()]
-    public class ProjectedCurve : GeneralCurve2D, ISerializable, IJsonSerialize
+    [JsonWriteAsSerializable] // the format of version 1.9.2, see JsonWriteAsSerializableAttribute
+    public class ProjectedCurve : GeneralCurve2D, ISerializable, IJsonSerialize, IJsonWriteSubstitute
     {
         private double startParam; // start parameter on the 3d curve, together wit endParam also specifies the orientation
         private double endParam; // on the 3d curve
@@ -846,6 +847,34 @@ namespace CADability
         {
             JSonGetObjectData(data);
             AddValues(data.AddProperty);
+        }
+        /// <summary>
+        /// Whether this is the curve of an intersection which the class <see cref="InterpolatedDualSurfaceCurve.ProjectedCurve"/>
+        /// of version 1.9.2 can describe: the whole 3d curve, forwards or backwards, in the periods of the uv values the 3d
+        /// curve stores. That class had no other state, it moved those uv values when it was moved itself.
+        /// </summary>
+        internal bool FitsFormatOfVersion192 => ofIntersection && periodsBeyondStoredUv.x == 0.0 && periodsBeyondStoredUv.y == 0.0
+            && ((startParam == 0.0 && endParam == 1.0) || (startParam == 1.0 && endParam == 0.0));
+        /// <summary>
+        /// Files stay readable by version 1.9.2. It reads the 2d curve of an intersection as the class
+        /// <see cref="InterpolatedDualSurfaceCurve.ProjectedCurve"/>, so such a curve is written as one, when that class can
+        /// describe it. Any other curve, also of an intersection, is written as this class, which version 1.9.2 reads as the
+        /// projection of the 3d curve onto the surface, in the periods given by "PeriodicDomain".
+        /// </summary>
+        object IJsonWriteSubstitute.JsonSubstitute
+        {
+            get
+            {
+#pragma warning disable CS0618 // the class of version 1.9.2, kept for exactly this
+                bool asOlderClass = this is InterpolatedDualSurfaceCurve.ProjectedCurve;
+                if (FitsFormatOfVersion192 == asOlderClass) return null; // this one is written as it is
+                ProjectedCurve res;
+                if (asOlderClass) res = new ProjectedCurve(curve3D, surface, startParam, endParam, anchor3d, anchorUv, this);
+                else res = new InterpolatedDualSurfaceCurve.ProjectedCurve(IntersectionCurve, IsOnSurface1, IsReverse);
+#pragma warning restore CS0618
+                res.UserData.CloneFrom(UserData);
+                return res;
+            }
         }
 
         public void SetObjectData(IJsonReadData data)

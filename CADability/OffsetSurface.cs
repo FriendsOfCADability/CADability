@@ -15,6 +15,7 @@ namespace CADability.GeoObject
     /// the offset surface is singular.
     /// </summary>
     [Serializable()]
+    [JsonWriteAsSerializable] // the format of version 1.9.2, see JsonWriteAsSerializableAttribute
     public class OffsetSurface : ISurfaceImpl, ISerializable, IExportStep, IJsonSerialize
     {
         private ISurface baseSurface;
@@ -63,6 +64,7 @@ namespace CADability.GeoObject
         /// edges of the face keep their 3d curves. A curve sharing that surface would then describe a different curve.
         /// </summary>
         [Serializable]
+        [JsonWriteAsSerializable] // the format of version 1.9.2, see JsonWriteAsSerializableAttribute
         class FixedCurve : GeneralCurve, ISerializable, IJsonSerialize
         {
             // the offset surface, or the surface it became by a modification which is not isogonal (see Modify), e.g. a NurbsSurface
@@ -240,11 +242,29 @@ namespace CADability.GeoObject
             }
             void ISerializable.GetObjectData(SerializationInfo info, StreamingContext context)
             {
+                info.AddValue("FixedCurve", IsoCurveForOlderVersions()); // version 1.9.2 needs it to read the file
                 info.AddValue("FixedU", fixedU);
                 info.AddValue("OffsetSurface", offsetSurface);
                 info.AddValue("Param", param);
                 info.AddValue("Pmin", pstart);
                 info.AddValue("Pmax", pend);
+            }
+            /// <summary>
+            /// The iso curve of the base surface from the start to the end of this curve. Version 1.9.2 kept it and took the
+            /// direction and the save positions of this curve from it, so it reads a file only with it. When the base surface
+            /// cannot make it, the line from the start to the end point stands in, which is still better than none.
+            /// </summary>
+            private ICurve IsoCurveForOlderVersions()
+            {
+                ISurface isoSource = offsetSurface is OffsetSurface os ? os.baseSurface : offsetSurface;
+                try
+                {
+                    ICurve res = fixedU ? isoSource.FixedU(param, pstart, pend) : isoSource.FixedV(param, pstart, pend);
+                    if (res != null) return res;
+                }
+                catch (NotImplementedException) { }
+                catch (ApplicationException) { }
+                return Line.TwoPoints(StartPoint, EndPoint);
             }
             #endregion
             #region IJsonSerialize

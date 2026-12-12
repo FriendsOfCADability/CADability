@@ -492,26 +492,28 @@ namespace CADability.Tests
         private static string FileOfTests([System.Runtime.CompilerServices.CallerFilePath] string path = "") => path;
 
         /// <summary>
-        /// Files written before hold the 2d curves of the intersections as the nested class
-        /// InterpolatedDualSurfaceCurve.ProjectedCurve, which does not exist any more. They are read into the one
-        /// ProjectedCurve, see <see cref="RenamedTypes"/>, and written under its name.
+        /// Files hold the 2d curves of the intersections as the nested class InterpolatedDualSurfaceCurve.ProjectedCurve, which
+        /// version 1.9.2 had. CADability.ProjectedCurve took over what it did, but it remains as a thin subclass: the curves of
+        /// an older file are read into it, and the curves of intersections are written under its name and with its properties
+        /// again, so that version 1.9.2 can read the file.
         /// </summary>
         [TestMethod]
-        public void a_2d_curve_of_an_older_file_is_read_into_the_one_class()
+        public void a_2d_curve_of_an_older_file_is_read_and_written_in_the_format_of_version_1_9_2()
         {
             const string oldName = "CADability.InterpolatedDualSurfaceCurve+ProjectedCurve";
-            Assert.AreEqual("CADability.ProjectedCurve", RenamedTypes.Resolve(oldName), "the old name is in the table");
+            Assert.AreEqual(oldName, RenamedTypes.Resolve(oldName), "the old name is a class of its own, not renamed");
             string file = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(FileOfTests())!, "Files", "BRep", "UniteBug11.cdb.json");
             Assert.IsTrue(File.ReadAllText(file).Contains(oldName), "the file holds 2d curves of the old class");
             Project project = Project.ReadFromFile(file, "cdb");
             Assert.IsNotNull(project, "the file is read");
             Shell shell = project.GetActiveModel().AllObjects.OfType<Solid>().First().Shells[0];
             Edge edge = shell.Edges.First(e => e.Curve3D is InterpolatedDualSurfaceCurve);
-            Assert.IsInstanceOfType(edge.Curve2D(edge.PrimaryFace), typeof(ProjectedCurve), "the 2d curve is one ProjectedCurve now");
+            Assert.IsInstanceOfType(edge.Curve2D(edge.PrimaryFace), typeof(ProjectedCurve), "the 2d curve is a ProjectedCurve");
 
             string written = JsonSerialize.ToString(shell);
-            Assert.IsFalse(written.Contains(oldName), "the old name is not written any more");
-            Assert.IsTrue(written.Contains("CADability.ProjectedCurve"), "the curves are written under the name of the one class");
+            Assert.IsTrue(written.Contains("\"$Type\":\"" + oldName + "\""), "the curves are written under the name version 1.9.2 knows");
+            Assert.IsTrue(written.Contains("\"OnSurface1\":") && written.Contains("\"Reversed\":") && written.Contains("\"Curve3d\":"),
+                "with the properties of version 1.9.2");
 
             Shell read = JsonSerialize.FromString(written) as Shell;
             Assert.IsNotNull(read, "the written shell is read again");

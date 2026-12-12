@@ -225,13 +225,11 @@ namespace CADability.GeoObject
                     : sweptFace2.Surface.FixedU(cp.Parameters[1], sweptFace2.Domain.Bottom, sweptFace2.Domain.Top);
                 ICurve arc3 = sweptSurface3.ExtrusionDirectionIsV ? sweptFace3.Surface.FixedV(cp.Parameters[2], sweptFace3.Domain.Left, sweptFace3.Domain.Right)
                     : sweptFace3.Surface.FixedU(cp.Parameters[2], sweptFace3.Domain.Bottom, sweptFace3.Domain.Top);
-                // The sphere of ShapeIt's Make3D.MakeSphere: the faces of a "tennis ball" without poles. Master's MakeSphere
-                // (two half spheres with poles, kept for its own boolean operations) has its poles on the planes which cut
-                // the corner patch here, and BooleanOperation lost the cut in two of the eight octants: rounding all edges
+                // A sphere without poles (ShapeIt's Make3D.MakeSphere): Make3D.MakeSphere has its poles on the planes which
+                // cut the corner patch here, and BooleanOperation lost the cut in two of the eight octants: rounding all edges
                 // of a box missed two corner patches.
-                Shell[] sphereShells = Make3D.SewFaces(Face.MakeNonPolarSphere(cp.Point, this.radius * GeoVector.ZAxis));
-                if (sphereShells == null || sphereShells.Length != 1) return null;
-                Solid sphere = Solid.MakeSolid(sphereShells[0]);
+                Solid sphere = Make3D.MakeSphereWithoutPoles(cp.Point, this.radius);
+                if (sphere == null) return null;
                 Solid box = Make3D.MakeBox(cp.Point - 2 * radius * GeoVector.XAxis - 2 * radius * GeoVector.YAxis - 2 * radius * GeoVector.ZAxis, 4 * radius * GeoVector.XAxis, 4 * radius * GeoVector.YAxis, 4 * radius * GeoVector.ZAxis); // a box big egnough
                 double pos = spine1.PositionOf(cp.Point);
                 Plane pln;

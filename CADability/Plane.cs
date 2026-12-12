@@ -600,8 +600,9 @@ namespace CADability
         /// </summary>
         /// <param name="LinePoint">point on the line</param>
         /// <param name="LineDir">direction of the line</param>
-        /// <returns>the intersection point, <see cref="GeoPoint.Invalid"/> if the line is parallel to the plane (earlier
-        /// versions threw a <see cref="PlaneException"/> in that case)</returns>
+        /// <returns>the intersection point</returns>
+        /// <exception cref="PlaneException">the line is parallel to the plane; <see cref="Intersect(GeoPoint, GeoVector, out GeoPoint)"/>
+        /// returns false instead</exception>
         public GeoPoint Intersect(GeoPoint LinePoint, GeoVector LineDir)
         {
             LineDir.Norm();
@@ -610,8 +611,7 @@ namespace CADability
             ModOp toloc = this.coordSys.GlobalToLocal;
             GeoPoint sp = toloc * LinePoint;
             GeoVector dir = toloc * LineDir;
-            // if (dir.z == 0.0) throw new PlaneException(PlaneException.tExceptionType.IntersectionFailed);
-            if (dir.z == 0.0) return GeoPoint.Invalid;
+            if (dir.z == 0.0) throw new PlaneException(PlaneException.tExceptionType.IntersectionFailed);
             double l = -sp.z / dir.z; // Exception wenn dir.z==0.0
                                       //GeoPoint dbg = LinePoint + l*LineDir;
             return LinePoint + l * LineDir;

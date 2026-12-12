@@ -17,7 +17,7 @@ namespace CADability
     /// triangle areas are available. No BRep objects (Face, Edge, Vertex) are created on this level, which keeps
     /// even large STL files manageable.
     /// </summary>
-    public class StlTriangleMesh
+    internal class StlTriangleMesh
     {
         private readonly List<GeoPoint> vertices = new List<GeoPoint>();
         private readonly List<int> triangleVertices = new List<int>(); // three vertex indices per triangle
@@ -131,14 +131,14 @@ namespace CADability
 #endif
     }
 
-    public enum RecognizedSurfaceKind { Unrecognized, Plane, Cylinder, Cone, Sphere, Torus, Nurbs }
+    internal enum RecognizedSurfaceKind { Unrecognized, Plane, Cylinder, Cone, Sphere, Torus, Nurbs }
 
     /// <summary>
     /// A connected set of mesh triangles together with the recognized surface (or null if no standard surface fits).
     /// </summary>
     [DebuggerDisplayAttribute("{DebugString}")]
 
-    public class RecognizedRegion
+    internal class RecognizedRegion
     {
         public StlTriangleMesh mesh; // back reference to the mesh
         public List<int> Triangles;
@@ -219,7 +219,7 @@ namespace CADability
     /// <see cref="Tolerance"/>. The result can be inspected as raw faces (surface bounded by its uv extent, not by
     /// the true outline) via <see cref="CreateRawFaces"/>.
     /// </summary>
-    public class StlSurfaceReconstruction
+    internal class StlSurfaceReconstruction
     {
         private readonly StlTriangleMesh mesh;
         private readonly double precision; // estimated coordinate resolution of the STL data

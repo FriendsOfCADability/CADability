@@ -32,16 +32,16 @@ namespace CADability
         /// cone: orange, sphere: red, torus: violet); unrecognized regions as gray triangles. Empty unless
         /// <see cref="RecognizeSurfaces"/> and <see cref="BuildRawFaces"/> are true.
         /// </summary>
-        public GeoObjectList RecognizedFaces { get; private set; }
+        internal GeoObjectList RecognizedFaces { get; private set; }
         /// <summary>
         /// The triangle mesh created by the last call to <see cref="Read(string)"/>.
         /// </summary>
-        public StlTriangleMesh Mesh { get; private set; }
+        internal StlTriangleMesh Mesh { get; private set; }
         /// <summary>
         /// The result of the surface recognition of the last call to <see cref="Read(string)"/>, null unless
         /// <see cref="RecognizeSurfaces"/> is true.
         /// </summary>
-        public StlSurfaceReconstruction Reconstruction { get; private set; }
+        internal StlSurfaceReconstruction Reconstruction { get; private set; }
         /// <summary>
         /// When true, <see cref="Read(string)"/> also runs the experimental surface recognition on the triangles and
         /// provides its result in <see cref="Reconstruction"/> (and <see cref="RecognizedFaces"/>, see
@@ -49,13 +49,13 @@ namespace CADability
         /// (e.g. 0.06 s instead of 3.7 s for 4400 triangles) and does not change the returned shells, which consist of
         /// the planar triangles in either case.
         /// </summary>
-        public bool RecognizeSurfaces { get; set; } = false;
+        internal bool RecognizeSurfaces { get; set; } = false;
         /// <summary>
         /// Only used when <see cref="RecognizeSurfaces"/> is true. When true (the default), <see cref="Read(string)"/> also
         /// builds the raw faces (<see cref="RecognizedFaces"/>). Set to false to only run the surface recognition (populates
         /// <see cref="StlSurfaceReconstruction.Regions"/>), which skips the still fragile / incomplete stage 2 face building.
         /// </summary>
-        public bool BuildRawFaces { get; set; } = true;
+        internal bool BuildRawFaces { get; set; } = true;
 
         /// <summary>
         /// Reads the STL file, ASCII or binary, and returns the shells of connected triangles. A file that cannot be

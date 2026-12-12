@@ -2675,6 +2675,32 @@ namespace CADability.GeoObject
             return null;
         }
         /// <summary>
+        /// Creates a sphere without poles: the surface is split into faces like the cover of a tennis ball, and no edge or
+        /// vertex lies at a pole of the spherical surface. Unlike <see cref="MakeSphere"/>, whose two half spheres meet at
+        /// the poles, such a sphere has no degenerate edges, which suits operations that work on the edges and faces of a
+        /// solid (rounding, chamfering, <see cref="ShellExtensions.PushPull"/>). The result has the same volume and shape.
+        /// </summary>
+        /// <param name="location">centre of the sphere</param>
+        /// <param name="radius">radius of the sphere</param>
+        /// <returns>the sphere, or null when the faces cannot be sewed</returns>
+        public static Solid MakeSphereWithoutPoles(GeoPoint location, double radius)
+        {
+            return MakeSphereWithoutPoles(location, radius * GeoVector.ZAxis);
+        }
+        /// <summary>
+        /// Creates a sphere without poles, see <see cref="MakeSphereWithoutPoles(GeoPoint, double)"/>, with the axis of its
+        /// spherical surfaces in the direction of <paramref name="axis"/>; the length of <paramref name="axis"/> is the radius.
+        /// </summary>
+        /// <param name="location">centre of the sphere</param>
+        /// <param name="axis">axis of the spherical surfaces, its length is the radius</param>
+        /// <returns>the sphere, or null when the faces cannot be sewed</returns>
+        public static Solid MakeSphereWithoutPoles(GeoPoint location, GeoVector axis)
+        {
+            Shell[] sh = SewFaces(Face.MakeNonPolarSphere(location, axis));
+            if (sh != null && sh.Length == 1) return Solid.MakeSolid(sh[0]);
+            return null;
+        }
+        /// <summary>
         /// Creates a torus (a ring). The surface is split into four faces.
         /// </summary>
         /// <param name="location">centre of the torus</param>

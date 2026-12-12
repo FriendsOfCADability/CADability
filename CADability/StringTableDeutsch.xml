@@ -767,7 +767,7 @@
 		<info>Konkrete Ebene definieren</info>
 	</data>
 	<data name="ColorList.Default">
-		<label>|Rot(255,0,0)|Grün(0,255,0)|Blau(0,0,255)|Grau(128,128,128)</label>
+		<label>|Rot(255,0,0)|Grün(0,255,0)|Blau(0,0,255)</label>
 	</data>
 	<data name="LayerList.NewLayerName">
 		<label>Ebene</label>

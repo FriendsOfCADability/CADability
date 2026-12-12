@@ -2870,8 +2870,12 @@ namespace CADability.GeoObject
                 }
             }
             else if (curve2d is ProjectedCurve pc && pc.Surface == this)
-            {   // the curve knows its 3d curve and which part of it it runs along, no need to look for that part here
-                return pc.Curve3DFromParams;
+            {   // the curve knows its 3d curve and which part of it it runs along, no need to look for that part here.
+                // The curve of an intersection lies on the surface (within the precision of the intersection), a plain
+                // projected curve keeps the 3d curve it was made from, which need not lie on the surface: then the
+                // 3d curve is made from the 2d curve below, as for any other 2d curve
+                ICurve c3d = pc.Curve3DFromParams;
+                if (pc.IsCurveOfIntersection || Math.Abs(GetDistance(c3d.PointAt(0.5))) <= Precision.eps) return c3d;
             }
             // kein else, sondern das folgende ist der Notfall, wenn sonst nichts greift
             {

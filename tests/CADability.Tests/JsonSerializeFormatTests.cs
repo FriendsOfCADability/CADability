@@ -132,11 +132,41 @@ namespace CADability.Tests
             foreach (GeoPoint2D uv in new GeoPoint2D[] { new GeoPoint2D(0.3, 0.4), new GeoPoint2D(-2.0, 0.9), new GeoPoint2D(1.0, -3.1) })
                 Assert.IsTrue((surface.PointAt(uv) | read.PointAt(uv)) < 1e-10);
 
-            // a value of an ISerializable object (ProjectedCurve.PeriodicDomain in the ShapeIt file)
+            // ProjectedCurve.PeriodicDomain in the ShapeIt file: the class that wrote it here was the ISerializable
+            // InterpolatedDualSurfaceCurve.ProjectedCurve; since the ShapeIt merge it is CADability.ProjectedCurve,
+            // which implements IJsonSerialize and writes the struct directly, as ShapeIt does
             MemoryStream written = new MemoryStream();
             Project.ReadFromFile(CdbFile("Volumes.cdb.json"), "cdb").WriteToJson(written);
             string project = System.Text.Encoding.UTF8.GetString(written.ToArray());
-            StringAssert.Contains(project, "\"PeriodicDomain\":{\"$Type\":\"CADability.BoundingRect\",\"$Value\":[");
+            StringAssert.Contains(project, "\"PeriodicDomain\":[");
+            Assert.IsFalse(project.Contains("\"$Type\":\"CADability.BoundingRect\",\"$Index"), "no entity of its own");
+
+            // a value of an ISerializable object
+            SerializableWithBoundingRect holder = new SerializableWithBoundingRect { Rect = new BoundingRect(0.25, -1.5, 3.0, 7.25) };
+            json = JsonSerialize.ToString(holder);
+            StringAssert.Contains(json, "\"Rect\":{\"$Type\":\"CADability.BoundingRect\",\"$Value\":[0.25,-1.5,3,7.25]}");
+            SerializableWithBoundingRect readHolder = JsonSerialize.FromString(json) as SerializableWithBoundingRect;
+            Assert.IsNotNull(readHolder);
+            Assert.AreEqual(holder.Rect.Left, readHolder.Rect.Left);
+            Assert.AreEqual(holder.Rect.Bottom, readHolder.Rect.Bottom);
+            Assert.AreEqual(holder.Rect.Right, readHolder.Rect.Right);
+            Assert.AreEqual(holder.Rect.Top, readHolder.Rect.Top);
+        }
+    }
+
+    /// <summary>An object that is only <see cref="System.Runtime.Serialization.ISerializable"/> and has a <see cref="BoundingRect"/>.</summary>
+    [Serializable]
+    public class SerializableWithBoundingRect : System.Runtime.Serialization.ISerializable
+    {
+        public BoundingRect Rect;
+        public SerializableWithBoundingRect() { }
+        protected SerializableWithBoundingRect(System.Runtime.Serialization.SerializationInfo info, System.Runtime.Serialization.StreamingContext context)
+        {
+            Rect = (BoundingRect)info.GetValue("Rect", typeof(BoundingRect));
+        }
+        public void GetObjectData(System.Runtime.Serialization.SerializationInfo info, System.Runtime.Serialization.StreamingContext context)
+        {
+            info.AddValue("Rect", Rect);
         }
     }
 }

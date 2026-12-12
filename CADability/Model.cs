@@ -988,7 +988,7 @@ namespace CADability
         /// <param name="ObjectToAdd">The GeoObject to add</param>
         public void Add(IGeoObject ObjectToAdd)
         {
-			if (ObjectToAdd==null || !ObjectToAdd.HasValidData()) return; // die Objekte überprüfen sich hier selbst
+            if (ObjectToAdd == null) return; // invalid objects are added on purpose (#303), see the summary
             bool cancel = false;
             if (AddingGeoObjectEvent != null) AddingGeoObjectEvent(ObjectToAdd, ref cancel);
             if (cancel) return; // der Anwender hat was dagegen

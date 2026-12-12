@@ -1109,11 +1109,20 @@ namespace CADability.GeoObject
                         if (d0 < d4) axis = latcnt[4] - latcnt[0];
                         else axis = latcnt[0] - latcnt[2];
                     }
+                    if (Math.Max(d0, Math.Max(d2, d4)) < detection)
+                    {   // the three latitudes lie in the same plane (e.g. v = 0, half and full period of a closed profile), the
+                        // connection of their centers is only rounding noise. The centers of the longitudes lie on a circle in
+                        // the plane perpendicular to the axis
+                        axis = (loncnt[2] - loncnt[0]) ^ (loncnt[4] - loncnt[0]);
+                    }
                     try
                     {
                         GeoPoint center = Geometry.DropPL(loncnt[0], latcnt[0], axis);
                         axis.Length = center | loncnt[0];
-                        if (BoxedSurfaceExtension.TorusFit(samples.Linear(), center, axis, lonrad[0], detection, out ToroidalSurface ts) < double.MaxValue)
+                        // the error of the fit may be NaN (singular covariance) even when the fit converged, the candidate
+                        // is checked by its geometric distance below
+                        BoxedSurfaceExtension.TorusFit(samples.Linear(), center, axis, lonrad[0], detection, out ToroidalSurface ts);
+                        if (ts != null)
                         {
                             if (ts.MinorRadius > ts.XAxis.Length * 10)
                             {   // almost a sphere, a torus with poles is not very stable
@@ -1146,8 +1155,10 @@ namespace CADability.GeoObject
                         double x = axis.Length * radii[0] / (radii[0] - radii[4]);
                         GeoPoint apex = centers[0] + x * axis.Normalized;
                         double openingAngle = Math.Atan2(Math.Abs(radii[0] - radii[4]), centers[0] | centers[4]);
-                        if (BoxedSurfaceExtension.ConeFit(samples.Linear(), apex, axis, openingAngle, detection, out ConicalSurface cs) < double.MaxValue)
-                            candidates.Add(cs);
+                        // the error of the fit is NaN, when the axis is almost parallel to z (the polar angle of the axis
+                        // direction is undetermined there), though the fit converged; the distance check below decides
+                        BoxedSurfaceExtension.ConeFit(samples.Linear(), apex, axis, openingAngle, detection, out ConicalSurface cs);
+                        if (cs != null) candidates.Add(cs);
                     }
                 }
                 catch (Exception ex) when (ex is Geometry.GeometryException || ex is ModOpException || ex is ArithmeticException) { }

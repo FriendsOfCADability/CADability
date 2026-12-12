@@ -698,8 +698,11 @@ namespace CADability.GeoObject
         /// <inheritdoc/>
         public override ISurface Clone()
         {
-            if (curveToRotate != null) return new SurfaceOfRevolution(curveToRotate, Location, Axis);
-            return new SurfaceOfRevolution(basisCurve2D.Clone(), toSurface, curveStartParameter, curveEndParameter, curveParameterOffset);
+            SurfaceOfRevolution res;
+            if (curveToRotate != null) res = new SurfaceOfRevolution(curveToRotate, Location, Axis);
+            else res = new SurfaceOfRevolution(basisCurve2D.Clone(), toSurface, curveStartParameter, curveEndParameter, curveParameterOffset);
+            res.usedArea = usedArea; // as the other surfaces do: the BoxedSurfaceEx of the clone must cover the faces, see ReverseOrientation
+            return res;
         }
         /// <inheritdoc/>
         public override void Modify(ModOp m)
@@ -1395,7 +1398,12 @@ namespace CADability.GeoObject
             boxedSurfaceEx = null;
 
             axisDirection = -axisDirection; // reversing the axis direction reverses the u direction
-            return new ModOp2D(-1.0, 0.0, 0.0, 0.0, 1.0, 0);
+            ModOp2D reverse = new ModOp2D(-1.0, 0.0, 0.0, 0.0, 1.0, 0);
+            // u becomes -u, so a face from 0 to 2π now lies from -2π to 0. The used area has to move along: the BoxedSurfaceEx is
+            // built over it, and plane, curve and surface intersections on that box find nothing outside of it (a solid of
+            // Make3D.Rotate, whose faces are reversed once, gave wrong boolean operations as the first operand).
+            if (!usedArea.IsEmpty() && !usedArea.IsInfinite) usedArea.Modify(reverse);
+            return reverse;
 
             //if (curveToRotate != null) curveToRotate.Reverse();
             //if (basisCurve2D!=null) basisCurve2D.Reverse(); // not sure, whether basisCurve2D still in use

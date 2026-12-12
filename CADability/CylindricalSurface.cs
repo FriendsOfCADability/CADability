@@ -387,7 +387,7 @@ namespace CADability.GeoObject
                     return res.ToArray();
                 }
                 else
-                {   // ein paar spezielle Lösungen (mit Ellipsen als Ergebnis) abfangen. ParallelepipedHull.Intersect ist aber auch gut!
+                {   // catch a few special solutions (with ellipses as the result). ParallelepipedHull.Intersect is good as well, though!
 
                     double dpar1, dpar2;
                     double adist = Geometry.DistLL(this.Location, this.Axis, cyl2.Location, cyl2.Axis, out dpar1, out dpar2);
@@ -521,7 +521,7 @@ namespace CADability.GeoObject
             {
                 GetExtremePositions(thisBounds, other, otherBounds, out List<Tuple<double, double, double, double>> extremePositions);
                 if (!HasDomain) Domain = thisBounds; // via the property: the hull must be rebuilt
-                return ParallelepipedHull.Intersect(thisBounds, other, otherBounds, null, extremePositions); // allgemeine Lösung
+                return ParallelepipedHull.Intersect(thisBounds, other, otherBounds, null, extremePositions); // the general solution
             }
         }
         /// <inheritdoc/>

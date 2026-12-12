@@ -917,7 +917,7 @@ namespace CADability.Curve2D
         {
             MakeTriangulation();
         }
-        public Polyline2D Debug100Points
+        internal Polyline2D Debug100Points
         {
             get
             {
@@ -927,7 +927,7 @@ namespace CADability.Curve2D
                 return new Polyline2D(pnts);
             }
         }
-        public DebuggerContainer Debug100DirPoints
+        internal DebuggerContainer Debug100DirPoints
         {
             get
             {

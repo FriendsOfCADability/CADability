@@ -494,7 +494,14 @@ namespace CADability.Actions
             /// <summary>
             /// Creates an uninitialized DefaultGeoVector
             /// </summary>
-            public DefaultGeoVector(bool locked = false)
+            public DefaultGeoVector() : this(false)
+            {
+            }
+            /// <summary>
+            /// Creates an uninitialized DefaultGeoVector, which is <see cref="Locked"/> when <paramref name="locked"/> is true.
+            /// </summary>
+            /// <param name="locked">the initial value of <see cref="Locked"/></param>
+            public DefaultGeoVector(bool locked)
             {
                 vector = new GeoVector(0.0, 0.0, 0.0);
                 isDefined = false;

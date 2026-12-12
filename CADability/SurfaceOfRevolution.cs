@@ -973,37 +973,60 @@ namespace CADability.GeoObject
         }
         /// <summary>
         /// Overrides <see cref="CADability.GeoObject.ISurfaceImpl.SameGeometry (BoundingRect, ISurface, BoundingRect, double, out ModOp2D)"/>.
-        /// Two surfaces of revolution with the same curve about the same axis line: u maps to u or to -u (axes in
-        /// the same or in opposite directions), v linearly from the parameters of one curve to the parameters of the
-        /// other. The mapping is verified at a few points; when it doesn't hold (e.g. the same curve with a different
-        /// parametrization), the general test decides.
+        /// Two surfaces of revolution about the same axis line: u is the angle about the axis, v runs linearly over the
+        /// parameter range of the curve. The other curve must be this curve rotated about the axis by some angle b
+        /// (b = 0 for the same curve), possibly reversed, and the axes may point in opposite directions. Then the mapping
+        /// is u' = su * (u - b), v' = a*v + e, which is verified with points.
+        /// The general test (<see cref="Surfaces.Overlapping"/>) must not be used here: for two surfaces of the same type
+        /// it calls SameGeometry again and would recurse endlessly.
         /// </summary>
         public override bool SameGeometry(BoundingRect thisBounds, ISurface other, BoundingRect otherBounds, double precision, out ModOp2D firstToSecond)
         {
-            if (other is SurfaceOfRevolution srother)
+            if (other is SurfaceOfRevolution sr)
             {
                 firstToSecond = ModOp2D.Null;
-                if (!Curves.SameGeometry(curveToRotate, srother.curveToRotate, precision, out bool reverse)) return false;
-                if (!Precision.SameDirection(axisDirection, srother.axisDirection, false)) return false;
-                if (Geometry.DistPL(srother.axisLocation, axisLocation, axisDirection) > precision) return false;
-                double su = axisDirection * srother.axisDirection > 0 ? 1.0 : -1.0;
-                double w0 = srother.ToParameter(reverse ? 1.0 : 0.0), w1 = srother.ToParameter(reverse ? 0.0 : 1.0);
-                double a = (w1 - w0) / (VEnd - VStart);
-                ModOp2D mapping = new ModOp2D(su, 0.0, 0.0, 0.0, a, w0 - a * VStart);
-                bool fits = true;
-                foreach (double u in new double[] { 0.3, 2.9, 4.4 })
+                if (!Precision.SameDirection(axisDirection, sr.axisDirection, false)) return false;
+                if (Geometry.DistPL(sr.axisLocation, axisLocation, axisDirection) > precision) return false;
+                double su = axisDirection * sr.axisDirection > 0 ? 1.0 : -1.0;
+                const double q = 0.37; // a point of the curve which is usually not on the axis
+                GeoPoint p0 = curveToRotate.PointAt(q);
+                foreach (bool reverse in new bool[] { false, true })
                 {
-                    foreach (double pos in new double[] { 0.17, 0.5, 0.83 })
+                    GeoPoint p1 = sr.curveToRotate.PointAt(reverse ? 1.0 - q : q);
+                    GeoVector r0 = p0 - Geometry.DropPL(p0, axisLocation, axisDirection);
+                    GeoVector r1 = p1 - Geometry.DropPL(p1, axisLocation, axisDirection);
+                    if (Math.Abs(r0.Length - r1.Length) > precision) continue;
+                    double angle = 0.0;
+                    if (r0.Length > precision && r1.Length > precision)
+                        angle = Math.Atan2((r0 ^ r1) * axisDirection.Normalized, r0 * r1);
+                    foreach (double b in new double[] { angle, -angle })
                     {
-                        GeoPoint2D uv = new GeoPoint2D(u, ToParameter(pos));
-                        if ((PointAt(uv) | srother.PointAt(mapping * uv)) > precision) fits = false;
+                        double w0 = sr.ToParameter(reverse ? 1.0 : 0.0), w1 = sr.ToParameter(reverse ? 0.0 : 1.0);
+                        double a = (w1 - w0) / (VEnd - VStart);
+                        ModOp2D mapping = new ModOp2D(su, 0.0, -su * b, 0.0, a, w0 - a * VStart);
+                        bool fits = true;
+                        foreach (double u in new double[] { 0.3, 2.9, 4.4 })
+                        {
+                            foreach (double pos in new double[] { 0.0, 0.17, 0.5, 0.83, 1.0 })
+                            {
+                                GeoPoint2D uv = new GeoPoint2D(u, ToParameter(pos));
+                                if ((PointAt(uv) | sr.PointAt(mapping * uv)) > precision)
+                                {
+                                    fits = false;
+                                    break;
+                                }
+                            }
+                            if (!fits) break;
+                        }
+                        if (fits)
+                        {
+                            firstToSecond = mapping;
+                            return true;
+                        }
+                        if (angle == 0.0) break;
                     }
                 }
-                if (fits)
-                {
-                    firstToSecond = mapping;
-                    return true;
-                }
+                return false;
             }
             return base.SameGeometry(thisBounds, other, otherBounds, precision, out firstToSecond);
         }

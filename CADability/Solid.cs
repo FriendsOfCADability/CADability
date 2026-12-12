@@ -6,6 +6,7 @@ using MathNet.Numerics;
 using System;
 using System.Text;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.InteropServices.ComTypes;
 using System.Runtime.Serialization;
 using System.Threading.Tasks;
@@ -885,15 +886,17 @@ namespace CADability.GeoObject
         /// <returns>the parts of the solid</returns>
         public Solid[] SplitByPlane(Plane pln)
         {
-            BRepOperation brepOp = new BRepOperation(Shells[0], pln);
-            Shell[] parts = brepOp.Result();
-            Solid[] res = new Solid[parts.Length];
-            for (int i = 0; i < parts.Length; i++)
+            // One BRepOperation with a plane only keeps the part on one side of it, so the plane is applied in both
+            // orientations (as ShapeIt's BooleanOperation.SplitSolidByPlane does) to deliver both sides.
+            (Shell[] upper, Shell[] lower) = BRepOperation.SplitByPlane(Shells[0], pln);
+            List<Solid> res = new List<Solid>();
+            foreach (Shell part in upper.Concat(lower))
             {
-                res[i] = Solid.Construct();
-                res[i].SetShell(parts[i]);
+                Solid sld = Solid.Construct();
+                sld.SetShell(part);
+                res.Add(sld);
             }
-            return res;
+            return res.ToArray();
         }
         /// <summary>
         /// Returns the points where the (infinite) line through <paramref name="location"/> with the given direction crosses

@@ -1,5 +1,4 @@
 using System.IO;
-using System.Runtime.CompilerServices;
 using CADability;
 using CADability.GeoObject;
 
@@ -8,12 +7,14 @@ namespace CADability.Tests
     [TestClass]
     public class PerpendicularConnectionTests
     {
-        static string TestDataDir([CallerFilePath] string thisFile = null)
-            => System.IO.Path.GetFullPath(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(thisFile), "..", "..", "CADability.Tests", "TestData"));
+        public TestContext TestContext { get; set; }
 
-        static Face LoadFace(string name)
+        // The faces come from ShapeIt's CADability.Tests/TestData (Face1.json, Face2.json); here they live
+        // with the other test faces under Files/Faces and are deployed like those.
+        private Face LoadFace(string name)
         {
-            string path = System.IO.Path.Combine(TestDataDir(), name);
+            string path = System.IO.Path.Combine(TestContext.DeploymentDirectory,
+                nameof(PerpendicularConnection_PlaneNurbs_finds_pair), name);
             using Stream stream = File.Open(path, FileMode.Open);
             JsonSerialize js = new JsonSerialize();
             return js.FromStream(stream) as Face;
@@ -25,10 +26,12 @@ namespace CADability.Tests
         /// perpendicular to both surfaces.
         /// </summary>
         [TestMethod]
+        [DeploymentItem(@"Files/Faces/PerpendicularConnectionNurbs.json", nameof(PerpendicularConnection_PlaneNurbs_finds_pair))]
+        [DeploymentItem(@"Files/Faces/PerpendicularConnectionPlane.json", nameof(PerpendicularConnection_PlaneNurbs_finds_pair))]
         public void PerpendicularConnection_PlaneNurbs_finds_pair()
         {
-            Face f1 = LoadFace("Face1.json");
-            Face f2 = LoadFace("Face2.json");
+            Face f1 = LoadFace("PerpendicularConnectionNurbs.json");
+            Face f2 = LoadFace("PerpendicularConnectionPlane.json");
             Assert.IsNotNull(f1);
             Assert.IsNotNull(f2);
 

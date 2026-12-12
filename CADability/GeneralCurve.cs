@@ -95,11 +95,23 @@ namespace CADability.GeoObject
         {
             private ICurve curve;
             private Plane plane;
+            // applied after the projection, so that GetModified stays exact: the default implementation of GeneralCurve2D
+            // returns an approximation by a few arcs, which deviated by 0.01 to 0.02 from an IntermediateCurve of a
+            // RuledSurface on a plane face of a boolean result, and spoiled its area (RuledFrustumBooleanTests).
+            private ModOp2D modify = ModOp2D.Identity;
             public ProjectedCurve(ICurve curve, Plane plane)
             {
                 // keep a copy of its own: Reverse reverses this curve, which must not reverse the curve that was projected
                 this.curve = curve.Clone();
                 this.plane = plane;
+            }
+            private ProjectedCurve(ICurve curve, Plane plane, ModOp2D modify) : this(curve, plane)
+            {
+                this.modify = modify;
+            }
+            public override ICurve2D GetModified(ModOp2D m)
+            {
+                return new ProjectedCurve(curve, plane, m * modify);
             }
             protected override void GetTriangulationBasis(out GeoPoint2D[] points, out GeoVector2D[] directions, out double[] parameters)
             {
@@ -116,13 +128,13 @@ namespace CADability.GeoObject
             public override GeoVector2D DirectionAt(double Position)
             {
                 GeoVector v = curve.DirectionAt(Position);
-                return plane.Project(v);
+                return modify * plane.Project(v);
             }
 
             public override GeoPoint2D PointAt(double Position)
             {
                 GeoPoint p = curve.PointAt(Position);
-                return plane.Project(p);
+                return modify * plane.Project(p);
             }
             public override void Reverse()
             {
@@ -132,7 +144,7 @@ namespace CADability.GeoObject
 
             public override ICurve2D Clone()
             {
-                return new ProjectedCurve(curve, plane);
+                return new ProjectedCurve(curve, plane, modify);
             }
 
             public override void Copy(ICurve2D toCopyFrom)
@@ -142,6 +154,7 @@ namespace CADability.GeoObject
                 {
                     this.curve = pc.curve.Clone();
                     this.plane = pc.plane;
+                    this.modify = pc.modify;
                     base.ClearTriangulation();
                 }
             }
@@ -156,6 +169,11 @@ namespace CADability.GeoObject
             {
                 plane = (Plane)info.GetValue("Plane", typeof(Plane));
                 curve = (ICurve)info.GetValue("Curve", typeof(ICurve));
+                try
+                {
+                    modify = (ModOp2D)info.GetValue("Modify", typeof(ModOp2D));
+                }
+                catch (SerializationException) { modify = ModOp2D.Identity; } // written before the modification existed
             }
 
             /// <summary>
@@ -169,15 +187,16 @@ namespace CADability.GeoObject
                 base.GetObjectData(info, context);
                 info.AddValue("Plane", plane);
                 info.AddValue("Curve", curve);
+                info.AddValue("Modify", modify);
             }
 
             public override bool TryPointDeriv2At(double position, out GeoPoint2D point, out GeoVector2D deriv, out GeoVector2D deriv2)
             {
                 if (curve.TryPointDeriv2At(position, out GeoPoint p3d, out GeoVector d1, out GeoVector d2))
                 {
-                    point = plane.Project(p3d);
-                    deriv = plane.Project(d1);
-                    deriv2 = plane.Project(d2);
+                    point = modify * plane.Project(p3d);
+                    deriv = modify * plane.Project(d1);
+                    deriv2 = modify * plane.Project(d2);
                     return true;
                 }
                 else

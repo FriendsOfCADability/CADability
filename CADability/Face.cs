@@ -7581,7 +7581,13 @@ namespace CADability.GeoObject
                     // would be worse than no normal at all: the pole is often subdivided into no more than
                     // its two end points, so that u can be most of the way around the cone from where the
                     // triangle actually is.
-                    GeoVector n = normals[triangleIndex[i + (k + 1) % 3]] + normals[triangleIndex[i + (k + 2) % 3]];
+                    // A corner that lies on the pole as well contributes nothing: its normal is as arbitrary as
+                    // this one's (the surface need not return a null vector there), and a triangulation may
+                    // well connect two points of the pole line with a third point off the pole.
+                    int other1 = triangleIndex[i + (k + 1) % 3], other2 = triangleIndex[i + (k + 2) % 3];
+                    GeoVector n = GeoVector.NullVector;
+                    if (!atPole[other1]) n = n + normals[other1];
+                    if (!atPole[other2]) n = n + normals[other2];
                     if (n.IsNullVector()) continue; // both other corners are on the pole too: 3d degenerate
                     n.Norm();
                     pts.Add(trianglePoint[vi]);

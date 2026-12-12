@@ -115,3 +115,21 @@ in German still produces an English commit message.
 
 Older German commit messages stay as they are — history is not rewritten for
 this rule, and the rule is about what is written from now on.
+
+## Relation to the ShapeIt kernel
+
+ShapeIt (FriendsOfCADability/ShapeIt, branch `develop`) carries its own copy
+of the CADability kernel. The two kernels are **not merged**, but master stays
+as close to ShapeIt as it sensibly can (decided 2026-12-12):
+
+- Fixes from ShapeIt are ported when master has the same bug.
+- Larger parts are ported too when they are useful, even if they need
+  ShapeIt's infrastructure (`ISurface.Domain`, `ParallelepipedHull`,
+  `BooleanOperation`, ...). Port them with ShapeIt's names, structure and
+  tests, so that later changes in ShapeIt can follow with little effort.
+- Measure first. Where master is better (correctness or speed, e.g. the boolean
+  sweep in `tests/CADability.BooleanSweep`), master's code stays, and the
+  ShapeIt part is used only where master has nothing of its own.
+
+What was compared, ported or left out, and why, is recorded in `TODO.md`,
+section "ShapeIt fork: changes not yet ported".

@@ -1148,11 +1148,70 @@ namespace CADability
             return ext;
         }
 
+        /// <summary>
+        /// Inserts exact points between two base points where the curve turns by more than 30 degrees between them. The
+        /// spline through the base points is the first guess of the curve, and the points of the curve are searched in the
+        /// planes perpendicular to it. Where it cuts a sharp bend of the curve short (crossing cylinders with almost equal
+        /// radii, near the points where they almost touch), those planes miss the curve nearby. The new point is searched
+        /// in the plane perpendicular to the chord through its middle, which always crosses the curve between the two
+        /// points.
+        /// </summary>
+        private void RefineSharpTurns()
+        {
+            double maxTurn = Math.Cos(30.0 / 180.0 * Math.PI);
+            List<SurfacePoint> points = new List<SurfacePoint>(basePoints);
+            GeoVector TangentAt(SurfacePoint sp)
+            {
+                GeoVector n1 = surface1.GetNormal(sp.psurface1), n2 = surface2.GetNormal(sp.psurface2);
+                if (n1.IsNullVector() || n2.IsNullVector()) return GeoVector.NullVector;
+                GeoVector t = n1.Normalized ^ n2.Normalized;
+                return t.Length < 1e-3 ? GeoVector.NullVector : t.Normalized; // (almost) tangential: no usable tangent
+            }
+            int inserted = 0;
+            for (int i = 0; i < points.Count - 1 && inserted < 64;)
+            {
+                GeoVector chord = points[i + 1].p3d - points[i].p3d;
+                GeoVector t0 = TangentAt(points[i]), t1 = TangentAt(points[i + 1]);
+                if (chord.Length < 100 * Precision.eps || t0.IsNullVector() || t1.IsNullVector())
+                {
+                    ++i;
+                    continue;
+                }
+                if (t0 * chord < 0) t0 = -t0;
+                if (t1 * chord < 0) t1 = -t1;
+                if (t0 * t1 >= maxTurn)
+                {
+                    ++i;
+                    continue;
+                }
+                SurfacePoint high = points[i + 1];
+                high.FixAgainstNeighbour(points[i], surface1, surface2);
+                GeoPoint2D uv1 = new GeoPoint2D(points[i].psurface1, high.psurface1);
+                GeoPoint2D uv2 = new GeoPoint2D(points[i].psurface2, high.psurface2);
+                GeoPoint middle = new GeoPoint(points[i].p3d, points[i + 1].p3d);
+                Plane plane = new Plane(middle, chord);
+                if (SolveInPlane(plane, ref uv1, ref uv2, out GeoPoint p) && (p | middle) < chord.Length
+                    && IsPlausibleIntersection(uv1, uv2, plane, false))
+                {
+                    SurfacePoint sp = new SurfacePoint(p, uv1, uv2);
+                    sp.FixAgainstNeighbour(points[i], surface1, surface2);
+                    points.Insert(i + 1, sp);
+                    ++inserted; // and check the first of the two new intervals again
+                }
+                else ++i;
+            }
+            if (inserted > 0)
+            {
+                basePoints = points.ToArray();
+                hashedPositions.Clear();
+            }
+        }
         private BSpline ApproxBSpline
         {
             get
             {
                 if (approxBSpline != null) return approxBSpline;
+                if (!isTangential) RefineSharpTurns();
                 BSpline bsp = BSpline.Construct();
                 bsp.ThroughPoints(BasePoints, 3, false);
                 // BasePoints are unevenly distributed. The parameter of bsp is running much more evenly

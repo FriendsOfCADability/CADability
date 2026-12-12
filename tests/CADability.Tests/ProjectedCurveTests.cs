@@ -119,5 +119,34 @@ namespace CADability.Tests
             c2d.Move(2.0 * Math.PI, 0.0);
             Assert.AreEqual(middle, c2d.PointAt(0.5).x, 1e-9, "and back");
         }
+
+        /// <summary>
+        /// A NURBS surface which is not periodic but has a pole: the triangle S(u,v) = (u(1-v), v, 0), whose poles at v = 1
+        /// coincide. At the pole any u gives the same point, so PositionOf returns an arbitrary u there. A line from the
+        /// base to the apex lies on u = 0.5 and has to end at (0.5, 1); it ended at another u, its approximation ran along
+        /// the pole line and measuring its length took minutes (cup.step of the FreeCAD library).
+        /// </summary>
+        [TestMethod]
+        public void a_curve_ending_at_the_pole_of_a_nurbs_surface_keeps_its_u()
+        {
+            GeoPoint[,] poles = new GeoPoint[,]
+            {
+                { new GeoPoint(0, 0, 0), new GeoPoint(0, 1, 0) },
+                { new GeoPoint(1, 0, 0), new GeoPoint(0, 1, 0) },
+            };
+            NurbsSurface triangle = new NurbsSurface(poles, null, new double[] { 0, 1 }, new double[] { 0, 1 }, new int[] { 2, 2 }, new int[] { 2, 2 }, 1, 1, false, false);
+            Assert.AreEqual(1, triangle.GetVSingularities().Length, "the pole at v = 1");
+            Line toApex = Line.TwoPoints(new GeoPoint(0.5, 0, 0), new GeoPoint(0, 1, 0));
+            foreach (bool forward in new[] { true, false })
+            {
+                ProjectedCurve c2d = new ProjectedCurve(toApex, triangle, forward, BoundingRect.EmptyBoundingRect);
+                for (int i = 0; i <= 20; i++)
+                {
+                    GeoPoint2D uv = c2d.PointAt(i / 20.0);
+                    Assert.AreEqual(0.5, uv.x, 1e-6, $"u at {i / 20.0}, forward {forward}");
+                }
+                Assert.AreEqual(1.0, c2d.Length, 1e-6, "the length in uv: from v = 0 to v = 1");
+            }
+        }
     }
 }

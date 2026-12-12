@@ -345,12 +345,24 @@ namespace CADability
             }
             return chain;
         }
-        /// <summary>At a pole a periodic parameter may take any value without moving the point.</summary>
+        /// <summary>
+        /// At a pole a periodic parameter may take any value without moving the point. The same holds for the poles of
+        /// a surface which is not periodic, e.g. a NURBS surface whose poles of one row coincide: those are the
+        /// singularities of the surface.
+        /// </summary>
         private bool IsAtPole(GeoPoint2D uv)
         {
             GeoPoint p = surface.PointAt(uv);
             if (surface.IsUPeriodic && (surface.PointAt(new GeoPoint2D(uv.x + surface.UPeriod / 4, uv.y)) | p) < Precision.eps) return true;
             if (surface.IsVPeriodic && (surface.PointAt(new GeoPoint2D(uv.x, uv.y + surface.VPeriod / 4)) | p) < Precision.eps) return true;
+            foreach (double v in surface.GetVSingularities())
+            {
+                if ((surface.PointAt(new GeoPoint2D(uv.x, v)) | p) < Precision.eps) return true;
+            }
+            foreach (double u in surface.GetUSingularities())
+            {
+                if ((surface.PointAt(new GeoPoint2D(u, uv.y)) | p) < Precision.eps) return true;
+            }
             return false;
         }
         /// <summary>Moves <paramref name="uv"/> by whole periods next to <paramref name="next"/>.</summary>
@@ -366,6 +378,30 @@ namespace CADability
             GeoPoint2D uv = surface.PositionOf(curve3D.PointAt(Get3dParameter(pos)));
             int k = Math.Max(0, Math.Min(chain.Length - 1, (int)Math.Round(pos * (chain.Length - 1))));
             MoveNextTo(ref uv, chain[k]);
+            if (IsAtPole(uv)) uv = ValueAtPole(pos, uv, chain[k]);
+            return uv;
+        }
+        /// <summary>
+        /// At a pole the free parameter of <paramref name="uv"/>, which PositionOf returns, is arbitrary. A curve which
+        /// ends at a pole has to arrive there with the value it has just before, otherwise its approximation makes a jump
+        /// along the pole line at the end (a meridian of a NURBS surface ending at its pole ran across the whole period, the
+        /// area of the face was wrong and measuring the length took minutes). So the free parameter is taken from a point of
+        /// the curve close to <paramref name="pos"/>, as the projected curve of CADability 1.9.2 did with its end points.
+        /// </summary>
+        private GeoPoint2D ValueAtPole(double pos, GeoPoint2D uv, GeoPoint2D next)
+        {
+            for (double delta = 1e-5; delta < 0.1; delta *= 10.0)
+            {
+                double near = pos < 0.5 ? pos + delta : pos - delta;
+                GeoPoint2D nearUv = surface.PositionOf(curve3D.PointAt(Get3dParameter(near)));
+                if (IsAtPole(nearUv)) continue;
+                MoveNextTo(ref nearUv, next);
+                // only the parameter which is free at the pole is replaced
+                GeoPoint p = surface.PointAt(uv);
+                if ((surface.PointAt(new GeoPoint2D(nearUv.x, uv.y)) | p) < Precision.eps) uv.x = nearUv.x;
+                else if ((surface.PointAt(new GeoPoint2D(uv.x, nearUv.y)) | p) < Precision.eps) uv.y = nearUv.y;
+                return uv;
+            }
             return uv;
         }
         /// <summary>

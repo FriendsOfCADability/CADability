@@ -2501,47 +2501,53 @@ namespace CADability.GeoObject
             {
                 if (parallelepipedHull == null)
                 {
-                    BoundingRect ext = new BoundingRect();
-                    GetNaturalBounds(out ext.Left, out ext.Right, out ext.Bottom, out ext.Top);
-                    if (this is NurbsSurface ns)
-                    {   // make sure not to exceed bound of a NURBS surface
-                        if (domain != BoundingRect.EmptyBoundingRect)
-                        {
-                            ext = domain;
-                        }
-                        else
-                        {
-                        if (!ns.IsUPeriodic)
-                        {
-                            ext.Left = Math.Max(ns.UKnots[0], ext.Left);
-                            ext.Right = Math.Min(ns.UKnots[ns.UKnots.Length - 1], ext.Right);
-                        }
-                        if (!ns.IsVPeriodic)
-                        {
-                            ext.Bottom = Math.Max(ns.VKnots[0], ext.Bottom);
-                            ext.Top = Math.Min(ns.VKnots[ns.VKnots.Length - 1], ext.Top);
-                        }
-                    }
-                        // is there a case, where with a periodic NURBS surface the domain crosses the period?
-                    }
-                    else if (this is NonPeriodicSurface)
-                    {
-                        if (!domain.IsEmpty() && (ext.IsInfinite || ext.IsEmpty())) ext = domain;
-                    }
-                    else if (domain != BoundingRect.EmptyBoundingRect)
-                    {
-                        // the domain can differ from natural bounds in periodic cases: we may not restrict to 0..2*pi!
-                        //if (!ext.IsEmpty()) ext = BoundingRect.Intersect(ext, domain * 1.01);
-                        ext = domain * 1.01;
-                        // make it slightly bigger. This is often the extent of the Face.Area, which is sometimes not very accurate
-                        // and it makes problems with Intersect
-                    }
-                    if (ext.IsInfinite) ext = domain * 1.01;
-                    parallelepipedHull = new ParallelepipedHull(this, ext); // removed ext*1.01, because NURBS surfaces are not well defined outside of their bounds
-
+                    parallelepipedHull = new ParallelepipedHull(this, HullExtent()); // removed ext*1.01, because NURBS surfaces are not well defined outside of their bounds
                 }
                 return parallelepipedHull;
             }
+        }
+        /// <summary>
+        /// The uv extent <see cref="ParallelepipedHull"/> is built for with the current <see cref="Domain"/>.
+        /// </summary>
+        internal BoundingRect HullExtent()
+        {
+            BoundingRect ext = new BoundingRect();
+            GetNaturalBounds(out ext.Left, out ext.Right, out ext.Bottom, out ext.Top);
+            if (this is NurbsSurface ns)
+            {   // make sure not to exceed bound of a NURBS surface
+                if (domain != BoundingRect.EmptyBoundingRect)
+                {
+                    ext = domain;
+                }
+                else
+                {
+                    if (!ns.IsUPeriodic)
+                    {
+                        ext.Left = Math.Max(ns.UKnots[0], ext.Left);
+                        ext.Right = Math.Min(ns.UKnots[ns.UKnots.Length - 1], ext.Right);
+                    }
+                    if (!ns.IsVPeriodic)
+                    {
+                        ext.Bottom = Math.Max(ns.VKnots[0], ext.Bottom);
+                        ext.Top = Math.Min(ns.VKnots[ns.VKnots.Length - 1], ext.Top);
+                    }
+                }
+                // is there a case, where with a periodic NURBS surface the domain crosses the period?
+            }
+            else if (this is NonPeriodicSurface)
+            {
+                if (!domain.IsEmpty() && (ext.IsInfinite || ext.IsEmpty())) ext = domain;
+            }
+            else if (domain != BoundingRect.EmptyBoundingRect)
+            {
+                // the domain can differ from natural bounds in periodic cases: we may not restrict to 0..2*pi!
+                //if (!ext.IsEmpty()) ext = BoundingRect.Intersect(ext, domain * 1.01);
+                ext = domain * 1.01;
+                // make it slightly bigger. This is often the extent of the Face.Area, which is sometimes not very accurate
+                // and it makes problems with Intersect
+            }
+            if (ext.IsInfinite) ext = domain * 1.01;
+            return ext;
         }
 
 

@@ -1710,6 +1710,9 @@ namespace CADability
                     {
                         if (b == a || b.Edge == a.Edge || dropped.Contains(b)) continue;
                         if ((a.Point | b.Point) < precision) continue;
+                        // an edge in a face that overlaps the face of the other point lies on its surface for its whole length,
+                        // which says nothing about a grazing contact
+                        if (LiesInOverlappingFace(a.Edge, b.Face) || LiesInOverlappingFace(b.Edge, a.Face)) continue;
                         if (StaysOnSurfaces(a, vertex, a.Face, b.Face) && StaysOnSurfaces(b, vertex, a.Face, b.Face) &&
                             (MissesSurfaceIntersection(a.Edge, a) || MissesSurfaceIntersection(b.Edge, b)))
                         {
@@ -1805,6 +1808,15 @@ namespace CADability
                 if (done) break;
             }
             return s > 0.0 && s < 1.0 && t > 0.0 && t < 1.0;
+        }
+        /// <summary>
+        /// Whether one of the faces of <paramref name="edge"/> overlaps <paramref name="face"/> of the other shell: then the edge lies
+        /// on the surface of that face.
+        /// </summary>
+        private bool LiesInOverlappingFace(Edge edge, Face face)
+        {
+            if (!faceToOverlappingFaces.TryGetValue(face, out HashSet<Face> overlapping)) return false;
+            return overlapping.Contains(edge.PrimaryFace) || (edge.SecondaryFace != null && overlapping.Contains(edge.SecondaryFace));
         }
         /// <summary>
         /// Whether the edge of <paramref name="efi"/> stays well within the precision of the surface of <paramref name="face1"/> or
@@ -10121,6 +10133,7 @@ namespace CADability
                             // intersection points; where the curve is split, e.g. at the singular points of two crossing cylinders of the same
                             // radius, whose common edge on a miter cut is one of their intersection ellipses (#512), each part must be checked.
                             if (LiesOnEdgesOfBothFaces(item.Key.face1, item.Key.face2, tr)) continue;
+                            if (IsOutsideOfFace(item.Key.face1, tr) || IsOutsideOfFace(item.Key.face2, tr)) continue;
                             ICurve2D con1 = crvsOnSurface1[i].Trim(params2dFace1[i, j1], params2dFace1[i, j2]);
                             ICurve2D con2 = crvsOnSurface2[i].Trim(params2dFace2[i, j1], params2dFace2[i, j2]);
                             // hier am Besten aus InterpolatedDualSurfaceCurve BSplines machen, sowohl in 2d, als auch in 3d und ganz am Ende
@@ -10434,6 +10447,22 @@ namespace CADability
                 }
 #endif
             }
+        }
+
+        /// <summary>
+        /// Returns true, when the middle of <paramref name="curve"/>, a trimmed part of an intersection curve, is clearly
+        /// outside of <paramref name="face"/>. The intersection of two surfaces on a common axis is a set of full circles
+        /// (<see cref="Surfaces.IntersectOnCommonAxis"/>), which Surfaces.Intersect
+        /// splits at the intersection points: with two points both halves of the circle run from one point to the other,
+        /// and only one of them lies on the faces. The other half would become a second edge between the same vertices.
+        /// BooleanOperation makes the same test after trimming.
+        /// </summary>
+        private static bool IsOutsideOfFace(Face face, ICurve curve)
+        {
+            GeoPoint2D uv = face.Surface.PositionOf(curve.PointAt(0.5));
+            if (face.Contains(ref uv, true)) return false;
+            // still too strong a condition: only exclude e.g. the wrong half of a circle
+            return face.Area.GetPosition(uv, face.Domain.Size * 1e-5) == Border.Position.Outside;
         }
 
         /// <summary>

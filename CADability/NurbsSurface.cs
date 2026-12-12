@@ -57,10 +57,23 @@ namespace CADability.GeoObject
         {
             get
             {
-                if (parallelepipedHull == null && hullOfOriginal != null) parallelepipedHull = new ParallelepipedHull(hullOfOriginal, this);
+                // The hull of the original only fits, when it covers the extent this surface would build its own hull for: the
+                // domain of the clone may have been set differently, or the original may have had a provisional domain when it
+                // was cloned (while a face is read from a file, its domain grows from vertex to vertex, see
+                // Face.SerializationDone, and the hull built in between covers only a single point)
+                if (parallelepipedHull == null && hullOfOriginal != null && Covers(hullOfOriginal.Extent, HullExtent())) parallelepipedHull = new ParallelepipedHull(hullOfOriginal, this);
                 hullOfOriginal = null;
                 return base.ParallelepipedHull;
             }
+        }
+        /// <summary>
+        /// Whether the uv rectangle <paramref name="have"/> contains <paramref name="needed"/>, up to a tiny fraction of its size.
+        /// </summary>
+        private static bool Covers(BoundingRect have, BoundingRect needed)
+        {
+            if (have.IsEmpty() || needed.IsEmpty()) return false;
+            double du = (have.Right - have.Left) * 1e-6, dv = (have.Top - have.Bottom) * 1e-6;
+            return needed.Left >= have.Left - du && needed.Right <= have.Right + du && needed.Bottom >= have.Bottom - dv && needed.Top <= have.Top + dv;
         }
 
         private bool hasSimpleSurface

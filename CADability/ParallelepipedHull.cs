@@ -484,6 +484,10 @@ namespace CADability.GeoObject
         // the extents the two trees were created with, kept for the copy, see ParallelepipedHull(ParallelepipedHull, ISurface)
         BoundingRect quadtreeExtent;
         BoundingCube octtreeExtent;
+        /// <summary>
+        /// The uv extent this hull was built for, see <see cref="ISurfaceImpl.HullExtent"/>.
+        /// </summary>
+        internal BoundingRect Extent => quadtreeExtent;
         public ParallelepipedHull(ISurface surface, BoundingRect extent)
         {
             if (extent.IsEmpty() || extent.IsInfinite) throw new ApplicationException("ParallelepipedHull with undefined extent");

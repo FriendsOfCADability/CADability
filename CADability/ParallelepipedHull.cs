@@ -1662,13 +1662,8 @@ namespace CADability.GeoObject
 #endif
             List<GeoPoint2D> res = new List<GeoPoint2D>();
             ParEpi[] cubes = octtree.GetObjectsFromLine(startPoint, direction, 0.0);
-#if DEBUG
-            DebuggerContainer dc = new DebuggerContainer();
-            for (int i = 0; i < cubes.Length; i++)
-            {
-                dc.Add(cubes[i].AsBox);
-            }
-#endif
+            // a debug display of the cubes (cubes[i].AsBox) must not be built here: a flat parallelepiped (e.g. of a
+            // planar ring of a surface of revolution) has no solid and threw a PlaneException in debug builds
             for (int i = 0; i < cubes.Length; i++)
             {
                 if (cubes[i].Interferes(startPoint, direction, 0.0, false))

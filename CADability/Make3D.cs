@@ -3384,13 +3384,23 @@ namespace CADability.GeoObject
                     }
                     else
                     {
-                        Ellipse a3d = Ellipse.Construct();
-                        GeoPoint cnt = Geometry.DropPL(path.Curve(path.CurveCount - 1).EndPoint, axis.Location, axis.Direction);
-                        Plane pln = new Plane(cnt, axis.Direction);
-                        GeoPoint2D startPoint = pln.Project(roffset * path.Curve(path.CurveCount - 1).EndPoint);
-                        GeoPoint2D endPoint = pln.Project(rot * path.Curve(path.CurveCount - 1).EndPoint);
-                        a3d.SetArcPlaneCenterStartEndPoint(pln, GeoPoint2D.Origin, startPoint, endPoint, pln, rotation.Radian > 0);
-                        arcs[arcs.Length - 1] = a3d;
+                        GeoPoint lastPoint = path.Curve(path.CurveCount - 1).EndPoint;
+                        GeoPoint cnt = Geometry.DropPL(lastPoint, axis.Location, axis.Direction);
+                        if (Precision.IsEqual(cnt, lastPoint))
+                        {   // the path ends on the axis: a pole, no edge, like the start points above
+                            arcs[arcs.Length - 1] = null;
+                        }
+                        else
+                        {
+                            Ellipse a3d = Ellipse.Construct();
+                            Plane pln = new Plane(cnt, axis.Direction);
+                            GeoPoint2D startPoint = pln.Project(roffset * lastPoint);
+                            // rotated from where this pass starts, i.e. after the offset: the second half of a full
+                            // rotation ends at offset + 2*pi, not at pi (which would make start and end coincide)
+                            GeoPoint2D endPoint = pln.Project(rot * (roffset * lastPoint));
+                            a3d.SetArcPlaneCenterStartEndPoint(pln, GeoPoint2D.Origin, startPoint, endPoint, pln, rotation.Radian > 0);
+                            arcs[arcs.Length - 1] = a3d;
+                        }
                     }
 #if DEBUG
                     DebuggerContainer dc = new DebuggerContainer();
@@ -3477,54 +3487,23 @@ namespace CADability.GeoObject
                             {
                                 if (Geometry.DistPL(e.Center, axis) < Precision.eps)
                                 {   // a sphere
-                                    // make sure the sphere axis doesn't go through the face
-                                    // A sphere only is needed when the center of the circle is on the axis of rotation.
-                                    // In this case, the arc may start or end on the axis. If it both starts and ends on the axis then the resulting body is a full sphere
-                                    // we should check this in the beginning as a special case.
-                                    // in normal cases, the spherical surface only provides less than half a sphere, so no pole inside the face when we use an approopriate
-                                    // axis for the spherical surface:
-                                    GeoVector sphereAxis = GeoVector.NullVector;
-                                    GeoPoint middlePoint = GeoPoint.Origin;
-                                    if (arcs[i] != null && arcs[i + 1] != null)
+                                    // The axis of the sphere is the axis of rotation: the arcs of the rotation are then
+                                    // circles of latitude and the rotated curves meridians, both lines in 2d, so the face
+                                    // and its triangulation are exact. A tilted sphere (to keep the poles out of the face)
+                                    // made them projected curves, which are approximations, a few 1e-6 off the surface.
+                                    // The arc does not cross the axis (checked above), so it never runs over a pole; an
+                                    // end on the axis is a pole, which Face.MakeFace inserts.
+                                    // u = 0 where this pass starts (the path rotated by the offset), so the face
+                                    // runs from u = 0 to the sweep of this pass and never crosses the seam
+                                    GeoPoint farPoint = roffset * e.PointAt(0.5); // the middle of the arc is never on the axis
+                                    GeoPoint sphereCenter = roffset * e.Center;
+                                    GeoVector dirx = (farPoint - sphereCenter) - ((farPoint - sphereCenter) * axis.Direction.Normalized) * axis.Direction.Normalized;
+                                    if (!dirx.IsNullVector())
                                     {
-                                        GeoPoint p1, p2;
-                                        p1 = arcs[i].PointAt(0.5);
-                                        p2 = arcs[i + 1].PointAt(0.5);
-                                        sphereAxis = (p2 - p1).Normalized;
-                                        middlePoint = p1;
-                                    }
-                                    else if (arcs[i] != null)
-                                    {
-                                        GeoPoint p1, p2;
-                                        p1 = arcs[i].PointAt(0.5);
-                                        p2 = e.EndPoint;
-                                        sphereAxis = (p2 - p1).Normalized;
-                                        middlePoint = p1;
-                                    }
-                                    else if (arcs[i + 1] != null)
-                                    {
-                                        GeoPoint p1, p2;
-                                        p1 = e.StartPoint;
-                                        p2 = arcs[i + 1].PointAt(0.5);
-                                        sphereAxis = (p2 - p1).Normalized;
-                                        middlePoint = p2;
-                                    }
-                                    Line l1 = Line.TwoPoints(e.Center, e.Center + e.Radius * sphereAxis.Normalized);
-                                    if (!sphereAxis.IsNullVector())
-                                    {
-                                        sphereAxis.Norm();
-                                        sphereAxis.ArbitraryNormals(out GeoVector dirx, out GeoVector diry);
-                                        surface = new SphericalSurface(e.Center, e.Radius * dirx, e.Radius * diry, e.Radius * sphereAxis);
-                                        GeoPoint2D mp2d = surface.PositionOf(middlePoint);
-                                        BoundingRect ext = new BoundingRect(mp2d);
-                                        surface.Domain = ext;
-                                        foreach (GeoPoint point in new GeoPoint[] { s1c[i].StartPoint, s1c[i].EndPoint, s1c[i].StartPoint, s1c[i].EndPoint })
-                                        {
-                                            GeoPoint2D p2d = surface.PositionOf(point); // respects the current bounds
-                                            SurfaceHelper.AdjustPeriodic(surface, ext, ref p2d); // extend a bit to avoid numerical problems
-                                            ext.MinMax(p2d);
-                                            surface.Domain = ext;
-                                        }
+                                        dirx.Norm();
+                                        GeoVector dirz = axis.Direction.Normalized;
+                                        GeoVector diry = (dirz ^ dirx).Normalized;
+                                        surface = new SphericalSurface(sphereCenter, e.Radius * dirx, e.Radius * diry, e.Radius * dirz);
                                     }
                                 }
                                 else
@@ -3556,10 +3535,10 @@ namespace CADability.GeoObject
                         if (surface != null)
                         {   // Face.MakeFace sorts and orients the curves as needed. If a curve is null, it will not be used.
                             // poles will be generated by Face.MakeFace
-                            // TODO this is a workaround, not part of the domain protocol: the exception for
-                            // SphericalSurface and the remark about toroidal surfaces point at a bug elsewhere
-                            // that nobody has pinned down. Needs its own reproduction case before it is touched.
-                            if (!(surface is SphericalSurface)) surface.Domain = BoundingRect.EmptyBoundingRect; // toroidal surfaces behave strange when the bounds are set
+                            // TODO this is a workaround, not part of the domain protocol: the remark about toroidal
+                            // surfaces points at a bug elsewhere that nobody has pinned down. Needs its own
+                            // reproduction case before it is touched.
+                            surface.Domain = BoundingRect.EmptyBoundingRect; // toroidal surfaces behave strange when the bounds are set
                             Face fc = Face.MakeFace(surface, [s2c[i], arcs[i], s1c[i], arcs[i + 1]]);
                             if (fc != null) faces.Add(fc);
 #if DEBUG

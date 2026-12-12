@@ -18,6 +18,7 @@ namespace CADability.Tests
         public void NurbsTest1_UnrecognizedBecomesNurbs()
         {
             ImportSTL import = new ImportSTL();
+            import.RecognizeSurfaces = true; // off by default, it is slow
             import.BuildRawFaces = false;
             import.Read(StlFile("NurbsTest1.stl"));
             StlSurfaceReconstruction rec = import.Reconstruction;

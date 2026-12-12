@@ -41,6 +41,7 @@ namespace CADability.Tests
             foreach (string stl in stlFiles)
             {
                 ImportSTL import = new ImportSTL();
+                import.RecognizeSurfaces = true; // off by default, it is slow
                 import.BuildRawFaces = false; // only recognize surfaces; skip the (slow, fragile) stage 2 face building
                 import.Read(stl);
                 string summary = FormatSummary(import.Reconstruction);

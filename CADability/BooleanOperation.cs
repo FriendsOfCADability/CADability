@@ -129,6 +129,8 @@ namespace CADability
         HashSet<Face> commonOverlappingFaces; // Faces, which have been newly created as common parts of overlapping faces
         Dictionary<Face, HashSet<Edge>> faceToIntersectionEdges; // faces of both shells with their intersection edges
         HashSet<Face> totalyCoveredByOppositeFace = new HashSet<Face>(); // faces which are totally covered by an opposite oriented face
+        Dictionary<(Face, Face), ModOp2D> sameGeometry; // the pairs of faces of CreateFaceIntersections with the same surface, see there
+        Dictionary<Face, HashSet<Face>> coincidentFaces; // for each face the faces of the other shell with the same surface, either orientation
         Dictionary<Edge, HashSet<Vertex>> edgesToSplit; // original edges and the vertices where they must be split, see AddEdgeSplitVertex and SplitEdges
         /// <summary>
         /// The deviation of intersection vertices on an edge from the surfaces of the edge (<see cref="DeviationOfEdge"/>), only where it matters
@@ -168,7 +170,22 @@ namespace CADability
             // 2. The intersections of the edges with the faces are the most expensive part of AddFaceFaceIntersection and do not
             // depend on each other: calculate them in advance, in parallel in the release version
             precalculatedEdgeIntersections = PrecalculateEdgeIntersections(allPairs);
-            // 3. Iterate over all pairs and calculate the intersection edges. This creates vertices and combines those which are close
+            // 3. The pairs of faces with the same surface (overlapping, with the same or with the opposite orientation) must be known before
+            // the edges are intersected with the faces, see SnapTangentialIntersection
+            sameGeometry = new Dictionary<(Face, Face), ModOp2D>();
+            coincidentFaces = new Dictionary<Face, HashSet<Face>>();
+            foreach (var (f1, f2) in allPairs)
+            {
+                if (f1.Surface.SameGeometry(f1.Domain, f2.Surface, f2.Domain, this.precision, out ModOp2D firstToSecond))
+                {
+                    sameGeometry[(f1, f2)] = firstToSecond;
+                    if (!coincidentFaces.TryGetValue(f1, out HashSet<Face> set1)) coincidentFaces[f1] = set1 = new HashSet<Face>();
+                    set1.Add(f2);
+                    if (!coincidentFaces.TryGetValue(f2, out HashSet<Face> set2)) coincidentFaces[f2] = set2 = new HashSet<Face>();
+                    set2.Add(f1);
+                }
+            }
+            // 4. Iterate over all pairs and calculate the intersection edges. This creates vertices and combines those which are close
             // to each other, so the result depends on the order: it must stay serial
             try
             {
@@ -319,8 +336,8 @@ namespace CADability
         /// </summary>
         private void AddFaceFaceIntersection(Face fc1, Face fc2)
         {
-            // Test for overlapping faces:
-            if (fc1.Surface.SameGeometry(fc1.Domain, fc2.Surface, fc2.Domain, this.precision, out ModOp2D firstToSecond))
+            // Test for overlapping faces (already done for all pairs in CreateFaceIntersections):
+            if (sameGeometry.TryGetValue((fc1, fc2), out ModOp2D firstToSecond))
             {
                 // These are overlapping faces, we don't intersect them
                 // but we have to remember them in faceToOverlappingFaces and faceToOppositeFaces for later processing
@@ -1617,6 +1634,7 @@ namespace CADability
                     // But they must not be used to split the edge (see SplitEdges).
                     continue;
                 }
+                SnapTangentialIntersection(edge, face, ref ip[i], ref uvOnFace[i], ref uOnCurve3D[i], ref position[i]);
                 // A tangential intersection (e.g. an edge lying in a surface which a fillet touches) is imprecise: the
                 // distance grows only with the square of the displacement. When a vertex of the face lies on the edge,
                 // this vertex is the exact intersection, use it instead of an almost identical new vertex.
@@ -1665,6 +1683,73 @@ namespace CADability
             return res;
         }
 
+        /// <summary>
+        /// An edge, which grazes the surface of a face, has an ill-conditioned intersection point with it: when the edge enters a cylinder
+        /// of radius r at a depth d near a tangent line, the intersection point moves by sqrt(2*r*d) along the surface, i.e. by 1.3e-3 for
+        /// d == 3e-7 and r == 3. The intersection of the two surfaces (e.g. the tangent line of a rounded edge and a plane, which is the same
+        /// as the tangent plane within the precision) does not pass through such a point, so the intersection edge is missing or ends beside
+        /// the border (issue #168, ported from BRepOperation).
+        /// This happens, when a face of the edge overlaps (lies in) the face of the other shell, which is the tangential neighbour of the face:
+        /// then the edge can only touch the face on the border between the face and that neighbour. In the same way an edge, which ends
+        /// in a vertex of a face overlapping the face, can only touch the face in that vertex.
+        /// If the edge runs within precision on the surface from the intersection point to such a border or vertex, the intersection
+        /// point is moved there. Returns true, if the point has been moved.
+        /// </summary>
+        private bool SnapTangentialIntersection(Edge edge, Face face, ref GeoPoint ip, ref GeoPoint2D uv, ref double u, ref Border.Position position)
+        {
+            ICurve crv = edge.Curve3D;
+            if (crv == null || u <= 1e-6 || u >= 1 - 1e-6 || coincidentFaces == null) return false; // only inner points of the edge
+            // faces of the other shell, which overlap the faces of the edge, and those, which overlap the face
+            HashSet<Face> overlappingEdge = new HashSet<Face>();
+            if (coincidentFaces.TryGetValue(edge.PrimaryFace, out HashSet<Face> ovl)) overlappingEdge.UnionWith(ovl);
+            if (edge.SecondaryFace != null && coincidentFaces.TryGetValue(edge.SecondaryFace, out ovl)) overlappingEdge.UnionWith(ovl);
+            if (!coincidentFaces.TryGetValue(face, out HashSet<Face> overlappingFace)) overlappingFace = new HashSet<Face>();
+            if (overlappingEdge.Count == 0 && overlappingFace.Count == 0) return false;
+            GeoVector dir = crv.DirectionAt(u);
+            GeoVector n = face.Surface.GetNormal(uv);
+            if (Precision.IsNullVector(dir) || Precision.IsNullVector(n)) return false;
+            if (Math.Abs(dir.Normalized * n.Normalized) > 0.1) return false; // a transversal intersection is well defined
+            GeoPoint ipc = ip;
+            double uc = u;
+            double bestU = double.NaN, bestDist = double.MaxValue;
+            bool bestOnBorder = false;
+            void Consider(double uq, bool onBorder)
+            {
+                if (Math.Abs(uq - uc) >= bestDist || (crv.PointAt(uq) | ipc) < precision) return;
+                for (int k = 1; k < 8; k++)
+                {   // between the intersection point and the candidate the edge must stay on the surface (within precision)
+                    if (face.Surface.GetDistance(crv.PointAt(uc + (uq - uc) * k / 8.0)) > precision) return;
+                }
+                bestU = uq;
+                bestDist = Math.Abs(uq - uc);
+                bestOnBorder = onBorder;
+            }
+            foreach (Edge border in face.AllEdges)
+            {   // the edge lies in a face, which overlaps the neighbour of the face at this border: it can only touch the face at this border
+                if (border.Curve3D == null || !overlappingEdge.Contains(border.OtherFace(face))) continue;
+                double pb = border.Curve3D.PositionOf(ip);
+                if (pb < 0.0 || pb > 1.0) continue;
+                GeoPoint onBorder = border.Curve3D.PointAt(pb);
+                double uq = crv.PositionOf(onBorder);
+                if (uq < 0.0 || uq > 1.0) continue;
+                if ((crv.PointAt(uq) | onBorder) < precision) Consider(uq, true);
+            }
+            foreach (Vertex vtx in new Vertex[] { edge.Vertex1, edge.Vertex2 })
+            {   // the edge ends in a vertex of a face, which overlaps the face: it can only touch the face at this vertex
+                if (!vtx.InvolvedFaces.Overlaps(overlappingFace)) continue;
+                double uq = (crv.StartPoint | vtx.Position) < (crv.EndPoint | vtx.Position) ? 0.0 : 1.0;
+                GeoPoint2D puv = face.Surface.PositionOf(crv.PointAt(uq));
+                SurfaceHelper.AdjustPeriodic(face.Surface, face.Domain, ref puv);
+                if (face.Surface.GetDistance(crv.PointAt(uq)) < precision && face.Contains(ref puv, true)) Consider(uq, false);
+            }
+            if (double.IsNaN(bestU)) return false;
+            u = bestU;
+            ip = crv.PointAt(u);
+            uv = face.Surface.PositionOf(ip);
+            SurfaceHelper.AdjustPeriodic(face.Surface, face.Domain, ref uv);
+            position = bestOnBorder ? Border.Position.OnCurve : face.Area.GetPosition(uv, precision);
+            return true;
+        }
         /// <summary>
         /// How far <paramref name="p"/>, a point on the curve of <paramref name="edge"/>, is from the surfaces of the faces of the edge and from
         /// the curves of the edge on these faces, where the edge is split at this point.
@@ -2141,6 +2226,14 @@ namespace CADability
                 ext.MinMax(shell2.GetExtent(0.0));
             }
             precision = ext.Size * 1e-6;
+            if (multipleFaces == null)
+            {   // When one shell is much bigger than the other, the precision is relative to the smaller one: a precision derived from a
+                // big shell (e.g. a long profile) would swallow the features of a small one (e.g. faces 2.5e-3 apart in issue #168).
+                // BRepOperation always takes the smaller shell; here only for very different sizes, because some cases of shells of
+                // similar size depend on the precision (UniteBug25 of the BRep cases fails with the smaller one).
+                double size1 = shell1.GetExtent(0.0).Size, size2 = shell2.GetExtent(0.0).Size;
+                if (Math.Max(size1, size2) > 10 * Math.Min(size1, size2)) precision = Math.Min(size1, size2) * 1e-6;
+            }
             // a meassure to decide when points are close egneough to consider them as identical
             // in rare cases the extension isn't a good choice for the octtree, faces shouldn't exactely reside on octtree bounds
             // so we modify the extension a little, to make this case extremely unlikely. The best solution would be to check, whether a vertex

@@ -3704,6 +3704,72 @@ namespace CADability
         }
 
         /// <summary>
+        /// Splits the pole edges of <paramref name="onThisFace"/> (edges along a singularity of the surface, without a 3d curve, whose start
+        /// and end vertex are identical) at the 2d positions where other edges of <paramref name="availableEdges"/> start or end at this pole,
+        /// e.g. a meridian of a plane through the axis of a sphere. The parts replace the pole edge in <paramref name="originalEdges"/> and
+        /// <paramref name="availableEdges"/>. Returns for each pole vertex the positions on the line of the pole, each with a separate
+        /// vertex as a node for <see cref="FindLoops"/>.
+        /// </summary>
+        private Dictionary<Vertex, List<(GeoPoint2D position, Vertex node)>> SplitPoleEdges(Face onThisFace, HashSet<Edge> originalEdges, HashSet<Edge> availableEdges)
+        {
+            Dictionary<Vertex, List<(GeoPoint2D position, Vertex node)>> res = new Dictionary<Vertex, List<(GeoPoint2D position, Vertex node)>>();
+            List<Edge> poles = originalEdges.Where(e => e.Vertex1 == e.Vertex2 && e.Curve3D == null && e.Curve2D(onThisFace) != null).ToList();
+            if (poles.Count == 0) return res;
+            double eps = onThisFace.Domain.Size * 1e-6; // the same position on the line of the pole
+            void AddPosition(Vertex pole, GeoPoint2D p)
+            {
+                if (!res.TryGetValue(pole, out List<(GeoPoint2D position, Vertex node)> positions)) res[pole] = positions = new List<(GeoPoint2D position, Vertex node)>();
+                foreach ((GeoPoint2D position, Vertex node) in positions)
+                {
+                    if ((position | p) < eps) return;
+                }
+                positions.Add((p, new Vertex(pole.Position)));
+            }
+            foreach (Edge pole in poles)
+            {
+                ICurve2D c2d = pole.Curve2D(onThisFace);
+                Vertex vtx = pole.Vertex1;
+                List<double> splitAt = new List<double>();
+                foreach (Edge edge in availableEdges)
+                {
+                    if (edge == pole || poles.Contains(edge)) continue;
+                    ICurve2D ec2d = edge.Curve2D(onThisFace);
+                    if (ec2d == null) continue;
+                    foreach ((Vertex v, GeoPoint2D p) in new[] { (edge.StartVertex(onThisFace), ec2d.StartPoint), (edge.EndVertex(onThisFace), ec2d.EndPoint) })
+                    {
+                        if (v != vtx) continue;
+                        double pos = c2d.PositionOf(p);
+                        if (pos * c2d.Length > eps && (1.0 - pos) * c2d.Length > eps && (c2d.PointAt(pos) | p) < eps * 100) splitAt.Add(pos);
+                    }
+                }
+                AddPosition(vtx, c2d.StartPoint);
+                AddPosition(vtx, c2d.EndPoint);
+                if (splitAt.Count == 0) continue;
+                splitAt.Sort();
+                List<double> bounds = new List<double> { 0.0 };
+                foreach (double pos in splitAt)
+                {
+                    if ((pos - bounds[bounds.Count - 1]) * c2d.Length > eps) bounds.Add(pos);
+                }
+                if ((1.0 - bounds[bounds.Count - 1]) * c2d.Length <= eps) bounds.RemoveAt(bounds.Count - 1);
+                bounds.Add(1.0);
+                if (bounds.Count < 3) continue;
+                originalEdges.Remove(pole);
+                availableEdges.Remove(pole);
+                for (int i = 0; i < bounds.Count - 1; i++)
+                {
+                    ICurve2D part = c2d.Trim(bounds[i], bounds[i + 1]);
+                    Edge partEdge = new Edge(pole.Owner, null, onThisFace, part, pole.Forward(onThisFace));
+                    partEdge.SetVertices(vtx, vtx);
+                    originalEdges.Add(partEdge);
+                    availableEdges.Add(partEdge);
+                    AddPosition(vtx, part.EndPoint);
+                }
+            }
+            return res;
+        }
+
+        /// <summary>
         /// Find the loops of the provided edges (<paramref name="intersectionEdges"/> and <paramref name="originalEdges"/>) on the face <paramref name="onThisFace"/>.
         /// the edges are connected by their vertices. <paramref name="onThisFace"/> specifies the 2d surface space on which to find the loops.
         /// If there is a branch, always turn left.
@@ -3717,6 +3783,8 @@ namespace CADability
             const double eps = 1e-2; // for similar angles
             List<List<Edge>> found = new List<List<Edge>>();
             HashSet<Edge> availableEdges = new HashSet<Edge>(intersectionEdges.Union(originalEdges));
+            // see NodeVertex below
+            Dictionary<Vertex, List<(GeoPoint2D position, Vertex node)>> poleNodes = SplitPoleEdges(onThisFace, originalEdges, availableEdges);
             // we need a position in the cyle 0..2pi where we can make a cut while not beeing close to any angles of the egdes
             // We choose availableEdges*2+1 intervals, because we have at most availableEdges*2 angles and each angle can kick out one interval
             // so there will always remain one interval where no angle is close to
@@ -3726,25 +3794,39 @@ namespace CADability
             // for each node (connectionpoint of two or more edges) we keep a list of incomming and outgoing edges to this point
             // the edges are sorted clockwise with respect to the node, so when you enter on an index, the naxt index (modlus) goes to the left.
             // typically there are only two or three edges in a node
-            Dictionary<Vertex, Vertex> poleVertices = []; // a pole edge has identical start and endvertex. Bute here we nned different vertices
-                                                          // so we invent for each pole a duplicate vertex, which is the endvertex of the pole-edge and the startvertex of the next edge.
-                                                          // these vertices will only be used as keys in the nodes dictionary, they are not part of the geometry.
-            foreach (Edge edge in originalEdges)
+            // A pole edge (e.g. at the pole of a sphere) has identical start and end vertex, but in the 2d space of the face it is a line
+            // along the singularity, and the other edges touch this line at different positions: a meridian of an intersection
+            // ends somewhere in the middle of it. Such a pole edge is split there (SplitPoleEdges) and each position on the line
+            // of the pole gets its own (virtual) vertex, which is only used as a key in the nodes dictionary, not in the geometry.
+            Vertex NodeVertex(Edge edge, bool atStart)
             {
-                if (edge.Vertex1 == edge.Vertex2)
+                Vertex vtx = atStart ? edge.StartVertex(onThisFace) : edge.EndVertex(onThisFace);
+                if (!poleNodes.TryGetValue(vtx, out List<(GeoPoint2D position, Vertex node)> positions)) return vtx;
+                ICurve2D c2d = edge.Curve2D(onThisFace);
+                GeoPoint2D p = atStart ? c2d.StartPoint : c2d.EndPoint;
+                Vertex best = null;
+                double minDist = double.MaxValue;
+                foreach ((GeoPoint2D position, Vertex node) in positions)
                 {
-                    Vertex v = new Vertex(edge.Vertex1.Position);
-                    System.Diagnostics.Debug.Assert(edge.Curve3D == null); // this must be a pole
-                    poleVertices[edge.Vertex1] = v;
+                    double d = position | p;
+                    if (d < minDist)
+                    {
+                        minDist = d;
+                        best = node;
+                    }
                 }
+                return best;
+            }
+            Dictionary<Vertex, GeoPoint2D> nodePositions = new Dictionary<Vertex, GeoPoint2D>(); // the 2d position of the virtual pole vertices
+            foreach (List<(GeoPoint2D position, Vertex node)> positions in poleNodes.Values)
+            {
+                foreach ((GeoPoint2D position, Vertex node) in positions) nodePositions[node] = position;
             }
             foreach (Edge edge in availableEdges)
             {
                 ICurve2D c2d = edge.Curve2D(onThisFace);
-                Vertex sv = edge.StartVertex(onThisFace);
-                Vertex ev = edge.EndVertex(onThisFace);
-                if (sv == ev && poleVertices.TryGetValue(sv, out Vertex v)) ev = v; // use the duplicate vertex for the end of a pole edge
-                else if (poleVertices.TryGetValue(sv, out Vertex poleEnd)) sv = poleEnd; // use the duplicat vertex for an edge which starts at a pole
+                Vertex sv = NodeVertex(edge, true);
+                Vertex ev = NodeVertex(edge, false);
                 if (!nodes.TryGetValue(sv, out List<(Edge edge, double angle, bool outgoing)> list)) nodes[sv] = list = new List<(Edge edge, double angle, bool outgoing)>();
                 double a = c2d.StartDirection.Angle % (Math.PI * 2);
                 intervals[(int)(angleToIntervalFactor * a) % intervals.Length] = true; // disable this interval
@@ -3787,7 +3869,7 @@ namespace CADability
                 if (needToCheck) // there are two or more edges with similar angles, we need to check the order by a small probe circle around the node, because the angle is not sufficient to decide the order
                 {
                     double radius = double.MaxValue;
-                    GeoPoint2D center = node.Key.GetPositionOnFace(onThisFace);
+                    if (!nodePositions.TryGetValue(node.Key, out GeoPoint2D center)) center = node.Key.GetPositionOnFace(onThisFace);
                     foreach ((Edge edge, double angle, bool outgoing) in node.Value)
                     {
                         GeoPoint2D end = outgoing ? edge.Curve2D(onThisFace).EndPoint : edge.Curve2D(onThisFace).StartPoint;
@@ -3833,9 +3915,7 @@ namespace CADability
                 availableEdges.Remove(current);
                 while (current != null)
                 {
-                    List<(Edge edge, double angle, bool outgoing)> node = nodes[current.EndVertex(onThisFace)];
-                    // if current is a pole, use the pole-endvertex instead
-                    if (current.StartVertex(onThisFace) == current.EndVertex(onThisFace) && poleVertices.TryGetValue(current.StartVertex(onThisFace), out Vertex poleEnd)) node = nodes[poleEnd];
+                    List<(Edge edge, double angle, bool outgoing)> node = nodes[NodeVertex(current, false)];
                     int i = node.FindIndex(n => n.edge == current); // current is incoming endge into node i
                     if (i < 0)
                     {   // should never happen

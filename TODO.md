@@ -506,6 +506,16 @@ two new limitations are a sphere touching the bottom of a box from inside within
   `Trim(GeoPoint, GeoPoint)` and `Reverse()`. `InterpolatedDualSurfaceCurve.ProjectedCurve` is kept as an
   `[Obsolete]` subclass of the one `ProjectedCurve`. New API: `Shell.RoundEdges`/`ChamferEdges`/`PushPull`/
   `MakeHollow`, `Make3D.MakeSphereWithoutPoles`, `ImportSTL.Read(Stream)`, the swept surfaces, ...
+- [x] UI for the new modelling functions (branch `claude/ui-modelling-functions`, 2026-12-13), in CADability's own
+  action framework, menus and string tables (German and English): "Fillet" (`Constr3DFillet`) and "Chamfer"
+  (`Constr3DChamfer`, now public) use `RoundEdges`/`ChamferEdges` per shell, all edges of a shell at once, with a
+  preview of the new faces; new "Push/pull faces" (`Constr3DPushPull`, `MenuId.PushPull`) and "Hollow out solid"
+  (`Constr3DMakeHollow`, `MenuId.MakeHollow`) in Construct > Tools next to fillet and chamfer; the context menu of a
+  selection (and Edit > Solid) offers all four for selected edges, faces or a solid
+  (`MenuId.Constr.Solid.Selected...`). The chamfer is symmetric unless the second distance is entered. New public
+  API: the two action classes, `Constr3DChamfer`, and the value properties `Radius`, `Length1`, `Length2`,
+  `ReferenceFace`, `Distance`, `WallThickness`. Tested headless in `ModifyShellActionTests`; the GUI was not tried.
+  The sphere construction keeps `Make3D.MakeSphere` (see the decision on `MakeSphereWithoutPoles` below).
 - [x] Decided 2026-12-12: files stay exchangeable with 1.9.x in both directions, ShapeIt's file format is not read.
   Every type known to 1.9.2 is written in its format (BSpline, ProjectedCurve, NurbsSurface, RuledSurface,
   OffsetSurface, ... are ISerializable-only again; intersection 2d curves are written as the nested class);

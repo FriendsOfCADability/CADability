@@ -1477,7 +1477,7 @@ namespace CADability.GeoObject
             GeoPoint2D uv = uvStart;
             for (int iteration = 0; iteration < 30; iteration++)
             {
-                surface.DerivationAt(uv, out GeoPoint location, out GeoVector du, out GeoVector dv);
+                surface.DerivativeAt(uv, out GeoPoint location, out GeoVector du, out GeoVector dv);
                 GeoVector r = p - location;
                 double guu = du * du, guv = du * dv, gvv = dv * dv;
                 double det = guu * gvv - guv * guv;
@@ -1512,7 +1512,7 @@ namespace CADability.GeoObject
             GeoVector e1, GeoVector e2, out double l, out double m, out double n)
         {
             l = m = n = 0.0;
-            surface.Derivation2At(uv, out GeoPoint location, out GeoVector du, out GeoVector dv,
+            surface.Derivative2At(uv, out GeoPoint location, out GeoVector du, out GeoVector dv,
                 out GeoVector duu, out GeoVector dvv, out GeoVector duv);
             double scale = Math.Max(du.Length, dv.Length);
             // express e1 and e2 in the (du,dv) basis of the tangent plane

@@ -1816,6 +1816,12 @@ namespace CADability
                 case "MenuId.Chamfer":
                     SetAction(new Constr3DChamfer());
                     return true;
+                case "MenuId.PushPull":
+                    SetAction(new Constr3DPushPull());
+                    return true;
+                case "MenuId.MakeHollow":
+                    SetAction(new Constr3DMakeHollow());
+                    return true;
                 case "MenuId.Constr.Solid.ModifyMode.Unite":
                     {
                         if (solidModellingMode == Make3D.SolidModellingMode.unite)
@@ -2110,6 +2116,8 @@ namespace CADability
                 case "MenuId.PlaneIntersection":
                 case "MenuId.Fillet":
                 case "MenuId.Chamfer":
+                case "MenuId.PushPull":
+                case "MenuId.MakeHollow":
                 case "MenuId.Point.IntermediatePoint":
                 case "MenuId.Point.ObjectPoint":
                 case "MenuId.Point.IntersectionTwoCurves":

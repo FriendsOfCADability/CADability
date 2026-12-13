@@ -39,6 +39,33 @@ namespace CADability.Tests
             }
         }
 
+        /// <summary>
+        /// A sphere inside a box, whose pole is 1e-6 or 1e-5 above the bottom of the box, i.e. within the precision of the operation
+        /// but not touching (boolean sweep, sphere-box/inside-on-the-bottom). The merge of ShapeIt's kernel took the end of the seam
+        /// at the pole as an intersection with the bottom (Face.AddCurveEndsOnSurface), so the sphere was taken as touching the inside
+        /// of the box, and the box was returned unchanged. BRepOperation only adds such ends where they are tangential contacts with
+        /// an overlapping face; ShapeIt's BooleanOperation still gets them.
+        /// </summary>
+        [TestMethod]
+        [DataRow(1e-6)]
+        [DataRow(1e-5)]
+        public void a_sphere_whose_pole_is_within_the_precision_above_the_bottom_becomes_a_cavity(double gap)
+        {
+            Solid outer = Box(0, 0, 0, 10);
+            Solid inner = Make3D.MakeSphere(new GeoPoint(5, 5, 4 + gap), 4);
+            Solid[] res = Solid.Subtract(outer, inner);
+            Assert.AreEqual(1, res.Length);
+            AssertCavity(res[0], 1000.0 - 4.0 / 3.0 * Math.PI * 64.0, $"gap {gap}");
+
+            Face bottom = outer.Shells[0].Faces.Single(f => f.Surface is PlaneSurface && Math.Abs(f.Surface.PointAt(f.Area.GetExtent().GetCenter()).z) < 1e-9);
+            Edge seam = inner.Shells[0].Edges.First(e => e.Curve3D != null && Math.Min(e.Curve3D.StartPoint.z, e.Curve3D.EndPoint.z) < 1e-4);
+            double precision = 1e-5;
+            bottom.IntersectAndPosition(seam, out GeoPoint[] ip, out _, out _, out _, precision);
+            Assert.AreEqual(0, ip.Length, "the pole is no intersection for BRepOperation");
+            bottom.IntersectAndPosition(seam, out ip, out _, out _, out _, precision, true);
+            Assert.AreEqual(1, ip.Length, "BooleanOperation gets the pole as an end of the edge on the face");
+        }
+
         [TestMethod]
         public void a_cavity_survives_a_step_round_trip()
         {

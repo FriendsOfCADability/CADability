@@ -2499,7 +2499,7 @@ namespace CADability.Curve2D
         /// </summary>
         /// <param name="Position">Normalized parameter in the range 0.0 to 1.0</param>
         /// <returns>The unnormalized derivative at that position</returns>
-        internal GeoVector2D DerivationAt(double Position)
+        internal GeoVector2D DerivativeAt(double Position)
         {
             double u = startParam + Position * (endParam - startParam);
             if (nubs != null)

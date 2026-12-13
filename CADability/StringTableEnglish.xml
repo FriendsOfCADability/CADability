@@ -4860,7 +4860,7 @@
 	</data>
 	<data name="Constr.Fillet">
 		<label>Fillet</label>
-		<info>Make a fillet on edges of a shell or a solid</info>
+		<info>Make a fillet on convex or concave edges of a shell or a solid</info>
 	</data>
 	<data name="Constr.Fillet.Edges">
 		<label>Edges</label>
@@ -4880,7 +4880,7 @@
 	</data>
 	<data name="Constr.Chamfer.Face">
 		<label>Reference face</label>
-		<info>Chamfer all or some edges of this face</info>
+		<info>Chamfer all or some edges of this face; the first distance is measured on this face</info>
 	</data>
 	<data name="Constr.Chamfer.Edges">
 		<label>Edges</label>
@@ -4893,6 +4893,58 @@
 	<data name="Constr.Chamfer.Dist2">
 		<label>Distance 2</label>
 		<info>Distance on the other face</info>
+	</data>
+	<data name="MenuId.PushPull">
+		<label>Push/pull faces</label>
+		<info>Move faces of a solid or shell along their normals; the adjacent faces are extended or shortened</info>
+	</data>
+	<data name="MenuId.MakeHollow">
+		<label>Hollow out solid</label>
+		<info>Hollow out a solid with a given wall thickness, optionally with openings</info>
+	</data>
+	<data name="MenuId.Constr.Solid.SelectedFillet">
+		<label>Fillet edges</label>
+		<info>Round the selected edges of a solid or shell (select them in the mode "Edges only")</info>
+	</data>
+	<data name="MenuId.Constr.Solid.SelectedChamfer">
+		<label>Chamfer edges</label>
+		<info>Chamfer the selected edges of a solid or shell (select them in the mode "Edges only")</info>
+	</data>
+	<data name="MenuId.Constr.Solid.SelectedPushPull">
+		<label>Push/pull faces</label>
+		<info>Move the selected faces of a solid or shell along their normals (select them in the mode "Faces only")</info>
+	</data>
+	<data name="MenuId.Constr.Solid.SelectedMakeHollow">
+		<label>Hollow out</label>
+		<info>Hollow out the selected solid, or the solid of the selected faces, which become the openings</info>
+	</data>
+	<data name="Constr.PushPull">
+		<label>Push/pull faces</label>
+		<info>Move faces of a solid or shell along their normals; the adjacent faces are extended or shortened</info>
+	</data>
+	<data name="Constr.PushPull.Faces">
+		<label>Faces</label>
+		<info>Click the faces to be moved; click a selected face again to deselect it</info>
+	</data>
+	<data name="Constr.PushPull.Distance">
+		<label>Distance</label>
+		<info>Distance along the face normals: positive values pull the faces outwards, negative values push them inwards</info>
+	</data>
+	<data name="Constr.MakeHollow">
+		<label>Hollow out solid</label>
+		<info>Hollow out a solid with a given wall thickness; the faces of the solid remain the outer skin</info>
+	</data>
+	<data name="Constr.MakeHollow.Solid">
+		<label>Solid</label>
+		<info>Click the solid to be hollowed out</info>
+	</data>
+	<data name="Constr.MakeHollow.OpenFaces">
+		<label>Openings</label>
+		<info>Click the faces to be removed (openings); without openings the solid gets an enclosed cavity</info>
+	</data>
+	<data name="Constr.MakeHollow.Thickness">
+		<label>Wall thickness</label>
+		<info>Thickness of the walls, measured inwards from the faces of the solid</info>
 	</data>
 	<data name="Error.FileNotFound">
 		<label>File "{0}" not found</label>

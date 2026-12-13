@@ -311,7 +311,7 @@ namespace CADability.GeoObject
 
             GeoVector du, dv, duu, dvv, duv;
             GeoPoint loc;
-            baseSurface.Derivation2At(uv, out loc, out du, out dv, out duu, out dvv, out duv);
+            baseSurface.Derivative2At(uv, out loc, out du, out dv, out duu, out dvv, out duv);
             GeoVector crop;
             crop = (dv ^ (du ^ dv));
             return -0.5 * offset * (duu * crop + (du * (dv ^ ((duu ^ dv) + (du ^ duv)))) + (du * (duv ^ (du ^ dv)))) / System.Math.Pow((du * crop), 1.5) * (du ^ dv) + offset * ((duu ^ dv) + (du ^ duv)) / System.Math.Pow((du * crop), 0.5) + du;
@@ -329,7 +329,7 @@ namespace CADability.GeoObject
              */
             GeoVector du, dv, duu, dvv, duv;
             GeoPoint loc;
-            baseSurface.Derivation2At(uv, out loc, out du, out dv, out duu, out dvv, out duv);
+            baseSurface.Derivative2At(uv, out loc, out du, out dv, out duu, out dvv, out duv);
             GeoVector crop = dv ^ (du ^ dv);
             return (-0.5 * offset * ((duv * crop) + (du * (dvv ^ (du ^ dv))) + (du * (dv ^ ((duv ^ dv) + (du ^ dvv))))) / System.Math.Pow(du * crop, 1.5) * (du ^ dv)) + (offset / System.Math.Pow(du * crop, 0.5) * ((duv ^ dv) + (du ^ dvv))) + dv;
         }
@@ -355,10 +355,10 @@ namespace CADability.GeoObject
             throw new NotImplementedException("GetZMinMax not implemented");
         }
         /// <inheritdoc/>
-        public override void Derivation2At(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv, out GeoVector duu, out GeoVector dvv, out GeoVector duv)
+        public override void Derivative2At(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv, out GeoVector duu, out GeoVector dvv, out GeoVector duv)
         {
-            BaseSurface.Derivation2At(uv, out location, out du, out dv, out duu, out dvv, out duv);
-            //base.Derivation2At(uv, out location, out du, out dv, out duu, out dvv, out duv);
+            BaseSurface.Derivative2At(uv, out location, out du, out dv, out duu, out dvv, out duv);
+            //base.Derivative2At(uv, out location, out du, out dv, out duu, out dvv, out duv);
         }
         /// <inheritdoc/>
         public override ICurve Make3dCurve(ICurve2D curve2d)

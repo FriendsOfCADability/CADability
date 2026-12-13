@@ -1010,7 +1010,7 @@ namespace CADability.GeoObject
             GeoPoint2D p2d = surfaceCurve.PointAt(Position);
             GeoPoint location;
             GeoVector du, dv;
-            surface.DerivationAt(p2d, out location, out du, out dv);
+            surface.DerivativeAt(p2d, out location, out du, out dv);
             return d2d.x * du + d2d.y * dv; // wie ist es mit der Länge?
         }
 

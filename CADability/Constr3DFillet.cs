@@ -6,9 +6,11 @@ namespace CADability.Actions
 {
     /// <summary>
     /// Construction action that rounds (fillets) edges of a solid or shell with a constant radius. The user picks
-    /// edges one by one, or all edges of a face, or all edges of a shell or solid, and enters the radius; connected
-    /// edges are rounded together. The owning shell is replaced by the result (see
-    /// <see cref="Make3D.MakeFillet(Edge[], double, out Shell)"/>). Menu id: "Constr.Fillet".
+    /// edges one by one, or all edges of a face, or all edges of a shell or solid, and enters the radius. Convex and
+    /// concave edges, straight and curved ones, connected or not, are rounded together per shell with
+    /// <see cref="ShellExtensions.RoundEdges"/>; the fillets are shown as a preview while the input changes. When the
+    /// action is done, the owning shell is replaced by the result in one undo step. Menu id: "MenuId.Fillet", from a
+    /// selection of edges "MenuId.Constr.Solid.SelectedFillet"; action id "Constr.Fillet".
     /// </summary>
     public class Constr3DFillet : ConstructAction
     {
@@ -18,6 +20,9 @@ namespace CADability.Actions
         private LengthInput radiusInput;
         private List<Edge> edges;
         private double radius;
+        private Dictionary<Shell, Shell> results; // original shell -> rounded shell, null when there is no valid result
+        private readonly ModifyShellHelper.Preview preview = new ModifyShellHelper.Preview();
+        private bool actionIsSet; // OnSetAction was called, the feedback can be used
 
         /// <summary>
         /// Creates the action with no edges preselected; the user picks them in the view.
@@ -35,6 +40,20 @@ namespace CADability.Actions
         public Constr3DFillet(IEnumerable<Edge> preselected)
         {
             edges = new List<Edge>(preselected);
+        }
+
+        /// <summary>
+        /// The radius of the fillet. Set it before the action is started to provide the value, e.g. together with the
+        /// preselected edges; the user can still change it in the radius input.
+        /// </summary>
+        public double Radius
+        {
+            get { return radius; }
+            set
+            {
+                if (actionIsSet) radiusInput.ForceValue(value); // shows the value and calls OnSetRadius
+                else OnSetRadius(value);
+            }
         }
 
         /// <inheritdoc/>
@@ -62,17 +81,19 @@ namespace CADability.Actions
             radiusInput = new LengthInput("Constr.Fillet.Radius");
             radiusInput.SetLengthEvent += new LengthInput.SetLengthDelegate(OnSetRadius);
             radiusInput.GetLengthEvent += new LengthInput.GetLengthDelegate(OnGetRadius);
-            radiusInput.DefaultLength = ConstrDefaults.DefaultRoundRadius;
+            if (radius <= 0.0) radiusInput.DefaultLength = ConstrDefaults.DefaultRoundRadius; // a radius set by code is kept
             radiusInput.ForwardMouseInputTo = geoObjectInput;
 
             base.SetInput(geoObjectInput, faceInput, shellInput, radiusInput);
             base.OnSetAction();
+            actionIsSet = true;
 
             if (edges.Count > 0)
             {
                 geoObjectInput.SetGeoObject(edges.Select(e => e.Curve3D as IGeoObject).ToArray(), edges[0].Curve3D);
                 geoObjectInput.Fixed = true;
                 SetFocus(radiusInput, false);
+                Recalc(); // preview of the preselected edges with the start radius
             }
         }
 
@@ -86,7 +107,7 @@ namespace CADability.Actions
             if (Length > 0.0)
             {
                 radius = Length;
-                return true;
+                return Recalc();
             }
             return false;
         }
@@ -129,6 +150,7 @@ namespace CADability.Actions
                     geoObjectInput.SetGeoObject(sel.ToArray(), toSelect.Curve3D);
                 else
                     geoObjectInput.SetGeoObject(sel.ToArray(), null);
+                Recalc();
             }
             return ok;
         }
@@ -167,6 +189,7 @@ namespace CADability.Actions
                             }
                         }
                         geoObjectInput.SetGeoObject(geoObjects.ToArray(), null);
+                        Recalc();
                     }
                 }
             }
@@ -220,6 +243,7 @@ namespace CADability.Actions
                             }
                         }
                         geoObjectInput.SetGeoObject(geoObjects.ToArray(), null);
+                        Recalc();
                     }
                 }
             }
@@ -234,63 +258,54 @@ namespace CADability.Actions
         /// <inheritdoc/>
         public override void OnDone()
         {
-            if (edges.Count > 0)
+            if (results == null) Recalc(); // e.g. when the values were set by code and no input changed
+            preview.Clear();
+            if (results != null)
             {
-                // sort the edges into groups of connected edges, then process each group seperately
-                HashSet<Shell> shells = new HashSet<Shell>(); // all Shells of the edges (usually only one)
-                List<List<Edge>> connectedEdges = new List<List<Edge>>();
-                foreach (Edge edge in edges)
+                using (Frame.Project.Undo.UndoFrame) // one undo step, even when edges of several shells were modified
                 {
-                    shells.AddIfNotNull(edge.Owner?.Owner as Shell); // Edge->Face->Shell
-
-                    List<Edge> group = connectedEdges.FirstOrDefault(g =>
-                           g.Any(e => e.Vertex1 == edge.Vertex1 || e.Vertex1 == edge.Vertex2 || e.Vertex2 == edge.Vertex1 || e.Vertex2 == edge.Vertex2));
-
-                    if (group != null)
+                    foreach (KeyValuePair<Shell, Shell> kv in results)
                     {
-                        group.Add(edge);
-                    }
-                    else
-                    {
-                        connectedEdges.Add(new List<Edge> { edge });
+                        ModifyShellHelper.Replace(Frame.Project, kv.Key, new Shell[] { kv.Value });
                     }
                 }
-                foreach (Shell shell in shells) { shell.RememberFaces(); }
-                Dictionary<Shell, Shell> modifiedShell = new Dictionary<Shell, Shell>();
-                using (Frame.Project.Undo.UndoFrame)
-                {
-                    for (int k = 0; k < connectedEdges.Count; k++)
-                    {
-                        Shell affected;
-                        Shell owningShell = connectedEdges[k][0].Owner.Owner as Shell;
-                        if (modifiedShell.TryGetValue(owningShell, out Shell m))
-                        {
-                            for (int i = 0; i < connectedEdges[k].Count; i++)
-                            {
-                                connectedEdges[k][i] = m.GetCorrespondingEdge(connectedEdges[k][i], m.GetRememberedMultiDictionary(owningShell));
-                            }
-                        }
-                        Shell modified = Make3D.MakeFillet(connectedEdges[k].ToArray(), radius, out affected);
-                        if (affected != null)
-                        {
-                            modifiedShell[owningShell] = modified;
-                            IGeoObjectOwner owner = affected.Owner; // should be a solid if the affected shell is part of a solid, or owner should be the model
-                                                                    // only the edges of a single shell should be rounded!
-                            if (owner is Solid sld)
-                            {
-                                sld.SetShell(modified); // removes the old shell and replaces it by the new one
-                            }
-                            else if (owner != null)
-                            {   // a Shell as part of the model or a blck
-                                owner.Remove(affected);
-                                owner.Add(modified);
-                            }
-                        }
-                    }
-                }
-                foreach (Shell shell in shells) { shell.ForgetRememberedFaces(); }
             }
             base.OnDone();
+        }
+        /// <inheritdoc/>
+        public override void OnRemoveAction()
+        {
+            preview.Clear();
+            base.OnRemoveAction();
+        }
+
+        /// <summary>
+        /// Rounds the selected edges, each shell on a copy, with <see cref="ShellExtensions.RoundEdges"/>, and shows the
+        /// fillets as a preview. The edges of a shell are rounded together, connected or not. Returns false when the
+        /// edges of a shell cannot be rounded with the current radius.
+        /// </summary>
+        private bool Recalc()
+        {
+            results = null;
+            bool ok = true;
+            if (radius > 0.0 && edges.Count > 0)
+            {
+                Dictionary<Shell, Shell> res = new Dictionary<Shell, Shell>();
+                foreach (IGrouping<Shell, Edge> group in edges.GroupBy(e => ModifyShellHelper.ShellOf(e)))
+                {
+                    if (group.Key == null) continue;
+                    Shell rounded = ModifyShellHelper.OnCopy(group.Key, group, (copy, copiedEdges, faceMap) => copy.RoundEdges(copiedEdges, radius));
+                    if (rounded != null) res[group.Key] = rounded;
+                    else ok = false;
+                }
+                if (ok && res.Count > 0) results = res;
+            }
+            if (actionIsSet)
+            {
+                if (results != null) preview.Show(FeedBack, results.SelectMany(kv => ModifyShellHelper.NewFaces(kv.Key, new Shell[] { kv.Value })));
+                else preview.Clear();
+            }
+            return ok;
         }
     }
 }

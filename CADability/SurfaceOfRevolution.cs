@@ -440,7 +440,7 @@ namespace CADability.GeoObject
         /// so the v derivative is the rotated curve derivative, and d/du of a point rotating with R is
         /// axis x (its offset from the axis).
         /// </summary>
-        public override void DerivationAt(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv)
+        public override void DerivativeAt(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv)
         {
             CurveDerivatives(uv.y, out GeoPoint c0, out GeoVector c1, out GeoVector _);
             ModOp rotate = Rotation(uv.x);
@@ -449,10 +449,10 @@ namespace CADability.GeoObject
             dv = rotate * c1;
         }
         /// <summary>
-        /// The point, the first and the second derivatives of <see cref="PointAt"/>, see <see cref="DerivationAt"/>:
+        /// The point, the first and the second derivatives of <see cref="PointAt"/>, see <see cref="DerivativeAt"/>:
         /// d/du of any vector rotating with R is axis x vector.
         /// </summary>
-        public override void Derivation2At(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv, out GeoVector duu, out GeoVector dvv, out GeoVector duv)
+        public override void Derivative2At(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv, out GeoVector duu, out GeoVector dvv, out GeoVector duv)
         {
             CurveDerivatives(uv.y, out GeoPoint c0, out GeoVector c1, out GeoVector c2);
             ModOp rotate = Rotation(uv.x);
@@ -468,7 +468,7 @@ namespace CADability.GeoObject
         /// <inheritdoc/>
         public override GeoVector GetNormal(GeoPoint2D uv)
         {
-            DerivationAt(uv, out GeoPoint _, out GeoVector du, out GeoVector dv);
+            DerivativeAt(uv, out GeoPoint _, out GeoVector du, out GeoVector dv);
             try
             {
                 return du.Normalized ^ dv.Normalized;

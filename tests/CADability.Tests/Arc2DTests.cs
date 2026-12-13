@@ -42,7 +42,7 @@ namespace CADability.Tests
 
 		/// <summary>
 		/// TryPointDeriv2At must describe the same curve as PointAt. For a negative sweep it used to evaluate the
-		/// circle at the mirrored angle, which made Derivation2At of surfaces built on arcs wrong.
+		/// circle at the mirrored angle, which made Derivative2At of surfaces built on arcs wrong.
 		/// </summary>
 		[TestMethod]
 		public void TryPointDeriv2At_MatchesDifferencesOfPointAt()

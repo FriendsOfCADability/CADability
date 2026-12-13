@@ -50,8 +50,8 @@ namespace CADability.Tests
             Assert.IsTrue(b2.ContainsEps(uv2, b2.Size * 1e-6), "uv2 outside domain");
 
             // The connection must be parallel to both surface normals (i.e. perpendicular to both surfaces).
-            s1.DerivationAt(uv1, out GeoPoint p1, out GeoVector s1u, out GeoVector s1v);
-            s2.DerivationAt(uv2, out GeoPoint p2, out GeoVector s2u, out GeoVector s2v);
+            s1.DerivativeAt(uv1, out GeoPoint p1, out GeoVector s1u, out GeoVector s1v);
+            s2.DerivativeAt(uv2, out GeoPoint p2, out GeoVector s2u, out GeoVector s2v);
             GeoVector dir = (p1 - p2).Normalized;
             Assert.AreEqual(0.0, (dir ^ (s1u ^ s1v).Normalized).Length, 1e-6, "not perpendicular to surface 1");
             Assert.AreEqual(0.0, (dir ^ (s2u ^ s2v).Normalized).Length, 1e-6, "not perpendicular to surface 2");

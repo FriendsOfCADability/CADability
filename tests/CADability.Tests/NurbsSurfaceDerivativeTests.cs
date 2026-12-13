@@ -5,7 +5,7 @@ using System.Collections.Generic;
 namespace CADability.Tests
 {
     /// <summary>
-    /// The derivatives of <see cref="NurbsSurface.Derivation2At"/> must be the derivatives of <see cref="NurbsSurface.PointAt"/>.
+    /// The derivatives of <see cref="NurbsSurface.Derivative2At"/> must be the derivatives of <see cref="NurbsSurface.PointAt"/>.
     /// They are evaluated from the derivative control points of the knot span the point lies in (Nurbs.LocalSurfaceDerivCpts),
     /// indexed relative to that span: these tests cover rational and non rational surfaces of several degrees with uneven
     /// knots, at points in every span.
@@ -66,7 +66,7 @@ namespace CADability.Tests
                     {
                         // positions that avoid the knots, where the derivatives of a low degree need not be continuous
                         GeoPoint2D uv = new GeoPoint2D(umin + (umax - umin) * (iu + 0.37) / 12.6, vmin + (vmax - vmin) * (iv + 0.29) / 10.6);
-                        surface.Derivation2At(uv, out GeoPoint location, out GeoVector du, out GeoVector dv, out GeoVector duu, out GeoVector dvv, out GeoVector duv);
+                        surface.Derivative2At(uv, out GeoPoint location, out GeoVector du, out GeoVector dv, out GeoVector duu, out GeoVector dvv, out GeoVector duv);
                         string at = $"{what} at {uv}";
                         Assert.AreEqual(0.0, location | surface.PointAt(uv), 1e-9, at + ": location");
 

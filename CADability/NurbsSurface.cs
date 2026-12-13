@@ -3828,7 +3828,7 @@ namespace CADability.GeoObject
             }
         }
         /// <inheritdoc/>
-        public override void DerivationAt(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv)
+        public override void DerivativeAt(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv)
         {
             if (nubs == null && nurbs == null) Init(); // sometimes necessary
             if (IsUPeriodic && UPeriod > 0)
@@ -3856,7 +3856,7 @@ namespace CADability.GeoObject
                 dv = (GeoVector)der[0, 1];
             }
 
-            // base.DerivationAt(uv, out location, out du, out dv);
+            // base.DerivativeAt(uv, out location, out du, out dv);
         }
         /// <inheritdoc/>
         public override double VPeriod
@@ -5141,7 +5141,7 @@ namespace CADability.GeoObject
             base.GetCurveIntersectionCandidates(curve, uvExtent, out ips, out uvOnFaces, out uOnCurve3Ds);
         }
         /// <inheritdoc/>
-        public override void Derivation2At(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv, out GeoVector duu, out GeoVector dvv, out GeoVector duv)
+        public override void Derivative2At(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv, out GeoVector duu, out GeoVector dvv, out GeoVector duv)
         {
             if (nubs == null && nurbs == null) Init();
             if (nubs != null)

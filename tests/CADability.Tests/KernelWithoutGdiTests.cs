@@ -1,6 +1,7 @@
 using CADability.Attribute;
 using CADability.GeoObject;
 using System.Drawing;
+using System.Reflection;
 using System.Text;
 using FontStyle = CADability.Substitutes.FontStyle;
 using Icon = CADability.GeoObject.Icon;
@@ -10,7 +11,8 @@ namespace CADability.Tests
     /// <summary>
     /// Since version 2.0 the kernel does not reference System.Drawing.Common: images are <see cref="RasterImage"/>s, the style
     /// of a text is <see cref="CADability.Substitutes.FontStyle"/>, and everything that needs GDI+ (printing, graphics paths,
-    /// decoding images) is in CADability.Forms. Files still name System.Drawing.FontStyle, so that 1.x reads them.
+    /// decoding images) is in CADability.Forms, like the Win32 and OpenGL bindings. The style of a text is written as before,
+    /// so that 1.x reads it.
     /// </summary>
     [TestClass]
     public class KernelWithoutGdiTests
@@ -23,6 +25,22 @@ namespace CADability.Tests
         {
             string[] referenced = typeof(Project).Assembly.GetReferencedAssemblies().Select(a => a.Name).ToArray();
             CollectionAssert.DoesNotContain(referenced, "System.Drawing.Common");
+        }
+
+        [TestMethod]
+        public void TheKernelCallsNoNativeLibrary()
+        {
+            // the bindings of gdi32, opengl32, user32 and kernel32 (Gdi, Gl, Glu, Wgl, User, Kernel) are internal to
+            // CADability.Forms since version 2.0
+            const BindingFlags all = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly;
+            string[] imports = typeof(Project).Assembly.GetTypes()
+                .SelectMany(t => t.GetMethods(all))
+                .Where(m => (m.Attributes & MethodAttributes.PinvokeImpl) != 0)
+                .Select(m => m.DeclaringType.FullName + "." + m.Name)
+                .ToArray();
+            Assert.AreEqual(0, imports.Length, string.Join(", ", imports));
+            Assert.IsNull(typeof(Project).Assembly.GetType("CADability.Gl"));
+            Assert.IsNull(typeof(Project).Assembly.GetType("CADability.Gdi"));
         }
 
         [TestMethod]

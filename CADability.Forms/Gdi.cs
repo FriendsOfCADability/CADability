@@ -2,14 +2,14 @@ using System;
 using System.Runtime.InteropServices;
 using System.Security;
 
-namespace CADability
+namespace CADability.Forms
 {
     /// <summary>
     /// P/Invoke declarations of the Windows GDI functions (gdi32.dll) with the related constants and structures which the OpenGL
-    /// display and the text rendering need: choosing and setting the pixel format of a device context, creating fonts and querying
-    /// character widths and kerning pairs. Only usable on Windows. Internal helper, not an entry point of the API.
+    /// display and its text rendering need: choosing and setting the pixel format of a device context and creating fonts (the
+    /// character widths and kerning pairs are read by <see cref="GdiFontProvider"/>). Only usable on Windows.
     /// </summary>
-    public static class Gdi
+    internal static class Gdi
     {
         private const CallingConvention CALLING_CONVENTION = CallingConvention.StdCall;
         private const string GDI_NATIVE_LIBRARY = "gdi32.dll";
@@ -581,7 +581,7 @@ namespace CADability
             /// </summary>
             public float gmfCellIncY;
         };
-        [DllImport(GDI_NATIVE_LIBRARY, EntryPoint = "SetPixelFormat", SetLastError = true), CLSCompliant(false), SuppressUnmanagedCodeSecurity]
+        [DllImport(GDI_NATIVE_LIBRARY, EntryPoint = "SetPixelFormat", SetLastError = true), SuppressUnmanagedCodeSecurity]
         public static extern bool _SetPixelFormat(IntPtr deviceContext, int pixelFormat, ref PIXELFORMATDESCRIPTOR pixelFormatDescriptor);
         public static bool SetPixelFormat(IntPtr deviceContext, int pixelFormat, ref PIXELFORMATDESCRIPTOR pixelFormatDescriptor)
         {
@@ -602,34 +602,7 @@ namespace CADability
         public static extern int GetPixelFormat(IntPtr deviceContext);
         [DllImport(GDI_NATIVE_LIBRARY, SetLastError = true), SuppressUnmanagedCodeSecurity]
         public static extern IntPtr CreateCompatibleDC(IntPtr hdc);
-        /// <summary>
-        /// Managed image of the Windows ABC structure: the width of a character as returned by <see cref="GetCharABCWidths"/>, where abcA
-        /// is the space before the glyph, abcB the width of the glyph itself and abcC the space after it.
-        /// </summary>
-        [CLSCompliant(false)]
-        public struct ABC
-        {
-            public int abcA;
-            public uint abcB;
-            public int abcC;
-        }
-        [DllImport(GDI_NATIVE_LIBRARY, SetLastError = true, EntryPoint = "GetCharABCWidthsW"), SuppressUnmanagedCodeSecurity, CLSCompliant(false)]
-        public static extern bool GetCharABCWidths(IntPtr hdc, uint uFirstChar, uint uLastChar, [Out] ABC[] lpabc);
-        [DllImport(GDI_NATIVE_LIBRARY, SetLastError = true, EntryPoint = "GetCharWidth32W"), SuppressUnmanagedCodeSecurity, CLSCompliant(false)]
-        public static extern bool GetCharWidth32(IntPtr hdc, uint uFirstChar, uint uLastChar, [Out] int[] lpwidth);
         [DllImport(GDI_NATIVE_LIBRARY, SetLastError = true), SuppressUnmanagedCodeSecurity]
         public static extern bool DeleteDC(IntPtr hdc);
-        /// <summary>
-        /// Managed image of the Windows KERNINGPAIR structure: the kerning amount for a pair of characters of a font, as returned by
-        /// <see cref="GetKerningPairs"/> and used by the text rendering to place the glyphs.
-        /// </summary>
-        public struct KERNINGPAIR
-        {
-            public short wFirst;
-            public short wSecond;
-            public int iKernAmount;
-        }
-        [DllImport("gdi32", EntryPoint = "GetKerningPairsW")]
-        public static extern int GetKerningPairs(IntPtr hDC, int cPairs, [Out] KERNINGPAIR[] lpkrnpair);
     }
 }

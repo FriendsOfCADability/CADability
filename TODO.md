@@ -662,8 +662,9 @@ two new limitations are a sphere touching the bottom of a box from inside within
   doc comment now, down from about 9,100 (63 %). They are members of
   internal helpers (`Polynom`, `BRepIntersection`, `QuadTree`,
   `JsonSerialize`, `ExtendedEntityData`...), so CS1591 stays in `NoWarn`;
-  the about 4,400 OpenGL and Win32 constants in `OpenGL.cs` and
-  `FormsSubst.cs` mirror the C headers and suppress CS1591 with a pragma.
+  the Win32 constants in `FormsSubst.cs` mirror the C headers and suppress
+  CS1591 with a pragma (the about 4,400 OpenGL constants of `OpenGL.cs` left
+  the kernel with version 2.0).
   CADability.Forms still has 139 members without a comment.
 
 ## CADability 2.0 (breaking changes)
@@ -783,12 +784,25 @@ marked "proposed" are candidates found on the way and still need a decision.
 - [ ] Proposed: remove `BRepOperation` (`BRepIntersection.cs`, about 12,000
   lines) and `CADABILITY_BOOLEAN_ENGINE`, after `Solid.SplitByPlane` has moved
   to `BooleanOperation` (see the boolean engine entries above).
-- [ ] Proposed: move `OpenGL.cs` (52,000 lines of Win32 and OpenGL
-  bindings), `Gdi.cs` and `PaintToOpenGl.cs`'s OpenGL parts out of the kernel
-  into CADability.Forms. The OpenGL renderer is OpenGL 1.1 (fixed function,
-  display lists); a modern `IPaintTo3D` could take the design of the
-  Direct3D 11 renderer of LogiCAL (vertex buffers, line patterns in the pixel
-  shader, WARP fallback) and get an OpenGL 3.3/WebGL backend.
+- [x] Moved `OpenGL.cs` (52,000 lines of Win32 and OpenGL bindings: `Gl`,
+  `Glu`, `Wgl`, `User`, `Kernel`) and `Gdi.cs` out of the kernel into
+  CADability.Forms (2026-12-13). They are `internal` types of namespace
+  `CADability.Forms` now, not public types of `CADability`: P/Invoke
+  bindings are no CADability API, and only the OpenGL display of
+  CADability.Forms uses them. Applications that called `CADability.Gl` and
+  the others (LogiCAL's own `PaintToOpenGL` and `OpenGLRendererBackend`
+  do) need bindings of their own. `Gdi` lost its unused copies of
+  `GetCharABCWidths`, `GetCharWidth32`, `GetKerningPairs` and their
+  structures, which `GdiFontProvider` declares itself. Removed
+  `OpenGlCustomize` with its `SetProjectionEvent`: the event was never raised,
+  the call in the OpenGL display had been commented out. The kernel file with
+  `IPaintTo3D` is `PaintTo3D.cs` now (was `PaintToOpenGl.cs`), it has no
+  OpenGL left.
+- [ ] Proposed: a modern renderer. The OpenGL renderer of CADability.Forms is
+  OpenGL 1.1 (fixed function, display lists); a modern `IPaintTo3D` could
+  take the design of the Direct3D 11 renderer of LogiCAL (vertex buffers,
+  line patterns in the pixel shader, WARP fallback) and get an OpenGL
+  3.3/WebGL backend.
 - [x] Dropped `System.Drawing.Common` 6.0.0 from the kernel (2026-12-13; it
   is Windows only since .NET 7). `Color`, `Point(F)`, `Rectangle(F)` and
   `Size(F)` stay: they are part of netstandard2.0 and work everywhere (ShapeIt

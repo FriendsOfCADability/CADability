@@ -6,21 +6,20 @@ using System.Text;
 // The classes in this file wrap Win32 and OpenGL entry points and constants one to one; their documentation is
 // the Windows and OpenGL reference, not CADability's. CS1591 (no doc comment) is therefore not reported here.
 #pragma warning disable CS1591
-namespace CADability
+namespace CADability.Forms
 {
 
-    /* Gebrauchsanweisung
-     * Die folgenden Klassen sind fast nur weiterleitungen an Windows API
-     * bzw. an OpenGL. Sie sind entnommen aus verschiedenen Dateien unter
-     * C:\Programme\Tao\source\src\Tao.OpenGl bzw. C:\Programme\Tao\source\src\Tao.Platform.Windows
-     * Wenn etwas fehlt, einfach von dort kopieren
+    /* The following classes almost only forward to the Windows API and to OpenGL. They are taken from the Tao
+     * framework (Tao.OpenGl and Tao.Platform.Windows); copy whatever is missing from there. They are internal to
+     * CADability.Forms: only the OpenGL display of this project uses them (until version 2.0 they were public types
+     * of the kernel).
      */
 
     /// <summary>
     /// P/Invoke declarations of the kernel32 functions and structures CADability uses (memory and system information).
     /// Taken from the Tao framework; the members are documented in the Windows API reference.
     /// </summary>
-    public class Kernel
+    internal class Kernel
     {
         // --- Fields ---
         #region Private Constants
@@ -1745,8 +1744,7 @@ namespace CADability
     /// framework. CADability.Forms paints with them (PaintToOpenGL). The members are documented in the OpenGL
     /// reference; the names are the OpenGL names with the "gl" and "GL_" prefixes kept.
     /// </summary>
-    [CLSCompliant(false)]
-    public static class Gl
+    internal static class Gl
     {
         public const int GL_MATRIX4_ARB = 0x000088c4;
         public const int GL_COMPRESSED_RGBA_S3TC_DXT3_EXT = 0x000083f2;
@@ -51895,7 +51893,7 @@ namespace CADability
     /// The OpenGL utility library (GLU) functions and constants CADability uses, as P/Invoke declarations into
     /// glu32.dll, taken from the Tao framework. Documented in the OpenGL reference.
     /// </summary>
-    public static class Glu
+    internal static class Glu
     {
         private const CallingConvention CALLING_CONVENTION = CallingConvention.Winapi;
         /// <summary>
@@ -51919,7 +51917,7 @@ namespace CADability
         public static extern void gluBeginCurve([In] GLUnurbs nurb);
         [DllImport("glu32.dll", CallingConvention = CALLING_CONVENTION), SuppressUnmanagedCodeSecurity]
         public static extern void gluNurbsCurve([In] GLUnurbs nurb, int knotCount, [In] float[] knots, int stride, [In] float[] control, int order, int type);
-        [DllImport("glu32.dll", CallingConvention = CALLING_CONVENTION), CLSCompliant(false), SuppressUnmanagedCodeSecurity]
+        [DllImport("glu32.dll", CallingConvention = CALLING_CONVENTION), SuppressUnmanagedCodeSecurity]
         public static extern void gluNurbsCurve([In] GLUnurbs nurb, int knotCount, [In] float[] knots, int stride, [In] float[,] control, int order, int type);
         [DllImport("glu32.dll", CallingConvention = CALLING_CONVENTION), SuppressUnmanagedCodeSecurity]
         public static extern void gluEndCurve([In] GLUnurbs nurb);
@@ -51932,7 +51930,7 @@ namespace CADability
     /// <summary>
     /// The user32 functions CADability needs for OpenGL: getting and releasing the device context of a window.
     /// </summary>
-    public static class User
+    internal static class User
     {
         private const CallingConvention CALLING_CONVENTION = CallingConvention.StdCall;
         private const string USER_NATIVE_LIBRARY = "user32.dll";
@@ -51946,7 +51944,7 @@ namespace CADability
     /// The wgl functions and constants of opengl32.dll that connect OpenGL to a Windows device context (rendering
     /// contexts, pixel formats, font outlines), as P/Invoke declarations taken from the Tao framework.
     /// </summary>
-    public static class Wgl
+    internal static class Wgl
     {
         private const CallingConvention CALLING_CONVENTION = CallingConvention.StdCall;
         private const string WGL_NATIVE_LIBRARY = "opengl32.dll";

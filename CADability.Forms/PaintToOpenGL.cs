@@ -863,7 +863,6 @@ namespace CADability.Forms
             Gl.glLineWidth(1.0f);
             CheckError();
 
-            // OpenGlCustomize.InvokeSetProjection(this.renderContext, this, projection, boundingBox);
             // DEBUG: (dieser test diente zum Feststellen, wieviele Listen der OpenGL Treiber zulässt
             // zuerst waren das auf meinem rechner nur ca 9000 (opengl32.dll Version 5.x), nach Installation von
             // ATI Catalyst Controlcenter machen auch 1000000 kein Problem mehr

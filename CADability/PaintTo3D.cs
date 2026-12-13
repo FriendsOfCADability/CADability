@@ -503,42 +503,4 @@ namespace CADability
         bool FlatTextMode { get; set; }
     }
 
-    /// <summary>
-    /// This class defines static events that can be used to customize the OpenGL implementation
-    /// </summary>
-
-    public class OpenGlCustomize
-    {
-        /// <summary>
-        /// Delegate definition of <see cref="SetProjectionEvent"/>.
-        /// 
-        /// </summary>
-        /// <param name="renderContext">The OpenGL render context</param>
-        /// <param name="paintTo3D">The IPaintTo3D interface of the instance beeing involved</param>
-        /// <param name="projection">The projetion that has been set</param>
-        /// <param name="boundingBox">The bounding box for the display</param>
-        public delegate void SetProjectionDelegate(IntPtr renderContext, IPaintTo3D paintTo3D, Projection projection, BoundingBox boundingBox);
-        /// <summary>
-        /// Event that is raised when the projection of the OpenGL view was changed. You can modify the light sources and direction.
-        /// The original code for setting the light model is:
-        /// <code>
-        /// Gl.glLightModeli(Gl.GL_LIGHT_MODEL_TWO_SIDE, Gl.GL_TRUE);
-        /// Gl.glEnable(Gl.GL_LIGHTING);
-        /// Gl.glLightfv(Gl.GL_LIGHT0, Gl.GL_POSITION, new float[] { (float)v.x, (float)v.y, (float)v.z, 0.0f });
-        /// Gl.glLightfv(Gl.GL_LIGHT0, Gl.GL_AMBIENT, new float[] { 0.2f, 0.2f, 0.2f, 1.0f });
-        /// Gl.glLightfv(Gl.GL_LIGHT0, Gl.GL_DIFFUSE, new float[] { 1.0f, 1.0f, 1.0f, 1.0f });
-        /// Gl.glLightfv(Gl.GL_LIGHT0, Gl.GL_SPECULAR, new float[] { 1.0f, 1.0f, 1.0f, 1.0f });
-        /// Gl.glEnable(Gl.GL_LIGHT0);
-        /// </code>
-        /// </summary>
-        public static event SetProjectionDelegate SetProjectionEvent;
-        internal static void InvokeSetProjection(IntPtr renderContext, IPaintTo3D paintTo3D, Projection projection, BoundingBox boundingBox)
-        {
-            if (SetProjectionEvent != null)
-            {
-                SetProjectionEvent(renderContext, paintTo3D, projection, boundingBox);
-            }
-        }
-    }
-
 }

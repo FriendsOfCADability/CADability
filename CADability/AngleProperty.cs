@@ -141,8 +141,7 @@ namespace CADability.UserInterface
         /// <param name="PropertyName">Name of a (public or non-public) instance property of type <see cref="Angle"/> on <paramref name="ObjectWithAngle"/></param>
         /// <param name="resourceId">Resource id of the label text and the tooltip</param>
         /// <param name="frame">The frame whose formatting settings are used for the display</param>
-        /// <param name="autoModifyWithMouse">Not evaluated by this constructor; kept for compatibility with older code</param>
-        public AngleProperty(object ObjectWithAngle, string PropertyName, string resourceId, IFrame frame, bool autoModifyWithMouse = true)
+        public AngleProperty(object ObjectWithAngle, string PropertyName, string resourceId, IFrame frame)
             : base(ObjectWithAngle, PropertyName, resourceId, "MenuId.Angle")
         {
             InitFormat(frame);

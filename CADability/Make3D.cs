@@ -3435,42 +3435,6 @@ namespace CADability.GeoObject
             return null;
         }
         /// <summary>
-        /// Not functional: reads the header of the STL file and then throws <see cref="NotImplementedException"/>. Use the
-        /// class <see cref="CADability.ImportSTL"/> to import STL files.
-        /// </summary>
-        /// <param name="fileName">the file to read</param>
-        /// <returns>nothing, throws</returns>
-        /// <exception cref="NotImplementedException">always</exception>
-        static public Solid[] ImportSTL(string fileName)
-        {
-            using (BinaryReader reader = new BinaryReader(File.Open(fileName, FileMode.Open, FileAccess.Read, FileShare.Read)))
-            {
-                byte[] head = reader.ReadBytes(5);
-                if (head[0] == (byte)('s')
-                    && head[1] == (byte)('o')
-                    && head[2] == (byte)('l')
-                    && head[3] == (byte)('i')
-                    && head[4] == (byte)('d'))
-                {
-                    // is ASCII
-                }
-                else
-                {
-                    reader.ReadBytes(75);
-                    int numTriangles = reader.ReadInt32();
-                    for (int i = 0; i < numTriangles; i++)
-                    {
-                        GeoVector normal = new GeoVector(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
-                        GeoPoint p1 = new GeoPoint(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
-                        GeoPoint p2 = new GeoPoint(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
-                        GeoPoint p3 = new GeoPoint(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
-                        short attribute = reader.ReadInt16();
-                    }
-                }
-            }
-            throw new NotImplementedException();
-        }
-        /// <summary>
         /// Was meant to return the type of a file readable by the external DTK import library, which is not part of this
         /// distribution. Always returns the string "error: dtk is not installed".
         /// </summary>
@@ -3479,92 +3443,6 @@ namespace CADability.GeoObject
         static public string GetDtkFileType(string filename)
         {
             return "error: dtk is not installed";
-        }
-
-#if DEBUG
-#endif
-        private static double MinDist(Edge[] edge, GeoPoint[] vert)
-        {
-            double res = double.MaxValue;
-            for (int i = 0; i < edge.Length; i++)
-            {
-                for (int j = 0; j < vert.Length; j++)
-                {
-                    if (edge[i].Curve3D != null)
-                    {
-                        double d = edge[i].Curve3D.StartPoint | vert[j];
-                        if (d < res) res = d;
-                    }
-                }
-            }
-            return res;
-        }
-        private static bool STLGetNextTriangle(TextReader tr, out GeoPoint p1, out GeoPoint p2, out GeoPoint p3)
-        {
-            string line;
-            p1 = p2 = p3 = GeoPoint.Origin; // für den compiler
-            while ((line = tr.ReadLine()) != null)
-            {
-                string[] splitted = line.Split(new char[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
-                if (splitted.Length > 0)
-                {
-                    if (splitted[0].ToLower() == "facet")
-                    {
-                        break;
-                    }
-                    if (splitted[0].ToLower() == "endsolid")
-                    {
-                        return false; // nächstes solid
-                    }
-                }
-            }
-            if (line == null) return false; // zu ende
-            int vertexnum = 0;
-            while ((line = tr.ReadLine()) != null)
-            {
-                string[] splitted = line.Split(new char[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
-                if (splitted.Length > 3)
-                {
-                    if (splitted[0].ToLower() == "vertex")
-                    {
-                        switch (vertexnum)
-                        {
-                            case 0:
-                                p1 = new GeoPoint(double.Parse(splitted[1], System.Globalization.NumberFormatInfo.InvariantInfo), double.Parse(splitted[2], System.Globalization.NumberFormatInfo.InvariantInfo), double.Parse(splitted[3], System.Globalization.NumberFormatInfo.InvariantInfo));
-                                break;
-                            case 1:
-                                p2 = new GeoPoint(double.Parse(splitted[1], System.Globalization.NumberFormatInfo.InvariantInfo), double.Parse(splitted[2], System.Globalization.NumberFormatInfo.InvariantInfo), double.Parse(splitted[3], System.Globalization.NumberFormatInfo.InvariantInfo));
-                                break;
-                            case 2:
-                                p3 = new GeoPoint(double.Parse(splitted[1], System.Globalization.NumberFormatInfo.InvariantInfo), double.Parse(splitted[2], System.Globalization.NumberFormatInfo.InvariantInfo), double.Parse(splitted[3], System.Globalization.NumberFormatInfo.InvariantInfo));
-                                break;
-                        }
-                        ++vertexnum;
-                        if (vertexnum == 3) return true;
-                    }
-                }
-            }
-            return false;
-        }
-        private static string STLGetNextSolid(TextReader tr)
-        {
-            string line;
-            while ((line = tr.ReadLine()) != null)
-            {
-                string[] splitted = line.Split(new char[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
-                if (splitted.Length > 1)
-                {
-                    if (splitted[0].ToLower() == "solid")
-                    {
-                        return splitted[1];
-                    }
-                }
-                if (splitted.Length == 1)
-                {
-                    return "noname";
-                }
-            }
-            return null;
         }
         //static public Solid[] SplitSolid(Solid s, Plane pln)
         //{

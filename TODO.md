@@ -754,6 +754,11 @@ marked "proposed" are candidates found on the way and still need a decision.
   unused private method of `BRepOperation`.
   `InterpolatedDualSurfaceCurve.ProjectedCurve` is internal now instead of
   obsolete: it is the format in which files stay readable by 1.9.2.
+- [x] Removed `Make3D.ImportSTL(string)`, which read the header of the file
+  and threw (use the class `ImportSTL`), with its private helpers, and the
+  parameter `autoModifyWithMouse` of the constructors of `AngleProperty`,
+  `DoubleProperty`, `GeoPointProperty`, `GeoVectorProperty` and
+  `LengthProperty`, which was not evaluated.
 - [ ] Proposed: remove `BRepOperation` (`BRepIntersection.cs`, about 12,000
   lines) and `CADABILITY_BOOLEAN_ENGINE`, after `Solid.SplitByPlane` has moved
   to `BooleanOperation` (see the boolean engine entries above).

@@ -32,11 +32,11 @@ namespace CADability.UserInterface
             this.projection = projection;
             this.frame = frame;
             subEntries = new IShowProperty[3];
-            planeOrigin = new GeoPointProperty(this, "PlanePoint", "DrawingPlane.Location", frame, true);
+            planeOrigin = new GeoPointProperty(this, "PlanePoint", "DrawingPlane.Location", frame);
             planeOrigin.ForceAbsolute = true; // Immer absolut darstellen, egal was der Anwender in den Formatierungen gewählt hat
             planeOrigin.ModifiedByActionEvent += new CADability.UserInterface.GeoPointProperty.ModifiedByActionDelegate(OnOriginModifiedByAction);
-            planeDirectionX = new GeoVectorProperty(this, "PlaneDirectionX", "DrawingPlane.DirectionX", frame, false);
-            planeDirectionY = new GeoVectorProperty(this, "PlaneDirectionY", "DrawingPlane.DirectionY", frame, false);
+            planeDirectionX = new GeoVectorProperty(this, "PlaneDirectionX", "DrawingPlane.DirectionX", frame);
+            planeDirectionY = new GeoVectorProperty(this, "PlaneDirectionY", "DrawingPlane.DirectionY", frame);
             planeDirectionX.IsAngle = false;
             planeDirectionY.IsAngle = false;
             planeDirectionX.ModifiedByActionEvent += new CADability.UserInterface.GeoVectorProperty.ModifiedByActionDelegate(OnDirectionModifiedByAction);

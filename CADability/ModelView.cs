@@ -2026,7 +2026,7 @@ namespace CADability
                     projectionDirection.FilterCommandEvent += FilterProjectionDirectionCommand;
                     projectionDirection.ContextMenuId = "MenuId.Projection.Direction";
                     se.Add(projectionDirection);
-                    projectionDistance = new LengthProperty(this, "Distance", "ModelView.Projection.Distance", Frame, false);
+                    projectionDistance = new LengthProperty(this, "Distance", "ModelView.Projection.Distance", Frame);
                     se.Add(projectionDistance);
                     se.Add(new DrawingPlaneProperty(Projection, Frame));
                     BooleanProperty lineWidthMode = new BooleanProperty("ModelView.LineWidthMode", "ModelView.LineWidthMode.Values");

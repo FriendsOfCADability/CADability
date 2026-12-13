@@ -102,9 +102,9 @@ namespace CADability.GeoObject
             text = t;
             resourceIdInternal = "Text";
 
-            locationProperty = new GeoPointProperty(text, "Location", "Text.Location", frame, true);
+            locationProperty = new GeoPointProperty(text, "Location", "Text.Location", frame);
 
-            glyphDirectionProperty = new GeoVectorProperty(text, "GlyphDirectionKeepSize", "Text.GlyphDirection", frame, true);
+            glyphDirectionProperty = new GeoVectorProperty(text, "GlyphDirectionKeepSize", "Text.GlyphDirection", frame);
             glyphDirHotspot = new GeoVectorHotSpot(glyphDirectionProperty);
             GeoVector vg = text.GlyphDirection;
             GeoPoint gp = text.Location;
@@ -117,17 +117,17 @@ namespace CADability.GeoObject
             vl.Length = text.Length;
             lineDirHotspot.Position = new GeoPoint(gp, vl.x, vl.y, vl.z);
 
-            sizeProp = new LengthProperty(text, "TextSize", "Text.TextSize", frame, true);
+            sizeProp = new LengthProperty(text, "TextSize", "Text.TextSize", frame);
             sizeHotspot = new LengthHotSpot(sizeProp);
             vl.Length = text.Length / 2.0;
             sizeHotspot.Position = new GeoPoint(gp, vg.x + vl.x, vg.y + vl.y, vg.z + vl.z);
 
-            glyphAngleProp = new AngleProperty(text, "GlyphAngle", "Text.GlyphAngle", frame, true);
+            glyphAngleProp = new AngleProperty(text, "GlyphAngle", "Text.GlyphAngle", frame);
             glyphAngleProp.PreferNegativeValues = true;
             stringProperty = new StringProperty(text.TextString, "Text.TextString");
             stringProperty.OnGetValue = () => text.TextString;
             stringProperty.OnSetValue = (string val) => text.TextString = val;
-            columnWidthProperty = new LengthProperty(text, "ColumnWidth", "Text.ColumnWidth", frame, false);
+            columnWidthProperty = new LengthProperty(text, "ColumnWidth", "Text.ColumnWidth", frame);
         }
 
         internal string[] GetChoicesFromResource(string resId)

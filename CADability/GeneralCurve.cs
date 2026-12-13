@@ -51,9 +51,9 @@ namespace CADability.GeoObject
             {
                 if (subEntries == null)
                 {
-                    GeoPointProperty startPointProperty = new GeoPointProperty(this, "StartPoint", "GeneralCurve.StartPoint", Frame, false);
+                    GeoPointProperty startPointProperty = new GeoPointProperty(this, "StartPoint", "GeneralCurve.StartPoint", Frame);
                     startPointProperty.ReadOnly = true;
-                    GeoPointProperty endPointProperty = new GeoPointProperty(this, "EndPoint", "GeneralCurve.EndPoint", Frame, false);
+                    GeoPointProperty endPointProperty = new GeoPointProperty(this, "EndPoint", "GeneralCurve.EndPoint", Frame);
                     endPointProperty.ReadOnly = true;
 
                     IPropertyEntry[] mainProps = {

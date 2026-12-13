@@ -296,7 +296,7 @@ namespace CADability.Attribute
                 subItems[2] = mp;
                 IntegerProperty on = new IntegerProperty(this, "Number", "HatchStyleLines.OffsetNumber");
                 subItems[3] = on;
-                AngleProperty of = new AngleProperty(this, "AOffset", "HatchStyleLines.Offset", base.propertyPage.GetFrame(), false);
+                AngleProperty of = new AngleProperty(this, "AOffset", "HatchStyleLines.Offset", base.propertyPage.GetFrame());
                 subItems[4] = of;
                 BooleanProperty al = new BooleanProperty(this, "Alternate", "HatchStyleLines.Alternate");
                 subItems[5] = al;

@@ -1786,7 +1786,8 @@ namespace CADability
             }
         }
         /// <summary>
-        /// Whether <paramref name="ip"/> is an end of the edge, which Face.AddCurveEndsOnSurface added because it lies within the
+        /// Whether the intersection point <paramref name="ips"/>[<paramref name="index"/>] (at the position <paramref name="us"/>[<paramref name="index"/>]
+        /// on <paramref name="edge"/>) is an end of the edge, which Face.AddCurveEndsOnSurface added because it lies within the
         /// precision of the surface of <paramref name="face"/>, but which is no contact with the face: it is not practically on the
         /// surface (closer than 1e-3 of the precision), and its vertex does not belong to a face with the same surface as
         /// <paramref name="face"/>. E.g. the pole of a sphere 1e-6 above the bottom of a box it lies in: taken as a contact, the sphere

@@ -2702,9 +2702,15 @@ namespace CADability
             {
                 ICurve2D[] loop2d = onThisFace.Get2DCurves(loop);
                 double a = Border.SignedArea(loop2d);
-                // ignoring loos with no area. Maybe we ned a better test here
-                // there was a case with a line going forward and two lines exactely comming back
-                if (Math.Abs(a) > 1e-12) AddUnique(a, (loop, loop2d));
+                // ignoring loops with no area. Maybe we need a better test here
+                // there was a case with a line going forward and two lines exactly coming back.
+                // The limit is relative to the size of the loop when it is small in the parameter space: the uv system of a face of
+                // Make3D.MakeBox is scaled by the edge lengths, so the pocket of a tool of 0.0001 in the top face of a box of 10000
+                // has an area of 1e-16 in it and would be taken for a loop without area
+                BoundingRect ext = BoundingRect.EmptyBoundingRect;
+                for (int i = 0; i < loop2d.Length; i++) ext.MinMax(loop2d[i].GetExtent());
+                double size = ext.IsEmpty() ? 0.0 : ext.Size;
+                if (Math.Abs(a) > 1e-12 * Math.Min(1.0, size * size)) AddUnique(a, (loop, loop2d));
             }
         }
 

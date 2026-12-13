@@ -235,17 +235,17 @@ namespace CADability.GeoObject
                 Plane pln;
                 if (pos > 0.5) pln = new Plane(cp.Point, -spine1.DirectionAt(pos));
                 else pln = new Plane(cp.Point, spine1.DirectionAt(pos));
-                Shell[] parts = BooleanOperation.SplitByPlane(box.Shell, pln).upperPart;
+                Shell[] parts = BooleanOperation.UpperPartOfSplitByPlane(box.Shell, pln);
                 if (parts.Length != 1) return null;
                 pos = spine2.PositionOf(cp.Point);
                 if (pos > 0.5) pln = new Plane(cp.Point, -spine2.DirectionAt(pos));
                 else pln = new Plane(cp.Point, spine2.DirectionAt(pos));
-                parts = BooleanOperation.SplitByPlane(parts[0], pln).upperPart;
+                parts = BooleanOperation.UpperPartOfSplitByPlane(parts[0], pln);
                 if (parts.Length != 1) return null;
                 pos = spine3.PositionOf(cp.Point);
                 if (pos > 0.5) pln = new Plane(cp.Point, -spine3.DirectionAt(pos));
                 else pln = new Plane(cp.Point, spine3.DirectionAt(pos));
-                parts = BooleanOperation.SplitByPlane(parts[0], pln).upperPart;
+                parts = BooleanOperation.UpperPartOfSplitByPlane(parts[0], pln);
                 if (parts.Length != 1) return null;
                 Solid[] boxMinusSphere = BooleanOperation.Subtract(Solid.MakeSolid(parts[0]), sphere);
                 if (boxMinusSphere.Length != 1) return null;
@@ -255,7 +255,7 @@ namespace CADability.GeoObject
                     if (Math.Abs((vertex.Position | cp.Point) - radius) < Precision.eps && vertex.Edges.Any(e => e.Curve3D is Line))
                     {
                         pln = new Plane(vertex.Position, vertex.Position - cp.Point);
-                        Shell[] tmp = BooleanOperation.SplitByPlane(part, pln).upperPart;
+                        Shell[] tmp = BooleanOperation.UpperPartOfSplitByPlane(part, pln);
                         if (tmp.Length != 1) return null;
                         part = tmp[0];
                     }

@@ -2963,11 +2963,48 @@ namespace CADability.GeoObject
         public abstract GeoVector VDirection(GeoPoint2D uv);
         /// <inheritdoc/>
         public abstract GeoPoint PointAt(GeoPoint2D uv);
+        /// <summary>
+        /// The curves along the natural bounds which the fallback of <see cref="PositionOf"/> projects the point onto, made once
+        /// for the hull they were made with. That fallback runs whenever the hull does not find a point: on some NURBS surfaces
+        /// (cup.step of the FreeCAD library) for most of the points of a projected curve, and making the four curves and their
+        /// tetrahedron hulls for every point took most of the time of the import. Every change of the geometry or of the
+        /// domain drops the hull, so a cache which belongs to another hull than the current one is outdated.
+        /// </summary>
+        private sealed class NaturalBoundsCurves
+        {
+            internal ParallelepipedHull hull;
+            internal double umin, umax, vmin, vmax;
+            internal ICurve atUmin, atUmax, atVmin, atVmax;
+        }
+        private NaturalBoundsCurves naturalBoundsCurves;
+        private NaturalBoundsCurves NaturalBoundsCurvesFor(ParallelepipedHull hull, double umin, double umax, double vmin, double vmax)
+        {
+            NaturalBoundsCurves nbc = naturalBoundsCurves;
+            if (nbc == null || nbc.hull != hull || nbc.umin != umin || nbc.umax != umax || nbc.vmin != vmin || nbc.vmax != vmax)
+            {
+                nbc = new NaturalBoundsCurves() { hull = hull, umin = umin, umax = umax, vmin = vmin, vmax = vmax };
+                naturalBoundsCurves = nbc;
+            }
+            return nbc;
+        }
+        /// <summary>
+        /// PositionOf of <paramref name="p"/> on the curve in <paramref name="curve"/>, which is made by <paramref name="make"/>
+        /// on first use. The lock keeps the lazily built data of the curve consistent when two threads use the same surface.
+        /// </summary>
+        private static double PositionOnBoundsCurve(NaturalBoundsCurves nbc, ref ICurve curve, Func<ICurve> make, GeoPoint p)
+        {
+            lock (nbc)
+            {
+                if (curve == null) curve = make();
+                return curve.PositionOf(p);
+            }
+        }
         /// <inheritdoc/>
         public virtual GeoPoint2D PositionOf(GeoPoint p)
         {
             GeoPoint2D res;
-            if (ParallelepipedHull.PositionOf(p, out res))
+            ParallelepipedHull hull = ParallelepipedHull;
+            if (hull.PositionOf(p, out res))
             {
                 if (!domain.IsEmpty()) SurfaceHelper.AdjustPeriodic(this, domain, ref res); // must be adjusted to domain
                 return res;
@@ -3005,12 +3042,13 @@ namespace CADability.GeoObject
                 }
                 if (umin != double.MinValue && vmin != double.MinValue) // das sollte als Gültigkeitsabfrage genügen
                 {
+                    NaturalBoundsCurves nbc = NaturalBoundsCurvesFor(hull, umin, umax, vmin, vmax);
                     double u, v, d;
                     GeoPoint2D p2d;
                     GeoPoint p0;
                     if (us.Length == 0 || Math.Abs(us[0] - umin) > 1e-6) // not a pole
                     {
-                        v = FixedU(umin, vmin, vmax).PositionOf(p);
+                        v = PositionOnBoundsCurve(nbc, ref nbc.atUmin, () => FixedU(umin, vmin, vmax), p);
                         v = vmin + v * (vmax - vmin);
                         p2d = new GeoPoint2D(umin, v);
                         p0 = (this as ISurface).PointAt(p2d);
@@ -3023,7 +3061,7 @@ namespace CADability.GeoObject
                     }
                     if (us.Length == 0 || Math.Abs(us[us.Length - 1] - umax) > 1e-6) // not a pole
                     {
-                        v = FixedU(umax, vmin, vmax).PositionOf(p);
+                        v = PositionOnBoundsCurve(nbc, ref nbc.atUmax, () => FixedU(umax, vmin, vmax), p);
                         v = vmin + v * (vmax - vmin);
                         p2d = new GeoPoint2D(umax, v);
                         p0 = (this as ISurface).PointAt(p2d);
@@ -3036,7 +3074,7 @@ namespace CADability.GeoObject
                     }
                     if (vs.Length == 0 || Math.Abs(vs[0] - vmin) > 1e-6) // not a pole
                     {
-                        u = FixedV(vmin, umin, umax).PositionOf(p);
+                        u = PositionOnBoundsCurve(nbc, ref nbc.atVmin, () => FixedV(vmin, umin, umax), p);
                         u = umin + u * (umax - umin);
                         p2d = new GeoPoint2D(u, vmin);
                         p0 = (this as ISurface).PointAt(p2d);
@@ -3049,7 +3087,7 @@ namespace CADability.GeoObject
                     }
                     if (vs.Length == 0 || Math.Abs(vs[vs.Length - 1] - vmax) > 1e-6) // not a pole
                     {
-                        u = FixedV(vmax, umin, umax).PositionOf(p);
+                        u = PositionOnBoundsCurve(nbc, ref nbc.atVmax, () => FixedV(vmax, umin, umax), p);
                         u = umin + u * (umax - umin);
                         p2d = new GeoPoint2D(u, vmax);
                         p0 = (this as ISurface).PointAt(p2d);

@@ -515,11 +515,22 @@ namespace CADability.GeoObject
             // beamDirection: the direction where the fillet is pointing to
             GeoVector beamDirection = EndFaceNormal(endFace, vtx);
             bool extended = endFace.UserData.Contains("CADability.BlendTool.Extended"); // the tool already reaches beyond the vertex
-            Shell? extension = extended ? null : (Make3D.Extrude(endFace.Clone(), 3 * length * beamDirection, null) as Solid)?.Shells[0];
+            Shell? extension = null; // made on first use, see below
+            bool extensionMade = extended;
             bool useExtension = false;
             // extension of the tool, maybe we need part of it
             foreach (ISurface surface in trimBy)
             {   // with this surface we try to trim the tool or the extension
+                // The plane of the planar end face of the tool, the usual case of a straight edge ending at a perpendicular
+                // face (e.g. of a box): it neither cuts the tool, which lies on one side of it, nor the extension, which
+                // is the end face extruded to the other side. Splitting by it gives a single part each time and changes
+                // nothing, so the four boolean operations are not made.
+                if (IsPlaneOfEndFace(surface, endFace, vtx)) continue;
+                if (!extensionMade)
+                {
+                    extension = (Make3D.Extrude(endFace.Clone(), 3 * length * beamDirection, null) as Solid)?.Shells[0];
+                    extensionMade = true;
+                }
                 GeoPoint2D ip1 = surface.PositionOf(vtx.Position); // vtx is on surface
                 if (surface.GetNormal(ip1) * beamDirection < 0) surface.ReverseOrientation(); // below is good, above is bad
                 GeoPoint2D ip2 = surface.GetLineIntersection(freeEdge.Curve3D.StartPoint, beamDirection).MinByWithDefault(GeoPoint2D.Invalid, uv => surface.PointAt(uv) | vtx.Position);
@@ -549,6 +560,17 @@ namespace CADability.GeoObject
             if (extended) AnnotateTool(tool, toolEdges); // the trimmed tool is a new shell, its edges have no hints yet
             if (useExtension && extension != null) return [tool, extension];
             else return [tool];
+        }
+
+        /// <summary>
+        /// Whether <paramref name="surface"/> is the plane of <paramref name="endFace"/>, the planar end face of a tool at
+        /// <paramref name="vtx"/> (in either orientation).
+        /// </summary>
+        private static bool IsPlaneOfEndFace(ISurface surface, Face endFace, Vertex vtx)
+        {
+            return surface is PlaneSurface plane && endFace.Surface is PlaneSurface endPlane
+                && Precision.SameDirection(plane.Normal, endPlane.Normal, false)
+                && Math.Abs(endPlane.GetDistance(vtx.Position)) < Precision.eps;
         }
 
         /// <summary>

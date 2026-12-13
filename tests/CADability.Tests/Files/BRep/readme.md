@@ -10,22 +10,13 @@ summarizing the result are in [`tests/CADability.Tests/BRep`](../../BRep) (`BRep
 application, where `MainForm.AutoDebug` uses the same code. The measuring itself is the kernel's `ShellMetrics`.
 
 The cases and baselines come from ShapeIt and were converted to the file format of CADability 1.9.2. ShapeIt
-ran the boolean operations with its `BooleanOperation`; in CADability `Solid.Subtract`/`Intersect`/`Unite` use
-`BRepOperation` instead, while `BooleanOperation` is used by fillets, chamfers, PushPull, MakeHollow, the offset
-and the split. So every case runs twice where it can:
+ran the boolean operations with its `BooleanOperation`, the engine CADability uses for all of them since version
+2.0 (`Solid.Subtract`/`Intersect`/`Unite`, fillets, chamfers, PushPull, MakeHollow, the offset and the split).
+`CaseMatchesBaseline` runs each case and compares the whole baseline. (Until version 2.0 the plain boolean cases
+also ran with the older engine `BRepOperation`, with the markers `MasterStatus`, `MasterComment` and
+`MasterUnstable` in cases.json.)
 
-- `CaseMatchesBaseline` runs the operation as ShapeIt did (boolean steps with `BooleanOperation`) and compares
-  the whole baseline.
-- `MasterEngineMatchesBaselineVolume` runs the plain boolean cases (Union, Difference, Intersection, UniteAll)
-  once more with `BRepOperation`. It asserts the status, the number of parts and, per part, consistency,
-  closedness and the volume; face, edge and vertex counts, area and the surface histogram are only reported,
-  since the two engines split and merge faces differently. `"MasterStatus": "KnownFail"` with a
-  `"MasterComment"` marks a case `BRepOperation` does not reproduce; it is reported as skipped (inconclusive)
-  with its difference and fails as soon as it matches. `"MasterUnstable": true` marks a case whose result with `BRepOperation`
-  depends on the state of the process (it passes alone and fails inside the full suite); it is always reported
-  as skipped, with what came out.
-
-Cases marked `"Slow": true` run in `SlowCaseMatchesBaseline`/`SlowMasterEngineMatchesBaselineVolume`, which have
+Cases marked `"Slow": true` run in `SlowCaseMatchesBaseline`, which has
 the test category `Slow`: `--filter TestCategory!=Slow` leaves them out of a quick run.
 
 ## Convention inside the project file

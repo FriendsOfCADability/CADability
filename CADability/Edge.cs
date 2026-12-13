@@ -200,7 +200,6 @@ namespace CADability
         private bool forwardOnSecondaryFace;
         private IGeoObject owner; // es gibt nur einen Besitzer, wenn sie zu zwei Faces gehört, dann ist es mindestens ein Shell
         private Edge isPartOf;
-        internal BRepOperation.EdgeInfo edgeInfo; // only used for BRepOperation
         private double startAtOriginal, endAtOriginal; // start und endparameter auf dem originaledge (wenn isPartOf true ist)
         internal static int hashCodeCounter = 0; // jedes Face bekommt eine Nummer, damit ist es für den HasCode Algorithmus einfach
         private int hashCode;
@@ -3490,16 +3489,6 @@ namespace CADability
             v2.RemoveEdge(this);
         }
 
-        internal void SurfaceChanged(ISurface oldSurface, ISurface newSurface)
-        {
-            // oder eine ICurve Methode machen, die das implementiert
-            if (curve3d is InterpolatedDualSurfaceCurve)
-            {
-                (curve3d as InterpolatedDualSurfaceCurve).ReplaceSurface(oldSurface, newSurface);
-                if (curveOnPrimaryFace is ProjectedCurve pcp && pcp.IsCurveOfIntersection) pcp.ReplaceSurface(oldSurface, newSurface);
-                if (curveOnSecondaryFace is ProjectedCurve pcs && pcs.IsCurveOfIntersection) pcs.ReplaceSurface(oldSurface, newSurface);
-            }
-        }
 
         internal void CheckConsistency()
         {
@@ -3569,42 +3558,6 @@ namespace CADability
                 edge1.v1.AddEdge(edge1);
                 edge2.v2.AddEdge(edge2);
             }
-        }
-        /// <summary>
-        /// Find a loop (closed list of connected edges) starting with this edges and using edges from the provided (available) set.
-        /// </summary>
-        /// <param name="available"></param>
-        /// <param name="onThisFace"></param>
-        /// <returns></returns>
-        internal List<Edge> FindLoop(HashSet<Edge> available, Face onThisFace)
-        {
-            List<Edge> res = new List<Edge>();
-            res.Add(this);
-            Vertex startVertex = StartVertex(onThisFace);
-            Vertex endVertex = EndVertex(onThisFace);
-            while (startVertex != endVertex)
-            {
-                Edge goOnWith = null;
-                foreach (Edge edg in endVertex.AllEdges)
-                {
-                    if (available.Contains(edg) && edg.StartVertex(onThisFace) == endVertex)
-                    {
-                        goOnWith = edg;
-                        break;
-                    }
-                }
-                if (goOnWith != null)
-                {
-                    endVertex = goOnWith.EndVertex(onThisFace);
-                    res.Add(goOnWith);
-                    if (res.Count > available.Count) break;// there is a inner loop in "available"
-                }
-                else
-                {
-                    break; // loop not closed
-                }
-            }
-            return res;
         }
 
         int IExportStep.Export(ExportStep export, bool topLevel)

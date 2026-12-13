@@ -5,7 +5,7 @@ namespace CADability.Actions
     /// <summary>
     /// Interactive splitting of a solid by a plane: the user defines the plane (initially the drawing plane) with a
     /// <see cref="ConstructAction.PlaneInput"/>, which is shown as a feedback rectangle, and when the action is finished the solid is
-    /// replaced in the model by the solids on both sides of the plane (see <see cref="BRepOperation.SplitByPlane"/>). Created with the
+    /// replaced in the model by the solids on both sides of the plane (see <see cref="BooleanOperation.SplitByPlane(Shell, Plane)"/>). Created with the
     /// solid to split and started by its context menu command "MenuId.SplitByPlane"; its id is "Constr.SplitSolidByPlane".
     /// </summary>
     public class SplitSolidByPlane : ConstructAction

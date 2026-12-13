@@ -1091,8 +1091,7 @@ namespace CADability
                 return basePoints[0].p3d;
             }
             set
-            {   // es darf hier nur um minimale Änderungen gehen, nicht um trimmen
-                // wird nur von BRepOperation verwendet
+            {   // only for minimal corrections, not for trimming
                 SurfacePoint sp = new SurfacePoint(value, surface1.PositionOf(value), surface2.PositionOf(value));
                 AdjustPeriodic(ref sp, 0);
                 basePoints[0] = sp;
@@ -1539,20 +1538,6 @@ namespace CADability
             expected = low.p3d + d * (high.p3d - low.p3d);
             reach = (low.p3d | high.p3d) + 100 * Precision.eps;
             return true;
-        }
-        /// <summary>
-        /// Debug check that the uv values of the base points lie on both surfaces at their 3d points (used by the debug code
-        /// of <see cref="BRepOperation"/>).
-        /// </summary>
-        [System.Diagnostics.Conditional("DEBUG")]
-        internal void CheckSurfaceParameters()
-        {
-            for (int i = 0; i < basePoints.Length; i++)
-            {
-                double d1 = surface1.PointAt(basePoints[i].psurface1) | basePoints[i].p3d;
-                double d2 = surface2.PointAt(basePoints[i].psurface2) | basePoints[i].p3d;
-                System.Diagnostics.Debug.Assert(d1 < Precision.eps * 100 && d2 < Precision.eps * 100, "InterpolatedDualSurfaceCurve: base point not on its surfaces");
-            }
         }
         /// <summary>
         /// The point of the curve at <paramref name="position"/> as a smooth function of the position, for an integral along

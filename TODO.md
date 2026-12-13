@@ -583,8 +583,8 @@ two new limitations are a sphere touching the bottom of a box from inside within
   `BooleanOperation` by default (`Solid.UseBooleanOperation`). Measured at a0015a03 with both engines: test suite
   1544 passed with each; boolean sweep 722 OK / 26 LIMITATION against 713 / 35 with `BRepOperation`, 9 cases fixed,
   none broken, about 17 % longer run. `SplitByPlane` still uses `BRepOperation`.
-- [ ] `CADABILITY_BOOLEAN_ENGINE=BRepOperation` brings the old engine back for one release as a fallback; remove
-  `BRepOperation` (`BRepIntersection.cs`, about 12,000 lines) after that, together with `SplitByPlane` moved over.
+- [x] `CADABILITY_BOOLEAN_ENGINE=BRepOperation` brought the old engine back for one release (1.10) as a fallback;
+  version 2.0 removed it together with `BRepOperation`, see the 2.0 section.
 - [x] The 26 LIMITATION cases of the sweep with `BooleanOperation` (branch `claude/sweep-limitations`): 4 fixed, none
   broken, 726 OK / 22 LIMITATION. None of the 26 was a wrong computation, all were results that are not one manifold
   solid, in three groups:
@@ -781,9 +781,32 @@ marked "proposed" are candidates found on the way and still need a decision.
 - [x] Removed `Make3D.GetDtkFileType`, which always returned "error: dtk is
   not installed", the last remainder of an import through the external DTK
   library (presumably Datakit), which was never part of CADability.
-- [ ] Proposed: remove `BRepOperation` (`BRepIntersection.cs`, about 12,000
-  lines) and `CADABILITY_BOOLEAN_ENGINE`, after `Solid.SplitByPlane` has moved
-  to `BooleanOperation` (see the boolean engine entries above).
+- [x] Removed `BRepOperation` (2026-12-13): `BRepIntersection.cs` (about
+  11,900 lines, with the public classes `BRepOperation`, `BRepItem`,
+  `CollisionDetection` and `BRepTester`, all unused or only used by
+  `BRepOperation`), `Graph.cs`, the environment variable
+  `CADABILITY_BOOLEAN_ENGINE` and the internal methods only the old engine
+  called (`Shell.DisconnectSingularEdges`/`SplitSingularFaces`,
+  `Face.SplitSeam`/`SplitUv`/`SeperateEdge`/`FindEdgeChain`/
+  `HitTestWithoutEdges`/`CloneWithVertices`, `Edge.FindLoop`/
+  `SurfaceChanged`, `Surfaces.IntersectInnerLoops`,
+  `Border.OutlineContainsPoint`, `InterpolatedDualSurfaceCurve.
+  CheckSurfaceParameters`). `Solid.SplitByPlane` uses
+  `BooleanOperation.SplitByPlane` now; measured before the switch on a box
+  and a cylinder with horizontal, reversed and oblique planes: the same parts
+  in the same order with the same volumes. Fixed on the way:
+  `BooleanOperation.SplitByPlane` with a plane that does not cut the shell
+  returned no part at all, so the interactive split (`SplitSolidByPlane`)
+  removed the solid from the model; it returns the whole shell as the part of
+  its side now, and `Solid.SplitByPlane` a single copy as documented (the old
+  engine threw a NullReferenceException for a plane touching a face). The
+  regression suite lost `MasterEngineMatchesBaselineVolume` and the
+  `MasterStatus`/`MasterComment`/`MasterUnstable` markers of cases.json, the
+  boolean sweep its `LIMITATION` for the old engine's untouched difference.
+  Public methods that only the old engine called stay as API:
+  `Edge.CloneReplaceFace`, `Face.GetInnerIntersection`,
+  `Face.SplitSingularFace`, `BoundingBox.IsOnBounds`,
+  `GaussNewtonMinimizer.ThreeCurveIntersection`.
 - [x] Moved `OpenGL.cs` (52,000 lines of Win32 and OpenGL bindings: `Gl`,
   `Glu`, `Wgl`, `User`, `Kernel`) and `Gdi.cs` out of the kernel into
   CADability.Forms (2026-12-13). They are `internal` types of namespace

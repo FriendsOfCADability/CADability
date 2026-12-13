@@ -777,14 +777,6 @@ namespace CADability.GeoObject
             }
         }
         /// <summary>
-        /// Which engine the boolean operations of <see cref="Solid"/> use: true (the default) ShapeIt's
-        /// <see cref="BooleanOperation"/>, which fillets, chamfers and PushPull use as well, false the older
-        /// <see cref="BRepOperation"/>. BooleanOperation solves every case of the boolean sweep and the tests that
-        /// BRepOperation solves, and some more. The old engine stays selectable for one release as a fallback, with the
-        /// environment variable CADABILITY_BOOLEAN_ENGINE=BRepOperation, and is removed afterwards.
-        /// </summary>
-        internal static bool UseBooleanOperation = System.Environment.GetEnvironmentVariable("CADABILITY_BOOLEAN_ENGINE") != "BRepOperation";
-        /// <summary>
         /// Unites the two solids and returns the union as a new solid; the operands are not modified. If the solids are
         /// disjunct (they do not overlap, touch or intersect), null is returned. Only the outer shell of each solid takes
         /// part in the operation, cavities (further entries of <see cref="Shells"/>) are ignored. The result has no layer or
@@ -795,17 +787,7 @@ namespace CADability.GeoObject
         /// <returns>union or null</returns>
         static public Solid Unite(Solid solid1, Solid solid2)
         {
-            if (UseBooleanOperation) return BooleanOperation.Unite(solid1, solid2);
-            BRepOperation bro = new BRepOperation(solid1.shells[0], solid2.shells[0], BRepOperation.Operation.union);
-            Shell[] res = bro.Result();
-            if (res.Length == 1)
-            {
-                return MakeSolid(res[0]);
-            }
-            else
-            {
-                return null;
-            }
+            return BooleanOperation.Unite(solid1, solid2);
         }
         /// <summary>
         /// Returns the intersection of two solids, i.e. those parts that are common to both solids, as new solids; the
@@ -819,16 +801,7 @@ namespace CADability.GeoObject
         /// <returns>array of common parts, empty when there are none</returns>
         static public Solid[] Intersect(Solid solid1, Solid solid2)
         {
-            if (UseBooleanOperation) return BooleanOperation.Intersect(solid1, solid2);
-            // hier fehlt noch der Löcherkäse: Solids mit mehreren Shells
-            BRepOperation bro = new BRepOperation(solid1.shells[0], solid2.shells[0], BRepOperation.Operation.intersection);
-            Shell[] res = bro.Result();
-            Solid[] sres = new Solid[res.Length];
-            for (int i = 0; i < res.Length; i++)
-            {
-                sres[i] = MakeSolid(res[i]);
-            }
-            return sres;
+            return BooleanOperation.Intersect(solid1, solid2);
         }
         /// <summary>
         /// Returns the difference of two solids as new solids: the second solid is removed from the first solid; the
@@ -836,8 +809,7 @@ namespace CADability.GeoObject
         /// solid lies inside the first one without touching it, the result is the first solid with the second one as a
         /// cavity (a second entry of <see cref="Shells"/>). It is a cavity as well, if it touches the first one from
         /// inside only in a line or a point, like a cylinder lying or a sphere standing on the bottom of a box: such a
-        /// contact cannot be told from a gap below the precision. (The older engine <see cref="BRepOperation"/> returns
-        /// a copy of the first solid then.) If the second solid contains the first solid, an
+        /// contact cannot be told from a gap below the precision. If the second solid contains the first solid, an
         /// empty array is returned. Subtracting may split the first solid into
         /// several parts. Only the outer shell of each solid takes part in the operation, cavities (further entries of
         /// <see cref="Shells"/>) are ignored. The result has no layer or colour, use <see cref="Project.SetDefaults"/>
@@ -848,19 +820,7 @@ namespace CADability.GeoObject
         /// <returns>the difference, one or more solids, or an empty array</returns>
         static public Solid[] Subtract(Solid first, Solid second)
         {
-            if (UseBooleanOperation) return BooleanOperation.Subtract(first, second) ?? new Solid[0];
-            // hier fehlt noch der Löcherkäse: Solids mit mehreren Shells
-            BRepOperation bro = new BRepOperation(first.shells[0], second.shells[0], BRepOperation.Operation.difference);
-            Shell[] res = bro.Result();
-            Solid[] sres = new Solid[res.Length];
-            for (int i = 0; i < res.Length; i++)
-            {
-                sres[i] = MakeSolid(res[i]);
-            }
-            Shell[] cavities = bro.Cavities;
-            if (sres.Length == 1 && cavities.Length > 0) sres[0] = MakeSolid(res[0], cavities); // the second solid is a cavity
-            if (sres.Length == 1 && bro.Unchanged) sres[0].flags |= Flags.unchanged;
-            return sres;
+            return BooleanOperation.Subtract(first, second) ?? new Solid[0];
         }
         /// <inheritdoc/>
         public override GeoObjectList Decompose()
@@ -893,16 +853,14 @@ namespace CADability.GeoObject
         }
         /// <summary>
         /// Splits the solid by a plane and returns the parts on both sides as new solids; this solid is not modified.
-        /// A plane that does not cut the solid returns a single copy of it. Only the outer shell takes part, cavities
+        /// A plane that does not cut the solid (or only touches it) returns a single copy of it. Only the outer shell takes part, cavities
         /// are ignored.
         /// </summary>
         /// <param name="pln">the plane</param>
         /// <returns>the parts of the solid</returns>
         public Solid[] SplitByPlane(Plane pln)
         {
-            // One BRepOperation with a plane only keeps the part on one side of it, so the plane is applied in both
-            // orientations (as ShapeIt's BooleanOperation.SplitSolidByPlane does) to deliver both sides.
-            (Shell[] upper, Shell[] lower) = BRepOperation.SplitByPlane(Shells[0], pln);
+            (Shell[] upper, Shell[] lower) = BooleanOperation.SplitByPlane(Shells[0], pln);
             List<Solid> res = new List<Solid>();
             foreach (Shell part in upper.Concat(lower))
             {

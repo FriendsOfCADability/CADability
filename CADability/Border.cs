@@ -4409,10 +4409,6 @@ namespace CADability.Shapes
             flatten(); // Pfade in Einzelteile aufteilen
         }
 
-        internal static bool OutlineContainsPoint(List<Edge> outline, GeoPoint2D geoPoint2D)
-        {
-            throw new Exception("The method or operation is not implemented.");
-        }
 
         internal Path MakePath(Plane plane)
         {

@@ -3332,24 +3332,6 @@ namespace CADability.GeoObject
             }
         }
 
-        internal Face[] SplitUv(GeoPoint2D uv1)
-        {
-            List<Face> res = new List<Face>();
-            BoundingRect ext = Area.GetExtent();
-            ext.Inflate(ext.Size * 0.01);
-            // Border.Position pos = Area.GetPosition(uv1);
-            Line2D l2d = new Line2D(new GeoPoint2D(ext.Left, uv1.y), new GeoPoint2D(ext.Right, uv1.y));
-            Border bdr = new Border(l2d);
-            CompoundShape cs = Area.Split(bdr);
-            l2d = new Line2D(new GeoPoint2D(uv1.x, ext.Bottom), new GeoPoint2D(uv1.x, ext.Top));
-            bdr = new Border(l2d);
-            cs = cs.Split(bdr);
-            for (int i = 0; i < cs.SimpleShapes.Length; i++)
-            {
-                res.Add(Face.MakeFace(surface, cs.SimpleShapes[i]));
-            }
-            return res.ToArray();
-        }
 
         private static void Connect3dCurves(ICurve crv1, bool forward1, ICurve crv2, bool forward2)
         {
@@ -6039,43 +6021,6 @@ namespace CADability.GeoObject
             }
             return false;
         }
-        /// <summary>
-        /// Find a chain of edges from the Vertex <paramref name="from"/> to the Vertex <paramref name="to"/>.
-        /// </summary>
-        /// <param name="from"></param>
-        /// <param name="to"></param>
-        /// <returns></returns>
-        internal Edge[] FindEdgeChain(Vertex from, Vertex to)
-        {
-            var fromEdges = new HashSet<Edge>(from.AllEdges);
-            fromEdges.IntersectWith(this.AllEdgesSet); // use this intersection, because there might be intersection edges, which don't belong to this outline and holes edges
-            Edge startWith = null;
-            foreach (Edge edge in fromEdges)
-            {
-                if (edge.StartVertex(this) == from)
-                {
-                    startWith = edge;
-                    break;
-                }
-            }
-            List<Edge> res = new List<Edge>();
-            if (startWith != null) // there must be one
-            {
-                res.Add(startWith);
-                while (startWith.EndVertex(this) != to)
-                {
-                    if (startWith.EndVertex(this) == from)
-                    {   // loop is closed without hitting "to"
-                        return new Edge[0];
-                    }
-                    startWith = GetNextEdge(startWith);
-                    res.Add(startWith);
-                }
-                return res.ToArray();
-            }
-            return new Edge[0]; // should not happen
-
-        }
 
         /// <summary>
         /// Replaces the surface of this face by (a clone of) <paramref name="surface"/>, which must have the same geometry but
@@ -6222,21 +6167,6 @@ namespace CADability.GeoObject
             // SimpleShape forceArea = res.Area; // dauert zu lange, ist area.clone OK? es sind dann nicht die 2d
             Vertex[] vtxs = res.Vertices;
             res.CopyAttributes(this);
-            return res;
-        }
-        internal Face CloneWithVertices()
-        {
-            Dictionary<Edge, Edge> ed = new Dictionary<Edge, Edge>();
-            Face res = this.Clone(ed, new Dictionary<Vertex, Vertex>());
-            foreach (KeyValuePair<Edge, Edge> kv in ed)
-            {
-                kv.Value.UseVertices(kv.Key.Vertex1, kv.Key.Vertex2);
-            }
-            Vertex[] vtxs = res.Vertices;
-            res.CopyAttributes(this);
-#if DEBUG
-            //System.Diagnostics.Trace.Assert(res.CheckConsitency());
-#endif
             return res;
         }
         /// <summary>
@@ -8054,13 +7984,6 @@ namespace CADability.GeoObject
             //return false;
         }
         // Hit-test for the interior of the face. the edges have already been tested
-        internal bool HitTestWithoutEdges(ref BoundingBox cube, double precision)
-        {
-            // since the edges and vertices have already been tested we only have to test whether the cube interferes with the surface at all
-            // and if so, whether an arbitrary uv point inside the cube is inside the bounds of the face.
-            GeoPoint2D uv;
-            return (Surface.HitTest(cube, out uv) && Contains(ref uv, false));
-        }
         /// <inheritdoc/>
         public override bool HitTest(Projection projection, BoundingRect rect, bool onlyInside)
         {
@@ -9192,35 +9115,6 @@ namespace CADability.GeoObject
             return res;
         }
         /// <summary>
-        /// The provided edge is removed from this face and replaced by an identical edge. Both edges now only have primaryFace set
-        /// </summary>
-        /// <param name="edge"></param>
-        internal void SeperateEdge(Edge edge)
-        {
-            Edge newEdge = edge.CloneWithVertices();
-            newEdge.SetPrimary(this, edge.Curve2D(this), edge.Forward(this));
-            edge.DisconnectFromFace(this);
-            for (int i = 0; i < outline.Length; i++)
-            {
-                if (outline[i] == edge)
-                {
-                    outline[i] = newEdge;
-                    return;
-                }
-            }
-            for (int i = 0; i < holes.Length; i++)
-            {
-                for (int j = 0; j < holes[i].Length; j++)
-                {
-                    if (holes[i][j] == edge)
-                    {
-                        holes[i][j] = newEdge;
-                        return;
-                    }
-                }
-            }
-        }
-        /// <summary>
         /// Incorporates the given edge into this face: the edge of the outline that is geometrically the same
         /// (<see cref="Edge.IsSame(Edge)"/>) is replaced by <paramref name="edge"/>, which takes over the face related
         /// data (2d curve and orientation) of the replaced edge. Used when an outline edge that was first created on
@@ -9581,17 +9475,17 @@ namespace CADability.GeoObject
             AssureTriangles(precision);
         }
         /// <summary>
-        /// The intersection points of the curve of <paramref name="edg"/> with this face, and where they are on the face.
-        /// <paramref name="addCurveEnds"/>: also return the ends of the edge which lie on the surface within <paramref name="prec"/>
-        /// although the intersection did not find them (see <see cref="RawEdgeIntersection"/>).
+        /// The intersection points of the curve of <paramref name="edg"/> with this face, and where they are on the face, including
+        /// the ends of the edge which lie on the surface within <paramref name="prec"/> although the intersection did not find them
+        /// (see <see cref="RawEdgeIntersection"/>).
         /// </summary>
-        internal void IntersectAndPosition(Edge edg, out GeoPoint[] ip, out GeoPoint2D[] uvOnFace, out double[] uOnCurve3D, out Border.Position[] position, double prec = 0.0, bool addCurveEnds = false)
+        internal void IntersectAndPosition(Edge edg, out GeoPoint[] ip, out GeoPoint2D[] uvOnFace, out double[] uOnCurve3D, out Border.Position[] position, double prec = 0.0)
         {
             // DebugShowEdgeIntersection(edg) is a place for a breakpoint, not to be called always: it triangulates the
             // face (changing its state compared to a release build) and threw a PlaneException for the degenerate
             // triangles at the pole of a sphere
             if (prec == 0.0) prec = Precision.eps;
-            RawEdgeIntersection(surface, GetUVBounds(), Domain, edg.Curve3D, prec, addCurveEnds, out GeoPoint[] ips, out GeoPoint2D[] uvOnFaces, out double[] uOnCurve3Ds);
+            RawEdgeIntersection(surface, GetUVBounds(), Domain, edg.Curve3D, prec, out GeoPoint[] ips, out GeoPoint2D[] uvOnFaces, out double[] uOnCurve3Ds);
             ClassifyEdgeIntersections(ips, uvOnFaces, uOnCurve3Ds, prec, out ip, out uvOnFace, out uOnCurve3D, out position, edg.Curve3D.Length);
         }
 #if DEBUG
@@ -9630,14 +9524,11 @@ namespace CADability.GeoObject
         /// no access to a face, an edge or a vertex here.
         /// </para>
         /// <para>
-        /// <paramref name="addCurveEnds"/>: also return the ends of the curve which lie on the surface within <paramref name="prec"/>,
-        /// although the intersection did not find them. ShapeIt's <see cref="BooleanOperation"/> needs them for tangential contacts.
-        /// Master's <see cref="BRepOperation"/> must not get them: it adds an end of an edge only where it is a tangential contact
-        /// with an overlapping face (BRepOperation.AddGrazingContacts). Taken unconditionally, the pole of a sphere 1e-6 above the
-        /// bottom of a box it lies in is a contact, and the box minus the sphere is returned unchanged as a touching subtraction.
+        /// It also returns the ends of the curve which lie on the surface within <paramref name="prec"/>, although the intersection
+        /// did not find them: <see cref="BooleanOperation"/> needs them for tangential contacts.
         /// </para>
         /// </summary>
-        internal static void RawEdgeIntersection(ISurface surface, BoundingRect uvBounds, BoundingRect domain, ICurve curve, double prec, bool addCurveEnds,
+        internal static void RawEdgeIntersection(ISurface surface, BoundingRect uvBounds, BoundingRect domain, ICurve curve, double prec,
             out GeoPoint[] ips, out GeoPoint2D[] uvOnFaces, out double[] uOnCurve3Ds)
         {
             surface.Intersect(curve, uvBounds, out ips, out uvOnFaces, out uOnCurve3Ds);
@@ -9689,7 +9580,7 @@ namespace CADability.GeoObject
             // An edge which ends on this surface within the precision is not always found by the intersection
             // above: when the edge meets the surface tangentially there, the curve may stay a hair outside the
             // surface, so there is no intersection at all within Precision.eps.
-            if (addCurveEnds) AddCurveEndsOnSurface(surface, curve, prec, ref ips, ref uvOnFaces, ref uOnCurve3Ds);
+            AddCurveEndsOnSurface(surface, curve, prec, ref ips, ref uvOnFaces, ref uOnCurve3Ds);
             // a tangential intersection may be found more than once, at slightly different positions
             MergeTangentialDuplicates(surface, curve, prec, ref ips, ref uvOnFaces, ref uOnCurve3Ds);
         }
@@ -9737,7 +9628,7 @@ namespace CADability.GeoObject
                         }
                     }
                     if (!added)
-                    {   // BRepOperation needs the point if it is close egnough to an edge
+                    {   // the point is needed if it is close enough to an edge (introduced for the BRepOperation of version 1.x)
                         foreach (Edge edge in Edges)
                         {
                             if (edge.Curve3D != null)
@@ -9883,7 +9774,7 @@ namespace CADability.GeoObject
             List<double> luOnCurve3D = new List<double>();
             for (int i = 0; i < ips.Length; ++i)
             {
-                if (Contains(ref uvOnFaces[i], true) && uOnCurve3Ds[i] >= -1e-6 && uOnCurve3Ds[i] <= 1.0 + 1e-6) // geändert auf 1e-6, da wir in BRepIntersection das so brauchen
+                if (Contains(ref uvOnFaces[i], true) && uOnCurve3Ds[i] >= -1e-6 && uOnCurve3Ds[i] <= 1.0 + 1e-6) // 1e-6, as the BRepOperation of version 1.x needed it
                 {
                     lip.Add(ips[i]);
                     luvOnFace.Add(uvOnFaces[i]);
@@ -10590,262 +10481,6 @@ namespace CADability.GeoObject
             return null; // gibt zwar Singularitäten, aber nicht innerhalb
         }
 
-        internal List<Face> SplitSeam()
-        {
-            // Faces, die in sich geschlossen sind, also einen Saum, eine innere Kante haben, sollen hier aufgeteilt
-            // werden, so dass die innere Kante verschwindet. Das ist hier ziemlich umständlich implementiert und wäre
-            // vermutlich besser auf der reinen 2D Ebene zu machen, wenn die 2d Kurven nur ihre Edges kennen
-            // würden. Die benachbarrten Faces müssen natürlich konsistent bleiben...
-
-            //1427 in Program.cdb hängt hier
-            if (!surface.IsUPeriodic && !surface.IsVPeriodic) return null;
-            bool splitu;
-            splitu = surface.IsUPeriodic; // kann aber beides sein
-            Edge seamEdge = null;
-            for (int i = 0; i < outline.Length; ++i)
-            {
-                if (outline[i].IsPeriodicEdge && !outline[i].IsSingular())
-                {
-                    seamEdge = outline[i];
-                    break;
-                }
-            }
-            if (seamEdge == null) return null;
-            SimpleShape dbgss = this.Area; // ohne diesen Aufruf gehts manchmal schief
-            BoundingRect ext = GetUVBounds();
-            List<Face> res = new List<Face>();
-            if (surface.IsVPeriodic && surface.IsUPeriodic)
-            {
-                GeoVector2D sdir = seamEdge.Curve2D(this).StartDirection;
-                splitu = Math.Abs(sdir.y) > Math.Abs(sdir.x); // die Richtung des Saums geht nach v, also u splitten
-            }
-            GeoPoint2D sp, ep;
-            double halfPeriod;
-            if (!splitu)
-            {
-                double v = (ext.Bottom + ext.Top) / 2.0;
-                sp = new GeoPoint2D(ext.Left, v);
-                ep = new GeoPoint2D(ext.Right, v);
-                halfPeriod = surface.VPeriod / 2.0;
-                if (ext.Height < surface.VPeriod * 0.999) return null;
-            }
-            else
-            {
-                double u = (ext.Right + ext.Left) / 2.0;
-                sp = new GeoPoint2D(u, ext.Bottom);
-                ep = new GeoPoint2D(u, ext.Top);
-                halfPeriod = surface.UPeriod / 2.0;
-                if (ext.Width < surface.UPeriod * 0.999) return null;
-            }
-            Line2D intersectWith = new Line2D(sp, ep);
-            Edge[] all = AllEdges;
-            for (int i = 0; i < all.Length; ++i) all[i].Orient();
-            SortedList<double, Vertex> splitPoints = new SortedList<double, Vertex>();
-            // Alle Kanten werden an den Schnittpunkten mit der horizontalen oder vertikalen u/v Linie
-            // aufgetrennt. Die betreffenden Kanten werden entfernt und neue Kanten werden eingeführt.
-            // zusätzliche neue Kanten entstehen durch die Verbindungen der neuen Vertices.
-#if DEBUG
-            DebuggerContainer dc = new DebuggerContainer();
-#endif
-            ICurve2D[] used = new ICurve2D[all.Length];
-            for (int i = 0; i < all.Length; ++i)
-            {
-                ICurve2D c2d = all[i].Curve2D(this, used);
-                used[i] = c2d;
-                GeoPoint2DWithParameter[] ips = c2d.Intersect(sp, ep);
-                SortedList<double, Vertex> sortedVertices = new SortedList<double, Vertex>(ips.Length);
-
-                for (int j = 0; j < ips.Length; ++j)
-                {
-                    if (all[i].Curve3D != null)
-                    {
-                        double pos = all[i].Curve3D.PositionOf(surface.PointAt(ips[j].p));
-                        if (pos > 0.0 && pos < 1.0)
-                        {
-                            Vertex v = new Vertex(surface.PointAt(ips[j].p));
-                            v.AddPositionOnFace(this, ips[j].p);
-                            sortedVertices[pos] = v;
-                            splitPoints[ips[j].par2] = v;
-                        }
-                    }
-                }
-                if (sortedVertices.Count > 0)
-                {
-                    Edge[] splitted = all[i].Split(sortedVertices, Precision.eps);
-#if DEBUG
-                    for (int j = 0; j < splitted.Length; ++j)
-                    {
-                        dc.Add(splitted[j].Curve2D(this), System.Drawing.Color.Blue, j);
-                    }
-#endif
-                    // diese kante aus den vertices entfernen
-                    all[i].Vertex1.RemoveEdge(all[i]);
-                    all[i].Vertex2.RemoveEdge(all[i]);
-                }
-#if DEBUG
-                else
-                {
-                    dc.Add(c2d, System.Drawing.Color.Yellow, i);
-                }
-#endif
-            }
-            // jetzt werden neue faces erzeugt, indem man einmal die neuen Edges nur vorwärts und einmal nur rückwärts benutzt
-            // die neuen Kanten:
-            HashSet<Edge> intersectionEdges = new HashSet<Edge>();
-            // TODO: wenn splitPoints.Count nicht gerade ist, dann andere Position nehmen:
-            // whileschleife, die nicht abbricht oder so...
-            for (int i = 0; i < splitPoints.Count - 1; i = i + 2)
-            {
-                Line2D l2d = intersectWith.Trim(splitPoints.Keys[i], splitPoints.Keys[i + 1]) as Line2D;
-                ICurve c3d = surface.Make3dCurve(l2d);
-                Edge spl = new Edge(this, c3d);
-                spl.SetPrimary(this, l2d, true);
-                spl.SetSecondary(this, l2d.CloneReverse(true), false);
-                spl.MakeVertices(splitPoints.Values[i], splitPoints.Values[i + 1]);
-                intersectionEdges.Add(spl);
-#if DEBUG
-                dc.Add(l2d, System.Drawing.Color.Turquoise, i);
-#endif
-            }
-            foreach (Edge e in intersectionEdges)
-            {
-                e.Orient();
-            }
-            // wie werden die periodic edges verwendet? Hier erstmal alle sammeln
-            HashSet<Edge> periodicEdges = new HashSet<Edge>();
-            for (int i = 0; i < all.Length; ++i)
-            {
-                if (all[i].IsPeriodicEdge) periodicEdges.Add(all[i]);
-            }
-            // Im folgenden werden die intersection edges einmal vorwärts und einmal rückwärts verwendet.
-            // Aber die Richtung der Saumkanten ist nicht eindeutig und wird durch forwardOnPrimaryFace
-            // gegeben, obwohl beide faces gleich sind. Deshalb werden in der 1. Schleife alle periodic Edges
-            // so umgedreht, dass sie für den 1. teil richtig sind. Für den 2. Teil werden dann alle amgedreht
-            // so dass man in der 2. Schleife davon ausgehen kann, dass sie schon richtig sind
-            HashSet<Edge> intersectionEdgesCopy = new HashSet<Edge>(intersectionEdges);
-            while (intersectionEdges.Count > 0)
-            {
-                List<Edge> outline = new List<Edge>();
-                Edge startWith = intersectionEdges.First();
-                intersectionEdges.Remove(startWith);
-                outline.Add(startWith);
-                Vertex stopAt = startWith.Vertex1;
-                Vertex current = startWith.Vertex2;
-                GeoPoint2D currentPosition = startWith.EndPosition(this);
-                while (current != stopAt)
-                {
-                    Predicate<Edge> leftOfSplit = delegate (Edge e)
-                    {   // liefert alle Kanten, die von current ausgehen
-                        // if (outline.Contains(e)) return false;
-                        if (intersectionEdgesCopy.Contains(e)) return e.Vertex1 == current; // intersection edge
-                        else if (e.IsPeriodicEdge && !outline.Contains(e))
-                        {
-                            return (e.Vertex1 == current) || (e.Vertex2 == current); // wer dreht ihn dann um??
-                        }
-                        else if (e.StartVertex(this) == current)
-                        {   // hier noch ausschließen, dass eine naht Kante in der richtigen Richtung
-                            // betrachtet wird und dass kein Verbindungsweg über die Naht hinaus gewählt wird
-                            return (e.StartPosition(this) | currentPosition) < halfPeriod;
-                        }
-                        return false;
-                    };
-                    List<Edge> edges = current.ConditionalEdges(leftOfSplit);
-                    // es muss immer genau einen geben, Mehrdeutigkeiten sollte es nicht geben
-                    // wenn doch, mit anderer Schnittposition versuchen
-                    if (edges.Count == 1)
-                    {
-                        startWith = edges[0];
-                        if (intersectionEdges.Contains(startWith))
-                        {
-                            current = startWith.Vertex2;
-                            intersectionEdges.Remove(startWith);
-                            currentPosition = startWith.EndPosition(this);
-                        }
-                        else
-                        {
-                            if (startWith.IsPeriodicEdge)
-                            {   // die ist u.U. falschrum
-                                if (startWith.StartVertex(this) == current)
-                                {
-                                    current = startWith.EndVertex(this);
-                                    currentPosition = startWith.EndPosition(this);
-                                }
-                                else
-                                {
-                                    // diese Saum-Kante wird in ihrer zweiten und nicht in ihrer ersten Form verwendet
-                                    startWith.ExchangeFaces();
-                                    current = startWith.EndVertex(this);
-                                    currentPosition = startWith.EndPosition(this);
-                                }
-                            }
-                            else
-                            {
-                                current = startWith.EndVertex(this);
-                                currentPosition = startWith.EndPosition(this);
-                            }
-                        }
-                        outline.Add(startWith);
-                    }
-                    else break; // sollte nicht vorkommen
-                }
-                // TODO: Löcher berücksichtigen
-                Face fc = this.Split(outline, null); // Löcher noch unberücksichtigt
-                res.Add(fc); // das sind die links von der Schnittcurve
-            }
-            foreach (Edge e in periodicEdges)
-            {
-                e.ExchangeFaces(); // jetzt werden alle periodic edges so gedreht, das das primaryface relevant ist
-                                   // damit sind sie für den 2. Durchlauf richtigrum
-            }
-            intersectionEdges.Clear(); // sollte eh leer sein, wenn nicht, exception
-            intersectionEdges.UnionWith(intersectionEdgesCopy); // leichter so zu schreiben
-            while (intersectionEdges.Count > 0)
-            {
-                List<Edge> outline = new List<Edge>();
-                Edge startWith = intersectionEdges.First();
-                intersectionEdges.Remove(startWith);
-                outline.Add(startWith);
-                Vertex stopAt = startWith.Vertex2; // jetzt rückwärts auf denselben
-                Vertex current = startWith.Vertex1;
-                GeoPoint2D currentPosition = startWith.EndPosition(this);
-                while (current != stopAt)
-                {
-                    Predicate<Edge> leftOfSplit = delegate (Edge e)
-                    {   // liefert alle Kanten, die von current ausgehen
-                        if (intersectionEdgesCopy.Contains(e)) return e.Vertex2 == current; // die laufen rückwärts
-                        if (e.IsPeriodicEdge) return e.EndVertex(this) == current;
-                        if (e.StartVertex(this) == current)
-                        {
-                            return (e.StartPosition(this) | currentPosition) < halfPeriod;
-                        }
-                        return false;
-                    };
-                    List<Edge> edges = current.ConditionalEdges(leftOfSplit);
-                    // es muss immer genau einen geben, Mehrdeutigkeiten sollte es nicht geben
-                    // wenn doch, mit anderer Schnittposition versuchen
-                    if (edges.Count == 1)
-                    {
-                        startWith = edges[0];
-                        if (intersectionEdges.Contains(startWith))
-                        {
-                            current = startWith.Vertex1;
-                            intersectionEdges.Remove(startWith);
-                            currentPosition = startWith.StartPosition(this);
-                        }
-                        else
-                        {
-                            current = startWith.EndVertex(this);
-                            currentPosition = startWith.EndPosition(this);
-                        }
-                        outline.Add(startWith);
-                    }
-                    else break; // sollte nicht vorkommen
-                }
-                Face fc = this.Split(outline, null); // Löcher noch unberücksichtigt
-                res.Add(fc); // das sind die links von der Schnittcurve
-            }
-            return res;
-        }
 
         /// <param name="allowClosedEdges">see <see cref="combineEdges"/></param>
         internal void CombineConnectedSameSurfaceEdges(bool allowClosedEdges = true)
@@ -10913,8 +10548,8 @@ namespace CADability.GeoObject
             ICurve combined = Curves.Combine(curve1, curve2, Precision.eps);
             if (combined == null) return false; // too many problems, when the curves cannot easily be combined
             // BooleanOperation (ShapeIt's boolean operations, used by fillets, chamfers, PushPull, MakeHollow and offsets)
-            // does not support closed edges and refuses a closed result. BRepOperation and the parametrics do support
-            // them (and parametrics prefer them), so for them two halves of a circle are still combined.
+            // does not support closed edges and refuses a closed result. The parametrics do support them (and prefer
+            // them), so for them two halves of a circle are still combined.
             if (!allowClosedEdges && combined.IsClosed) return false;
             Face otherface = edg1.OtherFace(this);
             if (edg2.OtherFace(this) != otherface) return false; // the other face of both edges must be the same
@@ -10946,7 +10581,6 @@ namespace CADability.GeoObject
             if (!edg1.Forward(this)) edg1.ReverseCurve3D();
             if (!edg2.Forward(this)) edg2.ReverseCurve3D();
             // do single closed edges make problems? For parametric operations we would prefer them
-            // not sure, how BRepOperation can deal with it
             // if ((edg1.EndVertex(this) == edg2.StartVertex(this)) && (edg1.StartVertex(this) == edg2.EndVertex(this))) return false; // do not create closed edges
 
             // now edg1 and edg2 are both forward oriented on this face and edg1 precedes edg2

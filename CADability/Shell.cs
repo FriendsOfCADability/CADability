@@ -2445,7 +2445,7 @@ namespace CADability.GeoObject
                 foreach (Edge e in edgeset)
                 {
                     if (e.SecondaryFace == null) res.Add(e);
-                    // remove references to faces not contained in this shell. this is explicitly requested by BRepOperation
+                    // remove references to faces not contained in this shell (introduced for the BRepOperation of version 1.x)
                     if (!facesset.Contains(e.SecondaryFace))
                     {
                         e.RemoveSecondaryFace();
@@ -4943,31 +4943,6 @@ namespace CADability.GeoObject
             }
         }
 
-        internal void SplitSingularFaces()
-        {   // die BReps gehen viel einfacher, wenn es keine inneren Nähte gibt
-            // das soll nach BRepIntersection...
-            using (new Changing(this, "SetFaces", faces.Clone()))
-            {
-                double precision = GetExtent(0).Size * 1e-6;
-                for (int i = faces.Length - 1; i >= 0; --i)
-                {
-                    List<Face> splittedFaces = faces[i].SplitSingularFace();
-                    if (splittedFaces != null)
-                    {
-                        ReplaceFace(i, splittedFaces, precision);
-                    }
-                }
-                this.edges = null;
-#if DEBUG
-                foreach (Edge edg in OpenEdges)
-                {
-                    if (edg.Curve3D != null)
-                    {
-                    }
-                }
-#endif
-            }
-        }
         //internal void SplitPeriodicFaces()
         //{   // die BReps gehen viel einfacher, wenn es keine inneren Nähte gibt
         //    // das soll nach BRepIntersection...
@@ -5580,8 +5555,8 @@ namespace CADability.GeoObject
         /// <param name="undoable">false: no copy of the shell is made for undo</param>
         /// <param name="allowClosedEdges">false: two edges are never combined into a single closed edge (a full circle with
         /// one vertex). <see cref="BooleanOperation"/>, which ShapeIt's fillets, chamfers, PushPull, MakeHollow and offsets
-        /// are built on, does not support closed edges and passes false, as ShapeIt's combineEdges always did. Master's
-        /// <see cref="BRepOperation"/> and the parametrics handle them, and parametrics prefer them.</param>
+        /// are built on, does not support closed edges and passes false, as ShapeIt's combineEdges always did. The parametrics
+        /// handle them and prefer them.</param>
         internal int CombineConnectedFaces(bool undoable, bool allowClosedEdges = true)
         {
 #if DEBUG
@@ -5957,24 +5932,6 @@ namespace CADability.GeoObject
             }
         }
 
-        internal void DisconnectSingularEdges()
-        {
-            foreach (Edge edg in Edges)
-            {
-                if (edg.Curve3D == null && edg.PrimaryFace != edg.SecondaryFace && edg.SecondaryFace != null)
-                {
-                    // eine singuläre Kante verbindet zwei faces. Diese verbindung aufheben, denn es handelt sich um eine "Überstülpunkg", z.B. das Innere eines sich
-                    // selbst überschneidenden Turos
-                    Face sf = edg.SecondaryFace;
-                    Edge newEdge = new Edge(sf, null, sf, edg.SecondaryCurve2D, edg.Forward(sf));
-                    newEdge.UseVertices(edg.Vertex1); // gibt ja nur einen
-                    edg.RemoveSecondaryFace();
-                    sf.ReplaceEdge(edg, newEdge);
-                    newEdge.RemoveSecondaryFace();
-                }
-            }
-            edges = null;
-        }
 
         /// <summary>
         /// Tries to find a feature like a drill hole or a part sticking out of the shell starting with this face.

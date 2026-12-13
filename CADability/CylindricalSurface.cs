@@ -992,7 +992,7 @@ namespace CADability.GeoObject
                     elli.SetEllipseArcCenterAxis(ip, maxpnt - ip, top - ip, Math.PI * 2.0 - Math.PI / 2.0, Math.PI);
                     if (i == 0)
                     {   // these two points are the points where the two ellipses intersect. We return 4 ellipse arcs
-                        // BRepIntersection needs this two points as additional vertices, add them if they dont exist
+                        // the boolean operation needs these two points as additional vertices, add them if they don't exist
                         if (seeds == null) seeds = new List<GeoPoint>();
                         bool foundsp = false, foundep = false;
                         for (int j = 0; j < seeds.Count; j++)

@@ -130,6 +130,13 @@ namespace CADability
         Dictionary<Face, HashSet<Edge>> faceToIntersectionEdges; // faces of both shells with their intersection edges
         HashSet<Face> totalyCoveredByOppositeFace = new HashSet<Face>(); // faces which are totally covered by an opposite oriented face
         Dictionary<Edge, HashSet<Vertex>> edgesToSplit; // original edges and the vertices where they must be split, see AddEdgeSplitVertex and SplitEdges
+        /// <summary>
+        /// The deviation of intersection vertices on an edge from the surfaces of the edge (<see cref="DeviationOfEdge"/>), only where it matters
+        /// for <c>precision</c>. The edges of imported shells are often only as precise as the tolerance of the file, e.g. 1e-5 m in a STEP file.
+        /// A vertex on such an edge is not that close to the intersection curves of the faces of the edge with the other face, which must end in
+        /// this vertex (ported from BRepOperation, #450).
+        /// </summary>
+        private Dictionary<Vertex, double> vertexTolerance = new Dictionary<Vertex, double>();
         Dictionary<Edge, (Face face, bool forward)> edgeLiesInFace; // see EdgeLiesInFace, keys and values are the clones
         Dictionary<Edge, HashSet<Face>> edgeEndsInFace; // see EdgeEndsInFace, keys and values are the clones
         bool shell1IsClosed = true, shell2IsClosed = true; // set to false, if a shell is not required to be closed
@@ -868,10 +875,16 @@ namespace CADability
 
             List<Vertex> usedVertices = new List<Vertex>(intersectionVertices.Count);
             List<GeoPoint> points = new List<GeoPoint>(intersectionVertices.Count); // usedVertices and points are synchronous arrays, so we later can find the vertex from a point (index)
+            List<double> pointPrecision = null; // where a vertex is on an imprecise edge, see vertexTolerance
             foreach (Vertex v in intersectionVertices)
             {
                 usedVertices.Add(v);
                 points.Add(v.Position);
+            }
+            if (vertexTolerance.Count > 0 && usedVertices.Any(v => vertexTolerance.ContainsKey(v)))
+            {
+                pointPrecision = new List<double>(usedVertices.Count);
+                foreach (Vertex v in usedVertices) pointPrecision.Add(vertexTolerance.TryGetValue(v, out double deviation) ? Math.Max(precision, DistanceToIntersection(fc1, fc2, v.Position, deviation)) : precision);
             }
 
             ICurve[] c3ds = null; // the intersection curves in 3d
@@ -933,7 +946,7 @@ namespace CADability
                 }
             }
             if (c3ds != null || Surfaces.Intersect(fc1.Surface, fc1.Area.GetExtent(), fc2.Surface, fc2.Area.GetExtent(), points, out c3ds,
-                out crvsOnSurface1, out crvsOnSurface2, out params3d, out params2dFace1, out params2dFace2, out paramsuvsurf1, out paramsuvsurf2, precision))
+                out crvsOnSurface1, out crvsOnSurface2, out params3d, out params2dFace1, out params2dFace2, out paramsuvsurf1, out paramsuvsurf2, precision, pointPrecision))
             {
                 if (usedVertices.Count < points.Count)
                 {
@@ -1621,6 +1634,8 @@ namespace CADability
                     SurfaceHelper.AdjustPeriodic(face.Surface, face.Domain, ref uvOnFace[i]);
                 }
                 Vertex v = CreateOrFindVertex(ip[i]);
+                double deviation = DeviationOfEdge(edge, v.Position);
+                if (deviation * MaxToleranceFactor > precision && (!vertexTolerance.TryGetValue(v, out double known) || known < deviation)) vertexTolerance[v] = deviation;
                 if (v.Position != ip[i])
                 {   // an existing vertex close to the intersection point: its uv position is that of its own (better) position
                     uvOnFace[i] = face.Surface.PositionOf(v.Position);
@@ -1650,6 +1665,39 @@ namespace CADability
             return res;
         }
 
+        /// <summary>
+        /// How far <paramref name="p"/>, a point on the curve of <paramref name="edge"/>, is from the surfaces of the faces of the edge and from
+        /// the curves of the edge on these faces, where the edge is split at this point.
+        /// </summary>
+        private static double DeviationOfEdge(Edge edge, GeoPoint p)
+        {
+            double res = 0.0;
+            foreach (Face face in new Face[] { edge.PrimaryFace, edge.SecondaryFace })
+            {
+                if (face == null) continue;
+                res = Math.Max(res, Math.Abs(face.Surface.GetDistance(p)));
+                ICurve2D c2d = edge.Curve2D(face);
+                if (c2d == null) continue;
+                double pos = edge.FindPeriodicPosition(c2d, face.Surface.PositionOf(p), face.Surface);
+                if (pos >= 0.0 && pos <= 1.0) res = Math.Max(res, face.Surface.PointAt(c2d.PointAt(pos)) | p);
+            }
+            return res;
+        }
+        /// <summary>
+        /// How far the intersection curve of the surfaces of <paramref name="face1"/> and <paramref name="face2"/> may be from <paramref name="p"/>,
+        /// a point which is up to <paramref name="deviation"/> away from these surfaces: deviation / sin(angle between the surfaces), with some margin.
+        /// </summary>
+        private static double DistanceToIntersection(Face face1, Face face2, GeoPoint p, double deviation)
+        {
+            GeoVector n1 = face1.Surface.GetNormal(face1.Surface.PositionOf(p));
+            GeoVector n2 = face2.Surface.GetNormal(face2.Surface.PositionOf(p));
+            double sin = Precision.IsNullVector(n1) || Precision.IsNullVector(n2) ? 0.0 : (n1.Normalized ^ n2.Normalized).Length;
+            return 2.0 * deviation / Math.Max(sin, 2.0 / MaxToleranceFactor);
+        }
+        /// <summary>
+        /// <see cref="DistanceToIntersection"/> is at most this multiple of the deviation.
+        /// </summary>
+        private const double MaxToleranceFactor = 20.0;
         /// <summary>
         /// Returns a vertex of <paramref name="face"/>, which lies on the curve of <paramref name="edge"/> (within the
         /// precision) and close to the intersection point <paramref name="ip"/>, or null, if there is no such vertex.

@@ -73,5 +73,64 @@ namespace CADability.Tests
                 Assert.AreEqual(1.0, face.Surface.GetNormal(uv).Normalized * (p - GeoPoint.Origin).Normalized, 1e-6, "the normal points outward");
             }
         }
+
+        /// <summary>
+        /// A cylindrical band whose lower bound runs up to a vertex 0.008 off the cylinder, within the uncertainty of 0.05 of
+        /// the file, as tool models from Walter do (issue #593). No curve on the surface can reach such a vertex: the 2d curves end
+        /// at the point of the cylinder closest to the vertex, and so does the seam line made where the face is split, which
+        /// meets a B-spline edge where it is 0.004 off the cylinder. Face.CheckConsistency demanded 1e-4 at the vertex itself and
+        /// reported each such face as "inconsistent face", although it was imported.
+        /// </summary>
+        [TestMethod]
+        public void a_vertex_off_the_surface_within_the_uncertainty_makes_a_consistent_face()
+        {
+            ImportStep import = new ImportStep();
+            GeoObjectList imported = import.Read(StepFile("cylinder_vertex_off_surface.stp"));
+            Assert.AreEqual(0, import.Problems.Count, "import problems: " + string.Join("; ", import.Problems.Select(p => $"#{p.Key} {p.Value}")));
+            List<Face> faces = Faces(imported).ToList();
+            Assert.IsTrue(faces.Count > 0, "the face is imported");
+            double area = 0.0;
+            foreach (Face face in faces)
+            {
+                Assert.IsInstanceOfType(face.Surface, typeof(CylindricalSurface));
+                Assert.IsTrue(face.CheckConsistency(), "consistent face");
+                face.GetTriangulation(0.01, out GeoPoint[] points, out _, out int[] indices, out _);
+                for (int i = 0; i < indices.Length; i += 3)
+                {
+                    area += ((points[indices[i + 1]] - points[indices[i]]) ^ (points[indices[i + 2]] - points[indices[i]])).Length / 2.0;
+                }
+            }
+            // the band of radius 5 and height 10 without the triangle (in u and z) below the two B-spline edges, which rise
+            // to a height of 3 over half the circumference
+            double expected = 2.0 * Math.PI * 5.0 * 10.0 - 5.0 * Math.PI * 3.0 / 2.0;
+            Assert.AreEqual(expected, area, 0.5, "the area of the band");
+        }
+
+        /// <summary>
+        /// A closed shell made of a single face, whose surface is closed in both directions and whose only bound is a vertex
+        /// loop, like the cutting rings in the simulation model of a Walter porcupine cutter (issue #593): a surface of
+        /// revolution of an ellipse, and a torus. The vertex loops were removed as poles, and a face without bounds was not
+        /// imported. The face covers the whole surface.
+        /// </summary>
+        [TestMethod]
+        [DataRow("revolved_ellipse_vertex_loop.stp", 2.0 * Math.PI * 20.0 * Math.PI * 4.0 * 2.0, DisplayName = "surface of revolution")]
+        [DataRow("torus_vertex_loop.stp", 2.0 * Math.PI * 20.0 * Math.PI * 3.0 * 3.0, DisplayName = "torus")]
+        public void a_closed_surface_bounded_by_a_vertex_loop_makes_a_closed_solid(string file, double volume)
+        {
+            ImportStep import = new ImportStep();
+            GeoObjectList imported = import.Read(StepFile(file));
+            Assert.AreEqual(0, import.Problems.Count, "import problems: " + string.Join("; ", import.Problems.Select(p => $"#{p.Key} {p.Value}")));
+            Solid solid = imported.OfType<Solid>().Single();
+            Assert.AreEqual(0, solid.Shells[0].OpenEdges.Length, "closed");
+            Assert.AreEqual(volume, solid.Volume(1e-3), volume * 1e-3, "the volume (Pappus), positive for outward normals");
+            foreach (Face face in solid.Shells[0].Faces)
+            {
+                Assert.IsTrue(face.CheckConsistency(), "consistent face");
+                GeoPoint2D uv = face.Area.GetExtent().GetCenter();
+                GeoPoint p = face.Surface.PointAt(uv);
+                GeoPoint onCenterCircle = GeoPoint.Origin + 20.0 * new GeoVector(p.x, p.y, 0.0).Normalized; // the centre line of the ring
+                Assert.IsTrue(face.Surface.GetNormal(uv) * (p - onCenterCircle) > 0.0, "the normal points outward");
+            }
+        }
     }
 }

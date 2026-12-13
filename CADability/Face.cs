@@ -333,6 +333,30 @@ namespace CADability.GeoObject
             return true;
         }
         /// <summary>
+        /// The faces of a STEP face that is bounded only by vertex loops, i.e. that covers its whole surface: a surface that is
+        /// periodic in u and v without poles, like a torus or the surface of revolution of a closed profile curve (a ring).
+        /// The surface is split into four faces at half the periods, as <see cref="Make3D.MakeTorus"/> does, so that no face
+        /// has a seam. The faces are not connected with each other, the shell connects them. Returns null for any other surface,
+        /// which a vertex loop alone does not bound.
+        /// </summary>
+        private static Face[] FacesOfClosedSurface(ISurface surface)
+        {
+            if (!surface.IsUPeriodic || !surface.IsVPeriodic) return null;
+            if (surface.GetUSingularities().Length > 0 || surface.GetVSingularities().Length > 0) return null;
+            surface.GetNaturalBounds(out double umin, out _, out double vmin, out _);
+            if (double.IsInfinity(umin) || double.IsNaN(umin) || double.IsInfinity(vmin) || double.IsNaN(vmin)) return null;
+            double du = surface.UPeriod / 2.0, dv = surface.VPeriod / 2.0;
+            Face[] res = new Face[4];
+            for (int i = 0; i < 4; i++)
+            {
+                double u = umin + (i % 2) * du, v = vmin + (i / 2) * dv;
+                // each face needs its own surface: reversing the orientation of a face reverses its surface
+                res[i] = Face.MakeFace(i == 0 ? surface : surface.Clone(), new BoundingRect(u, v, u + du, v + dv));
+                if (res[i] == null) return null;
+            }
+            return res;
+        }
+        /// <summary>
         /// Make a face (or maybe multiple faces in case of periodic surfaces) from the definition in a step file
         /// </summary>
         /// <param name="surface">the surface as defined in the step file</param>
@@ -395,6 +419,8 @@ namespace CADability.GeoObject
                     surface = surface.Clone();
                     surface.ReverseOrientation(); // 2d modification is not relevant here
                 }
+                // a face bounded only by vertex loops covers its whole surface, if the surface is closed (issue #593)
+                bool onlyVertexLoops = loops.TrueForAll(loop => loop.TrueForAll(sed => sed.curve == null));
                 BoundingCube loopExtend = BoundingCube.EmptyBoundingCube;
                 for (int i = loops.Count - 1; i >= 0; --i)
                 {
@@ -511,7 +537,11 @@ namespace CADability.GeoObject
                         loops.AddRange(newLoops);
                     }
                 }
-                if (loops.Count == 0) return null; // there is only a seam (in some cases a very narrow face, which is smaller than precision)
+                if (loops.Count == 0)
+                {
+                    if (onlyVertexLoops) return FacesOfClosedSurface(surface);
+                    return null; // there is only a seam (in some cases a very narrow face, which is smaller than precision)
+                }
                 // simply remove loop edges which are too short
                 for (int i = 0; i < loops.Count; i++)
                 {
@@ -11223,7 +11253,8 @@ namespace CADability.GeoObject
         /// Checks the topological consistency of this face: the outline and each hole must be a closed loop of edges in which
         /// the end vertex of each edge is the start vertex of the next, each edge must refer to this face as its primary or
         /// secondary face, an edge shared with another face must be used in opposite directions by the two faces, and the 2d
-        /// curves of the edges must run around the face in the correct direction and agree with the 3d curves. Intended for
+        /// curves of the edges must run around the face in the correct direction and agree with the 3d curves. The curves of an edge
+        /// must end at its vertices or, if a vertex lies off the surface, at the point of the surface closest to the vertex. Intended for
         /// debugging and for validating imported or newly constructed faces.
         /// </summary>
         /// <returns>true if the face is consistent, false if a violation was found</returns>
@@ -11255,30 +11286,18 @@ namespace CADability.GeoObject
                     else if (edg.Forward(edg.PrimaryFace) == edg.Forward(edg.SecondaryFace)) return false; // wrong orientation of the two connected faces
                 }
             }
-            // sind die 2d Kurven richtig orientiert?
+            // do the curves end at the vertices, are the 2d curves oriented correctly?
             foreach (Edge edg in Edges)
             {
-                if (edg.Curve3D != null && (edg.Curve3D.StartPoint | edg.Vertex1.Position) > vertexPrecision)
-                {
-                    return false;
-                }
-                if (edg.Curve3D != null && (edg.Curve3D.EndPoint | edg.Vertex2.Position) > vertexPrecision)
-                {
-                    return false;
-                }
+                if (edg.Curve3D != null && !EndsAtVertex(edg.Curve3D.StartPoint, edg.Vertex1.Position, vertexPrecision)) return false;
+                if (edg.Curve3D != null && !EndsAtVertex(edg.Curve3D.EndPoint, edg.Vertex2.Position, vertexPrecision)) return false;
                 // the orientation of the 2d curve is such that the interior of the face is on the left side
                 ICurve2D c2d = edg.Curve2D(this);
                 GeoPoint sp, ep;
                 sp = surface.PointAt(c2d.StartPoint);
                 ep = surface.PointAt(c2d.EndPoint);
-                if ((sp | edg.StartVertex(this).Position) > vertexPrecision)
-                {
-                    return false;
-                }
-                if ((ep | edg.EndVertex(this).Position) > vertexPrecision)
-                {
-                    return false;
-                }
+                if (!EndsAtVertex(sp, edg.StartVertex(this).Position, vertexPrecision)) return false;
+                if (!EndsAtVertex(ep, edg.EndVertex(this).Position, vertexPrecision)) return false;
 
                 GeoPoint loc;
                 GeoVector diru, dirv;
@@ -11307,6 +11326,19 @@ namespace CADability.GeoObject
             return true;
         }
 
+        /// <summary>
+        /// Whether <paramref name="curveEnd"/>, the end of the 3d curve of an edge or the end of its 2d curve taken to 3d, is the
+        /// vertex at <paramref name="vertex"/>. A vertex of an imported face may lie off the surface, within the uncertainty of its
+        /// file: in a tool model the vertex is 0.008 away from a cylinder whose STEP context allows 0.05 (issue #593). No point of
+        /// the surface comes closer to the vertex than the point the vertex projects onto, so a curve on the surface, like the seam
+        /// line made when a periodic face is split, or a 2d curve, ends there.
+        /// </summary>
+        private bool EndsAtVertex(GeoPoint curveEnd, GeoPoint vertex, double vertexPrecision)
+        {
+            if ((curveEnd | vertex) <= vertexPrecision) return true;
+            GeoPoint foot = surface.PointAt(surface.PositionOf(vertex));
+            return (curveEnd | foot) <= vertexPrecision;
+        }
         /// <summary>
         /// Returns true if this face and <paramref name="fc1"/> share an edge (of the outline or of a hole), i.e. are direct
         /// neighbours.

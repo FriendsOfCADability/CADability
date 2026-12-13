@@ -117,7 +117,6 @@ namespace CADability
         // Die Views existieren also nur zur Laufzeit, die Layouts und projectedModels sind persistent
         private List<ProjectedModel> projectedModels; // die projectedModels
         private List<AnimatedView> animatedViews; // die AnimatedViews
-        private List<GDI2DView> gdiViews; // die AnimatedViews
         private List<Layout> layouts; // die zugehörigen Layouts
         // für jedes Layout gibt es genau einen View, mehr macht ja keinen Sinn
         // für ein Modell allerdings kann es mehrere Projektionen bzw. Ansichten geben,
@@ -209,7 +208,6 @@ namespace CADability
         private ProjectedModel[] ser_projectedModels;
         private AnimatedView[] ser_animatedViews;
         private Layout[] ser_layouts;
-        private GDI2DView[] ser_gdiViews;
         private PageSetup defaultPageSetup; // the page settings of the project for printing
         /// <summary>
         /// The page settings of the project for printing, which are saved with the project. Null if none have been set: then
@@ -237,7 +235,6 @@ namespace CADability
             activeModelIndex = -1;
 
             layouts = new List<Layout>();
-            gdiViews = new List<GDI2DView>();
             //modelViews = new ArrayList();
             projectedModels = new List<ProjectedModel>();
             animatedViews = new List<AnimatedView>();
@@ -478,17 +475,6 @@ namespace CADability
             get
             {
                 return animatedViews;
-            }
-        }
-        /// <summary>
-        /// Gets a list of all defined GDI2DViews in this project.
-        /// </summary>
-        public List<GDI2DView> GdiViews
-        {
-            get
-            {
-                if (gdiViews == null) { gdiViews = new List<GDI2DView>(); }
-                return gdiViews;
             }
         }
         internal ProjectedModel GetProjectedModel(int index)
@@ -2083,13 +2069,6 @@ namespace CADability
             }
             try
             {
-                ser_gdiViews = info.GetValue("GdiViews", typeof(GDI2DView[])) as GDI2DView[];
-            }
-            catch (SerializationException)
-            {
-            }
-            try
-            {
                 activeViewName = info.GetString("ActiveViewName");
             }
             catch (SerializationException)
@@ -2151,7 +2130,6 @@ namespace CADability
             info.AddValue("UserData", UserData);
             info.AddValue("SymbolList", symbolList);
             info.AddValue("Layouts", layouts.ToArray()); // arrays, not lists: generics need the exact version when deserializing
-            info.AddValue("GdiViews", gdiViews.ToArray());
             info.AddValue("ProjectedModels", projectedModels.ToArray());
             info.AddValue("NamedValues", namedValues);
             info.AddValue("FilterList", filterList);
@@ -2176,7 +2154,8 @@ namespace CADability
             data.AddProperty("UserData", UserData);
             data.AddProperty("SymbolList", symbolList);
             data.AddProperty("Layouts", layouts);
-            data.AddProperty("GdiViews", gdiViews);
+            // the GDI views of version 1.x were removed in 2.0; an empty list keeps the file usable for 1.x, which expects it
+            data.AddProperty("GdiViews", new List<object>());
             data.AddProperty("ProjectedModels", projectedModels);
             data.AddProperty("NamedValues", namedValues);
             data.AddProperty("FilterList", filterList);
@@ -2202,7 +2181,6 @@ namespace CADability
             UserData = data.GetPropertyOrDefault<UserData>("UserData");
             symbolList = data.GetPropertyOrDefault<GeoObjectList>("SymbolList");
             layouts = data.GetPropertyOrDefault<List<Layout>>("Layouts");
-            gdiViews = data.GetPropertyOrDefault<List<GDI2DView>>("GdiViews");
             projectedModels = data.GetPropertyOrDefault<List<ProjectedModel>>("ProjectedModels");
             namedValues = data.GetPropertyOrDefault<NamedValuesProperty>("NamedValues");
             filterList = data.GetPropertyOrDefault<FilterList>("FilterList");
@@ -2308,27 +2286,6 @@ namespace CADability
             }
             return name;
         }
-        internal string GetNewGDI2DViewName()
-        {
-            int i = 1;
-            string name = StringTable.GetFormattedString("GDI2DView.Default.Name", i);
-            bool found = false;
-            do
-            {
-                found = false;
-                for (int j = 0; j < gdiViews.Count; j++)
-                {
-                    if (gdiViews[j].Name == name)
-                    {
-                        found = true;
-                        ++i;
-                        name = StringTable.GetFormattedString("GDI2DView.Default.Name", i);
-                        break;
-                    }
-                }
-            } while (found);
-            return name;
-        }
         internal string GetNewAnimatedViewName()
         {
             int i = 1;
@@ -2343,7 +2300,7 @@ namespace CADability
                     {
                         found = true;
                         ++i;
-                        name = StringTable.GetFormattedString("GDI2DView.Default.Name", i);
+                        name = StringTable.GetFormattedString("AnimatedView.Default.Name", i);
                         break;
                     }
                 }
@@ -2382,7 +2339,6 @@ namespace CADability
                     OnNewModelView();
                     return true;
                 case "MenuId.View.NewAnimatedView":
-                case "MenuId.View.NewGDIView":
                     if (base.Frame != null)
                     {
                         (Frame as ICommandHandler).OnCommand(MenuId); // wird dort ausgeführt
@@ -2525,15 +2481,6 @@ namespace CADability
             else
             {
                 animatedViews = new List<AnimatedView>();
-            }
-            if (ser_gdiViews != null)
-            {
-                gdiViews = new List<GDI2DView>(ser_gdiViews);
-                ser_gdiViews = null;
-            }
-            else
-            {
-                gdiViews = new List<GDI2DView>();
             }
         }
 

@@ -672,8 +672,7 @@ namespace CADability.UserInterface
         PageSetup ShowPrintDlg(PageSetup pageSetup);
         /// <summary>
         /// Prints the contents of <paramref name="view"/> on the printer and paper of <paramref name="pageSetup"/>.
-        /// CADability.Forms prints a <see cref="LayoutView"/> (the layout on one page) and a <see cref="GDI2DView"/> (its
-        /// paper fitted onto one page); other views are not printed. Errors of the printing system are not reported.
+        /// CADability.Forms prints a <see cref="LayoutView"/> (the layout on one page); other views are not printed. Errors of the printing system are not reported.
         /// </summary>
         /// <param name="view">The view to print</param>
         /// <param name="pageSetup">The printer and page settings, null for the defaults of the default printer</param>

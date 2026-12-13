@@ -842,7 +842,8 @@ marked "proposed" are candidates found on the way and still need a decision.
   `ShowPrintDlg` take and return one, the new `Print(IView, PageSetup)`
   replaces `CreatePaintInterface`, `LayoutView.Print(PrintDocument)` became
   `Print()` with the new property `LayoutView.PageSetup`, and
-  `GDI2DView.PrintSinglePage(PrintDocument)` became `PrintSinglePage()`.
+  `GDI2DView.PrintSinglePage(PrintDocument)` became `PrintSinglePage()`
+  (`GDI2DView` was removed afterwards, see below).
   Moved to CADability.Forms (namespace `CADability.Forms`): `PrintToGDI`,
   the GDI+ printing of layouts (`GdiPrinting`, with `PageSetup`
   <-> `PageSettings`), `AddToGraphicsPath` of the 2d curves, `Border` and
@@ -863,8 +864,23 @@ marked "proposed" are candidates found on the way and still need a decision.
   Renderers outside this repository (e.g. the Direct3D renderer of LogiCAL)
   have to adapt to the new `IPaintTo3D` signatures. Tests:
   `KernelWithoutGdiTests`, `PictureImageTests`, `PageSetupTests` (Windows).
-- [ ] To check: whether `GDI2DView` (1,754 lines, a 2D view drawn with GDI,
-  used by `Frame`, `ModelView` and others) is still needed.
+- [x] Removed `GDI2DView`, the 2D view of version 1.x drawn with GDI+
+  instead of OpenGL (1,754 lines). Its display in `CadCanvas` (`PaintToGDI`)
+  was incomplete (no points, no bitmaps, NURBS threw), it duplicated the
+  logic of `ModelView`, and nothing referred to it except the menu entry
+  "New GDI view". Removed with it: `Project.GdiViews`, the menu entries
+  `MenuId.View.NewGDIView` and `MenuId.GDI2DView.*` with their strings, the
+  `PrintToGDI(GDI2DView)` constructor, `PrintToGDI.PrintSinglePage` and
+  `GdiPrinting.PrintSinglePage`. Files that contain such views are still
+  read; the views are dropped (JSON skips the unknown type, the legacy binary
+  reader maps it to a placeholder). A written JSON file still contains an
+  empty `"GdiViews":[]`, because CADability 1.x uses the list without a null
+  check. The JSON reader threw an
+  `ArgumentNullException` for any CADability type without `$Assembly` that
+  no longer exists; it now reads such an object as a `JsonProxyType` like
+  other unknown types. Test: `GDI2DViewRemovalTests`. Also
+  fixed on the way: `Project.GetNewAnimatedViewName` used the name pattern of
+  the GDI views on a name collision.
 
 ## Open discussions / feature requests (no action from triage)
 

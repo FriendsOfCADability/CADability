@@ -29,7 +29,7 @@ namespace CADability
     /// <param name="vPosition">Vertical scroll position from 0.0 (bottom) to 1.0 (top)</param>
     public delegate void ScrollPositionChanged(double hRatio, double hPosition, double vRatio, double vPosition);
     /// <summary>
-    /// Handler for the paint events of a view (e.g. <see cref="ModelView.PaintBackgroundEvent"/> or <see cref="GDI2DView.PaintSelectEvent"/>),
+    /// Handler for the paint events of a view (e.g. <see cref="ModelView.PaintBackgroundEvent"/>),
     /// registered via <see cref="IView.SetPaintHandler(PaintBuffer.DrawingAspect, PaintView)"/>. The view calls it during its paint cycle after the
     /// model has been drawn, so that actions can draw additional objects (selection, feedback, active objects) with the paint engine of the view.
     /// </summary>
@@ -126,14 +126,14 @@ namespace CADability
     /// an <see cref="ICanvas"/>. The canvas forwards the paint, mouse, scroll and drag and drop messages of the framework to the view, and the view
     /// uses the canvas to invalidate the display and to set the cursor. The actions (<see cref="CADability.Actions.Action"/>) use the view to
     /// pick and snap objects, to register paint handlers for their feedback and to convert between screen and world coordinates via its
-    /// <see cref="Projection"/>. The implementations are <see cref="ModelView"/> (the normal 3d view), <see cref="GDI2DView"/>,
+    /// <see cref="Projection"/>. The implementations are <see cref="ModelView"/> (the normal 3d view),
     /// <see cref="LayoutView"/> and <see cref="AnimatedView"/>; the view that currently receives the input is <see cref="IFrame.ActiveView"/>.
     /// </summary>
     public interface IView
     {
         /// <summary>
         /// The <see cref="CADability.ProjectedModel"/> of this view: the model together with its projection, display lists and visible layers.
-        /// Only the <see cref="ModelView"/> has one; the <see cref="LayoutView"/> and the <see cref="GDI2DView"/> return null, the
+        /// Only the <see cref="ModelView"/> has one; the <see cref="LayoutView"/> returns null, the
         /// <see cref="AnimatedView"/> throws an exception.
         /// </summary>
         ProjectedModel ProjectedModel { get; }
@@ -174,7 +174,7 @@ namespace CADability
         /// <param name="ToInvalidate">The rectangle to repaint in client coordinates of the canvas</param>
         void Invalidate(PaintBuffer.DrawingAspect aspect, Rectangle ToInvalidate);
         /// <summary>
-        /// Requests a complete repaint of the view. The <see cref="AnimatedView"/> and the <see cref="GDI2DView"/> also discard their display
+        /// Requests a complete repaint of the view. The <see cref="AnimatedView"/> also discards its display
         /// lists so that the model is rebuilt on the next paint.
         /// </summary>
         void InvalidateAll();
@@ -261,8 +261,8 @@ namespace CADability
         string Name { get; }
         /// <summary>
         /// Raised when the visible part of the display extent changes (zoom, scroll, resize), so that the host can update its scroll bars.
-        /// See <see cref="ScrollPositionChanged"/> for the meaning of the parameters. Only the <see cref="ModelView"/> and the <see cref="GDI2DView"/>
-        /// raise it; the <see cref="LayoutView"/> does not implement it.
+        /// See <see cref="ScrollPositionChanged"/> for the meaning of the parameters. Only the <see cref="ModelView"/>
+        /// raises it; the <see cref="LayoutView"/> does not implement it.
         /// </summary>
         event ScrollPositionChanged ScrollPositionChangedEvent;
         /// <summary>
@@ -362,14 +362,14 @@ namespace CADability
         void OnMouseDoubleClick(MouseEventArgs e);
 
         /// <summary>
-        /// Called by the canvas when data is dropped on it. The <see cref="ModelView"/> and the <see cref="GDI2DView"/> add the dropped objects
-        /// (see <see cref="GetDataPresent(object)"/>) to their model at the drop position on the drawing plane; the other views ignore the drop.
+        /// Called by the canvas when data is dropped on it. The <see cref="ModelView"/> adds the dropped objects
+        /// (see <see cref="GetDataPresent(object)"/>) to its model at the drop position on the drawing plane; the other views ignore the drop.
         /// </summary>
         /// <param name="drgevent">The drag event with the data, the screen position and the allowed effects</param>
         void OnDragDrop(DragEventArgs drgevent);
         /// <summary>
-        /// Called by the canvas when a drag and drop operation enters its client area. The <see cref="ModelView"/> and the <see cref="GDI2DView"/>
-        /// extract the dragged objects and show them following the mouse until they are dropped or the drag leaves the view; the other views ignore it.
+        /// Called by the canvas when a drag and drop operation enters its client area. The <see cref="ModelView"/>
+        /// extracts the dragged objects and shows them following the mouse until they are dropped or the drag leaves the view; the other views ignore it.
         /// </summary>
         /// <param name="drgevent">The drag event with the data, the screen position and the allowed effects</param>
         void OnDragEnter(DragEventArgs drgevent);
@@ -386,18 +386,18 @@ namespace CADability
         void OnDragOver(DragEventArgs drgevent);
 
         /// <summary>
-        /// Whether objects may be dropped on this view. The canvas reports this to the framework. The <see cref="ModelView"/> and the
-        /// <see cref="GDI2DView"/> take the initial value from the global setting "AllowDrop"; the other views return false.
+        /// Whether objects may be dropped on this view. The canvas reports this to the framework. The <see cref="ModelView"/>
+        /// takes the initial value from the global setting "AllowDrop"; the other views return false.
         /// </summary>
         bool AllowDrop { get; }
         /// <summary>
-        /// Whether objects may be dragged out of this view, e.g. to another view or application. The <see cref="ModelView"/> and the
-        /// <see cref="GDI2DView"/> take the initial value from the global setting "AllowDrag"; the other views return false.
+        /// Whether objects may be dragged out of this view, e.g. to another view or application. The <see cref="ModelView"/>
+        /// takes the initial value from the global setting "AllowDrag"; the other views return false.
         /// </summary>
         bool AllowDrag { get; }
         /// <summary>
-        /// Whether a right click in this view opens the context menu of the current action. The <see cref="ModelView"/> and the
-        /// <see cref="GDI2DView"/> take the initial value from the global setting "AllowContextMenu".
+        /// Whether a right click in this view opens the context menu of the current action. The <see cref="ModelView"/>
+        /// takes the initial value from the global setting "AllowContextMenu".
         /// </summary>
         bool AllowContextMenu { get; }
         /// <summary>

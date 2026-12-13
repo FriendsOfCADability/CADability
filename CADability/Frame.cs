@@ -365,7 +365,6 @@ namespace CADability
         private Dictionary<string, ModelView> modelViews;
         private List<AnimatedView> animatedViews;
         private Dictionary<string, LayoutView> layoutViews;
-        private List<GDI2DView> gdiViews;
         private IPropertyPage globalProperties; // the property page for the display of the global settings
         private IPropertyPage projectProperties; // the property page for the display of the project properties
         private IPropertyPage actionProperties; // the property page for the display of the action properties
@@ -400,7 +399,6 @@ namespace CADability
             actionStack = new ActionStack(this);
             modelViews = new Dictionary<string, ModelView>();
             layoutViews = new Dictionary<string, LayoutView>();
-            gdiViews = new List<GDI2DView>();
             animatedViews = new List<AnimatedView>();
             mruFiles = MRUFiles.GetMRUFiles();
             Settings settings = Settings.GlobalSettings; // to initiate load
@@ -482,7 +480,6 @@ namespace CADability
                 project = value;
                 modelViews.Clear();
                 layoutViews.Clear();
-                gdiViews.Clear();
                 animatedViews.Clear();
                 ProjectOpenedEvent?.Invoke(project, this);
                 ConstructAction.ClearLastStyles(); // müsste eigentlich über einen statischen event laufen
@@ -536,7 +533,6 @@ namespace CADability
                 {
                     res.Add(item.Value);
                 }
-                res.AddRange(gdiViews);
                 res.AddRange(animatedViews);
                 res.AddRange(paneViews);
                 return res.ToArray();
@@ -603,13 +599,6 @@ namespace CADability
                 animatedViews.Add(toAdd as AnimatedView);
                 SetViewProperties();
             }
-
-            if (toAdd is GDI2DView)
-            {
-                project.GdiViews.Add(toAdd as GDI2DView);
-                gdiViews.Add(toAdd as GDI2DView);
-                SetViewProperties();
-            }
             if (toAdd is LayoutView)
             {
                 LayoutView lv = toAdd as LayoutView;
@@ -636,12 +625,6 @@ namespace CADability
             {
                 project.RemoveModelView(toRemove as ModelView);
                 modelViews.Remove((toRemove as ModelView).Name);
-                SetViewProperties();
-            }
-            else if (toRemove is GDI2DView)
-            {
-                project.GdiViews.Remove(toRemove as GDI2DView);
-                gdiViews.Remove(toRemove as GDI2DView);
                 SetViewProperties();
             }
             else if (toRemove is LayoutView)
@@ -2219,17 +2202,6 @@ namespace CADability
                 case "MenuId.Split.Quadruple":
                     SetSplitLayout(SplitViewLayout.Quadruple);
                     return true;
-                case "MenuId.View.NewGDIView":
-                    if (project != null)
-                    {
-                        GDI2DView newGDIView = new GDI2DView(project, project.GetActiveModel(), this);
-                        newGDIView.Name = project.GetNewGDI2DViewName();
-                        project.GdiViews.Add(newGDIView);
-                        gdiViews.Add(newGDIView);
-                        this.ActiveView = newGDIView;
-                        newGDIView.ZoomToModelExtent(1.1);
-                    }
-                    return true;
             }
             // forward command handling to the project
             if ((project as ICommandHandler).OnCommand(MenuId)) return true;
@@ -2743,7 +2715,6 @@ namespace CADability
                     }
                 }
                 animatedViews = new List<AnimatedView>(project.AnimatedViews);
-                gdiViews = new List<GDI2DView>(project.GdiViews);
 
             }
         }
@@ -2759,10 +2730,6 @@ namespace CADability
             foreach (LayoutView lv in layoutViews.Values)
             {
                 views.Add(lv);
-            }
-            foreach (GDI2DView gv in gdiViews)
-            {
-                views.Add(gv);
             }
             foreach (AnimatedView av in animatedViews)
             {
@@ -2831,13 +2798,6 @@ namespace CADability
                 }
             }
             foreach (IView vw in layoutViews.Values)
-            {
-                if (vw.Name == project.ActiveViewName)
-                {
-                    return vw;
-                }
-            }
-            foreach (IView vw in gdiViews)
             {
                 if (vw.Name == project.ActiveViewName)
                 {

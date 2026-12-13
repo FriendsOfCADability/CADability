@@ -1365,8 +1365,9 @@ namespace CADability
                 Type tp = RenamedTypes.LegacySubstitute(null, typeName);
                 if (tp == null && assemblyName == null && typeName.StartsWith("System.Drawing.")) assemblyName = "System.Drawing"; // this is for old files, where System.Drawing objects where handled different
                 if (tp == null && assemblyName == null) tp = Type.GetType(typeName);
-                if (tp == null)
-                {
+                if (tp == null && assemblyName != null)
+                {   // without an assembly name the type was looked for in CADability above: a type that no longer exists there
+                    // (e.g. GDI2DView, removed in 2.0) is left to ResolveType or becomes a JsonProxyType
                     if (loadedAssemblies.TryGetValue(assemblyName, out Assembly assembly)) tp = assembly.GetType(typeName);
                 }
                 if (tp == null)

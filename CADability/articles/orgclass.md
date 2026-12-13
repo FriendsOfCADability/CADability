@@ -30,8 +30,6 @@ which is a Windows.Forms.Control and represents the view onto a 3d [Model](xref:
 There are different types of views:
 - [ModelView](xref:CADability.ModelView) is the normal view. It can handle [Action](xref:CADability.Actions.Action)s to select objects and do 3d modeling. It typically 
 but not necessarily is displayed via OpenGL (see [CadCanvas](https://friendsofcadability.github.io/CADability/CADabilityFormsDoc/api/CADability.Forms.CadCanvas.html)).
-- [GDI2DView](xref:CADability.GDI2DView) a view, which uses GDI instead of OpenGL for it's display. This is actually handled 
-in [CadCanvas](https://friendsofcadability.github.io/CADability/CADabilityFormsDoc/api/CADability.Forms.CadCanvas.html)
 - [LayoutView](xref:CADability.LayoutView) is used to compose a page from different projections of a model in different sections of the paper. It is used for printing.
 - [AnimatedView](xref:CADability.AnimatedView) is used to show different parts of the 3d model in movement. It can be used to define the dependencies of mechanical objects to 
 each other (the movement axis). Usually the time schedule of this movement is provided from outside, but it can be defined in the AnimatedView.

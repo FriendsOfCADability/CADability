@@ -592,7 +592,7 @@ namespace CADability.Actions
                     }
                 }
                 else
-                {   // keine Displayliste verwenden, z.B. GDI2DView
+                {   // no display list
                     if (selectedObjects.Count > 0 && GetGeoObjectModel(selectedObjects[0]) != View.Model) visible = false;
                     if (visible)
                     {

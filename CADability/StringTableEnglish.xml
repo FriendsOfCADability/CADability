@@ -5755,26 +5755,6 @@
 		<label>New animation view</label>
 		<info>Define a new view for animation</info>
 	</data>
-	<data name="MenuId.View.NewGDIView">
-		<label>New GDI 2D-view</label>
-		<info>Define a new 2D view based on GDI</info>
-	</data>
-	<data name="MenuId.GDI2DView.Show">
-		<label>Show</label>
-		<info>Show this 2D view</info>
-	</data>
-	<data name="MenuId.GDI2DView.Rename">
-		<label>Rename</label>
-		<info>Rename this 2D view</info>
-	</data>
-	<data name="MenuId.GDI2DView.Remove">
-		<label>Remove</label>
-		<info>Remove this 2D view</info>
-	</data>
-	<data name="GDI2DView">
-		<label>GDI 2D-View</label>
-		<info>GDI 2D-View (without OpenGL): Properties</info>
-	</data>
 	<data name="MenuId.SelectedObject.ToBackground">
 		<label>To Background</label>
 		<info>Move this object to the background</info>
@@ -5799,9 +5779,6 @@
 		<label>Display Order</label>
 		<info>GDI printing respecting the layer display order (slower)</info>
 	</data>
-	<data name="GDI2DView.Default.Name">
-		<label>GDI View {0:##}</label>
-	</data>
 	<data name="AnimatedView.Default.Name">
 		<label>Animated view {0:##}</label>
 	</data>
@@ -5812,36 +5789,6 @@
 	<data name="MenuId.CurveDriveCurve.Set">
 		<label>Set Curve</label>
 		<info>Set the curve of this drive to the selected curve</info>
-	</data>
-	<data name="MenuId.GDI2DView.Print">
-		<label>Print</label>
-		<info>Print this view. Select paper settings first.</info>
-	</data>
-	<data name="GDI2DView.PaperSettings">
-		<label>Paper Settings</label>
-		<info>Settings for paper size (page size)</info>
-	</data>
-	<data name="GDI2DView.PaperSettings.PaperWidth">
-		<label>Width</label>
-		<info>Width of the page in mm</info>
-	</data>
-	<data name="GDI2DView.PaperSettings.PaperHeight">
-		<label>Height</label>
-		<info>Height of the page in mm</info>
-	</data>
-	<data name="GDI2DView.PaperSettings.ShowPaper">
-		<label>Show Page</label>
-		<info>Show the page bounds in background</info>
-	</data>
-	<data name="GDI2DView.PaperSettings.ShowPaperValues">
-		<label>|Show|Don't show</label>
-	</data>
-	<data name="GDI2DView.UseDisplayOrder">
-		<label>Use Z-Index</label>
-		<info>Display in the order of the Z-indices of the layers (slower)</info>
-	</data>
-	<data name="GDI2DView.UseDisplayOrderValues">
-		<label>|use|don't use</label>
 	</data>
 	<data name="DualCurveDrive">
 		<label>Coupled Curve Drive</label>

@@ -9,8 +9,7 @@ namespace CADability.Forms
 {
     /// <summary>
     /// Printing with GDI+ (System.Drawing.Printing): the conversion between CADability's platform neutral
-    /// <see cref="PageSetup"/> and the GDI+ page settings, and the printing of a <see cref="LayoutView"/> or a
-    /// <see cref="GDI2DView"/>. Up to version 1.x this was part of the kernel; since 2.0 the kernel asks the
+    /// <see cref="PageSetup"/> and the GDI+ page settings, and the printing of a <see cref="LayoutView"/>. Up to version 1.x this was part of the kernel; since 2.0 the kernel asks the
     /// <see cref="IUIService"/> to print (<see cref="IUIService.Print"/>), and <see cref="CadFrame"/> does it here.
     /// </summary>
     public static class GdiPrinting
@@ -107,8 +106,7 @@ namespace CADability.Forms
 
         /// <summary>
         /// Prints <paramref name="view"/> with the page settings <paramref name="pageSetup"/>: a <see cref="LayoutView"/> with
-        /// <see cref="Print(LayoutView, PrintDocument)"/>, a <see cref="GDI2DView"/> with
-        /// <see cref="PrintSinglePage(GDI2DView, PrintDocument)"/>. Other views are not printed.
+        /// <see cref="Print(LayoutView, PrintDocument)"/>. Other views are not printed.
         /// </summary>
         /// <param name="view">The view to print</param>
         /// <param name="pageSetup">The page settings, null for the defaults of the default printer</param>
@@ -117,7 +115,6 @@ namespace CADability.Forms
             using (PrintDocument printDocument = CreatePrintDocument(pageSetup))
             {
                 if (view is LayoutView layoutView) layoutView.Print(printDocument);
-                else if (view is GDI2DView gdiView) gdiView.PrintSinglePage(printDocument);
             }
         }
 
@@ -146,30 +143,6 @@ namespace CADability.Forms
             finally
             {
                 printDocument.PrintPage -= onPrintPage;
-            }
-        }
-
-        /// <summary>
-        /// Prints the contents of <paramref name="gdiView"/> on a single page via <see cref="PrintToGDI"/>. The paper of the view
-        /// (<see cref="GDI2DView.PaperWidth"/> by <see cref="GDI2DView.PaperHeight"/>) is fitted onto the page, so the paper size
-        /// should be set. Exceptions of the printing system are swallowed.
-        /// </summary>
-        /// <param name="gdiView">The view to print</param>
-        /// <param name="printDocument">The print document to print to, with the printer and page settings already set</param>
-        public static void PrintSinglePage(this GDI2DView gdiView, PrintDocument printDocument)
-        {
-            PrintToGDI pdg = new PrintToGDI(gdiView);
-            printDocument.PrintPage += pdg.OnPrintPage;
-            try
-            {
-                printDocument.Print();
-            }
-            catch (Exception e) when (!(e is OutOfMemoryException))
-            {
-            }
-            finally
-            {
-                printDocument.PrintPage -= pdg.OnPrintPage;
             }
         }
 

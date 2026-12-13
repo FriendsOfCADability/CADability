@@ -1448,16 +1448,14 @@ namespace CADability.Forms
     /// <summary>
     /// An <see cref="IPaintTo3D"/> implementation which draws with GDI+ (System.Drawing) instead of OpenGL: it collects the paint
     /// calls as print items in a <see cref="QuadTree{T}"/>, determines their visibility and draws them to a <see cref="Graphics"/>
-    /// object. It is used to print a <see cref="LayoutView"/> or a <see cref="GDI2DView"/> (<see cref="PrintSinglePage"/>,
-    /// <see cref="OnPrintPage"/>), to render a model into a <see cref="Bitmap"/> (<see cref="PrintToBitmap"/>) and for the display of
-    /// the <see cref="GDI2DView"/>. Not available in the WebAssembly build.
+    /// object. It is used to print a <see cref="LayoutView"/> (<see cref="OnPrintPage"/>) and to render a model into a
+    /// <see cref="Bitmap"/> (<see cref="PrintToBitmap"/>). Not available in the WebAssembly build.
     /// </summary>
     public class PrintToGDI : IPaintTo3D, QuadTree<IPrintItemImpl>.IIterateQuadTreeLists
     {
 
-        LayoutView layoutView; // nur eines von diesen dreien ist gesetzt
-        GDI2DView gdiView; // nur eines von diesen dreien ist gesetzt
-        Bitmap bitmap; // nur eines von diesen dreien ist gesetzt
+        LayoutView layoutView; // only one of these two is set
+        Bitmap bitmap; // only one of these two is set
         Matrix4 projection;
         Stack<Matrix4> projectionStack;
         LineWidth currentLineWidth;
@@ -1475,14 +1473,6 @@ namespace CADability.Forms
         bool checkCoverage;
         double lineWidthFactor;
 
-        public PrintToGDI(GDI2DView gdiView)
-        {
-            this.gdiView = gdiView;
-            shading = false;
-            checkCoverage = true;
-            projectionStack = new Stack<Matrix4>();
-            lineWidthFactor = 1.0;
-        }
         public PrintToGDI(LayoutView layoutView)
         {
             this.layoutView = layoutView;
@@ -1503,42 +1493,6 @@ namespace CADability.Forms
             projectionStack = new Stack<Matrix4>();
             lineWidthFactor = 1.0;
         }
-        public static void PrintSinglePage(Project pr, string nameOfView, bool print2D, PrintDocument pd)
-        {
-            try
-            {
-                GDI2DView found = null;
-                for (int i = 0; i < pr.GdiViews.Count; i++)
-                {
-                    if (pr.GdiViews[i].Name == nameOfView)
-                    {
-                        found = pr.GdiViews[i];
-                    }
-                }
-                if (pd == null) pd = GdiPrinting.CreatePrintDocument(pr.DefaultPageSetup);
-                if (found != null)
-                {
-                    PrintToGDI ptg = new PrintToGDI(found);
-                    bool sf = (found as IView).Projection.ShowFaces;
-                    (found as IView).Projection.ShowFaces = !print2D;
-                    //ptg.print2D = true; // ShowFaces überschreibt dieses leider
-                    ptg.checkCoverage = false;
-                    pd.PrintPage += new PrintPageEventHandler(ptg.OnPrintPage);
-                    try
-                    {
-                        pd.Print();
-                    }
-                    catch (Exception)
-                    {
-                    }
-                    pd.PrintPage -= new PrintPageEventHandler(ptg.OnPrintPage);
-                    (found as IView).Projection.ShowFaces = sf;
-                }
-            } catch (Exception)
-            {
-                // MessageBox.Show(ex.StackTrace, "Exception in PrintSinglePage");
-            }
-        }
         public void PrintToBitmap(Model model, Projection pr, Layer[] visibleLayers, bool shading, bool curvesOnly)
         {
             this.shading = shading;
@@ -1546,8 +1500,6 @@ namespace CADability.Forms
             currentGraphics = Graphics.FromImage(bitmap);
             Brush whiteBrush = new SolidBrush(Color.White);
             currentGraphics.FillRectangle(whiteBrush, 0, 0, bitmap.Width, bitmap.Height);
-
-            // currentGraphics.Transform = new System.Drawing.Drawing2D.Matrix((float)(fct), 0.0f, 0.0f, (float)(-fct), 0.0f, (float)(PaperWidth * height / gdiView.PaperHeight));
 
             BoundingRect ext;
             ext = new BoundingRect(0.0, 0.0, bitmap.Width, bitmap.Height);
@@ -1614,9 +1566,7 @@ namespace CADability.Forms
                                                      // fct /= 2; war nur ein Test
                 e.Graphics.PageScale = (float)(1.0);
 
-                bool paintOnBitmap;
-                if (gdiView != null) paintOnBitmap = false;
-                else paintOnBitmap = Settings.GlobalSettings.GetBoolValue("Printing.GDIBitmap", false);
+                bool paintOnBitmap = Settings.GlobalSettings.GetBoolValue("Printing.GDIBitmap", false);
                 int width = 0, height = 0;
                 Bitmap bmp = null;
                 if (paintOnBitmap)
@@ -1734,106 +1684,6 @@ namespace CADability.Forms
                         PrintPrintItems();
 
                     }
-                }
-                else if (gdiView != null)
-                {
-
-                    if (paintOnBitmap)
-                    {
-                        currentGraphics.Transform = new System.Drawing.Drawing2D.Matrix((float)(fct), 0.0f, 0.0f, (float)(-fct), 0.0f, (float)(gdiView.PaperWidth * height / gdiView.PaperHeight));
-                    }
-                    else
-                    {   // hier wird auf Wunsch von Kastenholz skaliert wenns nicht draufpasst.
-                        bool doScaling = Settings.GlobalSettings.GetBoolValue("Printing.GDI.Scale", false);
-                        bool useMargin = Settings.GlobalSettings.GetBoolValue("Printing.GDI.UseMargin", false);
-                        double additionalScaleFactor = Settings.GlobalSettings.GetDoubleValue("Printing.GDI.AdditionalScalingFactor", 100.0);
-                        if (doScaling)
-                        {
-                            if (useMargin) r = e.MarginBounds;
-                            if (r.Width / fctpap < gdiView.PaperWidth) fctpap = r.Width / gdiView.PaperWidth;
-                            if (r.Height / fctpap < gdiView.PaperHeight) fctpap = r.Height / gdiView.PaperHeight;
-                        }
-                        fctpap = fctpap * additionalScaleFactor / 100.0;
-                        currentGraphics.Transform = new System.Drawing.Drawing2D.Matrix((float)fctpap, 0.0f, 0.0f, (float)-fctpap, r.Left, (float)(gdiView.PaperHeight * fctpap + r.Top));
-                    }
-
-                    BoundingRect ext;
-                    ext = new BoundingRect(0.0, 0.0, gdiView.PaperWidth, gdiView.PaperHeight);
-
-                    GeoPoint2D ll = ext.GetLowerLeft();
-                    GeoPoint2D ur = ext.GetUpperRight();
-                    Rectangle clipRectangle = Rectangle.FromLTRB((int)ll.x, (int)ll.y, (int)ur.x, (int)ur.y);
-                    Projection pr = (gdiView as IView).Projection.Clone();
-
-                    currentProjection = pr;
-                    projection = pr.PerspectiveProjection;
-                    if (!projection.IsValid)
-                    {   // parallelprojektion
-                        projection = new Matrix4(pr.UnscaledProjection);
-                    }
-                    print2D = !pr.ShowFaces; // bei 2D wird direkt ausgegeben, nicht sortiert
-                    double plfact, dx, dy;
-                    pr.GetPlacement(out plfact, out dx, out dy);
-                    // projection = new Matrix4(new double[,] { { plfact, 0, 0, dx }, { 0, plfact, 0, dy }, { 0, 0, plfact, 0.0 }, { 0, 0, 0, 1 } }) * projection;
-                    currentPrecision = 0.5;//0.1; // noch vernünftig setzen
-                                           //currentCollection = new OctTree<IPrintItemImpl>(lp.Model.Extent, 0.1); // Parameter noch falsch             
-                    currentCollectionList = new List<IPrintItemImpl>();
-                    currentCollectionQuad = new QuadTree<IPrintItemImpl>(new BoundingRect(gdiView.Model.Extent.Xmin, gdiView.Model.Extent.Ymin, gdiView.Model.Extent.Xmax, gdiView.Model.Extent.Ymax));
-                    // Sorgt nicht fuer eine Verbesserung
-
-                    //currentCollectionQuad.MaxDeepth = 9;
-                    //currentCollectionQuad.MaxListLen = 9;
-                    // System.Diagnostics.Trace.WriteLine("Beginn: Zeitmessung der QuadTreeErstellung");
-                    DateTime starttime = DateTime.Now;
-                    if (print2D)
-                    {
-                        (this as IPaintTo3D).PaintFaces(PaintTo3D.PaintMode.CurvesOnly);
-                    }
-                    else
-                    {
-                        (this as IPaintTo3D).PaintFaces(PaintTo3D.PaintMode.All);
-                    }
-                    if (Settings.GlobalSettings.GetBoolValue("Printing.UseZOrder", false))
-                    {   // nach Layer DisplayOrder sortieren
-                        GeoObjectList l = new GeoObjectList(gdiView.Model.AllObjects);
-                        l.DecomposeBlocks(false);
-                        SortedDictionary<int, List<IGeoObject>> sortedGeoObjectsByDisplayOrder = new SortedDictionary<int, List<IGeoObject>>();
-                        foreach (IGeoObject go in l)
-                        {
-                            int ind = 0;
-                            if (go.Layer != null) ind = go.Layer.DisplayOrder;
-                            if (go.Layer == null || gdiView.VisibleLayers.IsLayerChecked(go.Layer))
-                            {
-                                List<IGeoObject> insertInto;
-                                if (!sortedGeoObjectsByDisplayOrder.TryGetValue(ind, out insertInto))
-                                {
-                                    insertInto = new List<IGeoObject>();
-                                    sortedGeoObjectsByDisplayOrder[ind] = insertInto;
-                                }
-                                insertInto.Add(go);
-                            }
-                        }
-                        foreach (List<IGeoObject> list in sortedGeoObjectsByDisplayOrder.Values)
-                        {
-                            foreach (IGeoObject go in list)
-                            {
-                                // Sammeln der Geoobjekte
-                                CollectPrintItems(go);
-                            }
-                        }
-                    }
-                    else
-                    {
-                        foreach (IGeoObject go in gdiView.Model)
-                        {
-                            // Sammeln der Geoobjekte
-                            CollectPrintItems(go);
-                        }
-                    }
-                    DateTime endtime = DateTime.Now;
-                    TimeSpan diff = endtime - starttime;
-                    // System.Diagnostics.Trace.WriteLine("Benoetigte Zeit  zum Sammeln: " + diff.TotalMilliseconds.ToString() + " ms");
-                    PrintPrintItems();
                 }
                 if (paintOnBitmap)
                 {

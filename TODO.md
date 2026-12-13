@@ -584,6 +584,12 @@ two new limitations are a sphere touching the bottom of a box from inside within
   projection with a non-isometric modification as a BSpline2D; the binary (BinaryFormatter) writer does not
   substitute. `Shell.GetOffset` of ruled solids and solids of revolution returns nothing or takes minutes.
 
+- [ ] Seven menu ids of context menus have no text in the string tables, also in master and 1.9.x, and show
+  "missing string": `MenuId.GeoObjectList.Remove`, `MenuId.GeoObjectList.Show`, `MenuId.LayerEntry.Clone`,
+  `MenuId.LayerEntry.Current`, `MenuId.LayerEntry.Delete`, `MenuId.LayerEntry.Edit`, `MenuId.Navigate.Index`.
+  `StringTableResourceTests.EveryMenuIdHasATextInBothLanguages` lists them as known gaps; remove them there when they
+  get their texts.
+
 ## Documentation
 
 - [x] The about 440 broken doc comments (wrong `param` names, unresolved

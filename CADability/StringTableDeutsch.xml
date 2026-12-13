@@ -6022,26 +6022,6 @@
 		<label>Achsenposition</label>
 		<info>Position der Achse ändern</info>
 	</data>
-	<data name="MenuId.MakeTransparent">
-		<label>Transparent machen</label>
-		<info>Dieses Objekt transparent darstellen</info>
-	</data>
-	<data name="MenuId.Solid.Hide">
-		<label>Verbergen</label>
-		<info>Diesen Körper verbergen</info>
-	</data>
-	<data name="MenuId.Selection.Set">
-		<label>Als ausgewählt festlegen</label>
-		<info>Dieses Objekt als einziges ausgewähltes Objekt festlegen</info>
-	</data>
-	<data name="MenuId.Selection.Add">
-		<label>Zur Auswahl hinzufügen</label>
-		<info>Dieses Objekt zu den ausgewählten Objekten hinzufügen</info>
-	</data>
-	<data name="MenuId.Remove">
-		<label>Dieses Objekt entfernen</label>
-		<info>Dieses Objekt aus dem Modell entfernen</info>
-	</data>
 	<data name="MenuId.AddToSelection">
 		<label>Zur Auswahl hinzufügen</label>
 		<info>Dieses Objekt zu den ausgewählten Objekten hinzufügen</info>
@@ -6064,10 +6044,6 @@
 	</data>
 	<data name="MenuId.Solid.ShellToSolid">
 		<label>Schale zu Körper</label>
-	</data>
-	<data name="MenuId.MakeOpaque">
-		<label>Opake Darstellung</label>
-		<info>Dieses Objekt opak (nicht transparent) darstellen</info>
 	</data>
 	<data name="TextToValue.Failed">
 		<label>Ungültige Eingabe</label>

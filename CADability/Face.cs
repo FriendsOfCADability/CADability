@@ -12110,31 +12110,6 @@ namespace CADability.GeoObject
                 return af;
             }
         }
-        /// <summary>
-        /// Returns a menu, which is shown when there is a right click on the face
-        /// </summary>
-        /// <param name="frame"></param>
-        /// <returns></returns>
-        internal MenuWithHandler[] GetContextMenu(IFrame frame)
-        {
-            List<MenuWithHandler> res = new List<MenuWithHandler>();
-            MenuWithHandler mhdist = new MenuWithHandler();
-            mhdist.ID = "MenuId.Parametrics.DistanceTo";
-            mhdist.Text = StringTable.GetString("MenuId.Parametrics.DistanceTo", StringTable.Category.label);
-            mhdist.Target = new ParametricsDistanceActionOld(this, frame);
-            res.Add(mhdist);
-            MenuWithHandler mhsel = new MenuWithHandler();
-            mhsel.ID = "MenuId.Selection.Set";
-            mhsel.Text = StringTable.GetString("MenuId.Selection.Set", StringTable.Category.label);
-            mhsel.Target = new SetSelection(this, frame.ActiveAction as SelectObjectsAction);
-            MenuWithHandler mhadd = new MenuWithHandler();
-            mhadd.ID = "MenuId.Selection.Add";
-            mhadd.Text = StringTable.GetString("MenuId.Selection.Add", StringTable.Category.label);
-            mhadd.Target = new SetSelection(this, frame.ActiveAction as SelectObjectsAction);
-            res.Add(mhsel);
-            res.Add(mhadd);
-            return res.ToArray();
-        }
 
         /// <summary>
         /// Returns the axis of revolution of this face as a line, which covers exactly the axial extent of this face,

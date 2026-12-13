@@ -376,10 +376,6 @@ namespace CADability
             throw new NotImplementedException();
         }
 
-        public MenuWithHandler[] GetContextMenuForParametrics(IFrame frame, Face face)
-        {
-            throw new NotImplementedException();
-        }
         public IPropertyEntry GetPropertyEntry(IFrame frame)
         {
             return new GroupProperty("ScaledSurface", new IPropertyEntry[0]);

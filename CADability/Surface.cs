@@ -550,13 +550,6 @@ namespace CADability.GeoObject
         /// <returns></returns>
         bool IsRotated(Axis rotationAxis);
         /// <summary>
-        /// Returns a context menu to change certain parameters of the surface of a face
-        /// </summary>
-        /// <param name="frame"></param>
-        /// <param name="face"></param>
-        /// <returns></returns>
-        MenuWithHandler[] GetContextMenuForParametrics(IFrame frame, Face face);
-        /// <summary>
         /// True when <see cref="Modify(ModOp)"/> (e.g. a rotation) changes the u/v parameter system in a way that 2d curves on the surface
         /// are no longer valid afterwards. This is the case for the non-periodic surfaces (<see cref="CylindricalSurfaceNP"/>,
         /// <see cref="ConicalSurfaceNP"/>, <see cref="SphericalSurfaceNP"/>), whose parameter system is bound to the global axes;
@@ -4685,11 +4678,6 @@ namespace CADability.GeoObject
         public virtual bool IsRotated(Axis rotationAxis)
         {
             return false;
-        }
-        /// <inheritdoc/>
-        public virtual MenuWithHandler[] GetContextMenuForParametrics(IFrame frame, Face face)
-        {
-            return new MenuWithHandler[0];
         }
         /// <inheritdoc/>
         public virtual bool UvChangesWithModification => false;

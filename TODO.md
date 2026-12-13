@@ -887,6 +887,27 @@ marked "proposed" are candidates found on the way and still need a decision.
   other unknown types. Test: `GDI2DViewRemovalTests`. Also
   fixed on the way: `Project.GetNewAnimatedViewName` used the name pattern of
   the GDI views on a name collision.
+- [x] Removed `ParametricsDistanceActionOld` (776 lines, "should be replaced
+  by ParametricsDistanceAction" in its own documentation) and the context
+  menus that created it, none of which was called since the merge of the
+  ShapeIt kernel: the internal `GetContextMenu(IFrame)` of `Face`, `Edge`,
+  `Shell` and `Solid`, with the helper classes only they used (`SetSelection`,
+  `Shell.ShellToSolid`, `Solid.BRepOpAction` and the public `BRepOpWith`),
+  their six texts (`MenuId.Solid.Hide`, `MenuId.MakeTransparent`,
+  `MenuId.MakeOpaque`, `MenuId.Remove`, `MenuId.Selection.Set`,
+  `MenuId.Selection.Add`), and `ISurface.GetContextMenuForParametrics`,
+  which nothing called (the default returned an empty menu,
+  `ScaledSurface` threw). The context menu that offered the parametric
+  actions, ShapeIt's `SelectActionContextMenu.cs`, was never compiled in
+  master (ShapeIt excludes it as well) and was deleted with the dead files.
+  ShapeIt does not use the old action either. "Shell to solid" keeps working
+  through `MenuId.Solid.ShellToSolid` of `Shell`.
+- [ ] Proposed, not for 2.0: the parametric actions (`ParametricsDistanceAction`,
+  `ParametricsAngleAction`, `ParametricsCenterAction`) are public API but no
+  menu of CADability offers them. ShapeIt creates them from its own user
+  interface (`ModellingPropertyEntries`, with a further developed copy of
+  `ParametricsDistanceAction` in the app project); a context menu for
+  selected faces and edges could follow that.
 
 ## Open discussions / feature requests (no action from triage)
 

@@ -37,6 +37,9 @@ CADability 2.0.0 is on [nuget.org](https://www.nuget.org/packages/CADability/2.0
 | `OpenGlCustomize` (`SetProjectionEvent`, `PaintToBitmap`) | removed; the event was never raised, `PaintToBitmap` threw |
 | `BRepOperation`, `BRepItem`, `CollisionDetection`, `Extension.ContainsSameFace`, environment variable `CADABILITY_BOOLEAN_ENGINE` | `Solid.Unite`, `Intersect`, `Subtract`, `SplitByPlane`, or the static methods of `BooleanOperation` |
 | `GDI2DView`, `Project.GdiViews`, menu id `MenuId.View.NewGDIView` | `ModelView` |
+| `ParametricsDistanceActionOld` | `ParametricsDistanceAction` |
+| `BRepOpWith` | `Solid.Unite`, `Intersect`, `Subtract`, `SplitByPlane` (it belonged to a context menu of the solid that was never shown) |
+| `ISurface.GetContextMenuForParametrics` | removed; nothing called it. Surfaces outside CADability that implement it keep compiling; the method is just no longer part of the interface |
 | `ISurface.DerivationAt`, `Derivation2At` | `DerivativeAt`, `Derivative2At` (CADability no longer called the old names since 1.10.0) |
 | `Face.Intersect(Face)` | `Face.GetInnerIntersection` |
 | `Shell.GetOffset(double, bool, Dictionary<Edge, Edge>)` | `ShellExtensions.GetOffset(this Shell, double)` |
@@ -57,7 +60,7 @@ CADability 2.0.0 is on [nuget.org](https://www.nuget.org/packages/CADability/2.0
 | the action `Measure` | removed; it was a placeholder |
 | settings `DontUse.WindowsForms`, `DontSave.System.Drawing` | removed; see *Behaviour changes* |
 
-`CADability.Forms`, the Windows Forms user interface, is not a NuGet package: the classes moved there come with the source code of this repository. In numbers, against 1.10.1: 47 public types are removed, most of them the Win32 and OpenGL bindings and the delegates of the obsolete property events, and 121 public members of other types are removed or changed.
+`CADability.Forms`, the Windows Forms user interface, is not a NuGet package: the classes moved there come with the source code of this repository. In numbers, against 1.10.1: 49 public types are removed, most of them the Win32 and OpenGL bindings and the delegates of the obsolete property events, and 123 public members of other types are removed or changed.
 
 ## What's new
 

@@ -190,46 +190,6 @@ namespace CADability.Actions
         #endregion
     }
 
-    internal class SetSelection : ICommandHandler
-    {
-        IGeoObject toSelect;
-        SelectObjectsAction selectObjectsAction;
-        public SetSelection(IGeoObject toSelect, SelectObjectsAction selectObjectsAction)
-        {
-            this.toSelect = toSelect;
-            this.selectObjectsAction = selectObjectsAction;
-        }
-
-        virtual public bool OnCommand(string MenuId)
-        {
-            switch (MenuId)
-            {
-                case "MenuId.Selection.Set":
-                    selectObjectsAction.SetSelectedObjects(new GeoObjectList(toSelect));
-                    return true;
-                case "MenuId.Selection.Add":
-                    selectObjectsAction.AddSelectedObject(toSelect);
-                    return true;
-            }
-            return false;
-        }
-
-        virtual public void OnSelected(MenuWithHandler selectedMenuItem, bool selected)
-        {
-        }
-
-        virtual public bool OnUpdateCommand(string MenuId, CommandState CommandState)
-        {
-            switch (MenuId)
-            {
-                case "MenuId.Selection.Set":
-                    return true;
-                case "MenuId.Selection.Add":
-                    return true;
-            }
-            return false;
-        }
-    }
 
     /// <summary>
     /// The <see cref="Action"/> used to select GeoObjects of a (visible) <see cref="Model"/>.

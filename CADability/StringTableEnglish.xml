@@ -5986,26 +5986,6 @@
 		<label>Axis position</label>
 		<info>Modify position of axis</info>
 	</data>
-	<data name="MenuId.MakeTransparent">
-		<label>Make transparent</label>
-		<info>Display this object transparent</info>
-	</data>
-	<data name="MenuId.Solid.Hide">
-		<label>Hide</label>
-		<info>Hide this solid</info>
-	</data>
-	<data name="MenuId.Selection.Set">
-		<label>Set as selected</label>
-		<info>Set this object as the only selected object</info>
-	</data>
-	<data name="MenuId.Selection.Add">
-		<label>Add to selection</label>
-		<info>Add this object to the selected objects</info>
-	</data>
-	<data name="MenuId.Remove">
-		<label>Remove this object</label>
-		<info>Remove this object from the model</info>
-	</data>
 	<data name="MenuId.AddToSelection">
 		<label>Add to selection</label>
 		<info>Add this object to the selected objects</info>
@@ -6027,10 +6007,6 @@
 	</data>
 	<data name="MenuId.Solid.ShellToSolid">
 		<label>Shell to Solid</label>
-	</data>
-	<data name="MenuId.MakeOpaque">
-		<label>Make Opaque</label>
-		<info>Display this object opaque (non-transparent)</info>
 	</data>
 	<data name="TextToValue.Failed">
 		<label>Invalid input</label>

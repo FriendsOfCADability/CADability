@@ -3666,14 +3666,6 @@ namespace CADability
             }
             return false;
         }
-        internal MenuWithHandler[] GetContextMenu(IFrame frame)
-        {
-            MenuWithHandler mhdist = new MenuWithHandler();
-            mhdist.ID = "MenuId.Parametrics.DistanceTo";
-            mhdist.Text = StringTable.GetString("MenuId.Parametrics.DistanceTo", StringTable.Category.label);
-            mhdist.Target = new ParametricsDistanceActionOld(this, frame);
-            return new MenuWithHandler[] { mhdist };
-        }
         /// <summary>
         /// Returns the face of this edge, which is not in <paramref name="forbiddenFaces"/>.
         /// Returns null if both or none of primary and secondary face is in forbiddenFaces;

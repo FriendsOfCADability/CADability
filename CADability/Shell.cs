@@ -4049,8 +4049,9 @@ namespace CADability.GeoObject
         /// <param name="parallelEdges">ignored since version 1.10: the dictionary is left unchanged</param>
         /// <returns>the offset shells, empty when no valid offset could be made</returns>
         [Obsolete("Use ShellExtensions.GetOffset(Shell, double). The parameter parallelEdges is no longer filled.")]
-        public Shell[] GetOffset(double dist, bool allowOpenEdges = true, Dictionary<Edge, Edge> parallelEdges = null)
-        {
+        public Shell[] GetOffset(double dist, bool allowOpenEdges, Dictionary<Edge, Edge> parallelEdges)
+        {   // no default values: code compiled against 1.9 passes all three arguments and still finds this method, while
+            // shell.GetOffset(dist) in new code binds to the extension method without an obsolete warning
             Shell[] res = ShellExtensions.GetOffset(this, dist);
             if (allowOpenEdges) return res;
             return res.Where(s => !s.HasOpenEdgesExceptPoles()).ToArray();

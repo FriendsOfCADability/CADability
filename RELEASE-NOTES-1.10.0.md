@@ -13,7 +13,7 @@ CADability 1.10.0 is on [nuget.org](https://www.nuget.org/packages/CADability/1.
 >
 > Further members are `[Obsolete]` and still work as before (a build that treats warnings as errors fails on CS0618):
 >
-> - `Shell.GetOffset(double dist, bool allowOpenEdges = true, Dictionary<Edge, Edge> parallelEdges = null)`: use the extension method `ShellExtensions.GetOffset(this Shell, double)`, to which it forwards. `allowOpenEdges = false` still drops results with open edges; `parallelEdges` is no longer filled. Since the instance method takes precedence over the extension method, `shell.GetOffset(d)` keeps calling the obsolete method; write `ShellExtensions.GetOffset(shell, d)`.
+> - `Shell.GetOffset(double dist, bool allowOpenEdges, Dictionary<Edge, Edge> parallelEdges)`: kept for code compiled against 1.9 and forwarding to the extension method `ShellExtensions.GetOffset(this Shell, double)`. `allowOpenEdges = false` still drops results with open edges; `parallelEdges` is no longer filled. Its parameters have no default values any more, so `shell.GetOffset(d)` compiles to the extension method; source code that passes the other arguments gets warning CS0618.
 > - `ProjectedCurve(ICurve, ISurface, bool forward, BoundingRect domain, double precision = 0.0)`: the precision was used to snap the ends to a pole, which the curve now does by itself; use the constructor without it. The constructor `ProjectedCurve(ICurve, ISurface, double startParam, double endParam, BoundingRect domain)` is not obsolete.
 > - `GeneralCurve.MakeTetraederHull()` (protected): the hull is built on demand now; calling it only builds it early.
 > - `InterpolatedDualSurfaceCurve.ProjectedCurve` is now a thin subclass of `CADability.ProjectedCurve`, kept for reading and writing 1.9.x files. Use `ProjectedCurve`.
@@ -86,7 +86,6 @@ In numbers, against 1.9.3: 56 new public types and 630 new public or protected m
 - An override of `DerivationAt`/`Derivation2At` in a class derived from a CADability surface is no longer called (see the box at the top).
 - `Plane.IsValid()` returns false for a plane with an invalid location (such as `Plane.Invalid`). `Plane.Interfere(sp, ep)` with `sp` equal to `ep` returns that point when it lies on the plane and an empty array otherwise. `Plane.Intersect(GeoPoint, GeoVector)` still throws a `PlaneException` for a parallel line, as in 1.9.
 - New menu entries (see *What's new*). Existing menu ids are unchanged, `MenuID.Constr.BSpline.Points` included.
-- The package depends on `System.Collections.Immutable` 9.0.6 in addition (used by `BooleanOperation`).
 
 ## Compatibility of files
 
@@ -99,4 +98,4 @@ Files stay exchangeable with 1.9.x in both directions: 1.10.0 reads the files of
 
 ## Package
 
-`CADability.1.10.0.nupkg` contains `CADability.dll` and `CADability.xml` for netstandard2.0, with `ACadSharp.dll` and `ACadSharp.xml` 3.8.49 (FriendsOfCADability fork) embedded, as in 1.9.3. New dependency: `System.Collections.Immutable` 9.0.6; the other dependencies are unchanged from 1.9.3. The assembly carries nullable annotations (`?`) on members taken over from ShapeIt, e.g. `Shell? RoundEdges(...)`. Symbols are on the nuget.org symbol server (`CADability.1.10.0.snupkg`, Source Link).
+`CADability.1.10.0.nupkg` contains `CADability.dll` and `CADability.xml` for netstandard2.0, with `ACadSharp.dll` and `ACadSharp.xml` 3.8.49 (FriendsOfCADability fork) embedded, as in 1.9.3. Dependencies are unchanged from 1.9.3. The assembly carries nullable annotations (`?`) on members taken over from ShapeIt, e.g. `Shell? RoundEdges(...)`. Symbols are on the nuget.org symbol server (`CADability.1.10.0.snupkg`, Source Link).

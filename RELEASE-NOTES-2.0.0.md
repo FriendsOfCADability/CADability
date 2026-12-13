@@ -1,0 +1,106 @@
+# CADability 2.0.0
+
+CADability 2.0.0 is on [nuget.org](https://www.nuget.org/packages/CADability/2.0.0). Major release: it cuts off what version 1.x only kept for history ([#256](https://github.com/FriendsOfCADability/CADability/issues/256)). The kernel no longer depends on GDI+ (`System.Drawing.Common`) and calls no native library, so `CADability.dll` runs on every platform .NET runs on, including Linux, macOS and WebAssembly ([#412](https://github.com/FriendsOfCADability/CADability/issues/412), [#561](https://github.com/FriendsOfCADability/CADability/issues/561)). Reading the binary file format of 1.x moves into the new package **CADability.LegacyBinary**. `BooleanOperation` is the only boolean engine; `BRepOperation` is gone. `BoundingCube` is renamed to `BoundingBox`, and the members marked `[Obsolete]` in 1.x are removed. Files stay exchangeable with 1.x.
+
+> **Recompilation required, and most applications need source changes.** 2.0.0 is neither source nor binary compatible with 1.10.x. What most applications run into:
+>
+> - **`BoundingCube` is `BoundingBox` now**, with its members and every method that returns or takes one (`GetBoundingCube()` → `GetBoundingBox()`, ...). A compiler error names the replacements (see *Migration*).
+> - **Binary `.cdb` files** are read only with the package `CADability.LegacyBinary` and a call of `BinaryProjectFormat.Register()`. Without it, `Project.ReadFromFile` throws `BinaryFormatNotSupportedException` for such a file. CADability writes only JSON.
+> - **GDI+ types are gone from the public API.** Images are `RasterImage` or `byte[]` instead of `System.Drawing.Bitmap`, font styles `CADability.Substitutes.FontStyle` instead of `System.Drawing.FontStyle`, and page settings the neutral `PageSetup` instead of `PageSettings` and `PrintDocument`. This changes the interfaces `IPaintTo3D` and `IUIService`: **renderers and user interfaces outside this repository have to be adapted.** `Color`, `Point`, `Rectangle` and `Size` of `System.Drawing` stay; they are part of netstandard2.0 and work everywhere.
+> - **The Win32 and OpenGL bindings are no longer public** (`CADability.Gl`, `Glu`, `Wgl`, `Gdi`, `User`, `Kernel`). Applications that call OpenGL themselves need bindings of their own.
+> - **The members that were `[Obsolete]` in 1.x are removed.**
+>
+> The packages still target netstandard2.0, so .NET Framework 4.8 keeps working.
+
+## Migration
+
+| 1.x | 2.0 |
+|---|---|
+| `BoundingCube`, `BoundingCube.EmptyBoundingCube`, `InfiniteBoundingCube`, `UnitBoundingCube` | `BoundingBox`, `BoundingBox.Empty`, `Infinite`, `UnitCube` (read-only now; it was a mutable static field) |
+| `GetBoundingCube()`, `HitBoundingCube`, `AllBoundingCubes`, parameters named `boundingCube` | `GetBoundingBox()`, `HitBoundingBox`, `AllBoundingBoxes`, `boundingBox` |
+| `Project.ReadFromStream(stream)` (binary) | `BinaryProjectFormat.Read(stream)` of `CADability.LegacyBinary`; or call `BinaryProjectFormat.Register()` once and keep using `Project.ReadFromFile` |
+| `Project.BindToTypeEvent` | `BinaryProjectFormat.BindToType` |
+| `Project.WriteToStream`, `SerializeObject`, `DeserializeObject` | none: write JSON (`Project.WriteToFile`, `WriteToJson`) |
+| `IPaintTo3D.PrepareIcon`, `PrepareBitmap`, `DisplayIcon`, `DisplayBitmap`, `RectangularBitmap` with `Bitmap` | the same methods with `RasterImage` |
+| `IPaintTo3D.PrepareText`, `Text` with `System.Drawing.FontStyle` | with `CADability.Substitutes.FontStyle` (same names and values) |
+| `IUIService.GetBitmap` returning `Bitmap` | returns `RasterImage` |
+| `IUIService.ShowPageSetupDlg(ref PrintDocument, PageSettings, ...)`, `ShowPrintDlg(ref PrintDocument)` | `PageSetup ShowPageSetupDlg(PageSetup)`, `PageSetup ShowPrintDlg(PageSetup)`: they return the chosen settings, or null when cancelled |
+| `IUIService.CreatePaintInterface(Bitmap, double)` | removed; the kernel asks the new `IUIService.Print(IView, PageSetup)` to print |
+| `LayoutView.Print(PrintDocument)` | `LayoutView.Print()`, with the new property `LayoutView.PageSetup` |
+| `Layout.pageSettings` | `Layout.PageSetup` (and `Project.DefaultPageSetup` for the project) |
+| `Picture.Bitmap`, `Picture.Set(Bitmap, ...)`, `SetBitmapNoUndo` | `Picture.ImageData`, `Picture.Set(byte[], ...)`, `SetImageDataNoUndo` (the bytes of a PNG, JPEG, GIF or BMP file) |
+| `Icon.Set(Bitmap, ...)` | `Icon.Set(byte[], ...)` |
+| `ICurve2D.AddToGraphicsPath`, `Border.AddToGraphicsPath`, `SimpleShape.AddToGraphicsPath`, `CompoundShape.CreateGraphicsPath`, `ModOp2D.Matrix2D` | extension methods of `CADability.Forms.GdiGeometry` (the last one as `ToGdiMatrix()`) |
+| `Picture.Clip` | extension method `CADability.Forms.GdiImages.Clip`; `GdiImages` also converts between `RasterImage` and GDI+ images (`ToGdiBitmap`, `ToRasterImage`) and reads other formats such as TIFF (`ReadImageFile`) |
+| `PrintToGDI` | `CADability.Forms.PrintToGDI`; the GDI+ printing of layouts is in `CADability.Forms.GdiPrinting` |
+| `CADability.Gl`, `Glu`, `Wgl`, `Gdi`, `User`, `Kernel` | internal types of CADability.Forms; no public replacement |
+| `OpenGlCustomize` (`SetProjectionEvent`, `PaintToBitmap`) | removed; the event was never raised, `PaintToBitmap` threw |
+| `BRepOperation`, `BRepItem`, `CollisionDetection`, `Extension.ContainsSameFace`, environment variable `CADABILITY_BOOLEAN_ENGINE` | `Solid.Unite`, `Intersect`, `Subtract`, `SplitByPlane`, or the static methods of `BooleanOperation` |
+| `GDI2DView`, `Project.GdiViews`, menu id `MenuId.View.NewGDIView` | `ModelView` |
+| `ISurface.DerivationAt`, `Derivation2At` | `DerivativeAt`, `Derivative2At` (CADability no longer called the old names since 1.10.0) |
+| `Face.Intersect(Face)` | `Face.GetInnerIntersection` |
+| `Shell.GetOffset(double, bool, Dictionary<Edge, Edge>)` | `ShellExtensions.GetOffset(this Shell, double)` |
+| `ProjectedCurve(ICurve, ISurface, bool, BoundingRect, double precision)` | the constructor without the precision |
+| `InterpolatedDualSurfaceCurve.ProjectedCurve` | `ProjectedCurve` (the nested class is internal now; it is the format in which files stay readable by 1.9.x) |
+| `Make3D.ImportSTL(string)` | the class `ImportSTL` |
+| `Make3D.MakeOffset`, `Difference`, `Intersection(Shell, Solid)`, `PlaneIntersection`, `GetShape(s)`, `ImportDtk`, `GetDtkFileType`, `Curtail`, `MakePrismMiter` with a point array | removed; they were not implemented (they threw or returned nothing) |
+| `GeneralCurve.MakeTetraederHull()` | removed; the hull is built on demand |
+| `BoundingRect.InflateRelative` | removed |
+| `DoubleProperty`, `LengthProperty`, `AngleProperty`, `GeoPointProperty`, `GeoVectorProperty`, `StringProperty`: `Set...Event`, `Get...Event`, `LabelChangedEvent`, `LockedChangedEvent`, `ModifyWithMouseEvent`, `CheckMouseButton`, the constructors with a resource id only, `DoubleProperty.DoubleValue`, `NotifyOnLostFocusOnly`, ... | the constructors with get and set delegates (`EditableProperty<T>.GetValueDelegate`, `SetValueDelegate`) or with an object and a property name, and the fields `LockedChanged`, `LabelTextChanged`, `ModifyWithMouse` |
+| constructors of these properties with `autoModifyWithMouse` | the same without the parameter; it was not evaluated |
+| `ModelView.GetContentsAsBitmap()` | removed; it returned null |
+| `IPropertyTreeView.SetFont`, `PaintEventArgs.Graphics`, `IShowPropertyImpl.SelectedBckgColor`, `SelectedTextColor`, `UnselectedBckgColor`, `UnselectedTextColor` | removed (remnants of the control centre of 1.x) |
+| `PaintTo3D.PointSymbol`, `PreparePointSymbol` | removed; they were not used |
+| `FinishDeserialization`, `IFinishDeserialization` | removed (deprecated since the BinaryFormatter); JSON objects use `IJsonSerializeDone` |
+| `ImportCondor4Exception` | removed (the last remainder of the CONDOR 4 import) |
+| `DebuggerContainer.SerializeAndDeserialize` | removed |
+| the action `Measure` | removed; it was a placeholder |
+| settings `DontUse.WindowsForms`, `DontSave.System.Drawing` | removed; see *Behaviour changes* |
+
+`CADability.Forms`, the Windows Forms user interface, is not a NuGet package: the classes moved there come with the source code of this repository. In numbers, against 1.10.1: 47 public types are removed, most of them the Win32 and OpenGL bindings and the delegates of the obsolete property events, and 121 public members of other types are removed or changed.
+
+## What's new
+
+- **New package `CADability.LegacyBinary`** for the binary `.cdb` files of CADability 1.x, which used the BinaryFormatter. `BinaryProjectFormat.Register()` once at start-up lets `Project.ReadFromFile` open them again; `BinaryProjectFormat.Read(Stream)` reads one from a stream, `IsSupported` tells whether the runtime has a BinaryFormatter, and the event `BindToType` maps renamed types. It targets netstandard2.0 and net10.0. It needs a runtime with the BinaryFormatter: .NET Framework, or .NET 5 to 8, or .NET 10 and later with `EnableUnsafeBinaryFormatterSerialization` set to true (on net10.0 the package brings the BinaryFormatter through `System.Runtime.Serialization.Formatters`). Read only files you trust. The package has the version of CADability and is always released with it.
+- `BinaryFormatNotSupportedException` (a `NotSupportedException`): thrown by `Project.ReadFromFile` for a binary file when the package is not registered or the runtime has no BinaryFormatter.
+- `RasterImage`: the bytes of a PNG, JPEG, GIF or BMP file with its `Format`, `Width` and `Height` (`FromFile`, `GetData`, `OpenRead`). The paint interface decodes it and caches the result per instance.
+- `CADability.Substitutes.FontStyle`: the font styles with the names and values of `System.Drawing.FontStyle`.
+- `IUIService.Print(IView, PageSetup)` and `LayoutView.PageSetup`: printing without GDI+ in the kernel. The user interface prints; `CadFrame` of CADability.Forms does it with GDI+ as before.
+- `RenamedTypes.NameToWrite` (the name under which a type is written, so that 1.x reads files of 2.0) and `RenamedTypes.LegacySubstitute` (the GDI+ substitutes for reading files of 1.x). `Project.LegacyBinaryReader` is the hook that `CADability.LegacyBinary` sets.
+- SVG colours are parsed without `ColorTranslator`, now also in the CSS forms `#RGBA` and `#RRGGBBAA`.
+
+## Fixes
+
+- **Splitting a solid by a plane that does not cut it** (`Solid.SplitByPlane`, `BooleanOperation.SplitByPlane` and the interactive split, `SplitSolidByPlane`): `BooleanOperation` returned no part at all, so the interactive split removed the solid from the model, and `BRepOperation` threw a `NullReferenceException` for a plane that only touched a face. Now `Solid.SplitByPlane` returns a single copy of the solid, as documented, and `BooleanOperation.SplitByPlane` returns the whole shell as the part on its side of the plane.
+- **Reading a JSON file with a type that no longer exists** threw an `ArgumentNullException` when the type was a CADability type without an assembly name. Such objects are now skipped like objects of other unknown types; this is how files with a `GDI2DView` are read.
+- `PaintToOpenGLException` no longer shows a message box from its constructor; the exception reaches the caller.
+- A new animated view whose default name was taken got the name pattern of the GDI views.
+
+## Behaviour changes
+
+- **One boolean engine.** `Solid.Unite`, `Intersect` and `Subtract` have used `BooleanOperation` since 1.10.0; the fallback to `BRepOperation` with `CADABILITY_BOOLEAN_ENGINE=BRepOperation` is removed together with `BRepOperation`. `Solid.SplitByPlane` uses `BooleanOperation.SplitByPlane` now; on a box and a cylinder with horizontal, reversed and oblique planes it gives the same parts in the same order with the same volumes as before. The boolean sweep (`tests/CADability.BooleanSweep`, 792 cases) gives 770 OK and 22 documented limitations, as with 1.10.
+- **No GDI views.** The menu entry *View → New GDI view* and the context menu of GDI views are gone. A file with GDI views is read without them.
+- **Without a user interface nothing asks.** The setting `DontUse.WindowsForms` decided whether the kernel showed message boxes. Now the frame decides: `Project.SaveModified` and the question before removing an attribute that is in use only ask when `Frame.UIService` exists. Without one the project is saved and the attribute removed, as before with the setting.
+- **Images.** The kernel decodes only PNG, JPEG, GIF and BMP images. A picture from a TIFF file goes through `GdiImages.ReadImageFile` of CADability.Forms.
+- **Printing** is done by the user interface (`IUIService.Print`). Showing a layout (`LayoutView`) no longer needs GDI+ and works on every platform ([#561](https://github.com/FriendsOfCADability/CADability/issues/561)).
+
+## Compatibility of files
+
+The JSON format is unchanged. 2.0 reads the files of 1.x, and 1.x reads the files of 2.0 as far as they contain geometry 1.x knows:
+
+- every class that 1.9.x knows is written in the format 1.9.x reads (`FileFormatCompatibilityTests`);
+- a bounding box is still written under the name `CADability.BoundingCube`;
+- the style of a text is written as the plain name of the value, e.g. `"Bold, Italic"`, which 1.x reads as `System.Drawing.FontStyle`;
+- the project still contains an empty list `"GdiViews"`, which 1.x needs.
+
+Pictures and page settings of 1.x files, which 1.x stored as GDI+ objects, are read without GDI+. Binary files are read with `CADability.LegacyBinary` only; 2.0 writes no binary files.
+
+## Platforms and package
+
+- `CADability.2.0.0.nupkg` contains `CADability.dll` and `CADability.xml` for netstandard2.0, with `ACadSharp.dll` and `ACadSharp.xml` 3.8.49 (FriendsOfCADability fork) embedded, as in 1.10.
+- **Dependencies:** `MathNet.Numerics.Signed` 5.0.0, `System.Memory` 4.6.3 and `System.Text.Encoding.CodePages` 9.0.6. `System.Drawing.Common` 6.0.0 is no longer a dependency; it is Windows only since .NET 7.
+- **No native code:** the kernel contains no P/Invoke declarations (`KernelWithoutGdiTests` checks this).
+- **New package:** `CADability.LegacyBinary.2.0.0.nupkg` (netstandard2.0 and net10.0), see *What's new*.
+- **Symbols:** `.snupkg` on the nuget.org symbol server, with Source Link, for both packages.
+- **Repository projects:** CADability.Forms, CADability.App and the test projects target .NET 10 (`net10.0-windows` for Windows Forms); .NET 8 is out of support since November 2026. The CI builds with the .NET 10 SDK only.
+- **Repository cleanup:** source files that were excluded from the build, `#if` branches of symbols defined nowhere, the unused `StringTable.xml` (the predecessor of the German and English string tables), and the conversion of very old files with `cdbFixFw2.exe` are removed. That program was never published, and a library should not start a program it happens to find.

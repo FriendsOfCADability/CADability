@@ -1902,11 +1902,11 @@
 	</data>
 	<data name="ToolsCutOff.Angle">
 		<label>Angle</label>
-		<info>Angle of the chamfering</info>
+		<info>Angle between the chamfer and the first object, the one along which you approach the corner; with the mode Center line the tilt against the symmetric chamfer (0°)</info>
 	</data>
 	<data name="ToolsCutOff.Method">
 		<label>Mode</label>
-		<info>Chamfering mode, meaning of the length</info>
+		<info>Meaning of the length: distance from the corner on the first object, length of the chamfer, or distance from the corner along the center line</info>
 	</data>
 	<data name="ToolsCutOff.Method.Values">
 		<label>|On object|Chamfer length|Center line</label>

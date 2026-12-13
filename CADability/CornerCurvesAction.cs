@@ -1,3 +1,4 @@
+using CADability.Curve2D;
 using CADability.GeoObject;
 using CADability.UserInterface;
 using System;
@@ -7,7 +8,9 @@ namespace CADability.Actions
 {
     /// <summary>
     /// Rounds (fillet) or chamfers corners of curves. The operation (<see cref="CornerGeometry.Operation"/>) is fixed per
-    /// invocation (from the menu); the size input is the fillet radius or the chamfer edge length accordingly. In
+    /// invocation (from the menu); the size input is the fillet radius or the chamfer length accordingly. A chamfer also
+    /// has an angle and a method (<see cref="CornerGeometry.ChamferMethod"/>) that says what the length and the angle
+    /// mean; the first curve they refer to is the one of the two the cursor is closer to. In
     /// <see cref="Mode.SingleCorner"/> the user approaches one corner (the two curves are found via the pick ray
     /// <see cref="ConstructAction.CurrentMouseBeam"/>; a picked path/polyline is reduced to its end segment); in
     /// <see cref="Mode.AllCorners"/> every corner of the picked path, polyline or connected chain is processed at once.
@@ -24,8 +27,10 @@ namespace CADability.Actions
         private readonly CornerGeometry.Operation operation; // fillet or chamfer, fixed per invocation
         private Mode mode; // the current mode, preset by the constructor and adjustable via modeInput
         private MultipleChoiceInput modeInput; // the input field to choose the mode
-        private LengthInput sizeInput; // the input field for the fillet radius / chamfer edge length
-        private double size; // the current fillet radius or chamfer edge length
+        private LengthInput sizeInput; // the input field for the fillet radius / chamfer length
+        private double size; // the current fillet radius or chamfer length
+        private CornerGeometry.ChamferMethod chamferMethod; // what the chamfer length and angle mean
+        private Angle chamferAngle; // the chamfer angle, see CornerGeometry.ChamferMethod
 
         // The result is computed from the current pick, size and mode whenever any of them changes, shown as feedback and
         // remembered here; it is applied to the model only in OnDone, when all inputs are fixed.
@@ -96,7 +101,29 @@ namespace CADability.Actions
             modeInput.ForwardMouseInputTo = curveInput;
             modeInput.SetChoiceEvent += new MultipleChoiceInput.SetChoiceDelegate(SetMode);
 
-            base.SetInput(curveInput, sizeInput, modeInput);
+            if (fillet) base.SetInput(curveInput, sizeInput, modeInput);
+            else
+            {   // the chamfer angle and the meaning of length and angle, as in the chamfer tool before 1.10
+                chamferAngle = ConstrDefaults.DefaultCutOffAngle;
+                chamferMethod = (CornerGeometry.ChamferMethod)(int)ConstrDefaults.DefaultCutOffMethod;
+                if (!Enum.IsDefined(typeof(CornerGeometry.ChamferMethod), chamferMethod)) chamferMethod = CornerGeometry.ChamferMethod.OnFirstCurve;
+
+                AngleInput angleInput = new AngleInput("ToolsCutOff.Angle");
+                angleInput.DefaultAngle = ConstrDefaults.DefaultCutOffAngle;
+                angleInput.Optional = true; // preset with the last angle, the corner and the length are enough to chamfer
+                angleInput.ForwardMouseInputTo = curveInput;
+                angleInput.GetAngleEvent += () => chamferAngle;
+                angleInput.SetAngleEvent += new AngleInput.SetAngleDelegate(SetChamferAngle);
+
+                MultipleChoiceInput methodInput = new MultipleChoiceInput("ToolsCutOff.Method", "ToolsCutOff.Method.Values");
+                methodInput.DefaultChoice = ConstrDefaults.DefaultCutOffMethod;
+                methodInput.Optional = true;
+                methodInput.ForwardMouseInputTo = curveInput;
+                methodInput.GetChoiceEvent += () => (int)chamferMethod;
+                methodInput.SetChoiceEvent += new MultipleChoiceInput.SetChoiceDelegate(SetChamferMethod);
+
+                base.SetInput(curveInput, sizeInput, angleInput, methodInput, modeInput);
+            }
             base.ShowActiveObject = false;
             base.OnSetAction();
         }
@@ -110,6 +137,20 @@ namespace CADability.Actions
                 return true;
             }
             return false;
+        }
+
+        private bool SetChamferAngle(Angle angle)
+        {   // a chamfer at 0° only exists when the angle tilts the chamfer against the bisector
+            if (chamferMethod != CornerGeometry.ChamferMethod.Bisector && angle.Radian < Precision.eps) return false;
+            chamferAngle = angle;
+            Recompute();
+            return true;
+        }
+
+        private void SetChamferMethod(int val)
+        {   // the user changed what the chamfer length and angle mean
+            chamferMethod = (CornerGeometry.ChamferMethod)val;
+            Recompute();
         }
 
         private void SetMode(int val)
@@ -214,6 +255,16 @@ namespace CADability.Actions
                 }
             }
 
+            // corners where two curves cross or would meet when extended, as the fillet and chamfer tools before 1.10
+            // handled them; at least one of the two is under the cursor
+            foreach (ICurve c in curves)
+            {
+                if (c == null) continue;
+                foreach (ICurve other in candidates)
+                    if (other != c && (Array.IndexOf(curves, other) < 0 || candidates.IndexOf(other) > candidates.IndexOf(c)))
+                        EvaluateCrossing(c, other, beam, ref best, ref bestDist);
+            }
+
             // corners inside a single path/polyline (and its seam if it is closed): a single path has no partner to be
             // joined with, so it is processed with its own adjacent segments
             foreach (ICurve candidate in candidates)
@@ -242,6 +293,70 @@ namespace CADability.Actions
                 new List<IGeoObject> { composed as IGeoObject }, corner, beam, ref best, ref bestDist);
         }
 
+        /// <summary>
+        /// Evaluates the corner where two simple curves cross, where one ends on the other, or where two lines would
+        /// meet when extended. Each curve is reduced to the part on the side of the pick that ends at the crossing (a
+        /// line is extended up to it); the parts beyond the crossing are dropped when the result is applied. Pairs that
+        /// share an endpoint are handled as ordinary corners elsewhere.
+        /// </summary>
+        private void EvaluateCrossing(ICurve a, ICurve b, Axis beam, ref CornerInfo best, ref double bestDist)
+        {
+            if (a.IsComposed || b.IsComposed) return;
+            if (ShareEndpoint(a, b, beam, out _)) return;
+            if (!Curves.GetCommonPlane(a, b, out Plane pl)) return;
+            GeoPoint pick = PickInPlane(pl, beam, a.StartPoint);
+            ICurve2D a2 = a.GetProjectedCurve(pl);
+            ICurve2D b2 = b.GetProjectedCurve(pl);
+            foreach (GeoPoint2DWithParameter ip in a2.Intersect(b2))
+            {
+                GeoPoint crossing = pl.ToGlobal(ip.p);
+                if (!PartAtCrossing(a, crossing, pick, out ICurve segA)) continue;
+                if (!PartAtCrossing(b, crossing, pick, out ICurve segB)) continue;
+                EvaluateCorner(segA, segB, new List<ICurve>(), new List<IGeoObject> { a as IGeoObject, b as IGeoObject },
+                    crossing, beam, ref best, ref bestDist);
+            }
+        }
+
+        /// <summary>
+        /// The part of <paramref name="curve"/> that ends at <paramref name="crossing"/>: for a crossing inside the curve
+        /// the part on the side of <paramref name="pick"/>, for a crossing at an end the curve itself, for a crossing on
+        /// the extension of a line the line extended up to it. Other curves are not extended.
+        /// </summary>
+        private static bool PartAtCrossing(ICurve curve, GeoPoint crossing, GeoPoint pick, out ICurve part)
+        {
+            part = null;
+            if (Precision.IsEqual(curve.StartPoint, crossing) || Precision.IsEqual(curve.EndPoint, crossing))
+            {
+                part = curve;
+                return true;
+            }
+            double t = curve.PositionOf(crossing);
+            if (t > 0.0 && t < 1.0)
+            {
+                if (!Precision.IsEqual(curve.PointAt(t), crossing)) return false; // not really on the curve
+                part = curve.Clone();
+                if (curve.PositionOf(pick) > t) part.Trim(t, 1.0);
+                else part.Trim(0.0, t);
+                return true;
+            }
+            if (curve is Line line)
+            {
+                Line extended = (Line)line.Clone();
+                if (t >= 1.0) extended.EndPoint = crossing;
+                else extended.StartPoint = crossing;
+                part = extended;
+                return true;
+            }
+            return false;
+        }
+
+        // where the pick ray crosses the plane, or 'fallback' if the ray is parallel to it
+        private static GeoPoint PickInPlane(Plane pl, Axis beam, GeoPoint fallback)
+        {
+            if (Math.Abs(pl.Normal.Normalized * beam.Direction.Normalized) < 1e-8) return fallback;
+            return pl.Intersect(beam.Location, beam.Direction);
+        }
+
         // core evaluation: gate by the pick-ray distance, then compute the corner curve of the two simple segments
         private void EvaluateCorner(ICurve segA, ICurve segB, List<ICurve> remnant, List<IGeoObject> originals,
             GeoPoint corner, Axis beam, ref CornerInfo best, ref double bestDist)
@@ -255,14 +370,25 @@ namespace CADability.Actions
 
             // the pick point in the segments' plane is where the ray crosses that plane (not the mouse position)
             if (!Curves.GetCommonPlane(segA, segB, out Plane pl)) return;
-            GeoPoint pick;
-            if (Math.Abs(pl.Normal.Normalized * beam.Direction.Normalized) < 1e-8)
-                pick = corner; // ray parallel to the plane: fall back to the corner
-            else
-                pick = pl.Intersect(beam.Location, beam.Direction);
+            GeoPoint pick = PickInPlane(pl, beam, corner); // ray parallel to the plane: fall back to the corner
 
-            if (CornerGeometry.TryComputeCornerCurve(segA, segB, pick, size, operation, base.ActiveDrawingPlane,
-                    out ICurve cornerCurve, out GeoPoint cornerOut))
+            ICurve cornerCurve;
+            GeoPoint cornerOut;
+            bool ok;
+            if (operation == CornerGeometry.Operation.Fillet)
+                ok = CornerGeometry.TryComputeCornerCurve(segA, segB, pick, size, operation, base.ActiveDrawingPlane,
+                    out cornerCurve, out cornerOut);
+            else
+            {   // the chamfer length and angle refer to the first curve: the one the cursor is closer to
+                if (DistanceToCurve(pick, segB) < DistanceToCurve(pick, segA))
+                {
+                    ICurve tmp = segA; segA = segB; segB = tmp;
+                }
+                ok = CornerGeometry.TryComputeChamfer(segA, segB, pick, size, chamferMethod, chamferAngle, base.ActiveDrawingPlane,
+                    out Line chamferLine, out cornerOut);
+                cornerCurve = chamferLine;
+            }
+            if (ok)
             {
                 bestDist = dist;
                 best = new CornerInfo { originals = originals, segA = segA, segB = segB, remnant = remnant, cornerCurve = cornerCurve, corner = cornerOut };
@@ -426,7 +552,9 @@ namespace CADability.Actions
         {
             if (picked == null) return null;
             if (!GetChain(picked, out List<ICurve> segments, out bool closed, out List<IGeoObject> originals)) return null;
-            List<ICurve> resultParts = CornerGeometry.AllCorners(segments, closed, size, operation, base.ActiveDrawingPlane);
+            List<ICurve> resultParts = operation == CornerGeometry.Operation.Fillet
+                ? CornerGeometry.AllCorners(segments, closed, size, operation, base.ActiveDrawingPlane)
+                : CornerGeometry.AllCorners(segments, closed, size, chamferMethod, chamferAngle, base.ActiveDrawingPlane);
             if (resultParts == null) return null;
             foreach (ICurve part in resultParts) (part as IGeoObject).CopyAttributes(picked as IGeoObject);
             return new MultiCornerInfo { originals = originals, resultParts = resultParts };

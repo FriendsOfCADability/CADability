@@ -619,6 +619,23 @@ two new limitations are a sphere touching the bottom of a box from inside within
   of exactly half the width of a box throws in the DEBUG consistency check (`Face.Area`); Release gives the correct
   result or none.
 
+- [x] Regression of 1.10.0 fixed for 1.10.1 (2026-12-13): the 2d chamfer of ShapeIt's `CornerCurvesAction`, which
+  replaced `ToolsCutOff` and `ToolsCutOffMultiple` in the menu, had only a symmetric chamfer with the length of the
+  chamfer edge. The angle and the method of the old tools (`ToolsCutOff.Angle`, `ToolsCutOff.Method`: length on the
+  first object, chamfer length, distance along the bisector) are back, in the internal `CornerGeometry.ChamferMethod`
+  and overloads `TryComputeChamfer(..., ChamferMethod, Angle, ...)` and `AllCorners(..., ChamferMethod, Angle, ...)`; the
+  first object is the one the cursor is closer to, in "all corners" the segment before each corner. The corner tools
+  (fillet and chamfer) also find corners of two curves that cross, of a curve ending on another one, and of two lines
+  that would meet when extended again, as the old tools did. Tests: `ChamferMethodTests`, `CornerCurvesActionTests`.
+  - [ ] Make `ChamferMethod` and the two overloads public in the next minor release (internal in 1.10.1 to keep it
+    a patch release; `ChamferMethodTests` reaches them by reflection and then can call them directly).
+  - [ ] ShapeIt (develop 1853b8c) has the same `CornerCurvesAction` and `CornerGeometry` without these; port them
+    there.
+  - [ ] Not taken over from the old tools: picking the second curve in a second step (the corner is found from the
+    curves near the cursor), and corners between a segment in the middle of a path and another curve.
+  - [ ] `ToolsCutOff`, `ToolsCutOffMultiple`, `ToolsRoundOff`, `ToolsRoundMultiple`, `ToolsTrim`, `ToolsTrimSplit` and
+    `ToolsExpand` are internal and no longer started from the menu; remove them once nothing else is missing.
+
 ## Documentation
 
 - [x] The about 440 broken doc comments (wrong `param` names, unresolved

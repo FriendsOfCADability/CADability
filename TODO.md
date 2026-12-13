@@ -355,7 +355,7 @@ Compared again on 2026-11-17 with ShapeIt 282ea58 (27 commits since
 - Not needed: the touching-faces special case of the difference (c36812e,
   501e0c9; master gives the right result in all cases tried) and
   `Curves2D.IsLinear` (269f03c, only used by ShapeIt's seeds).
-- [ ] Found while comparing: a solid of `Make3D.Rotate` with a BSpline
+- [x] Found while comparing: a solid of `Make3D.Rotate` with a BSpline
   profile (`SurfaceOfRevolution`) gives wrong results as the first operand
   of `Solid.Subtract` and `Solid.Intersect` with a box: cut in half by a
   box above z = 5, the difference is empty and the intersection is the
@@ -364,6 +364,38 @@ Compared again on 2026-11-17 with ShapeIt 282ea58 (27 commits since
   and tori made the same way are fine. Wrong since at least 1.0.18. Still
   wrong after the `SurfaceOfRevolution` fixes of 1.8.4 (checked on
   2026-11-23 with a BSpline profile from r = 10 to 12, cut at z = 5).
+  Fixed in 1.9.3: `Make3D.Rotate` reverses the faces once, and
+  `SurfaceOfRevolution.ReverseOrientation` maps u to -u, so the faces lie
+  at u from -2π to 0. The surface kept its used area from before the
+  reversal (0 to 2π), and `Clone`, which the boolean operation applies to
+  both shells, dropped it. The plane, curve and surface intersections that
+  run on the `BoxedSurfaceEx` (built over the used area, or over the
+  natural bounds 0 to 2π without one) then found nothing on these faces.
+  As the second operand of a difference, or in a union, the solid is
+  reversed once more, back to 0 to 2π, which is why those were right.
+  Now `Clone` keeps the used area, as the other surfaces do, and
+  `ReverseOrientation` moves it along. With it the closed loop inside the
+  face is right in master too. `RevolvedBSplineBooleanTests` (7 boxes,
+  all four operations, a JSON round trip) and a sweep variant
+  `revolved-bspline-box` (22 of 44 cases failed before).
+  Also fixed in 1.9.3: `Clone` built the surface from the curve, so a v
+  range that is not the parameter range of the curve (a surface converted
+  from the old 2d representation) was lost in the clone; `PositionOf`, the
+  natural bounds, `VPeriod`, the safe parameter steps and the v
+  singularities took the parameter of the curve for v as well
+  (`SurfaceOfRevolutionCloneTests`). Left: the used area of other surfaces
+  is not moved by `Face.ReverseOrientation` (harmless for them so far,
+  their intersections with planes do not use the `BoxedSurfaceEx`;
+  ShapeIt's kernel moves the `Domain` there for all surfaces).
+- [x] Found while checking the file compatibility of the ShapeIt merge
+  (2026-12-12): reading a `SurfaceOfRevolution` left its v range empty
+  (0 to 0), because neither the JSON nor the binary format contained it and
+  the reader did not take it from the curve. Since 1.8.4 the surface maps v
+  through that range, so a solid of `Make3D.Rotate` with a BSpline profile
+  came back with the volume 942.35 instead of 3529.23 and computing with it
+  took minutes. Fixed in 1.9.3: the reader takes the range from the curve
+  when the file has none, and the range is written as well
+  (`SurfaceOfRevolutionSerializationTests`).
 
 Compared again on 2026-11-23 with ShapeIt 570d479 (master 29b4c21 plus
 #565), ported in 1.8.4:

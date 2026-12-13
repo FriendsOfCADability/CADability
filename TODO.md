@@ -315,7 +315,7 @@ ad7062c4). The small fixes up to then are ported in
   for length, angle and point properties, `BVH`, `StlSurfaceReconstruction`
   (analytic surfaces from STL). They only need ShapeIt's `BoundingBox`
   struct. (`Shell.PushPull` is not self-contained, see below.)
-- [ ] Fillets, chamfers and hollow solids, decided on 2026-12-12 to port
+- [x] Fillets, chamfers and hollow solids, decided on 2026-12-12 to port
   (see the policy in `CLAUDE.md` and the measurements of 2026-12-12 below):
   `BlendEdges`, `RoundEdges`, `ChamferEdges`, `PipeContactCurve`,
   `SweptCircleSurface`, `Shell.PushPull` and `MakeHollow`. They depend on
@@ -326,6 +326,11 @@ ad7062c4). The small fixes up to then are ported in
   operations only; `Solid.Subtract`, `Intersect` and `Unite` stay on master's
   `BRepOperation`, which is better and faster in the boolean sweep.
   `CDTriangulation` is not part of it, see the ruled faces above.
+  Done: merged with the ShapeIt kernel (#595, branch `claude/shapeit-fillets`,
+  see "Merge of the ShapeIt kernel" below), with their UI in
+  `claude/ui-modelling-functions`, and released in 1.10.0. Since 2.0
+  `BooleanOperation` is also the engine of `Solid.Subtract`, `Intersect` and
+  `Unite`; `BRepOperation` is gone (see the 2.0 section).
 
 Compared again on 2026-11-17 with ShapeIt 282ea58 (27 commits since
 3319b34, master 77d8d5f6):
@@ -523,7 +528,7 @@ Decided on 2026-12-12 (option C): the geometric core of ShapeIt (develop 9036b1e
 (common ancestor v1.0.22, 2b5bc19), limited to `CADability/` and its tests. Policy in `CLAUDE.md`. ShapeIt's renames of
 public names (`BoundingBox`, `DerivativeAt`, `Derivative2At`) were reverted before the merge, its removal of
 `System.Drawing` (82d54ba6) was not taken over, `Solid.Subtract`/`Intersect`/`Unite`/`SplitByPlane` stay on master's
-`BRepOperation`, display triangulation, STEP, DXF and serialization stay master's. After the merge the 755 lines master
+`BRepOperation` (until 2.0, which removed it), display triangulation, STEP, DXF and serialization stay master's. After the merge the 755 lines master
 had added since the base and that were missing were audited one by one; lost fixes were restored.
 
 State: all 1398 tests of `CADability.Tests` run in parallel without a crash, 1382 pass, 16 skipped (master: 1063
@@ -532,7 +537,7 @@ two new limitations are a sphere touching the bottom of a box from inside within
 `Face.AddCurveEndsOnSurface` counts as touching). New: `Shell.RoundEdges` for cylinder and concave edges,
 `ChamferEdges`, `PushPull`, `MakeHollow` give the exact volumes in all cases measured (master returned null).
 
-- [ ] Before a release (1.10.0, first as a preview tested with an application): release notes. Breaking for
+- [x] Released as 1.10.0 with release notes (7db8c9d), followed by 1.10.1. Before a release (1.10.0, first as a preview tested with an application): release notes. Breaking for
   implementers of interfaces: `ISurface` got `Domain`, `HasDomain`, `IsCurveOnSurface`, `IDualSurfaceCurve` got
   `Trim(GeoPoint, GeoPoint)` and `Reverse()`. `InterpolatedDualSurfaceCurve.ProjectedCurve` is kept as an
   `[Obsolete]` subclass of the one `ProjectedCurve`. New API: `Shell.RoundEdges`/`ChamferEdges`/`PushPull`/
@@ -557,7 +562,8 @@ two new limitations are a sphere touching the bottom of a box from inside within
 - [x] Decided 2026-12-12: `Make3D.MakeSphere` stays (two half spheres with poles); `Make3D.MakeSphereWithoutPoles`
   is ShapeIt's sphere, used by `RoundEdges`. `Plane.Intersect` throws for a parallel line as in 1.9. The STL surface
   recognition of ShapeIt is internal and off by default (30 to 60 times slower).
-- [ ] Not taken over: ShapeIt's `System.Drawing` removal (needed for WebAssembly/Avalonia; for 2.0), the single
+- [ ] Not taken over: ShapeIt's `System.Drawing` removal (2.0 dropped `System.Drawing.Common` from the kernel its own
+  way and keeps `Color`, `Point`, `Rectangle`, see the 2.0 section), the single
   part STEP export and product structure of the import, `CDTriangulation` for display, the ShapeIt application and
   its tests (RPC, BRep runner). ShapeIt's BRep regression cases (`tests/CADability.Tests/Files/BRep`) run in
   `BRepRegressionTests` (kernel-only port of ShapeIt's runner, `tests/CADability.Tests/BRep`).

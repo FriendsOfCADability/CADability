@@ -6,7 +6,6 @@ using CADability.Substitutes;
 using MathNet.Numerics;
 using System;
 using System.Collections.Generic;
-using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -3538,13 +3537,13 @@ namespace CADability
             availableFaces.ExceptWith(discardedFaces);
             if (trimmedOverlappingFaces.Count > 0) // usually this is empty
             {
-                var setComparer = new ImmutableSetComparer<Vertex>(EqualityComparer<Vertex>.Default);
+                var setComparer = new SetComparer<Vertex>(EqualityComparer<Vertex>.Default);
                 // remove the identical faces from trimmedFaces, and use the trimmedOverlappingFaces instead
-                Dictionary<ImmutableHashSet<Vertex>, List<Face>> trimmedFaceSignatures = new Dictionary<ImmutableHashSet<Vertex>, List<Face>>(setComparer);
+                Dictionary<HashSet<Vertex>, List<Face>> trimmedFaceSignatures = new Dictionary<HashSet<Vertex>, List<Face>>(setComparer);
                 // Create and populate the dictionary: faces with the same vertices are kept in a single list
                 foreach (var tfc in trimmedFaces.Union(availableFaces))
                 {
-                    var key = tfc.Vertices.ToImmutableHashSet(EqualityComparer<Vertex>.Default);
+                    var key = new HashSet<Vertex>(tfc.Vertices, EqualityComparer<Vertex>.Default);
                     if (!trimmedFaceSignatures.TryGetValue(key, out var list)) trimmedFaceSignatures[key] = list = new List<Face>();
                     list.Add(tfc);
                 }
@@ -3569,7 +3568,7 @@ namespace CADability
                 // and add the faces from trimmedOverlappingFaces instead
                 foreach (var ofc in trimmedOverlappingFaces)
                 {
-                    var key = ofc.Vertices.ToImmutableHashSet(EqualityComparer<Vertex>.Default);
+                    var key = new HashSet<Vertex>(ofc.Vertices, EqualityComparer<Vertex>.Default);
                     if (trimmedFaceSignatures.TryGetValue(key, out var list))
                     {
                         // there is really the case, where a overlapping face has the same vertices as a trimmed face but is still diferent.

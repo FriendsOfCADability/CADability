@@ -4,19 +4,23 @@ using System.Collections.Generic;
 using CADability.GeoObject;
 using MathNet.Numerics.LinearAlgebra;
 using MathNet.Numerics.LinearAlgebra.Double;
-using System.Collections.Immutable;
 
 namespace CADability
 {
 
-    sealed class ImmutableSetComparer<T> : IEqualityComparer<ImmutableHashSet<T>>
+    /// <summary>
+    /// Compares sets by their content, so that sets can be keys of a dictionary (e.g. the vertices of a face as its signature).
+    /// The sets must not be changed while they are keys. Was ImmutableSetComparer for ImmutableHashSet in ShapeIt; a plain
+    /// HashSet does without the System.Collections.Immutable package.
+    /// </summary>
+    sealed class SetComparer<T> : IEqualityComparer<HashSet<T>>
     {
         private readonly IEqualityComparer<T> _elem;
 
-        public ImmutableSetComparer(IEqualityComparer<T> elementComparer = null)
+        public SetComparer(IEqualityComparer<T> elementComparer = null)
             => _elem = elementComparer ?? EqualityComparer<T>.Default;
 
-        public bool Equals(ImmutableHashSet<T> x, ImmutableHashSet<T> y)
+        public bool Equals(HashSet<T> x, HashSet<T> y)
         {
             if (ReferenceEquals(x, y)) return true;
             if (x is null || y is null) return false;
@@ -24,7 +28,7 @@ namespace CADability
             return x.SetEquals(y);
         }
 
-        public int GetHashCode(ImmutableHashSet<T> set)
+        public int GetHashCode(HashSet<T> set)
         {
             if (set is null) return 0;
 

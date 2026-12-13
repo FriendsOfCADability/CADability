@@ -422,11 +422,6 @@ namespace CADability.GeoObject
             try
             {
                 List<double> s = RealPolynomialRootFinder.FindRoots(a, b, c, d, e);
-#if MATHNET
-#if DEBUG
-                System.Numerics.Complex[] roots = MathNet.Numerics.FindRoots.Polynomial(new double[] { a, b, c, d, e });
-#endif
-#endif
                 for (int i = 0; i < s.Count; i++)
                 {
                     double test1 = s[i];

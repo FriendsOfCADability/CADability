@@ -649,23 +649,15 @@ namespace CADability
             // (es wäre für die Distance-Methode günstig, sie würden auch die kanten und Eckpunkte enthalten, tun sie aber z.Z. nicht)
             of1 = new OctTree<Face>(s1.GetBoundingCube(), precision);
             overlappingFaces = new();
-#if PARALLEL
-            Parallel.ForEach(s1.Faces, (Face fc) => of1.AddObjectAsync(fc));
-#else
             foreach (Face fc in s1.Faces)
             {
                 of1.AddObject(fc);
             }
-#endif
 
 #if DEBUG
             int intscounter = 0;
 #endif
-#if PARALLEL
-            Parallel.ForEach(s2.Edges, (Edge edge) =>
-#else
             foreach (Edge edge in s2.Edges)
-#endif
             {
                 if (edge.Curve3D != null && (checkAllFaces || !collisionDetected))
                 {
@@ -703,9 +695,6 @@ namespace CADability
                     }
                 }
             }
-#if PARALLEL
-            );
-#endif
             if (collisionDetected && !checkAllFaces)
             {
                 collidingFaces = tmpCollidingFaces;
@@ -714,19 +703,11 @@ namespace CADability
             }
 
             of2 = new OctTree<Face>(s2.GetBoundingCube(), precision);
-#if PARALLEL
-            Parallel.ForEach(s2.Faces, (Face fc) => of2.AddObjectAsync(fc));
-#else
             foreach (Face fc in s2.Faces)
             {
                 of2.AddObject(fc);
             }
-#endif
-#if PARALLEL
-            Parallel.ForEach(s1.Edges, (Edge edge) =>
-#else
             foreach (Edge edge in s1.Edges)
-#endif
             {
 
                 if (edge.Curve3D != null && (checkAllFaces || !collisionDetected))
@@ -765,9 +746,6 @@ namespace CADability
                     }
                 }
             }
-#if PARALLEL
-            );
-#endif
             if (collisionDetected && !checkAllFaces)
             {
                 collidingFaces = tmpCollidingFaces;
@@ -777,11 +755,7 @@ namespace CADability
 
             if (fullTest)
             {
-#if PARALLEL
-                Parallel.ForEach(s2.Faces, (Face fc) =>
-#else
                 foreach (Face fc in s2.Faces)
-#endif
                 {
                     if (collisionDetected && !checkAllFaces)
                     {
@@ -805,9 +779,6 @@ namespace CADability
                         }
                     }
                 }
-#if PARALLEL
-            );
-#endif
             }
             collidingFaces = tmpCollidingFaces;
             collisionPoint = tmpCollisionPoint;

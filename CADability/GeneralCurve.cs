@@ -2341,23 +2341,6 @@ namespace CADability.GeoObject
             GeoPoint pm, tv1, tv2, tv3, tv4;
             double parm;
             SplitTetraeder(p1, p2, par1, par2, out pm, out parm, out tv1, out tv2, out tv3, out tv4);
-#if DEBUGT
-            DebuggerContainer dc = new DebuggerContainer();
-            dc.Add(theCurve as IGeoObject);
-            // area kann man dort anschauen
-            try
-            {
-                if (!Precision.IsEqual(tv1, tv2))
-                    dc.Add(Make3D.MakeTetraeder(p1, pm, tv1, tv2));
-                else
-                    dc.Add(Face.MakeFace(p1, pm, tv1));
-                if (!Precision.IsEqual(tv3, tv4))
-                    dc.Add(Make3D.MakeTetraeder(pm, p2, tv3, tv4));
-                else
-                    dc.Add(Face.MakeFace(pm, p2, tv3));
-            }
-            catch (PlaneException) { }
-#endif
             if (BoundingCube.UnitBoundingCube.Contains(area.ToUnitBox * pm)) return true; // zwischenpunkt drin, also berührt
             if (BoundingCube.UnitBoundingCube.Interferes(area.ToUnitBox * p1, area.ToUnitBox * pm, area.ToUnitBox * tv1, area.ToUnitBox * tv2))
             {

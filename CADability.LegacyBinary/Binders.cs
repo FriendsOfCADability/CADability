@@ -1,4 +1,3 @@
-using CADability.GeoObject;
 using System;
 using System.Collections.Generic;
 using System.Runtime.Serialization;
@@ -63,36 +62,11 @@ namespace CADability.LegacyBinary
                 }
             }
             if (res == null) res = BinaryProjectFormat.OnBindToType(assemblyName, typeName);
-            if (res == null && (typeName == "ErsaCAD.EDC_ProzessPunkt" || typeName == "ErsaCAD.EDC_PositionierBahn"))
-            {
-                res = typeof(UndeserializableBlock);
-            }
             if (res == null && !typeName.StartsWith("System.", StringComparison.Ordinal))
             {
                 res = typeof(UndeserializableObject);
             }
             return res;
-        }
-    }
-
-    /// <summary>
-    /// Placeholder for a block of a class that is not known any more: it is read as a <see cref="Block"/>, the values of
-    /// the unknown class go into its <see cref="IGeoObject.UserData"/>.
-    /// </summary>
-    [Serializable]
-    internal class UndeserializableBlock : Block
-    {
-        public UndeserializableBlock()
-        {
-        }
-
-        protected UndeserializableBlock(SerializationInfo info, StreamingContext context) : base(info, context)
-        {
-            SerializationInfoEnumerator e = info.GetEnumerator();
-            while (e.MoveNext())
-            {
-                UserData.Add(e.Name, e.Value);
-            }
         }
     }
 

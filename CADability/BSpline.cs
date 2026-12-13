@@ -63,11 +63,7 @@ namespace CADability.GeoObject
         // TODO: wieder wegmachen, wozu eigentlich?
         // Plane hat eine Methode aus vielen Punkten die Ebene zu finden
         private Plane? plane; // liegt in dieser Ebene, wenn spezifiziert
-#if NET_45
-        private WeakReference<ExplicitPCurve3D> explicitPCurve3D;
-#else
         private WeakReference explicitPCurve3D;
-#endif
         // NurbsHelper Daten
         private bool nurbsHelper;
         // nur eine der 4 folgenden Variablen ist gültig, wenn nurbsHelper true ist (sonst keine)

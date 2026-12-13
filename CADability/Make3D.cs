@@ -2431,32 +2431,6 @@ namespace CADability.GeoObject
             res.SetShell(sh);
             return res;
         }
-#if USENONPRIODICSURFACES
-        static public Solid MakeCylinder(GeoPoint location, GeoVector directionX, GeoVector directionZ)
-        {
-            GeoVector directionY = directionZ ^ directionX;
-            directionY = directionX.Length * directionY.Normalized;
-            Plane pln1 = new Plane(location, directionX, -directionY); // is oriented away from directionZ
-            PlaneSurface psbottom = new PlaneSurface(pln1);
-            Plane pln2 = new Plane(location + directionZ, directionX, directionY); // normal is directionZ
-            PlaneSurface pstop = new PlaneSurface(pln2);
-            Ellipse eb = Ellipse.Construct();
-            eb.SetCirclePlaneCenterRadius(psbottom.Plane, location, directionX.Length);
-            Ellipse et = Ellipse.Construct();
-            et.SetCirclePlaneCenterRadius(pstop.Plane, location + directionZ, directionX.Length);
-
-            CylindricalSurfaceNP cs = new CylindricalSurfaceNP(location, directionX.Length, directionZ, true, new ICurve[] { eb, et });
-            Border outline = new Border(cs.GetProjectedCurve(eb, 0.0));
-            Border hole = new Border(cs.GetProjectedCurve(et, 0.0).CloneReverse(true));
-            SimpleShape ss = new SimpleShape(outline, hole);
-            Face cyl = Face.MakeFace(cs, ss);
-
-            Face bottom = Face.MakeFace(psbottom, new SimpleShape(new Border(psbottom.GetProjectedCurve(eb, 0.0))));
-            Face top = Face.MakeFace(pstop, new SimpleShape(new Border(pstop.GetProjectedCurve(et, 0.0))));
-            Shell shell = Shell.FromFaces(cyl, bottom, top);
-            return Solid.MakeSolid(shell);
-        }
-#else
         /// <summary>
         /// Creates a cylinder with the centre of the bottom circle at <paramref name="location"/>. The length of
         /// <paramref name="directionX"/> is the radius, its direction is where the seam of the lateral surface starts, and
@@ -2537,7 +2511,6 @@ namespace CADability.GeoObject
             //IGeoObject shp = m3d.GetShape(null);
             //return shp as Solid;
         }
-#endif
         /// <summary>
         /// Creates the lateral surface of a cylinder as an open shell of two half faces, without bottom and top. The
         /// parameters are those of <see cref="MakeCylinder"/>.

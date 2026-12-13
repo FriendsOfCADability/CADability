@@ -568,17 +568,6 @@ namespace CADability
                     }
                     else
                     {
-#if PARALLEL
-                        Parallel.Invoke(
-                        () => ppp.GetObjectsCloseTo(closeToThis, addToList),
-                        () => mpp.GetObjectsCloseTo(closeToThis, addToList),
-                        () => pmp.GetObjectsCloseTo(closeToThis, addToList),
-                        () => mmp.GetObjectsCloseTo(closeToThis, addToList),
-                        () => ppm.GetObjectsCloseTo(closeToThis, addToList),
-                        () => mpm.GetObjectsCloseTo(closeToThis, addToList),
-                        () => pmm.GetObjectsCloseTo(closeToThis, addToList),
-                        () => mmm.GetObjectsCloseTo(closeToThis, addToList));
-#else
                         ppp.GetObjectsCloseTo(closeToThis, addToList);
                         mpp.GetObjectsCloseTo(closeToThis, addToList);
                         pmp.GetObjectsCloseTo(closeToThis, addToList);
@@ -587,7 +576,6 @@ namespace CADability
                         mpm.GetObjectsCloseTo(closeToThis, addToList);
                         pmm.GetObjectsCloseTo(closeToThis, addToList);
                         mmm.GetObjectsCloseTo(closeToThis, addToList);
-#endif
                     }
                 }
             }

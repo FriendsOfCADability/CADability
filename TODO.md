@@ -651,8 +651,9 @@ two new limitations are a sphere touching the bottom of a box from inside within
 
 ## CADability 2.0 (breaking changes)
 
-Collected for the next major version; #256 is the public discussion. Only what
-is decided or done is listed here.
+Collected for the next major version; #256 is the public discussion. Version
+2.0 is meant to cut off old habits: what is only kept for history goes. Items
+marked "proposed" are candidates found on the way and still need a decision.
 
 - [x] Reading the binary format of CADability 1.x (BinaryFormatter) is moved
   into the separate package `CADability.LegacyBinary` (branch
@@ -689,6 +690,48 @@ is decided or done is listed here.
   reader maps the old name (`RenamedTypes`), and the writer should keep writing
   the old name for a while so that 1.x can read files of 2.0. ShapeIt renamed
   only the type, `Empty...` and `Infinite...`.
+
+- [x] Cleanup without a break (2026-12-13): removed the eight source files
+  that were excluded from the build (`SelectActionContextMenu.cs`, the three
+  `Parametrics*Action.cs`, `Scripting.cs`, `Tangulation.cs`, the core's unused
+  `OpenGlList.cs`, `TriangulationSmoothing.cs`, about 2,900 lines) and their
+  exclusions in the csproj, the dead `#if` branches of symbols that are
+  defined nowhere (`PARALLEL`, `NET_45`, `USENONPRIODICSURFACES`, `DEBUGT`,
+  `MATHNET` in `ToroidalSurface`) and the never queried defines `NET4X` and
+  `x...` placeholders, the checked in `CADability.xml` (the build writes its
+  own), `CADability.Forms/CADability - Backup.Forms.csproj`,
+  `CADability.Forms/log.txt`, `OffsetSurface.max.txt`, the Jekyll
+  `_config.yml`, and the REUSE annotations and the EPL license of netDxf and
+  PowerCollections, whose code is gone. Kept on purpose: the manual debug
+  switches `DEBUGCURVE`, `DEBUG_OPENGL`, `DEBUGx`, and in code taken over from
+  ShapeIt `MATHNET`, `MATHNETx` and `WEBASSEMBLY` (defined in ShapeIt), so
+  that later ports stay simple. The release build still defines no `TRACE`.
+- [x] `CADability.LegacyBinary` no longer maps the classes
+  `ErsaCAD.EDC_ProzessPunkt` and `ErsaCAD.EDC_PositionierBahn` of one
+  customer onto a placeholder block; an application that needs this uses
+  `BinaryProjectFormat.BindToType`.
+- [ ] Proposed: remove `ImportCondor4Exception` (`ImportCondor4.cs`), the
+  last public remainder of the CONDOR 4 import, used nowhere.
+- [ ] Proposed: remove `FinishDeserialization` and `IFinishDeserialization`,
+  marked "[Deprecated]" in their own documentation, from the era of the
+  BinaryFormatter (3 uses left).
+- [ ] Proposed: remove the setting `DontUse.WindowsForms` (6 queries), a
+  switch from the time the kernel used Windows Forms itself.
+- [ ] Proposed: remove the 92 `[Obsolete]` members.
+- [ ] Proposed: remove `BRepOperation` (`BRepIntersection.cs`, about 12,000
+  lines) and `CADABILITY_BOOLEAN_ENGINE`, after `Solid.SplitByPlane` has moved
+  to `BooleanOperation` (see the boolean engine entries above).
+- [ ] Proposed: move `OpenGL.cs` (52,000 lines of Win32 and OpenGL
+  bindings), `Gdi.cs` and `PaintToOpenGl.cs`'s OpenGL parts out of the kernel
+  into CADability.Forms. The OpenGL renderer is OpenGL 1.1 (fixed function,
+  display lists); a modern `IPaintTo3D` could take the design of the
+  Direct3D 11 renderer of LogiCAL (vertex buffers, line patterns in the pixel
+  shader, WARP fallback) and get an OpenGL 3.3/WebGL backend.
+- [ ] Proposed: drop `System.Drawing.Common` 6.0.0 from the kernel (Windows
+  only since .NET 7), with own types for colours, bitmaps and rectangles in
+  `IPaintTo3D` (ShapeIt did this in 82d54ba).
+- [ ] To check: whether `GDI2DView` (1,754 lines, a 2D view drawn with GDI,
+  used by `Frame`, `ModelView` and others) is still needed.
 
 ## Open discussions / feature requests (no action from triage)
 

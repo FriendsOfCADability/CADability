@@ -340,7 +340,7 @@ namespace CADability
             return true;
         }
 
-        public static void Test()
+        internal static void Test() // an empty probe, public by mistake up to 1.9.3
         {
         }
         public static bool CurveIntersection2D(ICurve2D curve1, double spar1, double epar1, ICurve2D curve2, double spar2, double epar2, ref double par1, ref double par2, ref GeoPoint2D ip)

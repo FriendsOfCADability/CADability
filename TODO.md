@@ -175,10 +175,9 @@ None left: all of them have been fixed.
   of the results still depends slightly on that point, see the entry on the
   meshes of neighbouring faces below). Solids touching only in
   an edge, a line or a point have no union (`Solid.Unite` returns null, the
-  result would not be a manifold), and a solid touching the inside of another
-  one, where the shells do not cross, cannot be subtracted (the result would
-  have a cavity touching the hull; the other solid is returned unchanged). A
-  solid inside another one without touching it becomes a cavity (#416), but
+  result would not be a manifold). A solid inside another one becomes a
+  cavity (#416), also where it touches the hull from inside in a line or a
+  point (with `BRepOperation` the other solid is returned unchanged then), but
   the boolean operations take only the outer shell of a solid into account.
   The unions of spheres with offset axes, which measured 0.03 to 0.05 % off,
   are exact since the sphere fixes of #525 to #528 (3.7e-6 for the
@@ -554,7 +553,24 @@ two new limitations are a sphere touching the bottom of a box from inside within
   none broken, about 17 % longer run. `SplitByPlane` still uses `BRepOperation`.
 - [ ] `CADABILITY_BOOLEAN_ENGINE=BRepOperation` brings the old engine back for one release as a fallback; remove
   `BRepOperation` (`BRepIntersection.cs`, about 12,000 lines) after that, together with `SplitByPlane` moved over.
-- [ ] The 26 LIMITATION cases of the sweep with `BooleanOperation`.
+- [x] The 26 LIMITATION cases of the sweep with `BooleanOperation` (branch `claude/sweep-limitations`): 4 fixed, none
+  broken, 726 OK / 22 LIMITATION. None of the 26 was a wrong computation, all were results that are not one manifold
+  solid, in three groups:
+  - Fixed, 4 cases (`cylinder-box/inside-on-the-bottom` at 0, -1e-7 and -3e-7, `sphere-box/inside-on-the-bottom` at 0,
+    A - B): a solid touching the hull of the other one from inside in a line or a point. `BooleanOperation.Subtract`
+    threw the cavity away and returned the first solid unchanged (the rule of #449, "a cavity must not touch the hull"),
+    while a gap of 1e-7 and an overlap of 1e-6 already gave the cavity: a band of offsets far below the precision lost
+    the whole volume of the subtracted solid. The contact is a cavity now; contact in a face still opens a pocket.
+    `SubtractCavityTests` covers cylinder, sphere, box on an edge and cone on its tip.
+  - Remaining by design, 6 cases (all unions at the offset 2.5e-3: the three `box-box` variants,
+    `cylinder-box/lying-on-the-box`, `cylinder-box/standing-on-the-box`, `sphere-box/on-the-box`): the gap is 250 times
+    the precision, the solids are disjoint, and `Solid.Unite` returns one solid or null. null is the documented and
+    right answer; the sweep counts it as LIMITATION only because it compares with the volume of both solids.
+  - Remaining, 16 cases (unions of `cylinder-box/lying-on-the-box` and `sphere-box/on-the-box` at the offsets from
+    -1e-6 to 1e-5): contact in a line or a point. At 0 the union is no manifold, above 0 the solids are disjoint, and
+    an overlap of up to 1e-6 is below the precision (about 1e-5) and taken as contact on purpose
+    (`DropGrazingIntersections`; at -1e-5 the union is one solid). Nothing to fix in the engine; they would only go
+    away with a union that may return several solids, which is a change of the API of `Solid.Unite`.
 - [ ] Minor: an intersection 2d curve moved by a period or trimmed reaches 1.9.2 as a plain projection, a plane
   projection with a non-isometric modification as a BSpline2D; the binary (BinaryFormatter) writer does not
   substitute. `Shell.GetOffset` of ruled solids and solids of revolution returns nothing or takes minutes.

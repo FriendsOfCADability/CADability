@@ -436,16 +436,18 @@ namespace CADability.GeoObject
             #endregion
             #region IJsonSerialize
             protected FixedVCurve() { } // we need this for JsonSerialisation
-            public void GetObjectData(IJsonWriteData data)
+            public override void GetObjectData(IJsonWriteData data)
             {
+                base.GetObjectData(data); // layer, style, user data and attributes, as every geo object writes them
                 data.AddProperty("SweptCircleSurface", sweptCircle);
                 data.AddProperty("V0", v0);
                 data.AddProperty("Umin", umin);
                 data.AddProperty("Umax", umax);
             }
 
-            public void SetObjectData(IJsonReadData data)
+            public override void SetObjectData(IJsonReadData data)
             {
+                base.SetObjectData(data); // tolerates files without the base attributes
                 sweptCircle = data.GetProperty<SweptCircleSurface>("SweptCircleSurface");
                 v0 = data.GetProperty<double>("V0");
                 umin = data.GetProperty<double>("Umin");

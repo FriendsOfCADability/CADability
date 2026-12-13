@@ -476,16 +476,18 @@ namespace CADability.GeoObject
 
             protected FixedUCurve() { } // for IJsonSerialize
 
-            public void GetObjectData(IJsonWriteData data)
+            public override void GetObjectData(IJsonWriteData data)
             {
+                base.GetObjectData(data); // layer, style, user data and attributes, as every geo object writes them
                 data.AddProperty("Parent", parent);
                 data.AddProperty("U", u);
                 data.AddProperty("Vmin", vmin);
                 data.AddProperty("Vmax", vmax);
             }
 
-            public void SetObjectData(IJsonReadData data)
+            public override void SetObjectData(IJsonReadData data)
             {
+                base.SetObjectData(data); // tolerates files without the base attributes
                 parent = data.GetProperty<SweptCurveSurface>("Parent");
                 u = data.GetProperty<double>("U");
                 vmin = data.GetProperty<double>("Vmin");

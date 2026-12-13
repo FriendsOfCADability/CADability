@@ -192,6 +192,15 @@ namespace CADability.GeoObject
             return (v - curveStartParameter) / (curveEndParameter - curveStartParameter);
         }
         /// <summary>
+        /// The parameter v of the position (0..1) <paramref name="position"/> on the curve, the inverse of <see cref="GetPos"/>.
+        /// For the range the public constructor makes this is <see cref="ICurve.PositionToParameter"/>, which is linear for all
+        /// curves; a surface converted from the old 2d representation may have a different range.
+        /// </summary>
+        private double ToV(double position)
+        {
+            return curveStartParameter + position * (curveEndParameter - curveStartParameter);
+        }
+        /// <summary>
         /// The point of <see cref="curveToRotate"/> at the parameter <paramref name="v"/> and its first and second
         /// derivative with respect to v. <see cref="ICurve.TryPointDeriv2At"/> differentiates by the position;
         /// curves which don't implement it are differenced numerically. <see cref="ICurve.DirectionAt"/> is not used:
@@ -276,7 +285,7 @@ namespace CADability.GeoObject
                 foreach (double u in new[] { angle, -angle })
                 {
                     GeoPoint back = ModOp.Rotate(axisLocation, axisDirection, (SweepAngle)(-u)) * p;
-                    double v = curveToRotate.PositionToParameter(curveToRotate.PositionOf(back));
+                    double v = ToV(curveToRotate.PositionOf(back));
                     GeoPoint2D uv = new GeoPoint2D(u, v);
                     double d = PointAt(uv) | p;
                     if (d < mindist) { res = uv; mindist = d; }
@@ -305,7 +314,7 @@ namespace CADability.GeoObject
                             GeoPoint2D op = perp.Project(curveToRotate.PointAt(ip[0]));
                             GeoPoint2D org = perp.Project(p);
                             SweepAngle sa1 = new SweepAngle(op.ToVector(), org.ToVector());
-                            double vpar = curveToRotate.PositionToParameter(ip[0]);
+                            double vpar = ToV(ip[0]);
                             GeoPoint2D inPlane = (PointAt(new GeoPoint2D(-sa1.Radian, vpar)) | p) < (PointAt(new GeoPoint2D(sa1.Radian, vpar)) | p)
                                 ? new GeoPoint2D(-sa1.Radian, vpar)
                                 : new GeoPoint2D(sa1.Radian, vpar);
@@ -341,7 +350,7 @@ namespace CADability.GeoObject
                     // measured at the first intersection, which for a CLOSED profile - the cross section of a
                     // torus, where the perpendicular plane meets the curve twice - returned the point on the
                     // outer equator for every point of the inner one.
-                    double y = curveToRotate.PositionToParameter(ipar[i]);
+                    double y = ToV(ipar[i]);
                     double d = PointAt(new GeoPoint2D(sa, y)) | p;
                     if (d < mindist) { res = new GeoPoint2D(sa, y); mindist = d; }
                     d = PointAt(new GeoPoint2D(-sa, y)) | p;
@@ -569,8 +578,8 @@ namespace CADability.GeoObject
         {
             umin = 0.0;
             umax = Math.PI * 2.0;
-            vmin = curveToRotate.PositionToParameter(0.0);
-            vmax = curveToRotate.PositionToParameter(1.0);
+            vmin = curveStartParameter;
+            vmax = curveEndParameter;
         }
         /// <inheritdoc/>
         public override ICurve2D GetProjectedCurve(ICurve curve, double precision)
@@ -698,8 +707,17 @@ namespace CADability.GeoObject
         /// <inheritdoc/>
         public override ISurface Clone()
         {
-            if (curveToRotate != null) return new SurfaceOfRevolution(curveToRotate, Location, Axis);
-            return new SurfaceOfRevolution(basisCurve2D.Clone(), toSurface, curveStartParameter, curveEndParameter, curveParameterOffset);
+            SurfaceOfRevolution res;
+            if (curveToRotate != null)
+            {
+                res = new SurfaceOfRevolution(curveToRotate, Location, Axis);
+                // the constructor takes the v range from the curve; keep this one, which may differ (e.g. converted from the old 2d representation)
+                res.curveStartParameter = curveStartParameter;
+                res.curveEndParameter = curveEndParameter;
+            }
+            else res = new SurfaceOfRevolution(basisCurve2D.Clone(), toSurface, curveStartParameter, curveEndParameter, curveParameterOffset);
+            res.usedArea = usedArea; // as the other surfaces do: the BoxedSurfaceEx of the clone must cover the faces, see ReverseOrientation
+            return res;
         }
         /// <inheritdoc/>
         public override void Modify(ModOp m)
@@ -776,7 +794,7 @@ namespace CADability.GeoObject
         {
             get
             {
-                if (IsVPeriodic) return Math.Abs(curveToRotate.PositionToParameter(1.0) - curveToRotate.PositionToParameter(0.0));
+                if (IsVPeriodic) return Math.Abs(curveEndParameter - curveStartParameter);
                 else return 0.0;
             }
         }
@@ -1395,7 +1413,12 @@ namespace CADability.GeoObject
             boxedSurfaceEx = null;
 
             axisDirection = -axisDirection; // reversing the axis direction reverses the u direction
-            return new ModOp2D(-1.0, 0.0, 0.0, 0.0, 1.0, 0);
+            ModOp2D reverse = new ModOp2D(-1.0, 0.0, 0.0, 0.0, 1.0, 0);
+            // u becomes -u, so a face from 0 to 2π now lies from -2π to 0. The used area has to move along: the BoxedSurfaceEx is
+            // built over it, and plane, curve and surface intersections on that box find nothing outside of it (a solid of
+            // Make3D.Rotate, whose faces are reversed once, gave wrong boolean operations as the first operand).
+            if (!usedArea.IsEmpty() && !usedArea.IsInfinite) usedArea.Modify(reverse);
+            return reverse;
 
             //if (curveToRotate != null) curveToRotate.Reverse();
             //if (basisCurve2D!=null) basisCurve2D.Reverse(); // not sure, whether basisCurve2D still in use
@@ -1459,7 +1482,7 @@ namespace CADability.GeoObject
                 vsteps.Add(vmax);
                 for (int i = 0; i < intv.Length; ++i)
                 {
-                    double v = curveToRotate.PositionToParameter(intv[i]);
+                    double v = ToV(intv[i]);
                     if (v > vmin && v < vmax) vsteps.Add(v);
                 }
                 vsteps.Sort();
@@ -1729,7 +1752,7 @@ namespace CADability.GeoObject
                 {
                     if (ippars[i] > -Precision.eps && ippars[i] < 1 + Precision.eps)
                     {
-                        res.Add(curveToRotate.PositionToParameter(ippars[i]));
+                        res.Add(ToV(ippars[i]));
                     }
                 }
                 return res.ToArray();
@@ -1766,6 +1789,8 @@ namespace CADability.GeoObject
         /// <param name="context">the source of the deserialization</param>
         protected SurfaceOfRevolution(SerializationInfo info, StreamingContext context) : base()
         {
+            // NaN marks a range that the file does not contain, OnDeserialization takes it from the curve then
+            curveStartParameter = curveEndParameter = double.NaN;
             SerializationInfoEnumerator e = info.GetEnumerator();
             while (e.MoveNext())
             {
@@ -1810,6 +1835,9 @@ namespace CADability.GeoObject
             info.AddValue("CurveToRotate", curveToRotate, typeof(ICurve));
             info.AddValue("AxisDirection", axisDirection, typeof(GeoVector));
             info.AddValue("AxisLocation", axisLocation, typeof(GeoPoint));
+            // the v range, which the 2d curves of the faces refer to (older versions did not write it)
+            info.AddValue("CurveStartParameter", curveStartParameter, typeof(double));
+            info.AddValue("CurveEndParameter", curveEndParameter, typeof(double));
         }
 
         int IExportStep.Export(ExportStep export, bool topLevel)
@@ -1839,7 +1867,7 @@ namespace CADability.GeoObject
 
         }
         /// <summary>
-        /// Writes the curve to rotate, the axis location and the axis direction for the JSON serialization
+        /// Writes the curve to rotate, the axis location, the axis direction and the v range for the JSON serialization
         /// (<see cref="IJsonSerialize"/>). A surface that was read in the old 2d representation is converted first.
         /// </summary>
         /// <param name="data">receives the properties</param>
@@ -1856,6 +1884,10 @@ namespace CADability.GeoObject
             data.AddProperty("CurveToRotate", curveToRotate);
             data.AddProperty("AxisDirection", axisDirection);
             data.AddProperty("AxisLocation", axisLocation);
+            // the v range, which the 2d curves of the faces refer to. Versions up to 1.9.2 did not write it and ignore it
+            // when reading, see SetObjectData.
+            data.AddProperty("CurveStartParameter", curveStartParameter);
+            data.AddProperty("CurveEndParameter", curveEndParameter);
         }
 
         void IDeserializationCallback.OnDeserialization(object sender)
@@ -1868,6 +1900,20 @@ namespace CADability.GeoObject
                 axisLocation = toSurface * GeoPoint.Origin;
                 axisDirection = toSurface * GeoVector.YAxis;
             }
+            if (double.IsNaN(curveStartParameter) || double.IsNaN(curveEndParameter)) SetParameterRangeFromCurve();
+        }
+        /// <summary>
+        /// Sets the v range to the natural parameter range of <see cref="curveToRotate"/>, as the public constructor does.
+        /// Used when a file does not contain the range: files written in the 3d representation by version 1.9.2 and
+        /// before only contain the curve and the axis. Without this, the range stayed empty (0 to 0), so that every v
+        /// was mapped to an infinite position on the curve: the 2d curves of the faces no longer fit the surface,
+        /// volumes came out wrong and computing with the solid took minutes.
+        /// </summary>
+        private void SetParameterRangeFromCurve()
+        {
+            curveStartParameter = curveToRotate.PositionToParameter(0.0);
+            curveEndParameter = curveToRotate.PositionToParameter(1.0);
+            curveParameterOffset = 0.0;
         }
 
         /// <summary>
@@ -1880,6 +1926,14 @@ namespace CADability.GeoObject
             curveToRotate = data.GetProperty<ICurve>("CurveToRotate");
             axisDirection = data.GetProperty<GeoVector>("AxisDirection");
             axisLocation = data.GetProperty<GeoPoint>("AxisLocation");
+            // the curve has already been read (references are resolved before an object is set up), so its parameter range
+            // is known here. Files of version 1.9.2 and before do not contain the range.
+            if (data.HasProperty("CurveStartParameter") && data.HasProperty("CurveEndParameter"))
+            {
+                curveStartParameter = data.GetProperty<double>("CurveStartParameter");
+                curveEndParameter = data.GetProperty<double>("CurveEndParameter");
+            }
+            else SetParameterRangeFromCurve();
             data.RegisterForSerializationDoneCallback(this);
         }
 

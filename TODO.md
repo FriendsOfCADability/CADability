@@ -276,8 +276,9 @@ None left: all of them have been fixed.
   ShapeIt's `CDTriangulation` fixes the ruled faces (0.06 to 0.3 % at 1e-3),
   but as a drop-in replacement in master (branch
   `claude/cdtriangulation-trial`) a sphere became 9.2 % too large at 1e-3,
-  13 kernel tests failed and one hung. Deferred until it is decided whether
-  the kernels of CADability and ShapeIt are merged.
+  13 kernel tests failed and one hung. The kernels are not merged (decided
+  on 2026-12-12); this needs its own fix in master or a port that keeps
+  master's results for spheres.
 - [ ] The DXF writer of ACadSharp needs gigabytes for nested blocks: a
   document with one line in block L7 and 10 INSERTs of the next level in
   each of L1 to L6 (10^6 lines when expanded) took 5.7 GB to write a file
@@ -311,18 +312,21 @@ ad7062c4). The small fixes up to then are ported in
   ShapeIt's rewritten `Surface.Intersect` does. The feature names of faces
   survive cloning and saving, but a clone shared the sets with the original
   (fixed).
-- [ ] Larger self-contained parts: `Shell.PushPull` (with its tests), the
-  formula evaluator of `FormulaInput.cs` for length, angle and point
-  properties, `BVH`, `StlSurfaceReconstruction` (analytic surfaces from STL).
-- [ ] Not portable on their own: fillets and chamfers of solid edges
-  (`BlendEdges`, `RoundEdges`, `ChamferEdges`, `PipeContactCurve`,
-  `SweptCircleSurface`; master's `BRepOperation.ChamferEdges` always returns
-  null), `MakeHollow` and the parallel edge/face intersections of the boolean
-  operation. (`CDTriangulation` has the interface of `Triangulation` and only
-  uses `ISurface`, but it needs more than the class itself, see the ruled
-  faces above.) They depend on ShapeIt's rewritten
-  `BooleanOperation`, `ISurface.Domain` and `ParallelepipedHull`, about 18,000
-  lines; this needs a decision whether the kernels are merged.
+- [ ] Larger self-contained parts: the formula evaluator of `FormulaInput.cs`
+  for length, angle and point properties, `BVH`, `StlSurfaceReconstruction`
+  (analytic surfaces from STL). They only need ShapeIt's `BoundingBox`
+  struct. (`Shell.PushPull` is not self-contained, see below.)
+- [ ] Fillets, chamfers and hollow solids, decided on 2026-12-12 to port
+  (see the policy in `CLAUDE.md` and the measurements of 2026-12-12 below):
+  `BlendEdges`, `RoundEdges`, `ChamferEdges`, `PipeContactCurve`,
+  `SweptCircleSurface`, `Shell.PushPull` and `MakeHollow`. They depend on
+  ShapeIt's `ISurface.Domain`, `ParallelepipedHull`, `Surfaces`, the
+  `SurfaceIntersection*` solvers and its rewritten `BooleanOperation` (the
+  fillets pass hints for it in the user data of the tool shells), about
+  25,000 lines. `BooleanOperation` comes along as the engine of these
+  operations only; `Solid.Subtract`, `Intersect` and `Unite` stay on master's
+  `BRepOperation`, which is better and faster in the boolean sweep.
+  `CDTriangulation` is not part of it, see the ruled faces above.
 
 Compared again on 2026-11-17 with ShapeIt 282ea58 (27 commits since
 3319b34, master 77d8d5f6):
@@ -351,7 +355,7 @@ Compared again on 2026-11-17 with ShapeIt 282ea58 (27 commits since
 - Not needed: the touching-faces special case of the difference (c36812e,
   501e0c9; master gives the right result in all cases tried) and
   `Curves2D.IsLinear` (269f03c, only used by ShapeIt's seeds).
-- [ ] Found while comparing: a solid of `Make3D.Rotate` with a BSpline
+- [x] Found while comparing: a solid of `Make3D.Rotate` with a BSpline
   profile (`SurfaceOfRevolution`) gives wrong results as the first operand
   of `Solid.Subtract` and `Solid.Intersect` with a box: cut in half by a
   box above z = 5, the difference is empty and the intersection is the
@@ -360,6 +364,38 @@ Compared again on 2026-11-17 with ShapeIt 282ea58 (27 commits since
   and tori made the same way are fine. Wrong since at least 1.0.18. Still
   wrong after the `SurfaceOfRevolution` fixes of 1.8.4 (checked on
   2026-11-23 with a BSpline profile from r = 10 to 12, cut at z = 5).
+  Fixed in 1.9.3: `Make3D.Rotate` reverses the faces once, and
+  `SurfaceOfRevolution.ReverseOrientation` maps u to -u, so the faces lie
+  at u from -2π to 0. The surface kept its used area from before the
+  reversal (0 to 2π), and `Clone`, which the boolean operation applies to
+  both shells, dropped it. The plane, curve and surface intersections that
+  run on the `BoxedSurfaceEx` (built over the used area, or over the
+  natural bounds 0 to 2π without one) then found nothing on these faces.
+  As the second operand of a difference, or in a union, the solid is
+  reversed once more, back to 0 to 2π, which is why those were right.
+  Now `Clone` keeps the used area, as the other surfaces do, and
+  `ReverseOrientation` moves it along. With it the closed loop inside the
+  face is right in master too. `RevolvedBSplineBooleanTests` (7 boxes,
+  all four operations, a JSON round trip) and a sweep variant
+  `revolved-bspline-box` (22 of 44 cases failed before).
+  Also fixed in 1.9.3: `Clone` built the surface from the curve, so a v
+  range that is not the parameter range of the curve (a surface converted
+  from the old 2d representation) was lost in the clone; `PositionOf`, the
+  natural bounds, `VPeriod`, the safe parameter steps and the v
+  singularities took the parameter of the curve for v as well
+  (`SurfaceOfRevolutionCloneTests`). Left: the used area of other surfaces
+  is not moved by `Face.ReverseOrientation` (harmless for them so far,
+  their intersections with planes do not use the `BoxedSurfaceEx`;
+  ShapeIt's kernel moves the `Domain` there for all surfaces).
+- [x] Found while checking the file compatibility of the ShapeIt merge
+  (2026-12-12): reading a `SurfaceOfRevolution` left its v range empty
+  (0 to 0), because neither the JSON nor the binary format contained it and
+  the reader did not take it from the curve. Since 1.8.4 the surface maps v
+  through that range, so a solid of `Make3D.Rotate` with a BSpline profile
+  came back with the volume 942.35 instead of 3529.23 and computing with it
+  took minutes. Fixed in 1.9.3: the reader takes the range from the curve
+  when the file has none, and the range is written as well
+  (`SurfaceOfRevolutionSerializationTests`).
 
 Compared again on 2026-11-23 with ShapeIt 570d479 (master 29b4c21 plus
 #565), ported in 1.8.4:
@@ -457,6 +493,30 @@ Compared again on 2026-12-07 with ShapeIt 9036b1e (34 commits since
   `IsVisible`), the fillet and chamfer changes (bbcf5cf, a0ceb51), the
   feature axis and `PositionAction` UI (617fa71 to 6505eff), the version
   block in JSON files (7aa8def) and the Avalonia changes (75062cc, 9036b1e).
+
+Compared again on 2026-12-12: ShapeIt `develop` is still at 9036b1e, so
+there are no new commits. PR #5 (Avalonia UI, last commit 2026-02-23) does not
+touch the kernel. Branch `ccr-74c1ab40-ufp3n3` (22fdd78, arc lengths) is a
+port from master to ShapeIt. Two measurements were made to decide on the
+larger parts, both with ShapeIt 9036b1e against master d319e02:
+
+- Boolean sweep (`tests/CADability.BooleanSweep`, Release, 4 cores) with
+  ShapeIt's kernel in place of master's: 659 OK, 37 VOLUME, 22 EMPTY,
+  30 LIMITATION in 159 s. Master gives 713 OK and 35 LIMITATION in 83 s.
+  ShapeIt fails even at the offset 2.5e-3, which is not near-coincident
+  (`long-bar-box`, `cylinder-cylinder/crossing-radius-5+d`,
+  `fillet-bar-box`). It fixes 13 of master's limitations: subtracting a
+  cylinder or sphere that touches the bottom of a box from inside
+  (`*/inside-on-the-bottom/*/AMinusB`). That case is worth a fix of its own
+  in `BRepOperation`. ShapeIt's boolean operation is therefore not taken
+  over for `Solid`.
+- Fillets and chamfers (both kernels compared with the exact volumes):
+  master rounds edges of a box correctly (one edge, three at a vertex, all
+  twelve, the four top ones) and 5 to 20 times faster (3 to 82 ms against
+  51 to 1851 ms). But it returns null for the top edge of a cylinder and for
+  a concave edge, and the wrong volume when a convex and a concave edge are
+  rounded together. All its chamfers return null. ShapeIt gets every one
+  of these cases right, and `MakeHollow` too (box open at the top, wall 1).
 
 ## Documentation
 

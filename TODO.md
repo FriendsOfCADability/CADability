@@ -669,7 +669,11 @@ is decided or done is listed here.
   `Read(Stream)`, `IsSupported`, `BindToType`; it binds the types of
   CADability to the loaded assembly whatever version a file names (the
   FileLoadException detour of strong-named assemblies on .NET Framework is
-  gone) and keeps the conversion of very old files with `cdbFixFw2.exe`.
+  gone) and keeps the second attempt with the old type names (`Condor.*`,
+  the attribute classes before their namespace). The conversion of very old
+  files with `cdbFixFw2.exe` is dropped: CADability started that program when
+  it found it next to `CADability.dll`, but it was never published, and a
+  library should not start a program it happens to find.
   `ISerializable` stays: the JSON format writes 20 types through it.
   Migration for applications: reference the package, call `Register()` once,
   replace `Project.ReadFromStream` by `BinaryProjectFormat.Read` and

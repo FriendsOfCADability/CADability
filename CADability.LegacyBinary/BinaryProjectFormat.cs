@@ -42,7 +42,6 @@ namespace CADability.LegacyBinary
         public static event BindToTypeDelegate BindToType;
 
         private static volatile bool supported;
-        private static string converterPath;
 
         internal static readonly Assembly CADabilityAssembly = typeof(Project).Assembly;
 
@@ -53,7 +52,7 @@ namespace CADability.LegacyBinary
         /// </summary>
         public static void Register()
         {
-            Project.LegacyBinaryReader = ReadFile;
+            Project.LegacyBinaryReader = (stream, fileName) => Read(stream);
         }
 
         /// <summary>
@@ -87,38 +86,12 @@ namespace CADability.LegacyBinary
         {
             if (stream == null) throw new ArgumentNullException(nameof(stream));
             EnsureSupported();
-            try
-            {
-                return ReadStream(stream);
-            }
-            catch (OldVersionException)
-            {
-                return null;
-            }
+            return ReadStream(stream);
         }
 
         internal static Type OnBindToType(string assemblyName, string typeName)
         {
             return BindToType?.Invoke(assemblyName, typeName);
-        }
-
-        /// <summary>
-        /// The reader <see cref="Register"/> gives to <see cref="Project.LegacyBinaryReader"/>: like <see cref="Read"/>, and
-        /// a file of a very old version that cannot be read is converted with "cdbFixFw2.exe" when there is one.
-        /// </summary>
-        private static Project ReadFile(Stream stream, string fileName)
-        {
-            EnsureSupported();
-            try
-            {
-                return ReadStream(stream);
-            }
-            catch (OldVersionException)
-            {
-                if (fileName == null) return null;
-                stream.Dispose(); // the converter rewrites the file
-                return ConvertAndRead(fileName);
-            }
         }
 
         private static void EnsureSupported()
@@ -140,8 +113,7 @@ namespace CADability.LegacyBinary
 
         /// <summary>
         /// Reads the project. A file that cannot be read with the current type names is read again with the names of
-        /// older versions; if that fails as well in a way that points to a very old file, <see cref="OldVersionException"/>
-        /// is thrown.
+        /// older versions; null if that fails as well.
         /// </summary>
         private static Project ReadStream(Stream stream)
         {
@@ -171,62 +143,8 @@ namespace CADability.LegacyBinary
             }
             catch (Exception ex) when (!(ex is OutOfMemoryException || ex is ThreadAbortException))
             {
-                if (ex.Message.Contains("CompareInfo") || ex is ArgumentNullException || ex is ArgumentOutOfRangeException
-                    || ex is OverflowException || ex is SerializationException || ex is FileLoadException)
-                {
-                    throw new OldVersionException(ex);
-                }
+                Trace.WriteLine("CADability.LegacyBinary: the file cannot be read: " + ex.Message);
                 return null;
-            }
-        }
-
-        /// <summary>
-        /// Files of very old versions were converted by the separate program "cdbFixFw2.exe", searched for in the directory
-        /// of CADability and below. It rewrites the file, which is read again and then written in the JSON format.
-        /// </summary>
-        private static Project ConvertAndRead(string fileName)
-        {
-            if (converterPath == null)
-            {
-                string directory = Path.GetDirectoryName(CADabilityAssembly.Location);
-                if (string.IsNullOrEmpty(directory) || !Directory.Exists(directory)) return null;
-                string[] files = Directory.GetFiles(directory, "cdbFixFw2.exe", SearchOption.AllDirectories);
-                if (files.Length == 0) return null;
-                converterPath = files[0];
-            }
-            using (Process process = Process.Start(converterPath, "\"" + fileName + "\""))
-            {
-                if (process == null) return null;
-                process.WaitForExit();
-                if (process.ExitCode != 0) return null;
-            }
-            Project res;
-            using (FileStream stream = File.Open(fileName, FileMode.Open, FileAccess.Read, FileShare.Read))
-            {
-                BinaryFormatter formatter = new BinaryFormatter { Binder = OldNamesBinder.Instance };
-                formatter.AssemblyFormat = System.Runtime.Serialization.Formatters.FormatterAssemblyStyle.Simple;
-                try
-                {
-                    res = (Project)formatter.Deserialize(stream);
-                }
-                catch (Exception e) when (!(e is OutOfMemoryException || e is ThreadAbortException))
-                {
-                    return null;
-                }
-            }
-            // written again right away: the converted objects refer to the wrong assembly
-            if (res != null) res.WriteToFile(fileName);
-            return res;
-        }
-
-        /// <summary>
-        /// The file is probably of a very old version and has to be converted.
-        /// </summary>
-        private sealed class OldVersionException : Exception
-        {
-            public OldVersionException(Exception innerException)
-                : base("probably old version cdb file, must be converted", innerException)
-            {
             }
         }
     }

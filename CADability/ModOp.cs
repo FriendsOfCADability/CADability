@@ -650,21 +650,6 @@ namespace CADability
             return new ModOp2D(mat[0, 0], mat[0, 1], mat[0, 3], mat[1, 0], mat[1, 1], mat[1, 3]);
         }
         /// <summary>
-        /// Converts this modification to a GDI+ <see cref="System.Drawing.Drawing2D.Matrix"/> with the same coefficients
-        /// (in single precision), e.g. to apply it when drawing with GDI+.
-        /// </summary>
-        /// <value>
-        /// Returns the <see cref="System.Drawing.Drawing2D.Matrix"/> object equivalent to this
-        /// modification.
-        /// </value>
-        public System.Drawing.Drawing2D.Matrix Matrix2D
-        {
-            get
-            {
-                return new System.Drawing.Drawing2D.Matrix((float)Matrix00, (float)Matrix10, (float)Matrix01, (float)Matrix11, (float)Matrix02, (float)Matrix12);
-            }
-        }
-        /// <summary>
         /// Returns the 3-dimensional modification that performs this 2-dimensional modification in the xy-plane and leaves
         /// the z-coordinate unchanged. The counterpart of <see cref="ModOp.To2D"/>.
         /// </summary>
@@ -1987,13 +1972,6 @@ namespace CADability
             {
                 if (e is ThreadAbortException) throw (e);
                 throw new ModOpException(ModOpException.tExceptionType.InversionFailed);
-            }
-        }
-        internal System.Drawing.Drawing2D.Matrix Matrix2D
-        {
-            get
-            {
-                return new System.Drawing.Drawing2D.Matrix((float)Matrix00, (float)Matrix01, (float)Matrix10, (float)Matrix11, (float)Matrix12, (float)Matrix02);
             }
         }
         /// <summary>

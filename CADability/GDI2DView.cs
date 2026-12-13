@@ -3,9 +3,9 @@ using CADability.Attribute;
 using CADability.GeoObject;
 using CADability.UserInterface;
 using System;
+using FontStyle = CADability.Substitutes.FontStyle;
 using System.Collections.Generic;
 using System.Drawing;
-using System.Drawing.Printing;
 using System.Runtime.Serialization;
 using MouseEventArgs = CADability.Substitutes.MouseEventArgs;
 using DragEventArgs = CADability.Substitutes.DragEventArgs;
@@ -17,10 +17,10 @@ using PaintEventArgs = CADability.Substitutes.PaintEventArgs;
 namespace CADability
 {
     /// <summary>
-    /// A 2d view of a <see cref="Model"/> that is painted with GDI (see <see cref="PrintToGDI"/>) instead of OpenGL, always looking from the top
+    /// A 2d view of a <see cref="Model"/> that is painted with GDI (<c>PaintToGDI</c> and <c>PrintToGDI</c> of CADability.Forms) instead of OpenGL, always looking from the top
     /// onto the x/y plane. It paints the objects in the order of the model, optionally sorted by the <see cref="Layer.DisplayOrder"/> of their layers
     /// (<see cref="UseDisplayOrder"/>), can show a paper of a given size with the area outside the paper in black (<see cref="ShowPaper"/>) and can
-    /// print its contents as a single page (<see cref="PrintSinglePage(PrintDocument)"/>). Like the <see cref="ModelView"/> it handles actions, so the
+    /// print its contents as a single page (<see cref="PrintSinglePage()"/>). Like the <see cref="ModelView"/> it handles actions, so the
     /// user can select and construct objects in it. Create it with <see cref="GDI2DView(Project, Model, IFrame)"/>, add it to the frame
     /// (<see cref="FrameImpl.AddView(IView)"/>) and make it the <see cref="IFrame.ActiveView"/>; the menu command "MenuId.View.NewGDIView" does this.
     /// The view is saved with the project.
@@ -343,22 +343,13 @@ namespace CADability
             }
         }
         /// <summary>
-        /// Prints the contents of this view on a single page via <see cref="PrintToGDI"/>. The paper (<see cref="PaperWidth"/> by <see cref="PaperHeight"/>)
-        /// is fitted onto the page, so the paper size should be set. Exceptions of the printing system are swallowed.
+        /// Prints the contents of this view on a single page with the page settings of the project, see
+        /// <see cref="IUIService.Print"/>. The paper (<see cref="PaperWidth"/> by <see cref="PaperHeight"/>) is fitted onto the
+        /// page, so the paper size should be set.
         /// </summary>
-        /// <param name="pd">The print document to print to, with the printer and page settings already set</param>
-        public void PrintSinglePage(PrintDocument pd)
+        public void PrintSinglePage()
         {
-            PrintToGDI pdg = new PrintToGDI(this);
-            pd.PrintPage += new PrintPageEventHandler(pdg.OnPrintPage);
-            try
-            {
-                pd.Print();
-            }
-            catch (Exception)
-            {
-            }
-            pd.PrintPage -= new PrintPageEventHandler(pdg.OnPrintPage);
+            base.Frame?.UIService?.Print(this, project.DefaultPageSetup);
         }
         /// <summary>
         /// The <see cref="CADability.Model"/> shown by this view. Setting it rebuilds the display list and repaints; the projection and the list of
@@ -552,7 +543,7 @@ namespace CADability
                     }
                     return true;
                 case "MenuId.GDI2DView.Print":
-                    PrintSinglePage(project.PrintDocument);
+                    PrintSinglePage();
                     return true;
                 case "MenuId.Zoom.Total":
                     ZoomToModelExtent(1.1);

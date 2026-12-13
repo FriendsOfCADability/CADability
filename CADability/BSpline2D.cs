@@ -1669,19 +1669,6 @@ namespace CADability.Curve2D
             }
         }
         /// <inheritdoc/>
-        public override void AddToGraphicsPath(System.Drawing.Drawing2D.GraphicsPath path, bool forward)
-        {
-            // Notfalls Darstellung als Polyline
-            int l = poles.Length * 4 + 2;
-            PointF[] ppf = new PointF[l];
-            for (int i = 0; i < l; ++i)
-            {
-                ppf[i] = PointAt((double)i / (l - 1)).PointF; // PointAt expects 0..1, not the knot parameter
-            }
-            if (!forward) Array.Reverse(ppf);
-            path.AddLines(ppf);
-        }
-        /// <inheritdoc/>
         public override ICurve2D Project(Plane fromPlane, Plane toPlane)
         {
             BSpline2D res = (BSpline2D)this.Clone();

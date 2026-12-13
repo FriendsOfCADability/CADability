@@ -57,13 +57,13 @@ namespace CADability.Tests
             public void FilledPolyline(GeoPoint[] points) { if (current != null) ++current.Curves; }
             public void Points(GeoPoint[] points, float size, PointSymbol pointSymbol) { }
             public void Triangle(GeoPoint[] vertex, GeoVector[] normals, int[] indextriples) { if (current != null) current.Triangles += indextriples.Length / 3; }
-            public void PrepareText(string fontName, string textString, FontStyle fontStyle) { }
+            public void PrepareText(string fontName, string textString, CADability.Substitutes.FontStyle fontStyle) { }
             public void PreparePointSymbol(PointSymbol pointSymbol) { }
-            public void PrepareIcon(Bitmap icon) { }
-            public void PrepareBitmap(Bitmap bitmap, int xoffset, int yoffset) { }
-            public void PrepareBitmap(Bitmap bitmap) { }
-            public void RectangularBitmap(Bitmap bitmap, GeoPoint location, GeoVector directionWidth, GeoVector directionHeight) { }
-            public void Text(GeoVector lineDirection, GeoVector glyphDirection, GeoPoint location, string fontName, string textString, FontStyle fontStyle, GeoObject.Text.AlignMode alignment, GeoObject.Text.LineAlignMode lineAlignment) { }
+            public void PrepareIcon(RasterImage icon) { }
+            public void PrepareBitmap(RasterImage bitmap, int xoffset, int yoffset) { }
+            public void PrepareBitmap(RasterImage bitmap) { }
+            public void RectangularBitmap(RasterImage bitmap, GeoPoint location, GeoVector directionWidth, GeoVector directionHeight) { }
+            public void Text(GeoVector lineDirection, GeoVector glyphDirection, GeoPoint location, string fontName, string textString, CADability.Substitutes.FontStyle fontStyle, GeoObject.Text.AlignMode alignment, GeoObject.Text.LineAlignMode lineAlignment) { }
             public void List(IPaintTo3DList paintThisList) { }
             public void SelectedList(IPaintTo3DList paintThisList, int wobbleRadius) { }
             public void Nurbs(GeoPoint[] poles, double[] weights, double[] knots, int degree) { if (current != null) ++current.Curves; }
@@ -71,8 +71,8 @@ namespace CADability.Tests
             public void Line2D(PointF p1, PointF p2) { }
             public void FillRect2D(PointF p1, PointF p2) { }
             public void Point2D(int x, int y) { }
-            public void DisplayIcon(GeoPoint p, Bitmap icon) { }
-            public void DisplayBitmap(GeoPoint p, Bitmap bitmap) { }
+            public void DisplayIcon(GeoPoint p, RasterImage icon) { }
+            public void DisplayBitmap(GeoPoint p, RasterImage bitmap) { }
             public void SetProjection(Projection projection, BoundingBox boundingBox) { }
             public void Clear(Color background) { }
             public void Resize(int width, int height) { }
@@ -163,7 +163,7 @@ namespace CADability.Tests
         {
             string notAvailable = CheckFontAvailable(fontName);
             if (notAvailable != null) Assert.Inconclusive(notAvailable);
-            var (withoutTriangles, withoutList) = CheckFont(fontName, (int)FontStyle.Regular, TestContext);
+            var (withoutTriangles, withoutList) = CheckFont(fontName, (int)CADability.Substitutes.FontStyle.Regular, TestContext);
             Assert.AreEqual(0, withoutList.Count, "glyphs without display list in " + fontName + ": " + new string(withoutList.ToArray()));
             Assert.AreEqual(0, withoutTriangles.Count, "glyphs without triangles in " + fontName + ": " + new string(withoutTriangles.ToArray()));
         }
@@ -185,7 +185,7 @@ namespace CADability.Tests
             {
                 try
                 {
-                    var (withoutTriangles, withoutList) = CheckFont(family, (int)FontStyle.Regular, TestContext);
+                    var (withoutTriangles, withoutList) = CheckFont(family, (int)CADability.Substitutes.FontStyle.Regular, TestContext);
                     if (withoutTriangles.Count + withoutList.Count > 0) ++fontsWithProblems;
                 }
                 catch (Exception ex)

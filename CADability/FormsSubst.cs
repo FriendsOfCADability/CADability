@@ -63,13 +63,27 @@ namespace CADability.Substitutes
     }
 
     /// <summary>
-    /// The data of a paint event, the substitute for System.Windows.Forms.PaintEventArgs: the graphics to paint
-    /// with and the rectangle that needs painting.
+    /// The data of a paint event, the substitute for System.Windows.Forms.PaintEventArgs: the rectangle that needs
+    /// painting. The views paint through <see cref="IPaintTo3D"/>, not through a GDI+ graphics.
     /// </summary>
     public class PaintEventArgs 
     {
         public Rectangle ClipRectangle { get; set; }
-        public Graphics Graphics { get; set; }
+    }
+
+    /// <summary>
+    /// The style of a font, with the names and values of System.Drawing.FontStyle, which needs GDI+. Project files of
+    /// CADability 1.x name System.Drawing.FontStyle; they are read as this enum, and the files written still name it
+    /// that way, so that version 1.x can read them (see <see cref="RenamedTypes"/>).
+    /// </summary>
+    [Flags]
+    public enum FontStyle
+    {
+        Regular = 0,
+        Bold = 1,
+        Italic = 2,
+        Underline = 4,
+        Strikeout = 8
     }
 
     /// <summary>

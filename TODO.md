@@ -789,9 +789,42 @@ marked "proposed" are candidates found on the way and still need a decision.
   display lists); a modern `IPaintTo3D` could take the design of the
   Direct3D 11 renderer of LogiCAL (vertex buffers, line patterns in the pixel
   shader, WARP fallback) and get an OpenGL 3.3/WebGL backend.
-- [ ] Proposed: drop `System.Drawing.Common` 6.0.0 from the kernel (Windows
-  only since .NET 7), with own types for colours, bitmaps and rectangles in
-  `IPaintTo3D` (ShapeIt did this in 82d54ba).
+- [x] Dropped `System.Drawing.Common` 6.0.0 from the kernel (2026-12-13; it
+  is Windows only since .NET 7). `Color`, `Point(F)`, `Rectangle(F)` and
+  `Size(F)` stay: they are part of netstandard2.0 and work everywhere (ShapeIt
+  replaced them too in 82d54ba, which master does not follow). Changed:
+  images are `RasterImage` (the bytes of a PNG, JPEG, GIF or BMP file with
+  their size; the paint interface decodes them and caches per instance) in
+  `IPaintTo3D` (`PrepareIcon`, `PrepareBitmap`, `RectangularBitmap`,
+  `DisplayIcon`, `DisplayBitmap`), `IUIService.GetBitmap` and the hot spot
+  icons of the actions; the style of a text is `Substitutes.FontStyle` (the
+  values of System.Drawing; JSON files keep naming
+  `System.Drawing.FontStyle` through `RenamedTypes`, so 1.x reads them).
+  `IUIService` prints with the neutral `PageSetup`: `ShowPageSetupDlg` and
+  `ShowPrintDlg` take and return one, the new `Print(IView, PageSetup)`
+  replaces `CreatePaintInterface`, `LayoutView.Print(PrintDocument)` became
+  `Print()` with the new property `LayoutView.PageSetup`, and
+  `GDI2DView.PrintSinglePage(PrintDocument)` became `PrintSinglePage()`.
+  Moved to CADability.Forms (namespace `CADability.Forms`): `PrintToGDI`,
+  the GDI+ printing of layouts (`GdiPrinting`, with `PageSetup`
+  <-> `PageSettings`), `AddToGraphicsPath` of the 2d curves, `Border` and
+  `SimpleShape`, `CompoundShape.CreateGraphicsPath` and
+  `ModOp2D.Matrix2D` as extension methods (`GdiGeometry`, the latter as
+  `ToGdiMatrix()`), and `Picture.Clip` (`GdiImages`, which also converts
+  between `RasterImage` and GDI+ images and reads other image formats such as
+  TIFF). Removed: `ICurve2D.AddToGraphicsPath`, the dead helpers
+  `PaintTo3D.PointSymbol`/`PreparePointSymbol` and `OpenGlCustomize.PaintToBitmap`
+  (which threw), `ModelView.GetContentsAsBitmap` (returned null),
+  `IPropertyTreeView.SetFont`, `PaintEventArgs.Graphics`, the
+  `IShowPropertyImpl.Selected...Color` remnants of the old control centre,
+  `Project.PrintDocument` and the setting `DontSave.System.Drawing` (layouts
+  and GDI views no longer contain GDI+ objects). The kernel reads PNG, JPEG,
+  GIF and BMP images only; a picture from a TIFF file goes through
+  `GdiImages.ReadImageFile` of CADability.Forms. SVG hex colours are parsed
+  without `ColorTranslator` (also `#RGBA` and `#RRGGBBAA` as in CSS).
+  Renderers outside this repository (e.g. the Direct3D renderer of LogiCAL)
+  have to adapt to the new `IPaintTo3D` signatures. Tests:
+  `KernelWithoutGdiTests`, `PictureImageTests`, `PageSetupTests` (Windows).
 - [ ] To check: whether `GDI2DView` (1,754 lines, a 2D view drawn with GDI,
   used by `Frame`, `ModelView` and others) is still needed.
 

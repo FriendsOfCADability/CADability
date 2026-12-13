@@ -10,7 +10,7 @@ using CADability.Curve2D;
 using System.Runtime.InteropServices.ComTypes;
 using CADability.Attribute;
 using MathNet.Numerics.LinearAlgebra.Factorization;
-using static CADability.PrintToGDI;
+
 using System.Numerics;
 using CADability.Shapes;
 
@@ -1165,7 +1165,7 @@ namespace CADability
             // hex #RGB or #RRGGBB or #RRGGBBAA or named color
             if (value.StartsWith("#"))
             {
-                return System.Drawing.ColorTranslator.FromHtml(value);
+                return ParseHexColor(value);
             }
             // rgb() or rgba()
             if (value.StartsWith("rgb(", StringComparison.OrdinalIgnoreCase) || value.StartsWith("rgba(", StringComparison.OrdinalIgnoreCase))
@@ -1199,13 +1199,29 @@ namespace CADability
                 if (known.A == 255 && (known.ToArgb() & 0xFFFFFF) == rgb) return known; // e.g. Color.Navy, as before (an unknown name gives alpha 0)
                 return System.Drawing.Color.FromArgb(255, (rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF);
             }
-            try
+            System.Drawing.Color other = System.Drawing.Color.FromName(value); // a name the runtime knows, but CSS does not
+            return other.A == 0 ? System.Drawing.Color.Empty : other;
+        }
+        /// <summary>
+        /// Parses a CSS hex colour: <c>#RGB</c>, <c>#RGBA</c>, <c>#RRGGBB</c> or <c>#RRGGBBAA</c>.
+        /// </summary>
+        /// <exception cref="FormatException">the text is not one of these forms</exception>
+        private static System.Drawing.Color ParseHexColor(string value)
+        {
+            string hex = value.Substring(1);
+            foreach (char c in hex)
             {
-                return System.Drawing.ColorTranslator.FromHtml(value);
+                if (!Uri.IsHexDigit(c)) throw new FormatException("\"" + value + "\" is not a hex colour.");
             }
-            catch
+            int Digit(int i) => Convert.ToInt32(hex.Substring(i, 1), 16) * 17;
+            int Pair(int i) => Convert.ToInt32(hex.Substring(i, 2), 16);
+            switch (hex.Length)
             {
-                return System.Drawing.Color.Empty;
+                case 3: return System.Drawing.Color.FromArgb(Digit(0), Digit(1), Digit(2));
+                case 4: return System.Drawing.Color.FromArgb(Digit(3), Digit(0), Digit(1), Digit(2));
+                case 6: return System.Drawing.Color.FromArgb(Pair(0), Pair(2), Pair(4));
+                case 8: return System.Drawing.Color.FromArgb(Pair(6), Pair(0), Pair(2), Pair(4));
+                default: throw new FormatException("\"" + value + "\" is not a hex colour.");
             }
         }
         /// <summary>

@@ -1,4 +1,4 @@
-using CADability.Attribute;
+﻿using CADability.Attribute;
 using CADability.Curve2D;
 using CADability.GeoObject;
 using System;
@@ -505,19 +505,20 @@ namespace CADability.Forms
             }
         }
 
-        void IPaintTo3D.PrepareText(string fontName, string textString, FontStyle fontStyle)
+        void IPaintTo3D.PrepareText(string fontName, string textString, Substitutes.FontStyle fontStyle)
         {
 
         }
 
-        void IPaintTo3D.PrepareIcon(System.Drawing.Bitmap icon)
+        void IPaintTo3D.PrepareIcon(RasterImage icon)
         {
         }
 
         void IPaintTo3D.Text(GeoVector lineDirection, GeoVector glyphDirection, GeoPoint location, string fontName,
-            string textString, FontStyle fontStyle, CADability.GeoObject.Text.AlignMode alignment,
+            string textString, Substitutes.FontStyle style, CADability.GeoObject.Text.AlignMode alignment,
             CADability.GeoObject.Text.LineAlignMode lineAlignment)
         {
+            FontStyle fontStyle = (FontStyle)(int)style; // the same values
             // graphics.TextRenderingHint = System.Drawing.Text.TextRenderingHint.SingleBitPerPixel; 
             // das wäre für Kastenholz, beim selektieren von kleinen Schriften keine Ränder
             bool makeLine = false;
@@ -712,8 +713,10 @@ namespace CADability.Forms
             throw new Exception("The method or operation is not implemented.");
         }
 
-        void IPaintTo3D.DisplayIcon(GeoPoint p, System.Drawing.Bitmap icon)
+        void IPaintTo3D.DisplayIcon(GeoPoint p, RasterImage image)
         {
+            System.Drawing.Bitmap icon = image.ToGdiBitmap();
+            if (icon == null) return;
             PointF pf = projection.ProjectF(p);
             System.Drawing.Point point = new System.Drawing.Point((int)(pf.X - icon.Width / 2.0 + 0.5), (int)(pf.Y - icon.Height / 2.0 + 0.5));
             try
@@ -722,17 +725,19 @@ namespace CADability.Forms
             }
             catch (System.OverflowException) { }
         }
-        void IPaintTo3D.DisplayBitmap(GeoPoint p, System.Drawing.Bitmap bitmap)
+        void IPaintTo3D.DisplayBitmap(GeoPoint p, RasterImage bitmap)
         {
         }
-        void IPaintTo3D.PrepareBitmap(System.Drawing.Bitmap bitmap, int xoffset, int yoffset)
+        void IPaintTo3D.PrepareBitmap(RasterImage bitmap, int xoffset, int yoffset)
         {
         }
-        void IPaintTo3D.PrepareBitmap(System.Drawing.Bitmap bitmap)
+        void IPaintTo3D.PrepareBitmap(RasterImage bitmap)
         {
         }
-        void IPaintTo3D.RectangularBitmap(System.Drawing.Bitmap bitmap, GeoPoint location, GeoVector directionWidth, GeoVector directionHeight)
+        void IPaintTo3D.RectangularBitmap(RasterImage image, GeoPoint location, GeoVector directionWidth, GeoVector directionHeight)
         {
+            System.Drawing.Bitmap bitmap = image.ToGdiBitmap();
+            if (bitmap == null) return;
             PointF[] destPoints = new PointF[3];
             destPoints[0] = projection.ProjectF(location + directionHeight);
             destPoints[1] = projection.ProjectF(location + directionHeight + directionWidth);
@@ -868,7 +873,7 @@ namespace CADability.Forms
                     }
                     try
                     {
-                        Matrix r = fromHorizontal.Matrix2D;
+                        Matrix r = fromHorizontal.ToGdiMatrix();
                         double maxRad = prmaj2D.Length;
                         double minRad = prmin2D.Length;
                         if ((maxRad + minRad) * Projection.WorldToDeviceFactor < 1)
@@ -980,7 +985,7 @@ namespace CADability.Forms
         //        {
         //            //ModOp2D toUnit = ModOp2D.Fit(new GeoPoint2D[] { center2d, center2d + maj2D, center2d + min2D }, new GeoPoint2D[] { GeoPoint2D.Origin, new GeoPoint2D(1.0, 0.0), new GeoPoint2D(0.0, 1.0) }, true);
         //            //Matrix r = toUnit.GetInverse().Matrix2D;
-        //            Matrix r = fromHorizontal.Matrix2D;
+        //            Matrix r = fromHorizontal.ToGdiMatrix();
         //            double maxRad = prmaj2D.Length;
         //            double minRad = prmin2D.Length;
         //            if (graphicsPath != null)

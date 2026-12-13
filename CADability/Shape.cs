@@ -1054,14 +1054,6 @@ namespace CADability.Shapes
             }
             return new SimpleShape(o, h);
         }
-        internal void AddToGraphicsPath(System.Drawing.Drawing2D.GraphicsPath path)
-        {
-            outline.AddToGraphicsPath(path, true);
-            for (int i = 0; i < holes.Length; ++i)
-            {
-                holes[i].AddToGraphicsPath(path, false);
-            }
-        }
         internal void Flatten()
         {
             outline.flatten();
@@ -3174,21 +3166,6 @@ namespace CADability.Shapes
                 if (simpleShapes[i].Contains(p, acceptOnCurve)) return true;
             }
             return false;
-        }
-        /// <summary>
-        /// Converts this shape to a GDI+ <see cref="System.Drawing.Drawing2D.GraphicsPath"/> for drawing or clipping with
-        /// System.Drawing: the outlines are added counterclockwise and the holes clockwise, so filling the path leaves the
-        /// holes empty.
-        /// </summary>
-        /// <returns>The graphics path</returns>
-        public System.Drawing.Drawing2D.GraphicsPath CreateGraphicsPath()
-        {
-            System.Drawing.Drawing2D.GraphicsPath res = new System.Drawing.Drawing2D.GraphicsPath();
-            for (int i = 0; i < simpleShapes.Length; ++i)
-            {
-                simpleShapes[i].AddToGraphicsPath(res);
-            }
-            return res;
         }
         /// <summary>
         /// Clips a curve with this shape: returns the parts of the curve inside (or outside) the shape as parameter

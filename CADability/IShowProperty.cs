@@ -782,50 +782,6 @@ namespace CADability.UserInterface
             //				Update(sp.SubEntries[i]);
             //			}
         }
-        /// <summary>
-        /// The background color of the selected entry (the system highlight color). A remnant of the old control center;
-        /// the current property page uses the system colors directly.
-        /// </summary>
-        public static Color SelectedBckgColor
-        {
-            get
-            {
-                return SystemColors.Highlight;
-            }
-        }
-        /// <summary>
-        /// The text color of the selected entry (the system highlight text color). A remnant of the old control center;
-        /// the current property page uses the system colors directly.
-        /// </summary>
-        public static Color SelectedTextColor
-        {
-            get
-            {
-                return SystemColors.HighlightText;
-            }
-        }
-        /// <summary>
-        /// The background color of an unselected entry (the system window color). A remnant of the old control center;
-        /// the current property page uses the system colors directly.
-        /// </summary>
-        public static Color UnselectedBckgColor
-        {
-            get
-            {
-                return SystemColors.Window;
-            }
-        }
-        /// <summary>
-        /// The text color of an unselected entry (the system window text color). A remnant of the old control center;
-        /// the current property page uses the system colors directly.
-        /// </summary>
-        public static Color UnselectedTextColor
-        {
-            get
-            {
-                return SystemColors.WindowText;
-            }
-        }
         internal bool IsOpen
         {
             get
@@ -1344,11 +1300,6 @@ namespace CADability.UserInterface
         /// <param name="loc">the point relative to the entry's line, in pixels</param>
         /// <returns>the point in the client coordinates of the display</returns>
         Point GetPointForControl(Point loc);
-        /// <summary>
-        /// Sets the font in which the display draws its entries.
-        /// </summary>
-        /// <param name="font">the new font</param>
-        void SetFont(Font font);
 
         /// <summary>
         /// Releases the display; every displayed entry gets <see cref="IShowProperty.Removed"/> first.

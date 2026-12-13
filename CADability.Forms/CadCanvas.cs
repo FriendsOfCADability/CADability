@@ -51,8 +51,7 @@ namespace CADability.Forms
         {
             return new Substitutes.PaintEventArgs()
             {
-                ClipRectangle = v.ClipRectangle,
-                Graphics = v.Graphics
+                ClipRectangle = v.ClipRectangle
             };
         }
         private IView view;

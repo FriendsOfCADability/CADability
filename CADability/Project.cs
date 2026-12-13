@@ -9,7 +9,6 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using Point = System.Drawing.Point;
-using System.Drawing.Printing;
 using System.Globalization;
 using System.IO;
 using System.Reflection;
@@ -211,51 +210,20 @@ namespace CADability
         private AnimatedView[] ser_animatedViews;
         private Layout[] ser_layouts;
         private GDI2DView[] ser_gdiViews;
-        private PrintDocument printDocument; // das PrintDocument zum Drucken, enthält die Druckereinstellungen; created on demand (Windows)
-        private PageSetup defaultPageSetup; // the page settings as long as there is no printDocument
+        private PageSetup defaultPageSetup; // the page settings of the project for printing
         /// <summary>
         /// The page settings of the project for printing, which are saved with the project. Null if none have been set: then
-        /// the printer's defaults are used. On Windows they are also changed by the page setup and printer dialogs.
+        /// the printer's defaults are used. A copy is returned and stored, so changing it later does not change the project.
         /// </summary>
         public PageSetup DefaultPageSetup
         {
             get
             {
-                if (printDocument != null)
-                {
-                    try
-                    {
-                        return PageSetup.FromPageSettings(printDocument.DefaultPageSettings);
-                    }
-                    catch (InvalidPrinterException) { } // no printer installed: the settings that were read or set
-                }
                 return defaultPageSetup?.Clone();
             }
             set
             {
                 defaultPageSetup = value?.Clone();
-                printDocument = null; // made again from the new settings when needed
-            }
-        }
-        /// <summary>
-        /// The print document with the page settings of the project, created from <see cref="DefaultPageSetup"/> when it is
-        /// first needed (Windows only).
-        /// </summary>
-        internal PrintDocument PrintDocument
-        {
-            get
-            {
-                if (printDocument == null)
-                {
-                    PrintDocument created = new PrintDocument();
-                    try
-                    {
-                        defaultPageSetup?.ApplyTo(created);
-                    }
-                    catch (InvalidPrinterException) { } // no printer installed: its defaults
-                    printDocument = created;
-                }
-                return printDocument;
             }
         }
         /// <summary>
@@ -2182,11 +2150,8 @@ namespace CADability
             info.AddValue("AttributeLists", attributeLists);
             info.AddValue("UserData", UserData);
             info.AddValue("SymbolList", symbolList);
-            if (!Settings.GlobalSettings.GetBoolValue("DontSave.System.Drawing", false))
-            {
-                info.AddValue("Layouts", layouts.ToArray()); // Generics erwarten die exakte Version beim Deserialisieren, geht also nicht
-                info.AddValue("GdiViews", gdiViews.ToArray());
-            }
+            info.AddValue("Layouts", layouts.ToArray()); // arrays, not lists: generics need the exact version when deserializing
+            info.AddValue("GdiViews", gdiViews.ToArray());
             info.AddValue("ProjectedModels", projectedModels.ToArray());
             info.AddValue("NamedValues", namedValues);
             info.AddValue("FilterList", filterList);
@@ -2199,7 +2164,7 @@ namespace CADability
         /// <summary>
         /// Implements <see cref="IJsonSerialize.GetObjectData(IJsonWriteData)"/>: writes the models, the active model, the
         /// attribute lists, the user data, the symbol list, the projected models, the named values, the filter list, the
-        /// animated views and the name of the active view, and, unless the global setting "DontSave.System.Drawing" is set,
+        /// animated views, the name of the active view,
         /// the layouts, the GDI views and the page settings. This is the content of CADability's project files.
         /// </summary>
         /// <param name="data">Receives the data</param>
@@ -2210,11 +2175,8 @@ namespace CADability
             data.AddProperty("AttributeLists", attributeLists);
             data.AddProperty("UserData", UserData);
             data.AddProperty("SymbolList", symbolList);
-            if (!Settings.GlobalSettings.GetBoolValue("DontSave.System.Drawing", false))
-            {
-                data.AddProperty("Layouts", layouts);
-                data.AddProperty("GdiViews", gdiViews);
-            }
+            data.AddProperty("Layouts", layouts);
+            data.AddProperty("GdiViews", gdiViews);
             data.AddProperty("ProjectedModels", projectedModels);
             data.AddProperty("NamedValues", namedValues);
             data.AddProperty("FilterList", filterList);
@@ -2227,8 +2189,7 @@ namespace CADability
 
         /// <summary>
         /// Implements <see cref="IJsonSerialize.SetObjectData(IJsonReadData)"/>: reads the data written by
-        /// <see cref="GetObjectData(IJsonWriteData)"/>. Properties missing in the file get their default values; the printer
-        /// settings are skipped on platforms without System.Drawing printing. The object is completed (owner of the attribute
+        /// <see cref="GetObjectData(IJsonWriteData)"/>. Properties missing in the file get their default values. The object is completed (owner of the attribute
         /// lists, views, event subscriptions) in the callback <see cref="IJsonSerializeDone.SerializationDone(JsonSerialize)"/>.
         /// </summary>
         /// <param name="data">The data to read from</param>
@@ -2240,15 +2201,8 @@ namespace CADability
             attributeLists = data.GetPropertyOrDefault<Hashtable>("AttributeLists");
             UserData = data.GetPropertyOrDefault<UserData>("UserData");
             symbolList = data.GetPropertyOrDefault<GeoObjectList>("SymbolList");
-            try
-            {
-                if (!Settings.GlobalSettings.GetBoolValue("DontSave.System.Drawing", false))
-                {
-                    layouts = data.GetPropertyOrDefault<List<Layout>>("Layouts");
-                    gdiViews = data.GetPropertyOrDefault<List<GDI2DView>>("GdiViews");
-                }
-            }
-            catch (Exception e) when (IsSystemDrawingUnavailable(e)) { }
+            layouts = data.GetPropertyOrDefault<List<Layout>>("Layouts");
+            gdiViews = data.GetPropertyOrDefault<List<GDI2DView>>("GdiViews");
             projectedModels = data.GetPropertyOrDefault<List<ProjectedModel>>("ProjectedModels");
             namedValues = data.GetPropertyOrDefault<NamedValuesProperty>("NamedValues");
             filterList = data.GetPropertyOrDefault<FilterList>("FilterList");
@@ -2256,17 +2210,7 @@ namespace CADability
             activeViewName = data.GetPropertyOrDefault<string>("ActiveViewName");
             defaultPageSetup = data.GetPropertyOrDefault<PageSetup>("DefaultPageSetup");
             if (defaultPageSetup == null && data.HasProperty("DefaultPageSettings")) defaultPageSetup = PageSetup.FromSerialized(data.GetProperty<object>("DefaultPageSettings")); // 1.x
-            printDocument = null;
             data.RegisterForSerializationDoneCallback(this);
-        }
-        /// <summary>
-        /// System.Drawing printing is only supported on Windows. Elsewhere the first use of a PrintDocument does not
-        /// throw the PlatformNotSupportedException itself but a TypeInitializationException of a printing class that
-        /// wraps it, so both mean that the printer settings cannot be restored and the project is read without them.
-        /// </summary>
-        private static bool IsSystemDrawingUnavailable(Exception e)
-        {
-            return e is PlatformNotSupportedException || (e is TypeInitializationException && e.GetBaseException() is PlatformNotSupportedException);
         }
         void IJsonSerializeDone.SerializationDone(JsonSerialize jsonSerialize)
         {

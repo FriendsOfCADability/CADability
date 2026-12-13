@@ -5736,7 +5736,7 @@
 		<info>Bitmap-Bild immer rechtwinklig darstellen</info>
 	</data>
 	<data name="Picture.Open.Filter">
-		<label>Bitmap Dateien|*.bmp;*.gif;*.exig;*.jpg;*.png;*.tiff|Alle Dateien (*.*)|*.*</label>
+		<label>Bilddateien|*.png;*.jpg;*.jpeg;*.gif;*.bmp|Alle Dateien (*.*)|*.*</label>
 	</data>
 	<data name="UnscaledGeoObject.Location">
 		<label>Position</label>

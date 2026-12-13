@@ -1,6 +1,7 @@
 ﻿using CADability.Attribute;
 using CADability.GeoObject;
 using System;
+using FontStyle = CADability.Substitutes.FontStyle;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -222,22 +223,22 @@ namespace CADability
 
         }
 
-        void IPaintTo3D.PrepareIcon(Bitmap icon)
+        void IPaintTo3D.PrepareIcon(RasterImage icon)
         {
 
         }
 
-        void IPaintTo3D.PrepareBitmap(Bitmap bitmap, int xoffset, int yoffset)
+        void IPaintTo3D.PrepareBitmap(RasterImage bitmap, int xoffset, int yoffset)
         {
 
         }
 
-        void IPaintTo3D.PrepareBitmap(Bitmap bitmap)
+        void IPaintTo3D.PrepareBitmap(RasterImage bitmap)
         {
 
         }
 
-        void IPaintTo3D.RectangularBitmap(Bitmap bitmap, GeoPoint location, GeoVector directionWidth, GeoVector directionHeight)
+        void IPaintTo3D.RectangularBitmap(RasterImage bitmap, GeoPoint location, GeoVector directionWidth, GeoVector directionHeight)
         {
 
         }
@@ -282,12 +283,12 @@ namespace CADability
 
         }
 
-        void IPaintTo3D.DisplayIcon(GeoPoint p, Bitmap icon)
+        void IPaintTo3D.DisplayIcon(GeoPoint p, RasterImage icon)
         {
 
         }
 
-        void IPaintTo3D.DisplayBitmap(GeoPoint p, Bitmap bitmap)
+        void IPaintTo3D.DisplayBitmap(GeoPoint p, RasterImage bitmap)
         {
 
         }

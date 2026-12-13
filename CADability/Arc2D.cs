@@ -621,20 +621,6 @@ namespace CADability.Curve2D
             return base.MinDistance(Other); // dort wird gleichermaßen für Bogen und Kreis gerechnet
         }
         /// <inheritdoc/>
-        public override void AddToGraphicsPath(System.Drawing.Drawing2D.GraphicsPath path, bool forward)
-        {
-            if (forward)
-            {
-                path.AddArc((float)(Center.x - Radius), (float)(Center.y - Radius), (float)(2 * Radius),
-                    (float)(2 * Radius), (float)(start.Degree), (float)(sweep.Degree));
-            }
-            else
-            {
-                path.AddArc((float)(Center.x - Radius), (float)(Center.y - Radius), (float)(2 * Radius),
-                    (float)(2 * Radius), (float)((start + sweep).Degree), (float)(-sweep.Degree));
-            }
-        }
-        /// <inheritdoc/>
         public override IQuadTreeInsertable GetExtendedHitTest()
         {
             return new Circle2D(Center, Radius);

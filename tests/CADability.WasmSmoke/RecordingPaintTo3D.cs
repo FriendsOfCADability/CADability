@@ -81,16 +81,16 @@ namespace CADability.WasmSmoke
             Triangles += indextriples.Length / 3;
             foreach (GeoPoint p in vertex) Record(p);
         }
-        public void PrepareText(string fontName, string textString, FontStyle fontStyle) { }
+        public void PrepareText(string fontName, string textString, CADability.Substitutes.FontStyle fontStyle) { }
         public void PreparePointSymbol(PointSymbol pointSymbol) { }
-        public void PrepareIcon(Bitmap icon) { }
-        public void PrepareBitmap(Bitmap bitmap, int xoffset, int yoffset) { }
-        public void PrepareBitmap(Bitmap bitmap) { }
-        public void RectangularBitmap(Bitmap bitmap, GeoPoint location, GeoVector directionWidth, GeoVector directionHeight)
+        public void PrepareIcon(RasterImage icon) { }
+        public void PrepareBitmap(RasterImage bitmap, int xoffset, int yoffset) { }
+        public void PrepareBitmap(RasterImage bitmap) { }
+        public void RectangularBitmap(RasterImage bitmap, GeoPoint location, GeoVector directionWidth, GeoVector directionHeight)
         {
             if (!IntoList(() => RectangularBitmap(bitmap, location, directionWidth, directionHeight))) ++Bitmaps;
         }
-        public void Text(GeoVector lineDirection, GeoVector glyphDirection, GeoPoint location, string fontName, string textString, FontStyle fontStyle, Text.AlignMode alignment, Text.LineAlignMode lineAlignment)
+        public void Text(GeoVector lineDirection, GeoVector glyphDirection, GeoPoint location, string fontName, string textString, CADability.Substitutes.FontStyle fontStyle, Text.AlignMode alignment, Text.LineAlignMode lineAlignment)
         {
             if (IntoList(() => Text(lineDirection, glyphDirection, location, fontName, textString, fontStyle, alignment, lineAlignment))) return;
             ++TextCalls;
@@ -112,8 +112,8 @@ namespace CADability.WasmSmoke
         public void Line2D(PointF p1, PointF p2) { }
         public void FillRect2D(PointF p1, PointF p2) { }
         public void Point2D(int x, int y) { }
-        public void DisplayIcon(GeoPoint p, Bitmap icon) { if (!IntoList(() => DisplayIcon(p, icon))) ++Bitmaps; }
-        public void DisplayBitmap(GeoPoint p, Bitmap bitmap) { if (!IntoList(() => DisplayBitmap(p, bitmap))) ++Bitmaps; }
+        public void DisplayIcon(GeoPoint p, RasterImage icon) { if (!IntoList(() => DisplayIcon(p, icon))) ++Bitmaps; }
+        public void DisplayBitmap(GeoPoint p, RasterImage bitmap) { if (!IntoList(() => DisplayBitmap(p, bitmap))) ++Bitmaps; }
         public void SetProjection(Projection projection, BoundingBox boundingBox) { }
         public void Clear(Color background) { }
         public void Resize(int width, int height) { }

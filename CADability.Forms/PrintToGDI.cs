@@ -9,7 +9,7 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Printing;
 
 
-namespace CADability
+namespace CADability.Forms
 {
 
     internal abstract class IPrintItemImpl : IQuadTreeInsertable
@@ -632,13 +632,13 @@ namespace CADability
         GeoPoint location;
         string fontName;
         string textString;
-        System.Drawing.FontStyle fontStyle;
+        Substitutes.FontStyle fontStyle;
         CADability.GeoObject.Text.AlignMode alignment;
         CADability.GeoObject.Text.LineAlignMode lineAlignment;
         Color color;
         Text txt; // also GeoObject, zum Berechenen der Größe etc;
 
-        public PrintText(GeoVector lineDirection, GeoVector glyphDirection, GeoPoint location, string fontName, string textString, System.Drawing.FontStyle fontStyle, CADability.GeoObject.Text.AlignMode alignment, CADability.GeoObject.Text.LineAlignMode lineAlignment, Color color)
+        public PrintText(GeoVector lineDirection, GeoVector glyphDirection, GeoPoint location, string fontName, string textString, Substitutes.FontStyle fontStyle, CADability.GeoObject.Text.AlignMode alignment, CADability.GeoObject.Text.LineAlignMode lineAlignment, Color color)
             : base()
         {
             this.lineDirection = lineDirection;
@@ -1515,7 +1515,7 @@ namespace CADability
                         found = pr.GdiViews[i];
                     }
                 }
-                if (pd == null) pd = pr.PrintDocument;
+                if (pd == null) pd = GdiPrinting.CreatePrintDocument(pr.DefaultPageSetup);
                 if (found != null)
                 {
                     PrintToGDI ptg = new PrintToGDI(found);
@@ -2463,12 +2463,12 @@ namespace CADability
             }
         }
 
-        void IPaintTo3D.PrepareText(string fontName, string textString, System.Drawing.FontStyle fontStyle)
+        void IPaintTo3D.PrepareText(string fontName, string textString, Substitutes.FontStyle fontStyle)
         {
             throw new NotImplementedException("The method or operation is not implemented.");
         }
 
-        void IPaintTo3D.PrepareIcon(System.Drawing.Bitmap icon)
+        void IPaintTo3D.PrepareIcon(RasterImage icon)
         {
             throw new NotImplementedException("The method or operation is not implemented.");
         }
@@ -2476,7 +2476,7 @@ namespace CADability
         {
 
         }
-        void IPaintTo3D.Text(GeoVector lineDirection, GeoVector glyphDirection, GeoPoint location, string fontName, string textString, System.Drawing.FontStyle fontStyle, CADability.GeoObject.Text.AlignMode alignment, CADability.GeoObject.Text.LineAlignMode lineAlignment)
+        void IPaintTo3D.Text(GeoVector lineDirection, GeoVector glyphDirection, GeoPoint location, string fontName, string textString, Substitutes.FontStyle fontStyle, CADability.GeoObject.Text.AlignMode alignment, CADability.GeoObject.Text.LineAlignMode lineAlignment)
         {
             if (print2D)
             {
@@ -2590,21 +2590,23 @@ namespace CADability
             throw new NotImplementedException("The method or operation is not implemented.");
         }
 
-        void IPaintTo3D.DisplayIcon(GeoPoint p, System.Drawing.Bitmap icon)
+        void IPaintTo3D.DisplayIcon(GeoPoint p, RasterImage icon)
         {
             //throw new NotImplementedException("The method or operation is not implemented.");
         }
-        void IPaintTo3D.DisplayBitmap(GeoPoint p, System.Drawing.Bitmap bitmap)
+        void IPaintTo3D.DisplayBitmap(GeoPoint p, RasterImage bitmap)
         {
         }
-        void IPaintTo3D.PrepareBitmap(System.Drawing.Bitmap bitmap, int xoffset, int yoffset)
+        void IPaintTo3D.PrepareBitmap(RasterImage bitmap, int xoffset, int yoffset)
         {
         }
-        void IPaintTo3D.PrepareBitmap(System.Drawing.Bitmap bitmap)
+        void IPaintTo3D.PrepareBitmap(RasterImage bitmap)
         {
         }
-        void IPaintTo3D.RectangularBitmap(System.Drawing.Bitmap bitmap, GeoPoint location, GeoVector directionWidth, GeoVector directionHeight)
+        void IPaintTo3D.RectangularBitmap(RasterImage image, GeoPoint location, GeoVector directionWidth, GeoVector directionHeight)
         {
+            Bitmap bitmap = image.ToGdiBitmap();
+            if (bitmap == null) return;
             if (print2D)
             {
                 GeoPoint loc = projection * location;
@@ -2727,7 +2729,7 @@ namespace CADability
                     float stPar = (float)(ea2d.axisStart / Math.PI * 180);
                     try
                     {
-                        Matrix r = fromHorizontal.Matrix2D;
+                        Matrix r = fromHorizontal.ToGdiMatrix();
                         double maxRad = prmaj2D.Length;
                         double minRad = prmin2D.Length;
                         if (graphicsPath != null)

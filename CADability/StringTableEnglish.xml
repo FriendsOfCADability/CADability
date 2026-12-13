@@ -5721,7 +5721,7 @@
 		<info>Force rectangularity of the bitmap</info>
 	</data>
 	<data name="Picture.Open.Filter">
-		<label>Bitmap files|*.bmp;*.gif;*.exig;*.jpg;*.png;*.tiff|All files (*.*)|*.*</label>
+		<label>Image files|*.png;*.jpg;*.jpeg;*.gif;*.bmp|All files (*.*)|*.*</label>
 	</data>
 	<data name="UnscaledGeoObject.Location">
 		<label>Position</label>

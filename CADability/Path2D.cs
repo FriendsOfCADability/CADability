@@ -983,24 +983,6 @@ namespace CADability.Curve2D
             return new Path2D((ICurve2D[])(curves.ToArray(typeof(ICurve2D))));
         }
         /// <inheritdoc/>
-        public override void AddToGraphicsPath(System.Drawing.Drawing2D.GraphicsPath path, bool forward)
-        {
-            if (forward)
-            {
-                for (int i = 0; i < subCurves.Length; ++i)
-                {
-                    subCurves[i].AddToGraphicsPath(path, forward);
-                }
-            }
-            else
-            {
-                for (int i = subCurves.Length - 1; i >= 0; --i)
-                {
-                    subCurves[i].AddToGraphicsPath(path, forward);
-                }
-            }
-        }
-        /// <inheritdoc/>
         public override bool IsParameterOnCurve(double par)
         {
             double l = par * subCurves.Length;

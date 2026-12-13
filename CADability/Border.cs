@@ -3910,30 +3910,6 @@ namespace CADability.Shapes
             Recalc(out dumy);
         }
         /// <summary>
-        /// Appends the segments of this border to a GDI+ <see cref="System.Drawing.Drawing2D.GraphicsPath"/>, e.g. for
-        /// filling or clipping with System.Drawing. With <paramref name="counterClockWise"/> false the segments are added in
-        /// reverse order and direction, which is how <see cref="SimpleShape"/> adds its holes so that they stay unfilled.
-        /// </summary>
-        /// <param name="path">The graphics path to append to</param>
-        /// <param name="counterClockWise">true: add in the direction of the border, false: add reversed</param>
-        public void AddToGraphicsPath(System.Drawing.Drawing2D.GraphicsPath path, bool counterClockWise)
-        {
-            if (counterClockWise)
-            {
-                for (int i = 0; i < segment.Length; ++i)
-                {
-                    segment[i].AddToGraphicsPath(path, true);
-                }
-            }
-            else
-            {
-                for (int i = segment.Length - 1; i >= 0; --i)
-                {
-                    segment[i].AddToGraphicsPath(path, false);
-                }
-            }
-        }
-        /// <summary>
         /// Clips a curve with this closed border and returns the parts of the curve inside (or outside) the border as
         /// parameter intervals on the curve. The curve is intersected with the border and each piece between consecutive
         /// intersection points is classified by the position of its midpoint. The result holds pairs of curve parameters

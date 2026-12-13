@@ -6,9 +6,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using Point = System.Drawing.Point;
-using System.Drawing.Drawing2D;
 using System.IO;
-using System.Runtime.InteropServices;
 using System.Runtime.Serialization;
 using System.Threading;
 
@@ -24,8 +22,7 @@ namespace CADability.GeoObject
     public class Picture : IGeoObjectImpl, ISerializable
     {
         private byte[] imageData; // the bytes of the image file, null for no image
-        private Bitmap gdiBitmap; // decoded from imageData with GDI+ for painting (Windows), created on demand
-        private bool gdiFailed; // GDI+ cannot decode imageData (no GDI+ on this platform, or a format GDI+ does not know)
+        private RasterImage image; // imageData for painting, created on demand; the paint interface caches the decoded image per instance
         private GeoPoint location;
         private GeoVector directionWidth, directionHeight;
         #region polymorph construction
@@ -124,27 +121,18 @@ namespace CADability.GeoObject
         /// Width divided by height of the image in pixels, 1 without an image.
         /// </summary>
         private double AspectRatio => PixelWidth > 0 && PixelHeight > 0 ? PixelWidth / (double)PixelHeight : 1.0;
-        private void SetImage(byte[] data, Bitmap decoded)
+        private void SetImage(byte[] data, RasterImage forPainting)
         {
             imageData = data;
-            gdiBitmap = decoded;
-            gdiFailed = false;
+            image = forPainting;
         }
         /// <summary>
-        /// The GDI+ bitmap to paint, null where GDI+ is not available or cannot decode the image.
+        /// The image to paint, null without an image or when the image data cannot be read.
         /// </summary>
-        private Bitmap BitmapForPainting()
+        private RasterImage ImageForPainting()
         {
-            if (gdiBitmap != null || imageData == null || gdiFailed) return gdiBitmap;
-            try
-            {
-                gdiBitmap = EncodedImage.ToGdiBitmap(imageData);
-            }
-            catch (Exception e) when (e is PlatformNotSupportedException || e is TypeInitializationException || e is DllNotFoundException || e is ArgumentException || e is ExternalException)
-            {
-                gdiFailed = true; // e.g. on Linux: the picture is painted as its outline
-            }
-            return gdiBitmap;
+            if (image == null && imageData != null && EncodedImage.TryGetSize(imageData, out _, out _)) image = RasterImage.Wrap(imageData);
+            return image;
         }
         /// <summary>
         /// Position of the lower left point of the bitmap
@@ -249,40 +237,6 @@ namespace CADability.GeoObject
         public string Path { get; set; }
 
         /// <summary>
-        /// Clips the bitmap according to the provided shape and plane. The BitmapBits are replaced by
-        /// transparent pixels, the original bits are lost. Setting another clip area doesn't restore already clipped
-        /// pixels. (Of course undo restores the original bitmap bits)
-        /// </summary>
-        /// <param name="plane">The plane as a reference system for the shape</param>
-        /// <param name="shape">The shape for the clip operation</param>
-        /// <remarks>Needs GDI+, i.e. Windows. The clipped image is stored as PNG.</remarks>
-        public void Clip(Plane plane, CompoundShape shape)
-        {
-            Bitmap bitmap = EncodedImage.ToGdiBitmap(imageData);
-            if (bitmap == null) return;
-            Plane pln = new Plane(location, directionWidth, directionHeight);
-            CompoundShape prsh = shape.Project(plane, pln);
-            ModOp2D m = ModOp2D.Scale(bitmap.Width / directionWidth.Length, -bitmap.Height / directionHeight.Length);
-            prsh = prsh.GetModified(m);
-            m = ModOp2D.Translate(0, bitmap.Height);
-            prsh = prsh.GetModified(m);
-            GraphicsPath gp = prsh.CreateGraphicsPath();
-            using (new Changing(this))
-            {
-                Region rg = new Region(gp);
-                Bitmap clone = bitmap.Clone() as Bitmap;
-                Graphics graphics = Graphics.FromImage(bitmap);
-                graphics.Clear(Color.FromArgb(0, 0, 0, 0));
-                graphics.SetClip(rg, CombineMode.Replace);
-                graphics.DrawImage(clone, new System.Drawing.Point(0, 0));
-                graphics.Dispose();
-                clone.Dispose();
-                rg.Dispose();
-                SetImage(EncodedImage.FromGdiImage(bitmap), bitmap); // a bitmap made in memory: PNG
-            }
-        }
-
-        /// <summary>
         /// Replaces the image without raising the change events and without an undo step, in contrast to setting
         /// <see cref="ImageData"/>. For callers that record the undo themselves.
         /// </summary>
@@ -322,7 +276,7 @@ namespace CADability.GeoObject
                 if (!(toCopyFrom is Picture from)) 
                     return;
                 this.location = from.location;
-                SetImage(from.imageData, from.gdiBitmap);
+                SetImage(from.imageData, from.image);
                 this.directionWidth = from.directionWidth;
                 this.directionHeight = from.directionHeight;
             }
@@ -341,17 +295,17 @@ namespace CADability.GeoObject
         /// <inheritdoc/>
         public override void PaintTo3D(IPaintTo3D paintTo3D)
         {
-            Bitmap bitmap = BitmapForPainting();
+            RasterImage bitmap = ImageForPainting();
             if (bitmap != null) paintTo3D.RectangularBitmap(bitmap, location, directionWidth, directionHeight);
             else
-            {   // no GDI+ (or no image): the outline shows where the picture is
+            {   // no image (or one that cannot be read): the outline shows where the picture is
                 paintTo3D.Polyline(new GeoPoint[] { location, location + directionWidth, location + directionWidth + directionHeight, location + directionHeight, location });
             }
         }
         /// <inheritdoc/>
         public override void PrePaintTo3D(IPaintTo3D paintTo3D)
         {
-            Bitmap bitmap = BitmapForPainting();
+            RasterImage bitmap = ImageForPainting();
             if (bitmap != null) paintTo3D.PrepareBitmap(bitmap);
         }
         /// <inheritdoc/>
@@ -534,27 +488,15 @@ namespace CADability.GeoObject
         }
         #endregion
         /// <summary>
-        /// The bytes of an image file for <see cref="ImageData"/>. A PNG, JPEG, GIF or BMP file is taken as it is. Any other
-        /// image format GDI+ knows (e.g. TIFF) is converted to PNG where GDI+ is available. The file is closed when this
+        /// The bytes of an image file for <see cref="ImageData"/>: a PNG, JPEG, GIF or BMP file. The file is closed when this
         /// method returns.
         /// </summary>
-        /// <exception cref="ArgumentException">The file is not an image that can be used</exception>
+        /// <exception cref="ArgumentException">The file is not a PNG, JPEG, GIF or BMP file</exception>
         internal static byte[] ReadImageFile(string filePath)
         {
             byte[] data = File.ReadAllBytes(filePath);
             if (EncodedImage.TryGetSize(data, out _, out _)) return data;
-            try
-            {
-                using (MemoryStream stream = new MemoryStream(data))
-                using (Bitmap bitmap = new Bitmap(stream))
-                {
-                    return EncodedImage.FromGdiImage(bitmap);
-                }
-            }
-            catch (Exception e) when (e is PlatformNotSupportedException || e is TypeInitializationException || e is DllNotFoundException || e is ArgumentException || e is ExternalException)
-            {
-                throw new ArgumentException("\"" + filePath + "\" is not a PNG, JPEG, GIF or BMP file.", nameof(filePath), e);
-            }
+            throw new ArgumentException("\"" + filePath + "\" is not a PNG, JPEG, GIF or BMP file.", nameof(filePath));
         }
 
     }

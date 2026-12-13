@@ -547,10 +547,6 @@ namespace CADability
         {
             return theCurve.Project(fromPlane, toPlane);
         }
-        void ICurve2D.AddToGraphicsPath(System.Drawing.Drawing2D.GraphicsPath path, bool forward)
-        {
-            theCurve.AddToGraphicsPath(path, forward);
-        }
         bool ICurve2D.IsParameterOnCurve(double par)
         {
             return theCurve.IsParameterOnCurve(par);

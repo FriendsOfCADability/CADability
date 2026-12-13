@@ -4,6 +4,7 @@ using CADability.Curve2D;
 using CADability.Shapes;
 using CADability.UserInterface;
 using System;
+using FontStyle = CADability.Substitutes.FontStyle;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;

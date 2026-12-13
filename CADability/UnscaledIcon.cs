@@ -17,8 +17,7 @@ namespace CADability.GeoObject
     public class Icon : IGeoObjectImpl, ISerializable
     {
         private byte[] imageData; // the bytes of the image file, null for no image
-        private Bitmap gdiBitmap; // decoded from imageData with GDI+ for painting (Windows), created on demand
-        private bool gdiFailed; // GDI+ cannot decode imageData
+        private RasterImage image; // imageData for painting, created on demand; the paint interface caches the decoded image per instance
         private GeoPoint location;
         private int offsetx, offsety;
         #region polymorph construction
@@ -93,27 +92,18 @@ namespace CADability.GeoObject
         /// The height of the image in pixels, read from the header of <see cref="ImageData"/>; 0 without an image.
         /// </summary>
         public int PixelHeight => EncodedImage.TryGetSize(imageData, out _, out int height) ? height : 0;
-        private void SetImage(byte[] data, Bitmap decoded)
+        private void SetImage(byte[] data, RasterImage forPainting)
         {
             imageData = data;
-            gdiBitmap = decoded;
-            gdiFailed = false;
+            image = forPainting;
         }
         /// <summary>
-        /// The GDI+ bitmap to paint, null where GDI+ is not available or cannot decode the image.
+        /// The image to paint, null without an image or when the image data cannot be read.
         /// </summary>
-        private Bitmap BitmapForPainting()
+        private RasterImage ImageForPainting()
         {
-            if (gdiBitmap != null || imageData == null || gdiFailed) return gdiBitmap;
-            try
-            {
-                gdiBitmap = EncodedImage.ToGdiBitmap(imageData);
-            }
-            catch (Exception e) when (e is PlatformNotSupportedException || e is TypeInitializationException || e is DllNotFoundException || e is ArgumentException || e is System.Runtime.InteropServices.ExternalException)
-            {
-                gdiFailed = true;
-            }
-            return gdiBitmap;
+            if (image == null && imageData != null && EncodedImage.TryGetSize(imageData, out _, out _)) image = RasterImage.Wrap(imageData);
+            return image;
         }
         /// <summary>
         /// The point in world coordinates at which the icon is displayed: the pixel of the bitmap given by the offsets in
@@ -147,7 +137,7 @@ namespace CADability.GeoObject
         {
             Icon res = new Icon();
             res.location = location;
-            res.SetImage(imageData, gdiBitmap); // the bytes are never changed in place, so they can be shared
+            res.SetImage(imageData, image); // the bytes are never changed in place, so they can be shared
             res.offsetx = offsetx;
             res.offsety = offsety;
             return res;
@@ -158,7 +148,7 @@ namespace CADability.GeoObject
             Icon from = ToCopyFrom as Icon;
             if (from == null) return;
             this.location = from.location;
-            SetImage(from.imageData, from.gdiBitmap);
+            SetImage(from.imageData, from.image);
             this.offsetx = from.offsetx;
             this.offsety = from.offsety;
         }
@@ -176,13 +166,13 @@ namespace CADability.GeoObject
         /// <inheritdoc/>
         public override void PaintTo3D(IPaintTo3D paintTo3D)
         {
-            Bitmap bitmap = BitmapForPainting();
-            if (bitmap != null) paintTo3D.DisplayBitmap(location, bitmap); // without GDI+ the icon is not painted
+            RasterImage bitmap = ImageForPainting();
+            if (bitmap != null) paintTo3D.DisplayBitmap(location, bitmap);
         }
         /// <inheritdoc/>
         public override void PrePaintTo3D(IPaintTo3D paintTo3D)
         {
-            Bitmap bitmap = BitmapForPainting();
+            RasterImage bitmap = ImageForPainting();
             if (bitmap != null) paintTo3D.PrepareBitmap(bitmap, offsetx, offsety);
         }
         /// <inheritdoc/>

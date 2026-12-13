@@ -74,14 +74,14 @@ namespace CADability.Forms
         byte accumBits = 0, colorBits = 32, depthBits = 16;
         static IntPtr MainRenderContext = IntPtr.Zero;
         static IntPtr LastRenderContext = IntPtr.Zero;
-        private static List<System.Drawing.Bitmap> bitmapList = null;
-        internal static List<System.Drawing.Bitmap> BitmapList
+        private static List<RasterImage> bitmapList = null;
+        internal static List<RasterImage> BitmapList
         {
             get
             {
                 if (bitmapList == null)
                 {
-                    bitmapList = new List<System.Drawing.Bitmap>();
+                    bitmapList = new List<RasterImage>();
                     System.Drawing.Bitmap bmp;
                     bmp = BitmapTable.GetBitmap("PointSymbols.bmp");
                     // PointSymbols.bmp and PointSymbolsB.bmp (B for bold) must have this form:
@@ -116,7 +116,8 @@ namespace CADability.Forms
                     imageList.Images.Add(bmp);
                     for (int i = 0; i < imageList.Images.Count; ++i)
                     {
-                        bitmapList.Add(imageList.Images[i] as System.Drawing.Bitmap);
+                        // ImageList.Images[i] creates a new bitmap, which the image keeps for painting
+                        bitmapList.Add(GdiImages.Share(imageList.Images[i] as System.Drawing.Bitmap));
                     }
                 }
                 return bitmapList;
@@ -233,7 +234,7 @@ namespace CADability.Forms
             stateStack = new Stack<RenderState>();
             selectBuf = new int[selectBufSize]; // statisch für selektion
             lineWidthFactor = 10.0;
-            icons = new Dictionary<System.Drawing.Bitmap, IPaintTo3DList>();
+            icons = new Dictionary<RasterImage, IPaintTo3DList>();
         }
         ~PaintToOpenGL()
         {
@@ -586,9 +587,10 @@ namespace CADability.Forms
                 return PaintCapabilities.Standard | PaintCapabilities.ZoomIndependentDisplayList;
             }
         }
-        Dictionary<System.Drawing.Bitmap, IPaintTo3DList> icons;
-        static Dictionary<System.Drawing.Bitmap, IPaintTo3DList> bitmaps = new Dictionary<System.Drawing.Bitmap, IPaintTo3DList>();
-        static Dictionary<System.Drawing.Bitmap, uint> textures = new Dictionary<System.Drawing.Bitmap, uint>();
+        // the display lists and textures of the images, keyed by the instance (see RasterImage)
+        Dictionary<RasterImage, IPaintTo3DList> icons;
+        static Dictionary<RasterImage, IPaintTo3DList> bitmaps = new Dictionary<RasterImage, IPaintTo3DList>();
+        static Dictionary<RasterImage, uint> textures = new Dictionary<RasterImage, uint>();
         internal void Init(Control ctrl)
         {
 
@@ -1036,7 +1038,7 @@ namespace CADability.Forms
             }
             else
             {
-                System.Drawing.Bitmap bmp = null;
+                RasterImage bmp = null;
                 if ((pointSymbol & CADability.GeoObject.PointSymbol.Select) != 0)
                 {
                     bmp = BitmapList[12];
@@ -1171,11 +1173,13 @@ namespace CADability.Forms
             //(this as IPaintTo3D).PopState();
             CheckError();
         }
-        void IPaintTo3D.PrepareIcon(System.Drawing.Bitmap icon)
-        {   // Für ein Icon wird eine kleine DisplayList gemacht, in der großen stürzt es oft ab
+        void IPaintTo3D.PrepareIcon(RasterImage iconImage)
+        {   // an icon gets a small display list of its own, in the big one it often crashed
             if (currentList != null) throw new ApplicationException("PrepareIcon called with display list open");
-            if (!icons.ContainsKey(icon))
+            if (!icons.ContainsKey(iconImage))
             {
+                System.Drawing.Bitmap icon = iconImage.ToGdiBitmap();
+                if (icon == null) return;
                 int r = (icon.Width + 7) / 8; // Anzahl der Bytes pro Zeile
                 int n = r * icon.Height; // Anzahl der Bytes
                 byte[] oglbitmap = new byte[n]; // stackalloc entzieht das Array der Garbage Collection
@@ -1211,14 +1215,16 @@ namespace CADability.Forms
                 Gl.glBitmap(icon.Width, icon.Height, icon.Width / 2, icon.Height / 2, 0.0f, 0.0f, oglbitmap);
                 // vermutlich merkt sich Gl.glBitmap nur die Adresse und CloseList holt sich dann den Inhalt
                 // dazwischen darf keine GarbageCollection laufen, was hier vermutlich mit stackalloc ausgeschlossen ist
-                icons[icon] = (this as IPaintTo3D).CloseList();
+                icons[iconImage] = (this as IPaintTo3D).CloseList();
             }
         }
-        void IPaintTo3D.PrepareBitmap(System.Drawing.Bitmap bitmap, int xoffset, int yoffset)
+        void IPaintTo3D.PrepareBitmap(RasterImage image, int xoffset, int yoffset)
         {
             if (currentList != null) throw new ApplicationException("PrepareBitmap called with display list open");
-            if (!bitmaps.ContainsKey(bitmap))
+            if (!bitmaps.ContainsKey(image))
             {
+                System.Drawing.Bitmap bitmap = image.ToGdiBitmap();
+                if (bitmap == null) return;
                 int[] pixels = new int[bitmap.Width * bitmap.Height];
                 for (int i = 0; i < bitmap.Height; ++i)
                 {
@@ -1253,12 +1259,12 @@ namespace CADability.Forms
                 Gl.glPixelStorei(Gl.GL_UNPACK_ALIGNMENT, 4);
                 Gl.glDrawPixels(bitmap.Width, bitmap.Height, Gl.GL_RGBA, Gl.GL_UNSIGNED_INT_8_8_8_8, pixels);
                 // Gl.glDrawPixels(bitmap.Width, bitmap.Height, Gl.GL_RGB, Gl.GL_UNSIGNED_INT, pixels);
-                bitmaps[bitmap] = (this as IPaintTo3D).CloseList();
+                bitmaps[image] = (this as IPaintTo3D).CloseList();
                 int maxTextureSize;
                 Gl.glGetIntegerv(Gl.GL_MAX_TEXTURE_SIZE, out maxTextureSize);
             }
         }
-        void IPaintTo3D.PrepareText(string fontName, string textString, FontStyle fontStyle)
+        void IPaintTo3D.PrepareText(string fontName, string textString, Substitutes.FontStyle fontStyle)
         {
             // siehe http://www.opengl.org/resources/features/fontsurvey/ für andere Font Methoden
             // dieses hier ist zu Resourcenträchtig
@@ -1275,7 +1281,7 @@ namespace CADability.Forms
             int offset = 0;
             if ((this as IPaintTo3D).UseLineWidth) offset = 6; // so wird gesteuert dass bei nur dünn die dünnen Punkte und bei
             // mit Linienstärke ggf. die dicken Punkte angezeigt werden (Forderung PFOCAD)
-            System.Drawing.Bitmap bmp = null;
+            RasterImage bmp = null;
             switch ((GeoObject.PointSymbol)((int)symbol & 0x07))
             {
                 case CADability.GeoObject.PointSymbol.Empty:
@@ -1324,11 +1330,12 @@ namespace CADability.Forms
                 (this as IPaintTo3D).PrepareIcon(bmp);
             }
         }
-        void IPaintTo3D.PrepareBitmap(System.Drawing.Bitmap bitmap)
-        {   // Mechanismus zum Entfernen aus dem Dictionary und vor allem aus OpenGL fehlt noch.
-            // man bräuchte eine Art OnDispose vom Bitmap, aber das gibt es nicht...
-            if (!textures.ContainsKey(bitmap))
+        void IPaintTo3D.PrepareBitmap(RasterImage image)
+        {   // TODO: textures are never removed from the dictionary and from OpenGL
+            if (!textures.ContainsKey(image))
             {
+                System.Drawing.Bitmap bitmap = image.ToGdiBitmap();
+                if (bitmap == null) return;
                 Gl.glPixelStorei(Gl.GL_UNPACK_ALIGNMENT, 1);
                 Gl.glPixelStorei(Gl.GL_PACK_ALIGNMENT, 1);
                 uint texName; //  = new uint[1];
@@ -1380,11 +1387,11 @@ namespace CADability.Forms
                     }
                     Gl.glTexImage2D(Gl.GL_TEXTURE_2D, 0, Gl.GL_RGB, bitmap.Width, bitmap.Height, 0, Gl.GL_RGB, Gl.GL_UNSIGNED_BYTE, pixels);
                 }
-                textures[bitmap] = texName;
+                textures[image] = texName;
                 CheckError();
             }
         }
-        void IPaintTo3D.RectangularBitmap(System.Drawing.Bitmap bitmap, GeoPoint location, GeoVector directionWidth, GeoVector directionHeight)
+        void IPaintTo3D.RectangularBitmap(RasterImage bitmap, GeoPoint location, GeoVector directionWidth, GeoVector directionHeight)
         {
             uint texName;
             if (textures.TryGetValue(bitmap, out texName))
@@ -1416,7 +1423,7 @@ namespace CADability.Forms
                 CheckError();
             }
         }
-        void IPaintTo3D.Text(GeoVector lineDirection, GeoVector glyphDirection, GeoPoint location, string fontName, string textString, FontStyle fontStyle, Text.AlignMode alignment, CADability.GeoObject.Text.LineAlignMode lineAlignment)
+        void IPaintTo3D.Text(GeoVector lineDirection, GeoVector glyphDirection, GeoPoint location, string fontName, string textString, Substitutes.FontStyle fontStyle, Text.AlignMode alignment, CADability.GeoObject.Text.LineAlignMode lineAlignment)
         {
             if (currentList != null) currentList.SetHasContents();
             if (textString.Length == 0) return;
@@ -1596,7 +1603,7 @@ namespace CADability.Forms
             if (useLineWidth) Gl.glEnable(Gl.GL_LINE_SMOOTH);
             CheckError();
         }
-        void IPaintTo3D.DisplayIcon(GeoPoint p, System.Drawing.Bitmap icon)
+        void IPaintTo3D.DisplayIcon(GeoPoint p, RasterImage icon)
         {
             if (currentList != null) currentList.SetHasContents();
             if (icons.ContainsKey(icon))
@@ -1632,7 +1639,7 @@ namespace CADability.Forms
             }
             CheckError();
         }
-        void IPaintTo3D.DisplayBitmap(GeoPoint p, System.Drawing.Bitmap bitmap)
+        void IPaintTo3D.DisplayBitmap(GeoPoint p, RasterImage bitmap)
         {
             if (currentList != null) currentList.SetHasContents();
             IPaintTo3DList list;

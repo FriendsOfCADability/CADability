@@ -3123,16 +3123,6 @@ namespace CADability
                 if (DisplayChangedEvent != null) DisplayChangedEvent(this, new DisplayChangeArg(DisplayChangeArg.Reasons.ScrollDown));
             }
         }
-        /// <summary>
-        /// Not implemented: always returns null. Kept for compatibility with earlier versions.
-        /// </summary>
-        /// <returns>null</returns>
-        public Bitmap GetContentsAsBitmap()
-        {
-            {
-                return null;
-            }
-        }
 
         /// <summary>
         /// Enlarges the extent that is used to set up the depth range (near and far clipping planes) of the projection by the provided cube. Actions

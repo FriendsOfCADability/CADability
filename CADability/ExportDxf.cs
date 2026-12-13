@@ -1,4 +1,4 @@
-using CADability.Attribute;
+﻿using CADability.Attribute;
 using CADability.Curve2D;
 using CADability.GeoObject;
 using CADability.Shapes;
@@ -693,9 +693,6 @@ namespace CADability.DXF
             // Collapsing them into spaces (or leaving a raw '\n' in a TEXT value, which the
             // DXF writer escapes to "^J") turns multi-line texts into unreadable single lines.
             var textString = text.TextString.Replace("\r\n", "\n").Replace("\r", "\n");
-            System.Drawing.FontStyle fs = System.Drawing.FontStyle.Regular;
-            if (text.Bold) fs |= System.Drawing.FontStyle.Bold;
-            if (text.Italic) fs |= System.Drawing.FontStyle.Italic;
 
             // TextSize is the em height of the font, while the DXF height (group 40) is the
             // height of the capital letters, which AutoCAD and other viewers scale the font to.

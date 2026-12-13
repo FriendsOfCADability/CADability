@@ -412,14 +412,6 @@ namespace CADability.Curve2D
         /// <returns>the projected curve</returns>
         ICurve2D Project(Plane fromPlane, Plane toPlane);
         /// <summary>
-        /// Appends this curve to a GDI+ <see cref="System.Drawing.Drawing2D.GraphicsPath"/>, which is used for drawing and printing
-        /// with GDI+.
-        /// </summary>
-        /// <param name="path">the path to append to</param>
-        /// <param name="forward">true to append the curve in its own direction, false to append it reversed (from the end point to
-        /// the start point)</param>
-        void AddToGraphicsPath(System.Drawing.Drawing2D.GraphicsPath path, bool forward);
-        /// <summary>
         /// Determines, whether the given parameter denotes a point inside the bounds of the curve.
         /// i.e. the parameter must be greater or equal to 0.0 and less than or equal 1.0.
         /// The actual interval is a little bit extended according to the <see cref="Precision.eps"/> value.
@@ -2843,11 +2835,6 @@ namespace CADability.Curve2D
             throw new Exception("The method or operation is not implemented.");
         }
 
-        /// <inheritdoc/>
-        public virtual void AddToGraphicsPath(System.Drawing.Drawing2D.GraphicsPath path, bool forward)
-        {
-            throw new Exception("The method or operation is not implemented.");
-        }
 
         /// <inheritdoc/>
         public virtual bool IsParameterOnCurve(double par)

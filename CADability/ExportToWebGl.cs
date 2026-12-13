@@ -1,6 +1,7 @@
 ﻿using CADability.Attribute;
 using CADability.GeoObject;
 using System;
+using FontStyle = CADability.Substitutes.FontStyle;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;

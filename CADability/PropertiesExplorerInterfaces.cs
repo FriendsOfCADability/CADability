@@ -4,7 +4,6 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using Point = System.Drawing.Point;
-using System.Drawing.Printing;
 
 /* Connection to the new user-interface provided by CADability.Forms
  * 
@@ -645,40 +644,40 @@ namespace CADability.UserInterface
         /// <returns><see cref="DialogResult.OK"/> when the user confirmed, <see cref="DialogResult.Cancel"/> otherwise</returns>
         Substitutes.DialogResult ShowColorDialog(ref Color color);
         /// <summary>
-        /// Returns a bitmap from a bitmap strip, name has the format filename:index(, where filename should be part of the resources?)
+        /// Returns an image of a bitmap strip of the user interface, e.g. a hot spot icon of an action. The name has the
+        /// format "filename:index", where the file is a resource of the user interface and the index the position of the
+        /// image in the strip. The same name must always give the same instance, because the paint interfaces cache the
+        /// decoded image per instance.
         /// </summary>
-        /// <param name="name"></param>
-        /// <returns></returns>
-        Bitmap GetBitmap(string name);
+        /// <param name="name">filename:index</param>
+        /// <returns>The image, null if there is none with this name</returns>
+        RasterImage GetBitmap(string name);
         /// <summary>
         /// Raised when the message loop of the application has no messages to process (Application.Idle in Windows
         /// Forms). The <see cref="AnimatedView"/> subscribes to it to advance its animation.
         /// </summary>
         event EventHandler ApplicationIdle;
         /// <summary>
-        /// Creates a paint interface that renders into the given bitmap instead of a window, e.g. to print a view or
-        /// to produce an image of a model.
+        /// Shows the page setup dialog for printing (paper, orientation, margins and printer), initialized with
+        /// <paramref name="pageSetup"/>.
         /// </summary>
-        /// <param name="paintToBitmap">the bitmap to render into</param>
-        /// <param name="precision">the precision for the tessellation of curves and surfaces, in model units</param>
-        /// <returns>the paint interface, initialized for the bitmap</returns>
-        IPaintTo3D CreatePaintInterface(Bitmap paintToBitmap, double precision);
+        /// <param name="pageSetup">The current page settings, null for the defaults of the default printer; not changed</param>
+        /// <returns>The page settings chosen by the user, null when the dialog was cancelled or there is no printer</returns>
+        PageSetup ShowPageSetupDlg(PageSetup pageSetup);
         /// <summary>
-        /// Shows the page setup dialog for printing and returns the chosen paper size and orientation.
+        /// Shows the print dialog to select the printer, initialized with <paramref name="pageSetup"/>.
         /// </summary>
-        /// <param name="printDocument1">in: the document to set up, out: the document with the chosen settings</param>
-        /// <param name="pageSettings">the current page settings</param>
-        /// <param name="width">the width of the paper in hundredths of an inch, 0 when the dialog was cancelled</param>
-        /// <param name="height">the height of the paper in hundredths of an inch, 0 when the dialog was cancelled</param>
-        /// <param name="landscape">true when landscape orientation was chosen, false otherwise or when the dialog was cancelled</param>
-        /// <returns><see cref="DialogResult.OK"/> when the user confirmed, <see cref="DialogResult.Cancel"/> otherwise</returns>
-        DialogResult ShowPageSetupDlg(ref PrintDocument printDocument1, PageSettings pageSettings, out int width, out int height, out bool landscape);
+        /// <param name="pageSetup">The current page settings, null for the defaults of the default printer; not changed</param>
+        /// <returns>The page settings with the printer chosen by the user, null when the dialog was cancelled or there is no printer</returns>
+        PageSetup ShowPrintDlg(PageSetup pageSetup);
         /// <summary>
-        /// Shows the print dialog (printer selection) for the document.
+        /// Prints the contents of <paramref name="view"/> on the printer and paper of <paramref name="pageSetup"/>.
+        /// CADability.Forms prints a <see cref="LayoutView"/> (the layout on one page) and a <see cref="GDI2DView"/> (its
+        /// paper fitted onto one page); other views are not printed. Errors of the printing system are not reported.
         /// </summary>
-        /// <param name="printDocument">in: the document to print, out: the document with the chosen printer settings</param>
-        /// <returns><see cref="DialogResult.OK"/> when the user confirmed and the document may be printed, <see cref="DialogResult.Cancel"/> otherwise</returns>
-        DialogResult ShowPrintDlg(ref PrintDocument printDocument);
+        /// <param name="view">The view to print</param>
+        /// <param name="pageSetup">The printer and page settings, null for the defaults of the default printer</param>
+        void Print(IView view, PageSetup pageSetup);
         /// <summary>
         /// Puts the objects on the clipboard, serialized in CADability's own format, so that they can be pasted with
         /// <see cref="GetClipboardData"/>, also into another CADability application. An empty list is ignored.

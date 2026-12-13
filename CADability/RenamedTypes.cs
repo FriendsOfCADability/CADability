@@ -35,6 +35,8 @@ namespace CADability
         {
             // version 2.0: an axis aligned box, not a cube
             ["CADability.BoundingCube"] = "CADability.BoundingBox",
+            // version 2.0: the kernel does not reference System.Drawing.Common, the style of a text is a substitute
+            ["System.Drawing.FontStyle"] = "CADability.Substitutes.FontStyle",
             // The renames of ShapeIt (SweptCircle -> SweptCircleSurface, the nested ProjectedCurve of
             // InterpolatedDualSurfaceCurve -> ProjectedCurve) concern files of ShapeIt only, which CADability does not read.
             // CADability keeps InterpolatedDualSurfaceCurve.ProjectedCurve as a class of its own, which version 1.9.2 reads.
@@ -49,6 +51,8 @@ namespace CADability
         {
             // CADability 1.x reads BoundingCube only
             ["CADability.BoundingBox"] = "CADability.BoundingCube",
+            // CADability 1.x reads the style of a text as System.Drawing.FontStyle
+            ["CADability.Substitutes.FontStyle"] = "System.Drawing.FontStyle",
         };
 
         /// <summary>

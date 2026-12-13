@@ -1,6 +1,7 @@
 ﻿// #define DEBUG_OPENGL
 using CADability.Attribute;
 using CADability.GeoObject;
+using CADability.Substitutes;
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -188,7 +189,7 @@ namespace CADability
         /// (Some implementations cache the icon or transform it into an convenient format)
         /// </summary>
         /// <param name="icon">The icon</param>
-        void PrepareIcon(Bitmap icon);
+        void PrepareIcon(RasterImage icon);
         /// <summary>
         /// Assure that the <paramref name="bitmap"/> will be available when <see cref="DisplayIcon"/> will subsequently be called.
         /// (Some implementations cache the bitmap or transform it into an convenient format)
@@ -196,23 +197,23 @@ namespace CADability
         /// <param name="bitmap">The bitmap</param>
         /// <param name="xoffset">x-component of the origin that defines the insertion point (e.g. to center the bitmap)</param>
         /// <param name="yoffset">y-component of the origin</param>
-        void PrepareBitmap(Bitmap bitmap, int xoffset, int yoffset);
+        void PrepareBitmap(RasterImage bitmap, int xoffset, int yoffset);
         /// <summary>
-        /// Similar to <see cref="PrepareBitmap(Bitmap , int , int )"/> with origin set to (0,0)
+        /// Similar to <see cref="PrepareBitmap(RasterImage , int , int )"/> with origin set to (0,0)
         /// </summary>
         /// <param name="bitmap">The bitmap.</param>
-        void PrepareBitmap(Bitmap bitmap);
+        void PrepareBitmap(RasterImage bitmap);
         /// <summary>
         /// Draws a rectangular bitmap at the provided <paramref name="location"/> with <paramref name="directionWidth"/>
         /// specifying the direction of the lower edge of the bitmap and <paramref name="directionHeight"/>
-        /// specifying the direction of the left edge of the bitmap. <see cref="PrepareBitmap(Bitmap, int, int)"/> must be called 
+        /// specifying the direction of the left edge of the bitmap. <see cref="PrepareBitmap(RasterImage, int, int)"/> must be called 
         /// before this method is called.
         /// </summary>
         /// <param name="bitmap">The bitmap to draw</param>
         /// <param name="location">Location of the lower left corner of the bitmap</param>
         /// <param name="directionWidth">Direction of the lower edge of the bitmap</param>
         /// <param name="directionHeight">Direction of the left edge of the bitmap</param>
-        void RectangularBitmap(Bitmap bitmap, GeoPoint location, GeoVector directionWidth, GeoVector directionHeight);
+        void RectangularBitmap(RasterImage bitmap, GeoPoint location, GeoVector directionWidth, GeoVector directionHeight);
         /// <summary>
         /// Draw a text with the provided parameters and the current color.
         /// </summary>
@@ -277,14 +278,14 @@ namespace CADability
         /// </summary>
         /// <param name="p">Where to draw the icon (world coordinates)</param>
         /// <param name="icon">The icon to draw</param>
-        void DisplayIcon(GeoPoint p, Bitmap icon);
+        void DisplayIcon(GeoPoint p, RasterImage icon);
         /// <summary>
         /// Displays the provided bitmap at the provided location. The bitmap always faces the viewer.
-        /// <see cref="PrepareBitmap(Bitmap, int, int)"/> has been called or must be called prior to this method.
+        /// <see cref="PrepareBitmap(RasterImage, int, int)"/> has been called or must be called prior to this method.
         /// </summary>
         /// <param name="p">Where to Paint</param>
         /// <param name="bitmap">Th ebitmap to paint</param>
-        void DisplayBitmap(GeoPoint p, Bitmap bitmap);
+        void DisplayBitmap(GeoPoint p, RasterImage bitmap);
         /// <summary>
         /// Sets the projection to use in subsequent calls to paint methods.
         /// </summary>
@@ -449,69 +450,6 @@ namespace CADability
             //paintTo3D.Point2D((int)pf.X - width, (int)pf.Y - width);
         }
 
-        //Not implemented?
-        internal static List<Bitmap> BitmapList => null;
-
-        public static void PointSymbol(IPaintTo3D paintTo3D, GeoPoint location, double size, GeoObject.PointSymbol symbol)
-        {
-            Bitmap bmp = null;
-            if ((symbol & CADability.GeoObject.PointSymbol.Select) != 0)
-            {
-                bmp = BitmapList[12];
-                if (bmp != null)
-                {
-                    paintTo3D.DisplayIcon(location, bmp);
-                }
-                return; // nur das volle Quadrat anzeigen, sonst nichts
-            }
-
-            int offset = 0;
-            if (paintTo3D.UseLineWidth) offset = 6; // so wird gesteuert dass bei nur dünn die dünnen Punkte und bei
-            // mit Linienstärke ggf. die dicken Punkte angezeigt werden (Forderung PFOCAD)
-            switch ((GeoObject.PointSymbol)((int)symbol & 0x07))
-            {
-                case CADability.GeoObject.PointSymbol.Empty:
-                    bmp = null;
-                    break;
-                case CADability.GeoObject.PointSymbol.Dot:
-                    {
-                        bmp = BitmapList[0 + offset];
-                    }
-                    break;
-                case CADability.GeoObject.PointSymbol.Plus:
-                    {
-                        bmp = BitmapList[1 + offset];
-                    }
-                    break;
-                case CADability.GeoObject.PointSymbol.Cross:
-                    {
-                        bmp = BitmapList[2 + offset];
-                    }
-                    break;
-                case CADability.GeoObject.PointSymbol.Line:
-                    {
-                        bmp = BitmapList[3 + offset];
-                    }
-                    break;
-            }
-            if (bmp != null)
-            {
-                paintTo3D.DisplayIcon(location, bmp);
-            }
-            bmp = null;
-            if ((symbol & CADability.GeoObject.PointSymbol.Circle) != 0)
-            {
-                bmp = BitmapList[5 + offset];
-            }
-            if ((symbol & CADability.GeoObject.PointSymbol.Square) != 0)
-            {
-                bmp = BitmapList[4 + offset];
-            }
-            if (bmp != null)
-            {
-                paintTo3D.DisplayIcon(location, bmp);
-            }
-        }
         public static void Arrow(IPaintTo3D paintTo3D, GeoPoint base1, GeoPoint base2, GeoPoint apex)
         {
             GeoVector nor1 = (apex - base1) ^ (apex - base2);
@@ -535,61 +473,6 @@ namespace CADability
             //GeoVector nor2 = (apex - base3) ^ (apex - base4);
             paintTo3D.Triangle(new GeoPoint[] { apex, base1, base2 }, new GeoVector[] { nor1, nor1, nor1 }, new int[] { 0, 1, 2 });
             //paintTo3D.Triangle(new GeoPoint[] { apex, base3, base4 }, new GeoVector[] { nor2, nor2, nor2 }, new int[] { 0, 1, 2 });
-        }
-
-        public static void PreparePointSymbol(IPaintTo3D paintTo3D, PointSymbol symbol)
-        {
-            int offset = 0;
-            if (paintTo3D.UseLineWidth) offset = 6; // so wird gesteuert dass bei nur dünn die dünnen Punkte und bei
-            // mit Linienstärke ggf. die dicken Punkte angezeigt werden (Forderung PFOCAD)
-            Bitmap bmp = null;
-            switch ((GeoObject.PointSymbol)((int)symbol & 0x07))
-            {
-                case CADability.GeoObject.PointSymbol.Empty:
-                    bmp = null;
-                    break;
-                case CADability.GeoObject.PointSymbol.Dot:
-                    {
-                        bmp = BitmapList[0 + offset];
-                    }
-                    break;
-                case CADability.GeoObject.PointSymbol.Plus:
-                    {
-                        bmp = BitmapList[1 + offset];
-                    }
-                    break;
-                case CADability.GeoObject.PointSymbol.Cross:
-                    {
-                        bmp = BitmapList[2 + offset];
-                    }
-                    break;
-                case CADability.GeoObject.PointSymbol.Line:
-                    {
-                        bmp = BitmapList[3 + offset];
-                    }
-                    break;
-            }
-            if (bmp != null)
-            {
-                paintTo3D.PrepareIcon(bmp);
-            }
-            bmp = null;
-            if ((symbol & CADability.GeoObject.PointSymbol.Circle) != 0)
-            {
-                bmp = BitmapList[5 + offset];
-            }
-            if ((symbol & CADability.GeoObject.PointSymbol.Square) != 0)
-            {
-                bmp = BitmapList[4 + offset];
-            }
-            if ((symbol & CADability.GeoObject.PointSymbol.Select) != 0)
-            {
-                bmp = BitmapList[12];
-            }
-            if (bmp != null)
-            {
-                paintTo3D.PrepareIcon(bmp);
-            }
         }
     }
 
@@ -655,56 +538,6 @@ namespace CADability
             {
                 SetProjectionEvent(renderContext, paintTo3D, projection, boundingBox);
             }
-        }
-        /// <summary>
-        /// Paint the provided IGeoObjects onto a bitmap with the help form OpenGL. The viewDirection specifies in which direction the objects are projected (e.g. (0,0,-1) is from top)
-        /// the objects fill the bitmap and leave a 10% empty frame.
-        /// </summary>
-        /// <param name="list">objects to paint</param>
-        /// <param name="viewDirection">direction of view</param>
-        /// <param name="width">of the bitmap</param>
-        /// <param name="height">of the bitmap</param>
-        /// <param name="extent">the extent to show in the bitmap; if null, the extent of the objects is used</param>
-        /// <returns></returns>
-        public static Bitmap PaintToBitmap(GeoObjectList list, GeoVector viewDirection, int width, int height, BoundingBox? extent = null)
-        {
-            throw new NotImplementedException("PaintToBitmap not implemented, maybe implement in CADability.Forms");
-            //Bitmap bmp = new Bitmap(width, height);
-            //Graphics gr = Graphics.FromImage(bmp);
-            //IntPtr dc = gr.GetHdc();
-            //BoundingBox bc;
-            //if (extent.HasValue) bc = extent.Value;
-            //else bc = list.GetExtent();
-            //PaintToOpenGl paintTo3D = new PaintToOpenGl(bc.Size / Math.Max(width, height));
-            //paintTo3D.Init(dc, width, height, true);
-            //IPaintTo3D ipaintTo3D = paintTo3D;
-            //ipaintTo3D.MakeCurrent();
-            //ipaintTo3D.Clear(Color.White);
-            //ipaintTo3D.AvoidColor(Color.White);
-
-            //Projection projection = new Projection(Projection.StandardProjection.FromTop);
-            //if (Precision.SameDirection(viewDirection, GeoVector.ZAxis, false)) projection.SetDirection(viewDirection, GeoVector.YAxis, bc);
-            //else projection.SetDirection(viewDirection, GeoVector.ZAxis, bc);
-            //projection.Precision = bc.Size * 1e-3;
-
-            //BoundingRect ext = bc.GetExtent(projection); //  list.GetExtent(projection, true, false);
-            //ext = ext * 1.1; // inflate by 10 percent 
-            //projection.SetPlacement(new Rectangle(0, 0, bmp.Width, bmp.Height), ext);
-
-            //ipaintTo3D.SetProjection(projection, bc);
-            //foreach (IGeoObject go in list)
-            //{
-            //    go.PrePaintTo3D(ipaintTo3D);
-            //}
-            //foreach (IGeoObject go in list)
-            //{
-            //    go.PaintTo3D(ipaintTo3D);
-            //}
-
-            //gr.ReleaseHdc(dc);
-            //bmp.RotateFlip(RotateFlipType.RotateNoneFlipY);
-            //ipaintTo3D.Dispose();
-            //return bmp;
         }
     }
 

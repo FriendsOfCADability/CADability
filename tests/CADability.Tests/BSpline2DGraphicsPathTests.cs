@@ -1,5 +1,6 @@
 #if WINDOWS
 using CADability.Curve2D;
+using CADability.Forms;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -7,7 +8,8 @@ using System.Drawing.Drawing2D;
 namespace CADability.Tests
 {
     /// <summary>
-    /// <see cref="BSpline2D.AddToGraphicsPath"/> passed knot parameters to <see cref="BSpline2D.PointAt"/>, which expects
+    /// The GDI+ path of a <see cref="BSpline2D"/> (<see cref="GdiGeometry.AddToGraphicsPath(ICurve2D, GraphicsPath, bool)"/>,
+    /// a member of BSpline2D before CADability 2.0) was made of knot parameters to <see cref="BSpline2D.PointAt"/>, which expects
     /// 0..1, so a spline whose knots do not run from 0 to 1 was drawn through wrong points. GDI+ only works on Windows, so
     /// this test only runs there.
     /// </summary>

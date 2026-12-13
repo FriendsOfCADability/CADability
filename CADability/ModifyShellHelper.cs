@@ -156,23 +156,74 @@ namespace CADability.Actions
             return res;
         }
         /// <summary>
+        /// Makes a solid of the closed <paramref name="shell"/>. When the shell consists of several connected parts, an outer hull
+        /// and parts inside it with their faces pointing into the enclosed space (see <see cref="Shell.GetHullAndHoles"/>), as the
+        /// boolean operations and <see cref="ShellExtensions.MakeHollow"/> return a cavity, the parts inside become cavities of the
+        /// solid (<see cref="Solid.Shells"/> 1 and following), as <see cref="Solid.Subtract"/> makes them.
+        /// </summary>
+        internal static Solid MakeSolidWithCavities(Shell shell)
+        {
+            (HashSet<Face> hull, HashSet<Face>[] holes) = shell.GetHullAndHoles();
+            if (holes.Length == 0) return Solid.MakeSolid(shell);
+            Shell outer = Shell.MakeShell(hull.ToArray());
+            outer.CopyAttributes(shell);
+            Shell[] cavities = holes.Select(h => Shell.MakeShell(h.ToArray())).ToArray();
+            return Solid.MakeSolid(outer, cavities);
+        }
+        /// <summary>
+        /// The cavities of the solid that <paramref name="shell"/> is the outer shell of (<see cref="Solid.Shells"/> 1 and
+        /// following), as copies oriented outwards like a solid, so that they can be subtracted. Empty when the shell has no
+        /// solid or the solid has no cavities.
+        /// </summary>
+        internal static List<Shell> CavitiesOfSolid(Shell shell)
+        {
+            List<Shell> cavities = new List<Shell>();
+            if (shell.Owner is Solid sld && sld.Shells.Length > 1 && sld.Shells[0] == shell)
+            {
+                for (int i = 1; i < sld.Shells.Length; i++) cavities.Add(Outwards(sld.Shells[i].Clone() as Shell));
+            }
+            return cavities;
+        }
+        /// <summary>
+        /// Splits the closed <paramref name="shell"/> into its hull and the parts inside it (see <see cref="Shell.GetHullAndHoles"/>),
+        /// as solids hollowed out without openings by earlier builds of the hollow action consist of: the hull is returned as a
+        /// shell of its own (or <paramref name="shell"/> itself, when there are no parts inside), the parts inside as shells
+        /// oriented outwards like a solid. The faces are used, not copied, so call it with a copy.
+        /// </summary>
+        internal static (Shell hull, List<Shell> inner) SplitHull(Shell shell)
+        {
+            (HashSet<Face> hull, HashSet<Face>[] holes) = shell.GetHullAndHoles();
+            if (holes.Length == 0) return (shell, new List<Shell>());
+            Shell outer = Shell.MakeShell(hull.ToArray());
+            return (outer, holes.Select(h => Outwards(Shell.MakeShell(h.ToArray()))).ToList());
+        }
+        private static Shell Outwards(Shell cavity)
+        {
+            cavity.ReverseOrientation(); // the faces of a cavity point into it, a solid's point outwards
+            return cavity;
+        }
+        /// <summary>
         /// Replaces <paramref name="original"/> by <paramref name="results"/> in one undo step. Nothing is replaced when the shell
-        /// belongs to a solid with several shells. When there is one result, the shell of the solid is replaced (the solid keeps its attributes and
-        /// its place in the model). Several results make several solids with the attributes of the original solid. A shell
+        /// belongs to a solid with several shells, unless <paramref name="resultsContainCavities"/> says that the results already
+        /// contain its cavities. When there is one result without cavities, the shell of the solid is replaced (the solid keeps
+        /// its attributes and its place in the model). Otherwise the solid is replaced by one solid per result with the attributes
+        /// of the original solid; a result shell that encloses cavities (connected parts inside the hull, as a hollow solid
+        /// without openings) becomes a solid with these cavities (see <see cref="MakeSolidWithCavities"/>). A shell
         /// directly in a model or block is replaced by the result shells.
         /// </summary>
         /// <returns>the objects that replace the original (solids or shells)</returns>
-        internal static List<IGeoObject> Replace(Project project, Shell original, IList<Shell> results)
+        internal static List<IGeoObject> Replace(Project project, Shell original, IList<Shell> results, bool resultsContainCavities = false)
         {
             List<IGeoObject> replacement = new List<IGeoObject>();
             if (results == null || results.Count == 0) return replacement;
-            // a solid with several shells cannot be rebuilt from the modified shell without losing the other shells
-            if (original.Owner is Solid multi && multi.Shells.Length > 1) return replacement;
+            // a solid with several shells cannot be rebuilt from the modified shell without losing the other shells, unless the
+            // operation took the cavities into account (resultsContainCavities)
+            if (original.Owner is Solid multi && multi.Shells.Length > 1 && !resultsContainCavities) return replacement;
             using (project.Undo.UndoFrame)
             {
                 if (original.Owner is Solid sld)
                 {
-                    if (results.Count == 1)
+                    if (results.Count == 1 && sld.Shells.Length == 1 && results[0].GetConnectedFaceSets().Count == 1)
                     {
                         sld.SetShell(results[0]); // keeps the attributes and the identity of the solid
                         replacement.Add(sld);
@@ -184,7 +235,7 @@ namespace CADability.Actions
                         owner.Remove(sld);
                         foreach (Shell sh in results)
                         {
-                            Solid part = Solid.MakeSolid(sh);
+                            Solid part = MakeSolidWithCavities(sh);
                             part.CopyAttributes(sld);
                             owner.Add(part);
                             replacement.Add(part);

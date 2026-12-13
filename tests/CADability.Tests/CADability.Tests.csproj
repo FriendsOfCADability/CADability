@@ -12,6 +12,8 @@
     <RollForward>Major</RollForward>
     <ImplicitUsings>enable</ImplicitUsings>
     <!--<Nullable>enable</Nullable>-->
+    <!-- the annotations of the tests taken over from ShapeIt (string?, Solid?) are allowed, without the nullable warnings (CS8632) -->
+    <Nullable>annotations</Nullable>
 
     <IsPackable>false</IsPackable>
 

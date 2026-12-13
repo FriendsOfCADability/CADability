@@ -339,6 +339,11 @@ namespace CADability
         /// are exactly the input points in input order, Steiner points follow. Triangles are
         /// counterclockwise in uv.
         /// </summary>
+        /// <param name="p2d">Receives the vertices in the (u, v) parameter space of the surface: the input points first,
+        /// then the inserted Steiner points.</param>
+        /// <param name="p3d">Receives the 3d points on the surface, one for each entry of <paramref name="p2d"/>.</param>
+        /// <param name="triangles">Receives the triangles as consecutive index triples into <paramref name="p2d"/> and
+        /// <paramref name="p3d"/>.</param>
         /// <param name="splitInaccurateEdges">when false, no interior Steiner points are created
         /// (pure constrained Delaunay triangulation of the outline)</param>
         public void GetSimpleTriangles(out GeoPoint2D[] p2d, out GeoPoint[] p3d, out int[] triangles, bool splitInaccurateEdges)

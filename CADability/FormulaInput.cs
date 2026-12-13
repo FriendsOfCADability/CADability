@@ -1194,9 +1194,7 @@ namespace CADability
                             }
                             // Property '{b}' not found on type {a.GetType()}.
                             throw new Exception($"Property '{b}' not found on type {a.GetType()}.");
-
                         }
-                        break;
 
                     case Token t when t.Type == TokenType.Plus ||
                                        t.Type == TokenType.Minus ||

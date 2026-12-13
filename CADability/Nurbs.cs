@@ -1596,7 +1596,7 @@ namespace CADability
         /// Returns a nurbs curve of a surface with fixed v parameter. The type of the poles of the returned curve is the same 
         /// as the type of poles of the surface (rational/nonrational)
         /// </summary>
-        /// <param name="u">Fixed v parameter</param>
+        /// <param name="v">Fixed v parameter</param>
         /// <returns>the nurbs curve</returns>
         public Nurbs<T, C> FixedV(double v)
         {

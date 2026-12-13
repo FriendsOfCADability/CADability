@@ -10,9 +10,6 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Runtime.Serialization;
-using MathNet.Numerics.Optimization;
-using MathNet.Numerics.LinearAlgebra;
-using MathNet.Numerics.LinearAlgebra.Double;
 
 namespace CADability.Curve2D
 {
@@ -2807,7 +2804,7 @@ namespace CADability.Curve2D
         /// </summary>
         /// <param name="precision">must be 0.0; any other value returns null</param>
         /// <returns>the spline, or null when the curve does not provide two distinct points</returns>
-        public BSpline2D ToBSpline(double precision)
+        internal BSpline2D ToBSpline(double precision) // internal: a public member must not differ from ToBspline only in case (CS3005)
         {
             if (interpol == null) MakeTriangulation();
             double len = 0.0;

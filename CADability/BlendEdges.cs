@@ -408,6 +408,8 @@ namespace CADability.GeoObject
         /// True, if the two faces of <paramref name="edge"/> are tangential at <paramref name="p"/> (a point of the edge,
         /// usually a vertex): the edge runs out there, and so does its blend, which ends in a point instead of an end face.
         /// </summary>
+        /// <param name="edge">The edge to check; an edge without a secondary face never runs out.</param>
+        /// <param name="p">A point on <paramref name="edge"/>, usually one of its vertices.</param>
         /// <param name="normal">the common (outward) normal of the faces at p</param>
         protected static bool RunsOutAt(Edge edge, GeoPoint p, out GeoVector normal)
         {
@@ -575,8 +577,8 @@ namespace CADability.GeoObject
 
         /// <summary>
         /// Stores the hints for the <see cref="BooleanOperation"/> in the user data of <paramref name="tool"/>, which
-        /// blends <paramref name="edge"/>: the edges between the blend face and the parts of the tool on the two faces
-        /// of the edge lie in these faces (a tangential intersection, which is hard to calculate), the edges between the
+        /// blends <paramref name="edges"/> (one edge, or the edges of a chain): the edges between the blend face and the
+        /// parts of the tool on the two faces of an edge lie in these faces (a tangential intersection, which is hard to calculate), the edges between the
         /// blend face and an end face end in them.
         /// </summary>
         private static void AnnotateTool(Shell tool, List<Edge> edges)

@@ -1756,10 +1756,11 @@ namespace CADability.GeoObject
         /// Finds the location of maximum or minimum distance of the curve (given by the segment [sp, ep] in uv) to the given plane (norm)
         /// The plane usually passes through the two points at sp and ep, then there is always a maximum in between.
         /// </summary>
-        /// <param name="sp"></param>
-        /// <param name="ep"></param>
-        /// <param name="result"></param>
-        /// <returns></returns>
+        /// <param name="sp">Start of the segment in the (u, v) parameter space of the surface.</param>
+        /// <param name="ep">End of the segment in the (u, v) parameter space of the surface.</param>
+        /// <param name="norm">Normal of the plane; need not be normalized.</param>
+        /// <param name="result">Receives the (u, v) position of the extremum, starting from the middle of the segment.</param>
+        /// <returns>true if the iteration converged, false if it failed (e.g. vanishing derivatives).</returns>
         internal bool findMaxPlaneDist(GeoPoint2D sp, GeoPoint2D ep, GeoVector norm, out GeoPoint2D result)
         {
             // find the u/v value between sp and ep where the tangent plane is parallel to the secant
@@ -1882,10 +1883,13 @@ namespace CADability.GeoObject
         /// For this polynomial the maximum in this direction can be found easily (2 linear equations such that diru and dirv are perpendicular to the given direction)
         /// This (u,v) point is transferred onto the surface for the next iteration step.
         /// </summary>
-        /// <param name="startpos"></param>
-        /// <param name="normal"></param>
-        /// <param name="result"></param>
-        /// <returns></returns>
+        /// <param name="startpos">Start of the iteration in the (u, v) parameter space of the surface.</param>
+        /// <param name="maxStepSize">Limit for a single Newton step in uv: a step longer than twice this value makes the
+        /// method give up and return false.</param>
+        /// <param name="normal">The direction in which the extremum is sought (the normal of the surface at the result is
+        /// parallel to it); need not be normalized.</param>
+        /// <param name="result">Receives the (u, v) position of the extremum.</param>
+        /// <returns>true if the iteration converged, false if it diverged or the derivatives were degenerate.</returns>
         internal bool findMaxPlaneDist(GeoPoint2D startpos, double maxStepSize, GeoVector normal, out GeoPoint2D result)
         {
             // duu, dv etc.: the 1st and 2nd derivatives with respect to u and v, d2u = 1/2 * duu
@@ -3848,16 +3852,12 @@ namespace CADability.GeoObject
         }
 
         /// <summary>
-        /// Newton approximation of footpoint of p3d on this path of the surface.
-        /// </summary>
-        /// <param name="p3d"></param>
-        /// <param name="found"></param>
-        /// <param name="res"></param>
-        /// <returns></returns>
-        /// <summary>
         /// <see cref="ISurface.UDirection"/> and <see cref="ISurface.VDirection"/> at <paramref name="uv"/>, for a NURBS surface
         /// from a single evaluation of the derivatives (the same values).
         /// </summary>
+        /// <param name="uv">Position in the (u, v) parameter space of the surface.</param>
+        /// <param name="du">Receives the derivative of the surface with respect to u at <paramref name="uv"/> (not normalized).</param>
+        /// <param name="dv">Receives the derivative of the surface with respect to v at <paramref name="uv"/> (not normalized).</param>
         private void Directions(GeoPoint2D uv, out GeoVector du, out GeoVector dv)
         {
             if (surface is NurbsSurface ns) ns.UVDirections(uv, out du, out dv);
@@ -3867,6 +3867,16 @@ namespace CADability.GeoObject
                 dv = surface.VDirection(uv);
             }
         }
+        /// <summary>
+        /// Newton approximation of footpoint of p3d on this patch of the surface.
+        /// </summary>
+        /// <param name="p3d">The point to project onto the surface.</param>
+        /// <param name="found">The patch of the hull near <paramref name="p3d"/>; it provides the start value and the uv area
+        /// the result must stay in (with a 1% margin).</param>
+        /// <param name="res">Receives the (u, v) position of the foot point.</param>
+        /// <param name="mindist">Receives the distance of <paramref name="p3d"/> from the surface normal at
+        /// <paramref name="res"/>, i.e. how far the result is from being the exact foot point (0 when exact).</param>
+        /// <returns>true if the iteration converged inside the patch, false otherwise.</returns>
         private bool PositionOf(GeoPoint p3d, ParEpi found, out GeoPoint2D res, out double mindist)
         {
 #if DEBUGx

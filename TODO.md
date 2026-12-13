@@ -607,6 +607,18 @@ two new limitations are a sphere touching the bottom of a box from inside within
   projection with a non-isometric modification as a BSpline2D; the binary (BinaryFormatter) writer does not
   substitute. `Shell.GetOffset` of ruled solids and solids of revolution returns nothing or takes minutes.
 
+- [ ] Seven menu ids of context menus have no text in the string tables, also in master and 1.9.x, and show
+  "missing string": `MenuId.GeoObjectList.Remove`, `MenuId.GeoObjectList.Show`, `MenuId.LayerEntry.Clone`,
+  `MenuId.LayerEntry.Current`, `MenuId.LayerEntry.Delete`, `MenuId.LayerEntry.Edit`, `MenuId.Navigate.Index`.
+  `StringTableResourceTests.EveryMenuIdHasATextInBothLanguages` lists them as known gaps; remove them there when they
+  get their texts.
+
+- [ ] `MakeHollow` of a sphere (radius 20, wall 2) takes about 8 s in Release (55 s in Debug); the action computes it on the
+  click and the window freezes meanwhile. Box and cylinder take well below a second. In a Debug build,
+  `BooleanOperation.Result` stops at `Debug.Assert(false, "loops.Count should never be 0")` for some hollows, and a wall
+  of exactly half the width of a box throws in the DEBUG consistency check (`Face.Area`); Release gives the correct
+  result or none.
+
 ## Documentation
 
 - [x] The about 440 broken doc comments (wrong `param` names, unresolved

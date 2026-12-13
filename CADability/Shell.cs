@@ -188,9 +188,9 @@ namespace CADability.GeoObject
         {
             /// <summary>The faces on periodic surfaces have been split at their seams (see <see cref="SplitPeriodicFaces"/>).</summary>
             NonPeriodicFaces = 0x1,
-            /// <summary>Neighbouring faces on the same surface have been combined into single faces (see <see cref="CombineConnectedFaces"/>).</summary>
+            /// <summary>Neighbouring faces on the same surface have been combined into single faces (see <see cref="CombineConnectedFaces()"/>).</summary>
             FacesCombined = 0x2,
-            /// <summary>Consecutive edges that form a single smooth curve have been combined into single edges (see <see cref="CombineConnectedFaces"/>).</summary>
+            /// <summary>Consecutive edges that form a single smooth curve have been combined into single edges (see <see cref="CombineConnectedFaces()"/>).</summary>
             EdgesCombined = 0x4,
             /// <summary>The shell contains inner shells (cavities), see <see cref="AddInnerHole(Face[])"/>.</summary>
             HasHoles = 0x8,
@@ -6843,7 +6843,9 @@ namespace CADability.GeoObject
                 }
             }
             List<ICurve> outline = new List<ICurve>();
+#pragma warning disable CS0219 // only used by the code commented out below (as in ShapeIt)
             bool hasPoles = false;
+#pragma warning restore CS0219
             for (int i = 0; i < loop.Length; i++)
             {
                 if (loop[i].Curve3D != null) outline.Add(loop[i].Curve3D.Clone());

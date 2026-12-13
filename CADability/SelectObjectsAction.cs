@@ -2549,7 +2549,7 @@ namespace CADability.Actions
                 case "MenuId.Constr.Solid.SelectedMakeHollow":
                     // faces to be opened, or a single solid
                     CommandState.Enabled = base.IsActive && (ModifyShellHelper.FacesOf(selectedObjects).Count > 0
-                        || (selectedObjects.Count == 1 && selectedObjects[0] is Solid sld && sld.Shells.Length == 1));
+                        || (selectedObjects.Count == 1 && selectedObjects[0] is Solid sld && sld.Shells.Length > 0)); // cavities are kept
                     return true;
                 case "MenuId.SelectedObjects.Decompose":
                     CommandState.Enabled = false;

@@ -16,6 +16,13 @@ namespace CADability.GeoObject
     {
         double length1, length2;
         Face? primaryFace;
+        /// <param name="shell">The shell whose edges are chamfered.</param>
+        /// <param name="edges">The edges of <paramref name="shell"/> to chamfer; each is classified as convex or concave,
+        /// edges that are neither (e.g. tangential ones) are not chamfered.</param>
+        /// <param name="length1">Distance of the chamfer from the edge on the first face (see
+        /// <paramref name="primaryFace"/>), in model units; the sign is ignored.</param>
+        /// <param name="length2">Distance of the chamfer from the edge on the other face, in model units; the sign is
+        /// ignored. Equal to <paramref name="length1"/> for a symmetric chamfer.</param>
         /// <param name="primaryFace">
         /// The face <paramref name="length1"/> is measured on. Optional: without it the distances follow
         /// the topology of each edge - <paramref name="length1"/> lands on the edge's PrimaryFace - which

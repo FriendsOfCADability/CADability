@@ -10,7 +10,6 @@ using MathNet.Numerics.LinearAlgebra.Factorization;
 using MathNet.Numerics.Optimization;
 using System;
 using System.Collections.Generic;
-using MathNet.Numerics.LinearAlgebra.Factorization;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
@@ -2503,7 +2502,7 @@ namespace CADability.GeoObject
         /// Internal state: it must be reset to null (see <see cref="InvalidateSecondaryData"/>) whenever the geometry of the surface changes.
         /// </summary>
         protected GeoPoint2D[] extrema; // Achtung, muss bei Modify auf null gesetzt werden
-        protected BoundingRect domain = BoundingRect.EmptyBoundingRect;
+        internal BoundingRect domain = BoundingRect.EmptyBoundingRect; // internal as usedArea in 1.9 (a protected field would differ from Domain only in case, CS3005)
         internal ParallelepipedHull parallelepipedHull;
         internal virtual ParallelepipedHull ParallelepipedHull
         {
@@ -2964,7 +2963,7 @@ namespace CADability.GeoObject
         /// <inheritdoc/>
         public abstract GeoPoint PointAt(GeoPoint2D uv);
         /// <summary>
-        /// The curves along the natural bounds which the fallback of <see cref="PositionOf"/> projects the point onto, made once
+        /// The curves along the natural bounds which the fallback of <see cref="PositionOf(GeoPoint)"/> projects the point onto, made once
         /// for the hull they were made with. That fallback runs whenever the hull does not find a point: on some NURBS surfaces
         /// (cup.step of the FreeCAD library) for most of the points of a projected curve, and making the four curves and their
         /// tetrahedron hulls for every point took most of the time of the import. Every change of the geometry or of the

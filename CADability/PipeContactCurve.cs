@@ -262,7 +262,7 @@ namespace CADability.GeoObject
         }
 
         /// <summary>
-        /// The spine parameters of the samples, see <see cref="PipeContactCurve.GetSavePositions"/>.
+        /// The spine parameters of the samples, see <see cref="PipeContactCurve.GetBasePoints"/>.
         /// </summary>
         public double[] SampleParameters
         {
@@ -658,14 +658,16 @@ namespace CADability.GeoObject
             info.AddValue("T0", t0);
             info.AddValue("T1", t1);
         }
-        public void GetObjectData(IJsonWriteData data)
+        public override void GetObjectData(IJsonWriteData data)
         {
+            base.GetObjectData(data); // layer, style, user data and attributes, as every geo object writes them
             data.AddProperty("Contact", contact);
             data.AddProperty("T0", t0);
             data.AddProperty("T1", t1);
         }
-        public void SetObjectData(IJsonReadData data)
+        public override void SetObjectData(IJsonReadData data)
         {
+            base.SetObjectData(data); // tolerates files without the base attributes
             contact = data.GetProperty<PipeContact>("Contact");
             t0 = data.GetProperty<double>("T0");
             t1 = data.GetProperty<double>("T1");

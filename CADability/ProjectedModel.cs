@@ -1231,6 +1231,22 @@ namespace CADability
             model.NewDisplaylistAvailableEvent += new Model.NewDisplaylistAvailableDelegate(OnNewDisplaylistAvailable);
             for (int i = 0; i < model.Count; ++i) Add(model[i]);
         }
+        /// <summary>
+        /// The counterpart of <see cref="ConnectEvents"/>: the projected model no longer follows the changes of the model and its
+        /// objects. Used for the views of the additional panes of a split drawing area, which are dropped when the layout
+        /// changes. <see cref="Connect(IPaintTo3D)"/> connects the events again.
+        /// </summary>
+        internal void DisconnectEvents()
+        {
+            if (!eventsConnected) return;
+            eventsConnected = false;
+            connected = false;
+            model.GeoObjectAddedEvent -= new CADability.Model.GeoObjectAdded(GeoObjectAddedEvent);
+            model.GeoObjectRemovedEvent -= new CADability.Model.GeoObjectRemoved(GeoObjectRemovedEvent);
+            model.ExtentChangedEvent -= new Model.ExtentChangedDelegate(OnModelExtentChanged);
+            model.NewDisplaylistAvailableEvent -= new Model.NewDisplaylistAvailableDelegate(OnNewDisplaylistAvailable);
+            for (int i = 0; i < model.Count; ++i) Remove(model[i]);
+        }
         private void Add(IGeoObject go)
         {
             go.WillChangeEvent += new ChangeDelegate(GeoObjectWillChange);

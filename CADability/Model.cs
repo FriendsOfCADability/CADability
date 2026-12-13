@@ -2527,10 +2527,12 @@ namespace CADability
             return new GeoObjectList(res.ToArray());
         }
         /// <summary>
-        /// Returns all objects of the model that are inside ore close to the provided box.
+        /// Returns all objects of the model that are inside or close to the provided item, as far as the octtree of the
+        /// model can tell (a coarse test: the objects are not checked for an exact distance).
         /// </summary>
-        /// <param name="box">Box from which to seek objects</param>
-        /// <returns>List of objects in or close to the box</returns>
+        /// <param name="item">Object (or other octtree item) near which to seek objects; if it is an object of the model
+        /// itself, it is not part of the result</param>
+        /// <returns>List of objects in or close to <paramref name="item"/></returns>
         public GeoObjectList GetObjectsCloseTo(IOctTreeInsertable item)
         {
             if (octTree == null) InitOctTree();

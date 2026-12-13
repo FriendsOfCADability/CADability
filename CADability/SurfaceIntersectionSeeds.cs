@@ -43,7 +43,7 @@ namespace CADability.GeoObject
         /// <summary>
         /// Finds points on all intersection curves of two surfaces inside the given domains, at least one per curve, as
         /// seeds for <see cref="GetIntersectionLoops"/>. Works for any kind of surfaces and needs no positions where the
-        /// normals are parallel (see <see cref="ISurface.GetExtremePositions"/>), which are hard to find for two NURBS
+        /// normals are parallel (see <see cref="ISurface.GetExtremePositions(BoundingRect, ISurface, BoundingRect, out List{Tuple{double, double, double, double}})"/>), which are hard to find for two NURBS
         /// surfaces.
         /// <para>
         /// Pairs of patches of the two surfaces are subdivided as long as their extents overlap. A pair is simple, when no

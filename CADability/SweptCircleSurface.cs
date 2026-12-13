@@ -436,16 +436,18 @@ namespace CADability.GeoObject
             #endregion
             #region IJsonSerialize
             protected FixedVCurve() { } // we need this for JsonSerialisation
-            public void GetObjectData(IJsonWriteData data)
+            public override void GetObjectData(IJsonWriteData data)
             {
+                base.GetObjectData(data); // layer, style, user data and attributes, as every geo object writes them
                 data.AddProperty("SweptCircleSurface", sweptCircle);
                 data.AddProperty("V0", v0);
                 data.AddProperty("Umin", umin);
                 data.AddProperty("Umax", umax);
             }
 
-            public void SetObjectData(IJsonReadData data)
+            public override void SetObjectData(IJsonReadData data)
             {
+                base.SetObjectData(data); // tolerates files without the base attributes
                 sweptCircle = data.GetProperty<SweptCircleSurface>("SweptCircleSurface");
                 v0 = data.GetProperty<double>("V0");
                 umin = data.GetProperty<double>("Umin");
@@ -1764,6 +1766,9 @@ namespace CADability.GeoObject
         /// swallowtail point, the region is closed with a straight line: only the part of the hidden zone which
         /// belongs to this piece is described then.
         /// </summary>
+        /// <param name="ascending">the branch of the double curve with the bigger u, running with ascending v</param>
+        /// <param name="descending">the other branch, already reversed so that it continues where
+        /// <paramref name="ascending"/> ends</param>
         /// <param name="shift">periods to move the region in u by (the u period is 1, and only a closed spine is
         /// periodic at all)</param>
         private static SimpleShape HiddenRegion(ICurve2D ascending, ICurve2D descending, double shift)

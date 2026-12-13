@@ -280,7 +280,7 @@ namespace CADability
                 zz += r.z * r.z;
                 maxCoordinate = Math.Max(maxCoordinate, Math.Max(Math.Abs(points[i].x), Math.Max(Math.Abs(points[i].y), Math.Abs(points[i].z))));
             }
-            double size = new BoundingCube(points).Size;
+            double size = new BoundingBox(points).Size;
             if (!(size > 0.0)) // all points are identical (or invalid)
             {
                 isLinear = true;
@@ -374,7 +374,7 @@ namespace CADability
             isLinear = false;
             MaxDistance = double.MaxValue;
             GeoPoint centroid = new GeoPoint(Points);
-            BoundingCube ext = new BoundingCube(Points);
+            BoundingBox ext = new BoundingBox(Points);
             if (ext.Size == 0.0)
             {
                 isLinear = true;

@@ -79,7 +79,7 @@ foreach (IGeoObject go in model)
             Console.WriteLine($"{go.GetType().Name} from {curve.StartPoint} to {curve.EndPoint}, length {curve.Length:F1}");
             break;
     }
-    Console.WriteLine($"    layer {go.Layer?.Name}, colour {(go as IColorDef)?.ColorDef?.Name}, extent {go.GetBoundingCube()}");
+    Console.WriteLine($"    layer {go.Layer?.Name}, colour {(go as IColorDef)?.ColorDef?.Name}, extent {go.GetBoundingBox()}");
 }
 ```
 

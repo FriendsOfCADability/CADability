@@ -502,7 +502,7 @@ namespace CADability
                 aliasOf.Add(i);
                 vertexTri.Add(-1);
             }
-            BoundingCube bb = BoundingCube.EmptyBoundingCube;
+            BoundingBox bb = BoundingBox.Empty;
             for (int i = 0; i < inputVertexCount; ++i) bb.MinMax(pnt[i]);
             double diag3 = bb.DiagonalLength;
             eps3 = diag3 > 0.0 ? diag3 * 1e-9 : 0.0;

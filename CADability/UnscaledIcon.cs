@@ -188,9 +188,9 @@ namespace CADability.GeoObject
             return res;
         }
         /// <inheritdoc/>
-        public override BoundingCube GetBoundingCube()
+        public override BoundingBox GetBoundingBox()
         {
-            return new BoundingCube(location);
+            return new BoundingBox(location);
         }
         /// <inheritdoc/>
         public override void PaintTo3D(IPaintTo3D paintTo3D)
@@ -226,12 +226,12 @@ namespace CADability.GeoObject
             return null;
         }
         /// <inheritdoc/>
-        public override BoundingCube GetExtent(double precision)
+        public override BoundingBox GetExtent(double precision)
         {
-            return new BoundingCube(location);
+            return new BoundingBox(location);
         }
         /// <inheritdoc/>
-        public override bool HitTest(ref BoundingCube cube, double precision)
+        public override bool HitTest(ref BoundingBox cube, double precision)
         {
             return cube.Contains(location);
         }
@@ -243,7 +243,7 @@ namespace CADability.GeoObject
         /// <inheritdoc/>
         public override bool HitTest(Projection.PickArea area, bool onlyInside)
         {
-            return BoundingCube.UnitBoundingCube.Contains(area.ToUnitBox * location);
+            return BoundingBox.UnitCube.Contains(area.ToUnitBox * location);
         }
         /// <inheritdoc/>
         public override double Position(GeoPoint fromHere, GeoVector direction, double precision)

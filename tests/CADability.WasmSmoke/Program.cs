@@ -56,7 +56,7 @@ namespace CADability.WasmSmoke
                 text.LineDirection = GeoVector.XAxis;
                 text.GlyphDirection = GeoVector.YAxis;
                 text.TextSize = 10;
-                BoundingCube extent = text.GetBoundingCube();
+                BoundingBox extent = text.GetBoundingBox();
                 Expect(!extent.IsEmpty && extent.Xmax - extent.Xmin > 50 && extent.Ymax - extent.Ymin > 5, $"the extent of the glyphs, got {extent}");
                 Expect(text.GetOutline().Count > 0, "the glyph outlines");
                 model.Add(text);
@@ -133,7 +133,7 @@ namespace CADability.WasmSmoke
             Check("the finalizers run", () =>
             {
                 // the GDI version of the FontCache had a finalizer that threw without GDI and ended the process
-                for (int i = 0; i < 10; ++i) Text.Construct().GetBoundingCube();
+                for (int i = 0; i < 10; ++i) Text.Construct().GetBoundingBox();
                 GC.Collect();
                 GC.WaitForPendingFinalizers();
                 GC.Collect();

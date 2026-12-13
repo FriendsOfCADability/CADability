@@ -89,7 +89,7 @@ namespace CADability.Tests.BRep
         {
             get
             {
-                BoundingCube ext = BoundingCube.EmptyBoundingCube;
+                BoundingBox ext = BoundingBox.Empty;
                 foreach (Shell shell in Operands) ext.MinMax(shell.GetExtent(0.0));
                 return ext.IsEmpty ? 1.0 : Math.Max(ext.Size, 1e-6);
             }

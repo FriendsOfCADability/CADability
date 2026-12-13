@@ -337,7 +337,7 @@ namespace CADability.GeoObject
             return res;
         }
         /// <inheritdoc/>
-        public override bool HitTest(BoundingCube bc, out GeoPoint2D uv)
+        public override bool HitTest(BoundingBox bc, out GeoPoint2D uv)
         {
             Plane p = new Plane(GeoPoint.Origin, direction);
             PlaneSurface ps = new PlaneSurface(p);

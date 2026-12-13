@@ -154,7 +154,7 @@ namespace CADability.Tests
             IGeoObject pipe = Make3D.MakePipe(profile, PathOf(spine), null, SweepOrientation.Fixed);
             AssertSoundSolid("fixed along a wavy spine", pipe, Math.PI * 9.0 * 40.0, 1e-3);
 
-            BoundingCube box = ((Solid)pipe).Shell.GetExtent(((Solid)pipe).Shell.GetExtent(0.0).Size / 4000.0);
+            BoundingBox box = ((Solid)pipe).Shell.GetExtent(((Solid)pipe).Shell.GetExtent(0.0).Size / 4000.0);
             Assert.AreEqual(0.0, box.Ymin, 1e-3, "a profile that is never turned cannot reach below the path");
             Assert.AreEqual(40.0, box.Ymax, 1e-3, "...nor beyond its end");
         }
@@ -184,7 +184,7 @@ namespace CADability.Tests
             Plane profilePlane = new Plane(new GeoPoint(30.0, 0.0, 0.0), GeoVector.XAxis, GeoVector.ZAxis);
             Path path = PathOf((ICurve)NurbsCircle(30.0).MakeGeoObject(Plane.XYPlane));
             Solid torus = (Solid)Make3D.MakePipe(CircularProfile(profilePlane, 8.0), path, null);
-            BoundingCube box = torus.Shell.GetExtent(torus.Shell.GetExtent(0.0).Size / 4000.0);
+            BoundingBox box = torus.Shell.GetExtent(torus.Shell.GetExtent(0.0).Size / 4000.0);
             foreach ((string what, double actual, double expected) in new (string, double, double)[]
             {
                 ("xmin", box.Xmin, -38.0), ("xmax", box.Xmax, 38.0),

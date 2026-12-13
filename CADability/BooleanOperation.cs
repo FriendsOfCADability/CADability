@@ -2172,7 +2172,7 @@ namespace CADability
             if (reverseOrientation) foreach (Face face in multipleFaces) face.ReverseOrientation();
 
             // fill the OctTree
-            BoundingCube ext = BoundingCube.EmptyBoundingCube;
+            BoundingBox ext = BoundingBox.Empty;
             foreach (Face face in multipleFaces) ext.MinMax(face.GetExtent(0.0));
             // in rare cases the extension isn't a good choice, faces shouldn't exactely reside on the sides of the small cubes of the octtree
             // so we modify the extension a little, to make this case extremely unlikely. The best solution would be to check, whether a vertex
@@ -2214,7 +2214,7 @@ namespace CADability
             // the precision of the triangulation for the volume calculations in Result, according to the size of the bounding box.
             // The faces are not triangulated here: Shell.MakeShell discards the triangulation of every face it collects into a
             // result (Face.InvalidateSecondaryData), so a triangulation made here was never used, only computed twice.
-            BoundingCube ext = shell1.GetExtent(0.0);
+            BoundingBox ext = shell1.GetExtent(0.0);
             ext.MinMax(shell2.GetExtent(0.0));
             triangulationPrecision = ext.Size * 1e-4;
 #if DEBUG
@@ -2265,7 +2265,7 @@ namespace CADability
         public static Solid[] SplitSolidByPlane(Solid solidToSplit, Plane splitBy, bool onlyInnerParts = false)
         {
             Shell shellToSplit = solidToSplit.Shells[0];
-            BoundingCube ext = shellToSplit.GetExtent(0.0);
+            BoundingBox ext = shellToSplit.GetExtent(0.0);
             GeoPoint2D cnt2d = splitBy.Project(ext.GetCenter());
             BoundingRect br = new BoundingRect(cnt2d, 2 * ext.DiagonalLength, 2 * ext.DiagonalLength);
             Face fcpl = Face.MakeFace(new PlaneSurface(splitBy), br);
@@ -2358,7 +2358,7 @@ namespace CADability
         public bool GetCollision(out GeoPoint commonPoint)
         {
             if (operation != Operation.testonly) throw new ApplicationException("Colloision detection only works with operation testonly");
-            BoundingCube ext;
+            BoundingBox ext;
             ext = shell1.GetExtent(0.0);
             ext.MinMax(shell2.GetExtent(0.0));
             precision = ext.Size * 1e-6;
@@ -2476,10 +2476,10 @@ namespace CADability
                     shell2.ReverseOrientation();
                 }
             }
-            BoundingCube ext;
+            BoundingBox ext;
             if (multipleFaces != null)
             {
-                ext = BoundingCube.EmptyBoundingCube;
+                ext = BoundingBox.Empty;
                 foreach (Face face in multipleFaces)
                 {
                     ext.MinMax(face.GetExtent(0.0));
@@ -2848,7 +2848,7 @@ namespace CADability
         private static Shell[] SplitByPlane(Shell shell, Plane pln, bool withLowerPart, out Shell[] lowerPart)
         {
             Shell shellToSplit = shell;
-            BoundingCube ext = shellToSplit.GetExtent(0.0);
+            BoundingBox ext = shellToSplit.GetExtent(0.0);
             GeoPoint2D cnt2d = pln.Project(ext.GetCenter());
             BoundingRect br = new BoundingRect(cnt2d, 2 * ext.DiagonalLength, 2 * ext.DiagonalLength);
             Face fcpl = Face.MakeFace(new PlaneSurface(pln), br);

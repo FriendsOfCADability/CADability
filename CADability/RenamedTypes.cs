@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text.RegularExpressions;
 
 namespace CADability
 {
@@ -23,35 +24,83 @@ namespace CADability
     /// added. Renaming a class that is already in the table means CHANGING the value of its entry, never
     /// adding a second one - the lookup is a single step and does not follow chains.
     /// </para>
+    /// <para>
+    /// A rename may also keep the old name in the files that are written (<see cref="NameToWrite(Type)"/>), so that
+    /// older versions, which know only the old name, can still read them.
+    /// </para>
     /// </summary>
     public static class RenamedTypes
     {
         private static readonly Dictionary<string, string> renamed = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            // Empty: the renames of ShapeIt (SweptCircle -> SweptCircleSurface, the nested ProjectedCurve of
+            // version 2.0: an axis aligned box, not a cube
+            ["CADability.BoundingCube"] = "CADability.BoundingBox",
+            // The renames of ShapeIt (SweptCircle -> SweptCircleSurface, the nested ProjectedCurve of
             // InterpolatedDualSurfaceCurve -> ProjectedCurve) concern files of ShapeIt only, which CADability does not read.
             // CADability keeps InterpolatedDualSurfaceCurve.ProjectedCurve as a class of its own, which version 1.9.2 reads.
         };
 
         /// <summary>
+        /// Classes that are written with their old name, so that files of this version can still be read by versions
+        /// that know only the old name. The reverse of entries of <see cref="renamed"/>; an entry can be removed once
+        /// the versions that need it are no longer in use.
+        /// </summary>
+        private static readonly Dictionary<string, string> writtenAs = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            // CADability 1.x reads BoundingCube only
+            ["CADability.BoundingBox"] = "CADability.BoundingCube",
+        };
+
+        /// <summary>
+        /// A full type name inside a type name: the name itself, an element type, or the argument of a generic type
+        /// ("Dictionary`2[[CADability.BoundingCube, CADability, Version=...],[...]]"). It starts at the beginning or after
+        /// "[" and ends before ",", "[" or "]" or at the end.
+        /// </summary>
+        private static readonly Regex nameInTypeName = new Regex(@"(?<=^|\[)[^\[\],]+?(?=[,\[\]]|$)", RegexOptions.CultureInvariant);
+
+        /// <summary>
         /// The name <paramref name="typeName"/> stands for today, or the name itself when it was never
-        /// renamed. An array suffix is carried over, so the entry for a class also covers arrays of it.
-        /// <para>
-        /// A renamed class appearing as the argument of a generic type - "Dictionary`2[[...],[...]]" - is NOT
-        /// rewritten. No file has ever held one, and the assembly qualified names inside those brackets would
-        /// need a parser rather than a lookup. Should it ever become necessary, this is the one place to do it.
-        /// </para>
+        /// renamed. Arrays of a renamed class and the arguments of generic types are mapped as well
+        /// ("List`1[[CADability.BoundingCube, CADability, ...]]" becomes "List`1[[CADability.BoundingBox, CADability, ...]]").
         /// </summary>
         public static string Resolve(string typeName)
         {
             if (string.IsNullOrEmpty(typeName) || renamed.Count == 0) return typeName;
             if (renamed.TryGetValue(typeName, out string current)) return current;
+            return Replace(typeName, renamed);
+        }
 
-            // an array, a jagged array or a pointer: map the element type and put the suffix back on
-            int suffix = typeName.IndexOfAny(new char[] { '[', '*', '&' });
-            if (suffix > 0 && renamed.TryGetValue(typeName.Substring(0, suffix), out current))
-                return current + typeName.Substring(suffix);
-            return typeName;
+        /// <summary>
+        /// The name under which <paramref name="type"/> is written into a file: its <see cref="Type.FullName"/>, where a
+        /// class that keeps its old name in files (BoundingBox as BoundingCube, for CADability 1.x) is given that name,
+        /// also as the element type of an array or as the argument of a generic type. <see cref="Resolve(string)"/> maps it
+        /// back when reading.
+        /// </summary>
+        public static string NameToWrite(Type type)
+        {
+            return type == null ? null : NameToWrite(type.FullName);
+        }
+
+        /// <summary>
+        /// The name under which the type named <paramref name="typeName"/> (as <see cref="Type.FullName"/> or
+        /// <see cref="Type.ToString"/> give it) is written into a file, see <see cref="NameToWrite(Type)"/>.
+        /// </summary>
+        public static string NameToWrite(string typeName)
+        {
+            if (string.IsNullOrEmpty(typeName) || writtenAs.Count == 0) return typeName;
+            if (writtenAs.TryGetValue(typeName, out string old)) return old;
+            return Replace(typeName, writtenAs);
+        }
+
+        private static string Replace(string typeName, Dictionary<string, string> names)
+        {
+            if (typeName.IndexOfAny(new char[] { '[', '*', '&' }) < 0) return typeName;
+            return nameInTypeName.Replace(typeName, m =>
+            {
+                // a pointer or a reference: the suffix is not part of the name
+                string name = m.Value.TrimEnd('*', '&');
+                return names.TryGetValue(name, out string mapped) ? mapped + m.Value.Substring(name.Length) : m.Value;
+            });
         }
 
         /// <summary>

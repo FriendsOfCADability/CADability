@@ -1334,7 +1334,7 @@ namespace CADability
         /// </summary>
         /// <param name="ext">the cube to clip with</param>
         /// <returns>the clipped axis as a line</returns>
-        public Line Clip(BoundingCube ext)
+        public Line Clip(BoundingBox ext)
         {
             Line res = Line.Construct();
             if (ext.ClipAxis(this, out GeoPoint startPoint, out GeoPoint endPoint))

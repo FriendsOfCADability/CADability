@@ -146,10 +146,10 @@ namespace CADability.Actions
 
             base.SetInput(vec, startPointInput, endPointInput, copy);
 
-            BoundingCube result = BoundingCube.EmptyBoundingCube;
+            BoundingBox result = BoundingBox.Empty;
             foreach (IGeoObject go in originals)
             {
-                result.MinMax(go.GetBoundingCube());
+                result.MinMax(go.GetBoundingBox());
             }
 
             GeoPoint blockCenter = result.GetCenter();

@@ -1007,7 +1007,7 @@ namespace CADability.GeoObject
             return q.x * q.x + q.y * q.y - q.z * q.z;
         }
         /// <summary>
-        /// Overrides <see cref="CADability.GeoObject.ISurfaceImpl.HitTest (BoundingCube, out GeoPoint2D)"/>: true, when the (double)
+        /// Overrides <see cref="CADability.GeoObject.ISurfaceImpl.HitTest (BoundingBox, out GeoPoint2D)"/>: true, when the (double)
         /// cone passes through <paramref name="bc"/>. <paramref name="uv"/> is then the position of a point of the cone inside the box.
         /// <para>
         /// In the system of the unit cone the box is a parallelepiped K and the cone is x^2 + y^2 == z^2. K is connected, so the cone
@@ -1019,7 +1019,7 @@ namespace CADability.GeoObject
         /// is not always inside the box, when the axis passes through it.
         /// </para>
         /// </summary>
-        public override bool HitTest(BoundingCube bc, out GeoPoint2D uv)
+        public override bool HitTest(BoundingBox bc, out GeoPoint2D uv)
         {
             uv = GeoPoint2D.Origin;
             UnitBox box = new UnitBox(toUnit, bc);

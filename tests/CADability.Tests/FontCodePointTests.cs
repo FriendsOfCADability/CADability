@@ -82,9 +82,9 @@ namespace CADability.Tests
 
                 // three characters, not four as with the two halves of the surrogate pair as separate characters: the extent
                 // is the sum of the advance widths, the outline goes from the first square at 0.1 to the third at 2 * 0.5 + 0.4
-                BoundingCube extent = text.GetBoundingCube();
+                BoundingBox extent = text.GetBoundingBox();
                 Assert.AreEqual(1.5, extent.Xmax - extent.Xmin, 1e-6, "the advance widths of three characters");
-                BoundingCube outline = text.GetOutline().GetExtent();
+                BoundingBox outline = text.GetOutline().GetExtent();
                 Assert.AreEqual(0.1, outline.Xmin, 1e-6);
                 Assert.AreEqual(1.4, outline.Xmax, 1e-6, "the outlines of three characters");
 

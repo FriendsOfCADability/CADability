@@ -31,7 +31,7 @@ namespace CADability.Tests
             Assert.IsNull(FrameImpl.MainFrame, "the tests run without a frame");
             Picture picture = MakeProject().GetActiveModel().AllObjects.OfType<Picture>().Single();
             Assert.AreEqual((3, 2), (picture.PixelWidth, picture.PixelHeight));
-            BoundingCube extent = picture.GetBoundingCube();
+            BoundingBox extent = picture.GetBoundingBox();
             Assert.AreEqual((1.0, 31.0, 2.0, 22.0), (extent.Xmin, extent.Xmax, extent.Ymin, extent.Ymax));
             picture.SetHeight(40, true);
             Assert.AreEqual(60, picture.DirectionWidth.Length, 1e-12, "the aspect ratio of the pixels");

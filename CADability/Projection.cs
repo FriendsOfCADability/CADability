@@ -123,7 +123,7 @@ namespace CADability
             }
             /// <summary>
             /// The matrix that maps world coordinates into the unit box [0,1]x[0,1]x[0,1] of this pick area: a point lies inside
-            /// the pick area exactly when its image lies inside <see cref="BoundingCube.UnitBoundingCube"/>. The hit tests of the
+            /// the pick area exactly when its image lies inside <see cref="BoundingBox.UnitCube"/>. The hit tests of the
             /// geometric objects use it to decide whether they are picked.
             /// </summary>
             public Matrix4 ToUnitBox
@@ -207,7 +207,7 @@ namespace CADability
         private Matrix4 openGlMatrix; // bildet alles auf den Würfel [-1,1][-1,1][0,1] ab
         private Matrix4 inverseOpenGLMatrix;
         private Rectangle clientRect; // das Fenster
-        private BoundingCube extent; // Größe des Modells
+        private BoundingBox extent; // Größe des Modells
 
         private double Matrix00, Matrix01, Matrix02, Matrix03, Matrix10, Matrix11, Matrix12, Matrix13;
         /// <summary>
@@ -338,9 +338,9 @@ namespace CADability
         {
             return new PickArea(this, World2DToWindow(rectWorld2D));
         }
-        internal void SetExtent(BoundingCube boundingCube)
+        internal void SetExtent(BoundingBox boundingBox)
         {
-            extent = boundingCube;
+            extent = boundingBox;
         }
 
         private void SetCoefficients()
@@ -410,7 +410,7 @@ namespace CADability
         /// <param name="Direction">View direction</param>
         /// <param name="TopDirection">Vertical direction</param>
         /// <param name="extent">Extend of the model in world coordinates</param>
-        public void SetDirection(GeoVector Direction, GeoVector TopDirection, BoundingCube extent)
+        public void SetDirection(GeoVector Direction, GeoVector TopDirection, BoundingBox extent)
         {
             this.extent = extent;
             GeoVector xdir = Direction ^ TopDirection;
@@ -432,7 +432,7 @@ namespace CADability
             catch (CoordSysException) { } // ungültige Richtungen
         }
         /// <summary>
-        /// Changes the view direction like <see cref="SetDirection(GeoVector, GeoVector, BoundingCube)"/>, but animated: the projection
+        /// Changes the view direction like <see cref="SetDirection(GeoVector, GeoVector, BoundingBox)"/>, but animated: the projection
         /// is interpolated from the current to the new direction over about half a second, repainting <paramref name="ctrl"/> for each
         /// step (the animation is driven by the <see cref="ICanvas.OnPaintDone"/> event and this method returns immediately).
         /// At the end the view either shows the whole <paramref name="model"/> (<paramref name="zoomTotal"/>) or keeps
@@ -966,8 +966,8 @@ namespace CADability
         /// <summary>
         /// The view direction in model coordinates, pointing from the viewer into the model; for a parallel projection all points
         /// are projected along this direction. Setting the value has no effect; use
-        /// <see cref="SetDirection(GeoVector, GeoVector, BoundingCube)"/> or
-        /// <see cref="SetPerspective(GeoPoint, GeoVector, Rectangle, BoundingCube)"/> to change the direction.
+        /// <see cref="SetDirection(GeoVector, GeoVector, BoundingBox)"/> or
+        /// <see cref="SetPerspective(GeoPoint, GeoVector, Rectangle, BoundingBox)"/> to change the direction.
         /// </summary>
         public GeoVector Direction
         {
@@ -1035,7 +1035,7 @@ namespace CADability
         /// <summary>
         /// The 4x4 matrix of the perspective projection without scaling and placement, which maps world coordinates to the normalized
         /// cube of the paint interface. Only valid when <see cref="IsPerspective"/> is true; it is computed by
-        /// <see cref="SetPerspective(GeoPoint, GeoVector, Rectangle, BoundingCube)"/>.
+        /// <see cref="SetPerspective(GeoPoint, GeoVector, Rectangle, BoundingBox)"/>.
         /// </summary>
         public Matrix4 PerspectiveProjection
         {
@@ -1101,7 +1101,7 @@ namespace CADability
         {
             return inverseProjection * new GeoPoint((p.X - placementX) / placementFactor, -(p.Y - placementY) / placementFactor, 0.0);
         }
-        private void SetPerspective(GeoPoint fromHere, GeoVector dir, Rectangle clientRect, BoundingCube modelExtent, GeoPoint fixPoint, bool useFixPoint)
+        private void SetPerspective(GeoPoint fromHere, GeoVector dir, Rectangle clientRect, BoundingBox modelExtent, GeoPoint fixPoint, bool useFixPoint)
         {
             GeoPoint2D fixPoint2D = WorldToWindow(fixPoint);
 
@@ -1192,12 +1192,12 @@ namespace CADability
         /// <param name="dir">The view direction</param>
         /// <param name="clientRect">The client rectangle of the window in pixels</param>
         /// <param name="modelExtent">The extent of the model, used to determine the depth range of the view</param>
-        public void SetPerspective(GeoPoint fromHere, GeoVector dir, Rectangle clientRect, BoundingCube modelExtent)
+        public void SetPerspective(GeoPoint fromHere, GeoVector dir, Rectangle clientRect, BoundingBox modelExtent)
         {
             SetPerspective(fromHere, dir, clientRect, modelExtent, GeoPoint.Origin, false);
         }
         /// <summary>
-        /// Makes this a perspective (central) projection like <see cref="SetPerspective(GeoPoint, GeoVector, Rectangle, BoundingCube)"/>,
+        /// Makes this a perspective (central) projection like <see cref="SetPerspective(GeoPoint, GeoVector, Rectangle, BoundingBox)"/>,
         /// but shifts the placement so that <paramref name="fixPoint"/> keeps the position on the screen it had before the call.
         /// </summary>
         /// <param name="fromHere">The position of the viewer (center of the projection) in world coordinates</param>
@@ -1205,11 +1205,11 @@ namespace CADability
         /// <param name="clientRect">The client rectangle of the window in pixels</param>
         /// <param name="modelExtent">The extent of the model, used to determine the depth range of the view</param>
         /// <param name="fixPoint">The point in world coordinates that keeps its position on the screen</param>
-        public void SetPerspective(GeoPoint fromHere, GeoVector dir, Rectangle clientRect, BoundingCube modelExtent, GeoPoint fixPoint)
+        public void SetPerspective(GeoPoint fromHere, GeoVector dir, Rectangle clientRect, BoundingBox modelExtent, GeoPoint fixPoint)
         {
             SetPerspective(fromHere, dir, clientRect, modelExtent, fixPoint, true);
         }
-        internal void SetPerspective(GeoPoint fromHere, GeoVector direction, BoundingCube modelExtent, GeoPoint fixPoint)
+        internal void SetPerspective(GeoPoint fromHere, GeoVector direction, BoundingBox modelExtent, GeoPoint fixPoint)
         {
             SetPerspective(fromHere, direction, clientRect, modelExtent, fixPoint, true);
         }
@@ -1224,7 +1224,7 @@ namespace CADability
                 // Liefert die OpenGl Projektion unter der Annahme, dass dort Gl.glViewport(0, 0, width, height);
                 // gesetzt wurde. Da diese Projektion die Y-Achse umklappt sehen die UnProject Punkte so 
                 // merkwürdig aus.
-                // der Z-Wert der resultierenden projektion wird so bestimmt, dass die komplette bounding cube
+                // der Z-Wert der resultierenden projektion wird so bestimmt, dass die komplette bounding box
                 // in den bereich -1..1 reinpasst
                 GeoPoint leftbottom = UnProject(new System.Drawing.Point(left, top)); // -> -1,-1,0,1
                 GeoPoint rightbottom = UnProject(new System.Drawing.Point(right, top)); // -> 1,-1,0,1
@@ -1240,7 +1240,7 @@ namespace CADability
                     extent.MinMax(lefttop);
                 }
                 // extend.Expand(1.0); 
-                BoundingCube extentex = extent;
+                BoundingBox extentex = extent;
                 extentex.Expand(Math.Max(1.0, extent.Size / 100.0)); // um zu vermeiden, dass die Box in einer Richtung die Dicke 0 hat (selbst 0.5 ist zu wenig)
                 // bei zweidimensionalen Zeichnungen, die sehr groß sind, muss das Z im Verhältnis stehen, sonst sieht man die Markierung nicht
                 if (projdir.x > 0)
@@ -1373,7 +1373,7 @@ namespace CADability
         /// <summary>
         /// Sets the client rectangle (in pixels) of the window this projection is displayed in, without recomputing the projection.
         /// Usually the client rectangle is provided by the paint interface via
-        /// <see cref="GetOpenGLProjection(int, int, int, int, BoundingCube)"/>.
+        /// <see cref="GetOpenGLProjection(int, int, int, int, BoundingBox)"/>.
         /// </summary>
         /// <param name="clr">The client rectangle of the window</param>
         public void SetClientRect(Rectangle clr)
@@ -1412,7 +1412,7 @@ namespace CADability
         /// <param name="top">top edge of the viewport in pixels (usually the height of the window)</param>
         /// <param name="extend">the extent of the model in world coordinates</param>
         /// <returns>the projection matrix as a 4x4 array</returns>
-        public double[,] GetOpenGLProjection(int left, int right, int bottom, int top, BoundingCube extend)
+        public double[,] GetOpenGLProjection(int left, int right, int bottom, int top, BoundingBox extend)
         {
             if (clientRect.Width != right - left || clientRect.Height != top - bottom || !this.extent.Equals(extend))
             {
@@ -1441,7 +1441,7 @@ namespace CADability
             // Liefert die OpenGl Projektion unter der Annahme, dass dort Gl.glViewport(0, 0, width, height);
             // gesetzt wurde. Da diese Projektion die Y-Achse umklappt sehen die UnProject Punkte so 
             // merkwürdig aus.
-            // der Z-Wert der resultierenden projektion wird so bestimmt, dass die komplette bounding cube
+            // der Z-Wert der resultierenden projektion wird so bestimmt, dass die komplette bounding box
             // in den bereich -1..1 reinpasst
             GeoPoint leftbottom = UnProject(new System.Drawing.Point(left, top)); // -> -1,-1,0,1
             GeoPoint rightbottom = UnProject(new System.Drawing.Point(right, top)); // -> 1,-1,0,1

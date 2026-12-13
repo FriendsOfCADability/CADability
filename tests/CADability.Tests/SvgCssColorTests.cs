@@ -86,7 +86,7 @@ namespace CADability.Tests
                 GeoObject.Face[] faces = new ImportSVG().Import(file).OfType<GeoObject.Face>().ToArray();
                 Assert.AreEqual(CssColors.Length, faces.Length, "every square becomes a filled face");
                 // the import mirrors the y axis of SVG, which points downwards: the first square is the top one
-                GeoObject.Face[] ordered = faces.OrderByDescending(f => f.GetBoundingCube().Ymin).ToArray();
+                GeoObject.Face[] ordered = faces.OrderByDescending(f => f.GetBoundingBox().Ymin).ToArray();
                 List<string> wrong = new List<string>();
                 for (int i = 0; i < CssColors.Length; ++i)
                 {

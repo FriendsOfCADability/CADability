@@ -197,9 +197,9 @@ namespace CADability.GeoObject
             }
         }
         /// <inheritdoc/>
-        public override BoundingCube GetBoundingCube()
+        public override BoundingBox GetBoundingBox()
         {
-            BoundingCube res = BoundingCube.EmptyBoundingCube;
+            BoundingBox res = BoundingBox.Empty;
             res.MinMax(location);
             return res;
         }
@@ -325,12 +325,12 @@ namespace CADability.GeoObject
         #endregion
         #region IOctTreeInsertable members
         /// <inheritdoc/>
-        public override BoundingCube GetExtent(double precision)
+        public override BoundingBox GetExtent(double precision)
         {
-            return GetBoundingCube();
+            return GetBoundingBox();
         }
         /// <inheritdoc/>
-        public override bool HitTest(ref BoundingCube cube, double precision)
+        public override bool HitTest(ref BoundingBox cube, double precision)
         {
             return cube.Contains(location);
         }
@@ -342,7 +342,7 @@ namespace CADability.GeoObject
         /// <inheritdoc/>
         public override bool HitTest(Projection.PickArea area, bool onlyInside)
         {
-            return BoundingCube.UnitBoundingCube.Contains(area.ToUnitBox * location);
+            return BoundingBox.UnitCube.Contains(area.ToUnitBox * location);
         }
         /// <inheritdoc/>
         public override double Position(GeoPoint fromHere, GeoVector direction, double precision)

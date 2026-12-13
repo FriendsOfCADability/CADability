@@ -60,11 +60,11 @@ namespace CADability.Tests
             foreach (double u in Positions(300))
             {
                 GeoPoint p = curve.PointAt(u);
-                BoundingCube cube = new BoundingCube(p, 0.05);
+                BoundingBox cube = new BoundingBox(p, 0.05);
                 if (!bsp.HitTest(ref cube, 0.0)) missed.Add($"cube at {u:F4}");
                 GeoPoint2D p2 = projection.ProjectUnscaled(p);
                 Projection.PickArea area = projection.GetPickSpace(new BoundingRect(p2.x - 0.05, p2.y - 0.05, p2.x + 0.05, p2.y + 0.05));
-                if (!BoundingCube.UnitBoundingCube.Contains(area.ToUnitBox * p)) continue;
+                if (!BoundingBox.UnitCube.Contains(area.ToUnitBox * p)) continue;
                 areasChecked++;
                 if (!bsp.HitTest(area, false)) missed.Add($"pick area at {u:F4}");
             }

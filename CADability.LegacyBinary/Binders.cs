@@ -7,7 +7,7 @@ namespace CADability.LegacyBinary
     /// <summary>
     /// The binder of the first attempt to read a file. The GDI+ objects of CADability 1.x (bitmaps of pictures and
     /// icons, page settings) are read without GDI+ (issue #412), the types of CADability are taken from the loaded
-    /// CADability whatever version the file names, and everything else is left to the formatter.
+    /// CADability whatever version the file names and under their current names (<see cref="RenamedTypes"/>), and everything else is left to the formatter.
     /// </summary>
     internal sealed class FirstAttemptBinder : SerializationBinder
     {
@@ -19,13 +19,13 @@ namespace CADability.LegacyBinary
             if (substitute != null) return substitute;
             if (assemblyName != null && (assemblyName == "CADability" || assemblyName.StartsWith("CADability,", StringComparison.Ordinal)))
             {
-                return BinaryProjectFormat.CADabilityAssembly.GetType(OldTypeNames.ToLoadedCADability(typeName), false);
+                return BinaryProjectFormat.CADabilityAssembly.GetType(OldTypeNames.ToLoadedCADability(RenamedTypes.Resolve(typeName)), false);
             }
             if (assemblyName != null && typeName != null && typeName.IndexOf("CADability,", StringComparison.Ordinal) >= 0)
             {   // e.g. a List<Face>: the generic arguments name the CADability of the file
                 try
                 {
-                    return Type.GetType(OldTypeNames.ToLoadedCADability(typeName) + ", " + assemblyName, false);
+                    return Type.GetType(OldTypeNames.ToLoadedCADability(RenamedTypes.Resolve(typeName)) + ", " + assemblyName, false);
                 }
                 catch (Exception e) when (e is System.IO.FileLoadException || e is System.IO.FileNotFoundException || e is BadImageFormatException)
                 {

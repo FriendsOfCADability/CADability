@@ -668,7 +668,7 @@ namespace CADability
         private SnapPointFinder.DidSnapModes lastSnapMode;
         private Plane lastSnapPlane;
         private double displayPrecision;
-        private BoundingCube additionalExtent;
+        private BoundingBox additionalExtent;
 
         private BlockRef dragBlock; // ein Symbol wird aus der Bibliothek per DragDrop plaziert
         /// <summary>
@@ -709,7 +709,7 @@ namespace CADability
             allowDrop = Settings.GlobalSettings.GetBoolValue("AllowDrop", true);
             allowContextMenu = Settings.GlobalSettings.GetBoolValue("AllowContextMenu", true);
             displayPrecision = -1.0; // automatisch
-            additionalExtent = BoundingCube.EmptyBoundingCube;
+            additionalExtent = BoundingBox.Empty;
         }
 
         /// <summary>
@@ -1110,7 +1110,7 @@ namespace CADability
                 paintTo3D.Clear(BackgroundColor);
                 PaintClearEvent?.Invoke(e.ClipRectangle, this, paintTo3D);
                 paintTo3D.UseZBuffer(true);
-                BoundingCube bc = Model.Extent;
+                BoundingBox bc = Model.Extent;
                 bc.MinMax(Model.MinExtend);
                 // sicherstellen, dass die komplette Rasterebene auch mit angezeigt wird
                 BoundingRect ext = BoundingRect.EmptyBoundingRect;
@@ -2521,7 +2521,7 @@ namespace CADability
             Projection pr = this.Projection;
             double factor, ddx, ddy;
             pr.GetPlacement(out factor, out ddx, out ddy);
-            BoundingCube bc = Model.Extent;
+            BoundingBox bc = Model.Extent;
             bc.MinMax(Model.MinExtend);
             BoundingRect ext = BoundingRect.EmptyBoundingRect;
             ext.MinMax(pr.DrawingPlane.Project(new GeoPoint(bc.Xmin, bc.Ymin, bc.Zmin)));
@@ -3139,8 +3139,8 @@ namespace CADability
         /// call it with the extent of the object they are constructing, so that feedback objects outside the model are not clipped. Passing an empty
         /// cube clears the additional extent.
         /// </summary>
-        /// <param name="bc">The cube to include, or <see cref="BoundingCube.EmptyBoundingCube"/> to reset</param>
-        public void SetAdditionalExtent(BoundingCube bc)
+        /// <param name="bc">The cube to include, or <see cref="BoundingBox.Empty"/> to reset</param>
+        public void SetAdditionalExtent(BoundingBox bc)
         {
             if (bc.IsEmpty) additionalExtent = bc; // this is the way to clear the additional extent
             else additionalExtent.MinMax(bc);

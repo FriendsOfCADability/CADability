@@ -299,16 +299,16 @@ namespace CADability.Tests.BRep
             return result;
         }
 
-        private static string FormatExtent(BoundingCube box)
+        private static string FormatExtent(BoundingBox box)
         {
             double[] values = { box.Xmin, box.Ymin, box.Zmin, box.Xmax, box.Ymax, box.Zmax };
             return string.Join(", ", values.Select(BRepSummary.Format));
         }
 
         /// <summary>The extent of the shell from vertices and edge curves only, never from a triangulation.</summary>
-        private static BoundingCube ExactExtentOf(Shell shell)
+        private static BoundingBox ExactExtentOf(Shell shell)
         {
-            BoundingCube box = BoundingCube.EmptyBoundingCube;
+            BoundingBox box = BoundingBox.Empty;
             foreach (Vertex vertex in shell.Vertices) box.MinMax(vertex.Position);
             foreach (Edge edge in shell.Edges) if (edge.Curve3D != null) box.MinMax(edge.Curve3D.GetExtent());
             return box;
@@ -330,7 +330,7 @@ namespace CADability.Tests.BRep
             var keyed = shells.Select(s => (shell: s, volume: Safe(() => ShellMetrics.IntegratedVolume(s)), faces: s.Faces.Length,
                 area: Safe(() => ShellMetrics.SurfaceArea(s)), extent: ExactExtentOf(s), size: ShellMetrics.SizeOf(s))).ToList();
             // a stable sort: the input order only decides between shells that agree in every key
-            return keyed.OrderBy(k => k, Comparer<(Shell shell, double volume, int faces, double area, BoundingCube extent, double size)>.Create(
+            return keyed.OrderBy(k => k, Comparer<(Shell shell, double volume, int faces, double area, BoundingBox extent, double size)>.Create(
                 (a, b) =>
                 {
                     int byVolume = CompareDescending(a.volume, b.volume);

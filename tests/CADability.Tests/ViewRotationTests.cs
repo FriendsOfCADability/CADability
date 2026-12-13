@@ -71,7 +71,7 @@ namespace CADability.Tests
                 ["get_ModifierKeys"] = Keys.Control,
                 ["get_Precision"] = 0.01,
                 // like the renderers: the projection computes the matrix that ProjectF uses
-                ["SetProjection"] = new Func<object[], object>(args => ((Projection)args[0]).GetOpenGLProjection(0, clientRectangle.Width, 0, clientRectangle.Height, (BoundingCube)args[1])),
+                ["SetProjection"] = new Func<object[], object>(args => ((Projection)args[0]).GetOpenGLProjection(0, clientRectangle.Width, 0, clientRectangle.Height, (BoundingBox)args[1])),
             };
             results["get_PaintTo3D"] = Create<IPaintTo3D>(results);
             ICanvas canvas = Create<ICanvas>(results);

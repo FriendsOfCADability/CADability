@@ -146,7 +146,7 @@ namespace CADability.GeoObject
 
         private double majorRadius, minorRadius; // die Radien in Richtung directionX bzw. directionY der Ebene
         private double startParameter, sweepParameter; // Startwinkel und Überstreichnungswinkel
-        private BoundingCube extent; // cache für den extent
+        private BoundingBox extent; // cache für den extent
         private object lockApproximationRecalc;
         private double currentPrecision;
         private GeoPoint[] currentApproximation;
@@ -160,7 +160,7 @@ namespace CADability.GeoObject
             {
                 ellipse.projectionData.Clear();
                 ellipse.currentApproximation = null;
-                ellipse.extent = BoundingCube.EmptyBoundingCube;
+                ellipse.extent = BoundingBox.Empty;
             }
 
             public Changing(Ellipse ellipse, string PropertyName)
@@ -168,7 +168,7 @@ namespace CADability.GeoObject
             {
                 ellipse.projectionData.Clear();
                 ellipse.currentApproximation = null;
-                ellipse.extent = BoundingCube.EmptyBoundingCube;
+                ellipse.extent = BoundingBox.Empty;
             }
 
             public Changing(Ellipse ellipse, string MethodOrPropertyName, params object[] Parameters)
@@ -176,7 +176,7 @@ namespace CADability.GeoObject
             {
                 ellipse.projectionData.Clear();
                 ellipse.currentApproximation = null;
-                ellipse.extent = BoundingCube.EmptyBoundingCube;
+                ellipse.extent = BoundingBox.Empty;
             }
 
             public Changing(Ellipse ellipse, Type interfaceForMethod, string MethodOrPropertyName,
@@ -185,7 +185,7 @@ namespace CADability.GeoObject
             {
                 ellipse.projectionData.Clear();
                 ellipse.currentApproximation = null;
-                ellipse.extent = BoundingCube.EmptyBoundingCube;
+                ellipse.extent = BoundingBox.Empty;
             }
 
             public Changing(Ellipse ellipse, bool noUndo, bool onlyAttribute, string MethodOrPropertyName,
@@ -194,7 +194,7 @@ namespace CADability.GeoObject
             {
                 if (!onlyAttribute) ellipse.projectionData.Clear();
                 ellipse.currentApproximation = null;
-                ellipse.extent = BoundingCube.EmptyBoundingCube;
+                ellipse.extent = BoundingBox.Empty;
             }
         }
 
@@ -746,7 +746,7 @@ namespace CADability.GeoObject
         {
             lockApproximationRecalc = new object();
             projectionData = new Dictionary<Projection, EllipseData2D>();
-            extent = BoundingCube.EmptyBoundingCube;
+            extent = BoundingBox.Empty;
             plane = new Plane(Plane.StandardPlane.XYPlane, 0.0);
             if (Constructed != null) Constructed(this);
         }
@@ -1883,7 +1883,7 @@ namespace CADability.GeoObject
         }
 
         /// <inheritdoc/>
-        public override BoundingCube GetBoundingCube()
+        public override BoundingBox GetBoundingBox()
         {
             // there is no other way: the extent is determined in 2d (twice)
             if (extent.IsEmpty)
@@ -1985,11 +1985,11 @@ namespace CADability.GeoObject
         #region IOctTreeInsertable members
 
         /// <inheritdoc/>
-        public override BoundingCube GetExtent(double precision)
+        public override BoundingBox GetExtent(double precision)
         {
-            return GetBoundingCube();
+            return GetBoundingBox();
             //GeoPoint[] points = GetCashedApproximation(precision);
-            //BoundingCube res = BoundingCube.EmptyBoundingCube;
+            //BoundingBox res = BoundingBox.Empty;
             //for (int i = 0; i < points.Length; ++i)
             //{
             //    res.MinMax(points[i]);
@@ -1998,7 +1998,7 @@ namespace CADability.GeoObject
         }
 
         /// <inheritdoc/>
-        public override bool HitTest(ref BoundingCube cube, double precision)
+        public override bool HitTest(ref BoundingBox cube, double precision)
         {
             return (this as ICurve).HitTest(cube);
         }
@@ -2028,7 +2028,7 @@ namespace CADability.GeoObject
             if (onlyInside)
             {
                 // der Startpunkt muss drin sein und es darf keine Schnitte mit den Seitenflächen geben
-                if (!BoundingCube.UnitBoundingCube.Contains(unitsp)) return false;
+                if (!BoundingBox.UnitCube.Contains(unitsp)) return false;
                 for (int i = 0; i < area.Bounds.Length; ++i)
                 {
                     GeoPoint[] ip = PlaneIntersection(area.Bounds[i]);
@@ -2041,7 +2041,7 @@ namespace CADability.GeoObject
             {
                 // entweder der Startpunkt ist drin oder es gibt Schnitte mit den Seitenflächen
                 // natürlich reduziert auf die begrenzten Würfelseiten
-                if (BoundingCube.UnitBoundingCube.Contains(unitsp)) return true; // ein Punkt drin genügt
+                if (BoundingBox.UnitCube.Contains(unitsp)) return true; // ein Punkt drin genügt
                 // Schnittpunkt mit allen Würfelseiten
                 for (int i = 0; i < area.Bounds.Length; ++i)
                 {
@@ -2049,7 +2049,7 @@ namespace CADability.GeoObject
                     for (int j = 0; j < ip.Length; ++j)
                     {
                         GeoPoint p = area.ToUnitBox * ip[j];
-                        if (BoundingCube.UnitBoundingCube.Contains(p, 1e-6)) return true;
+                        if (BoundingBox.UnitCube.Contains(p, 1e-6)) return true;
                     }
                 }
 
@@ -3112,14 +3112,14 @@ namespace CADability.GeoObject
             return true;
         }
 
-        BoundingCube ICurve.GetExtent()
+        BoundingBox ICurve.GetExtent()
         {
             return GetExtent(0.0);
         }
 
-        bool ICurve.HitTest(BoundingCube bc)
+        bool ICurve.HitTest(BoundingBox bc)
         {
-            if (!bc.Interferes(this.GetBoundingCube()))
+            if (!bc.Interferes(this.GetBoundingBox()))
                 return false;
             if (bc.Contains(StartPoint) || bc.Contains(EndPoint))
                 return true;
@@ -3367,7 +3367,7 @@ namespace CADability.GeoObject
             //}
 
             projectionData = new Dictionary<Projection, EllipseData2D>();
-            extent = BoundingCube.EmptyBoundingCube;
+            extent = BoundingBox.Empty;
             lockApproximationRecalc = new object();
             if (Constructed != null) Constructed(this); // ist hoffentlich nicht zu früh hier...
         }
@@ -3653,12 +3653,12 @@ namespace CADability.GeoObject
 
             #region IOctTreeInsertable Members
 
-            BoundingCube IOctTreeInsertable.GetExtent(double precision)
+            BoundingBox IOctTreeInsertable.GetExtent(double precision)
             {
                 return full.GetExtent(precision);
             }
 
-            bool IOctTreeInsertable.HitTest(ref BoundingCube cube, double precision)
+            bool IOctTreeInsertable.HitTest(ref BoundingBox cube, double precision)
             {
                 return full.HitTest(ref cube, precision);
             }

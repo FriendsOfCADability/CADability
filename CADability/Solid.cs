@@ -547,12 +547,12 @@ namespace CADability.GeoObject
             }
         }
         /// <inheritdoc/>
-        public override BoundingCube GetBoundingCube()
+        public override BoundingBox GetBoundingBox()
         {
-            BoundingCube res = BoundingCube.EmptyBoundingCube;
+            BoundingBox res = BoundingBox.Empty;
             for (int i = 0; i < shells.Length; ++i)
             {
-                res.MinMax(shells[i].GetBoundingCube());
+                res.MinMax(shells[i].GetBoundingBox());
             }
             return res;
         }
@@ -667,12 +667,12 @@ namespace CADability.GeoObject
         #endregion
         #region IOctTreeInsertable members
         /// <inheritdoc/>
-        public override BoundingCube GetExtent(double precision)
+        public override BoundingBox GetExtent(double precision)
         {
-            return GetBoundingCube();
+            return GetBoundingBox();
         }
         /// <inheritdoc/>
-        public override bool HitTest(ref BoundingCube cube, double precision)
+        public override bool HitTest(ref BoundingBox cube, double precision)
         {
             foreach (Shell sh in Shells)
             {
@@ -680,7 +680,7 @@ namespace CADability.GeoObject
             }
             if (octTreeAlsoCheckInside)
             {   // es könnte sein, dass die Box ganz innerhalb des Solids liegt
-                if (GetBoundingCube().Contains(cube))
+                if (GetBoundingBox().Contains(cube))
                 {
                     if (shells[0].Contains(cube.GetCenter())) return true;
                 }

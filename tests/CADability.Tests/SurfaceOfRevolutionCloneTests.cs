@@ -87,7 +87,7 @@ namespace CADability.Tests
 
         private static double Area3D(Face face)
         {
-            face.GetTriangulation(1e-4, out GeoPoint[] points, out GeoPoint2D[] _, out int[] triangles, out BoundingCube _);
+            face.GetTriangulation(1e-4, out GeoPoint[] points, out GeoPoint2D[] _, out int[] triangles, out BoundingBox _);
             double area = 0.0;
             for (int i = 0; i < triangles.Length; i += 3)
                 area += ((points[triangles[i + 1]] - points[triangles[i]]) ^ (points[triangles[i + 2]] - points[triangles[i]])).Length / 2.0;

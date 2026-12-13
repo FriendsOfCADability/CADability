@@ -46,9 +46,9 @@ namespace CADability.Tests
                 ICurve curve = bsp;
                 Assert.AreEqual(PlanarState.Planar, curve.GetPlanarState());
                 Assert.AreEqual(1.0, curve.GetPlane().Normal.z, 1e-12, "normal " + curve.GetPlane().Normal.ToString());
-                BoundingCube poles = BoundingCube.EmptyBoundingCube;
+                BoundingBox poles = BoundingBox.Empty;
                 foreach (GeoPoint p in bsp.Poles) poles.MinMax(p);
-                BoundingCube points = BoundingCube.EmptyBoundingCube;
+                BoundingBox points = BoundingBox.Empty;
                 for (int i = 0; i <= 400; i++) points.MinMax(curve.PointAt(i / 400.0));
                 // a curve lies within the convex hull of its poles; a collapsed curve spans only a fraction of it in one direction
                 Assert.IsTrue(points.Xmax - points.Xmin > 0.5 * (poles.Xmax - poles.Xmin), $"width {points.Xmax - points.Xmin} of poles' {poles.Xmax - poles.Xmin}");
@@ -103,7 +103,7 @@ namespace CADability.Tests
             int triangles = 0;
             Task triangulate = Task.Factory.StartNew(() =>
             {
-                face.GetTriangulation(0.01, out GeoPoint[] _, out GeoPoint2D[] _, out int[] index, out BoundingCube _);
+                face.GetTriangulation(0.01, out GeoPoint[] _, out GeoPoint2D[] _, out int[] index, out BoundingBox _);
                 triangles = index.Length / 3;
             }, TaskCreationOptions.LongRunning);
             Assert.IsTrue(triangulate.Wait(20000), "the triangulation did not return (infinite loop, issue #347)");

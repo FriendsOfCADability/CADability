@@ -89,7 +89,7 @@ namespace CADability.Tests
         }
         private static void Dump(IGeoObject go, System.Text.StringBuilder sb, int depth)
         {
-            BoundingCube e = go.GetExtent(0.0);
+            BoundingBox e = go.GetExtent(0.0);
             sb.Append("\n" + new string(' ', 2 * depth) + go.GetType().Name + " " + (go is Block named ? named.Name : "") + " " + e.Xmin + "," + e.Ymin + "," + e.Zmin + " - " + e.Xmax + "," + e.Ymax + "," + e.Zmax);
             if (go is Block block) for (int i = 0; i < block.NumChildren; i++) Dump(block.Child(i), sb, depth + 1);
         }
@@ -137,14 +137,14 @@ namespace CADability.Tests
             Solid expected = (Solid)parts[0].Clone();
             expected.Modify(ModOp.Fit(component.Location, new[] { component.DirectionX, component.DirectionY, component.Normal },
                 assembly.Location, new[] { assembly.DirectionX, assembly.DirectionY, assembly.Normal }));
-            BoundingCube expectedExtent = expected.GetExtent(0.0);
+            BoundingBox expectedExtent = expected.GetExtent(0.0);
 
             string file = WriteAssembly(reversed, component, assembly);
             try
             {
                 List<Solid> solids = ImportSolids(file);
                 if (solids.Count != 1) Assert.Fail("expected one solid, the model is:" + Dump(file));
-                BoundingCube extent = solids[0].GetExtent(0.0);
+                BoundingBox extent = solids[0].GetExtent(0.0);
                 string order = (reversed ? "rep_1 = assembly" : "rep_1 = component") + ", " + description + ": ";
                 const double tolerance = 1e-6;
                 Assert.AreEqual(expectedExtent.Xmin, extent.Xmin, tolerance, order + "Xmin");

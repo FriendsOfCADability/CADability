@@ -335,12 +335,12 @@ namespace CADability.GeoObject
         /// <returns>list of properties</returns>
         IPropertyEntry[] GetAttributeProperties(IFrame Frame);
         /// <summary>
-        /// Returns a bounding cube of the object. The object must fir into this cube.
+        /// Returns a bounding box of the object. The object must fir into this cube.
         /// There may be a smaller cube that contains the object if it is to expensive to
         /// calculate the exact cube.
         /// </summary>
-        /// <returns>the bounding cube</returns>
-        BoundingCube GetBoundingCube();
+        /// <returns>the bounding box</returns>
+        BoundingBox GetBoundingBox();
         /// <summary>
         /// When an IGeoObject changes the context that contains the lists of attributes
         /// it must replace its attributes by those given in the new context. If there are
@@ -1606,7 +1606,7 @@ namespace CADability.GeoObject
             return res.ToArray();
         }
         /// <inheritdoc/>
-        public abstract BoundingCube GetBoundingCube();
+        public abstract BoundingBox GetBoundingBox();
         /// <summary>
         /// Implements <see cref="IGeoObject.UpdateAttributes"/> for all CADability attributes.
         /// Non CADability attributes are not handled and must be handled if there are any.
@@ -2096,9 +2096,9 @@ namespace CADability.GeoObject
         }
         #region IOctTreeInsertable members
         /// <inheritdoc/>
-        public abstract BoundingCube GetExtent(double precision);
+        public abstract BoundingBox GetExtent(double precision);
         /// <inheritdoc/>
-        public abstract bool HitTest(ref BoundingCube cube, double precision);
+        public abstract bool HitTest(ref BoundingBox cube, double precision);
         /// <inheritdoc/>
         public abstract bool HitTest(Projection projection, BoundingRect rect, bool onlyInside);
         /// <inheritdoc/>
@@ -2207,7 +2207,7 @@ namespace CADability.GeoObject
 #if DEBUG
 #endif
 
-        BoundingCube IFeedBack.GetExtent()
+        BoundingBox IFeedBack.GetExtent()
         {
             return this.GetExtent(1.0);
         }

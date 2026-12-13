@@ -189,11 +189,11 @@ namespace CADability.Actions
             Shell[] result = hull.MakeHollow(copiedFaces, thickness);
             foreach (Shell cavity in allCavities)
             {
-                BoundingCube cavityExtent = cavity.GetExtent(0.0);
+                BoundingBox cavityExtent = cavity.GetExtent(0.0);
                 List<Shell> next = new List<Shell>();
                 foreach (Shell part in result)
                 {
-                    if (BoundingCube.Disjoint(part.GetExtent(0.0), cavityExtent))
+                    if (BoundingBox.Disjoint(part.GetExtent(0.0), cavityExtent))
                     {
                         next.Add(part);
                         continue;

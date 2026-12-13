@@ -34,7 +34,7 @@ namespace CADability.WasmSmoke
         }
 
         public int Polylines, PolylinePoints, Triangles, TextCalls, Bitmaps, NurbsCalls, Arcs, PointCalls;
-        public BoundingCube Extent = BoundingCube.EmptyBoundingCube;
+        public BoundingBox Extent = BoundingBox.Empty;
         private readonly Stack<ModOp> modOps = new Stack<ModOp>();
         private ModOp current = ModOp.Identity;
 
@@ -114,7 +114,7 @@ namespace CADability.WasmSmoke
         public void Point2D(int x, int y) { }
         public void DisplayIcon(GeoPoint p, Bitmap icon) { if (!IntoList(() => DisplayIcon(p, icon))) ++Bitmaps; }
         public void DisplayBitmap(GeoPoint p, Bitmap bitmap) { if (!IntoList(() => DisplayBitmap(p, bitmap))) ++Bitmaps; }
-        public void SetProjection(Projection projection, BoundingCube boundingCube) { }
+        public void SetProjection(Projection projection, BoundingBox boundingBox) { }
         public void Clear(Color background) { }
         public void Resize(int width, int height) { }
         public void OpenList(string name = null) => openLists.Push(new DisplayList { Name = name });

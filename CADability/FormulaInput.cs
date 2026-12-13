@@ -203,7 +203,7 @@ namespace CADability
                 foreach (ICurve2D c in items.Cast<ICurve2D>()) br.MinMax(c.GetExtent());
                 return br;
             }
-            BoundingCube ext = BoundingCube.EmptyBoundingCube;
+            BoundingBox ext = BoundingBox.Empty;
             foreach (object o in items)
             {   // solids, faces and other geometric objects too, e.g. to tell the parts of a split apart
                 if (o is IGeoObject go) ext.MinMax(go.GetExtent(0.0));
@@ -1181,7 +1181,7 @@ namespace CADability
                                 if (bs.Equals("bounds"))
                                 {
                                     BoundingRect br = BoundingRect.EmptyBoundingRect;
-                                    BoundingCube bc = BoundingCube.EmptyBoundingCube;
+                                    BoundingBox bc = BoundingBox.Empty;
                                     foreach (object obj in seqa)
                                     {
                                         if (obj is CompoundShape cs) br.MinMax(cs.GetExtent());

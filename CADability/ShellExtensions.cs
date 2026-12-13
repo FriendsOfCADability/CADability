@@ -1819,7 +1819,7 @@ namespace CADability.GeoObject
                 GeoPoint dbgp = sweptCircle.PointAt(new GeoPoint2D(0.3, 1.5));
                 GeoPoint2D dbg2d = sweptCircle.PositionOf(dbgp);
                 Face dbgfc = Face.MakeFace(sweptCircle, SimpleShape.MakeCircle(new GeoPoint2D(0.5, Math.PI), 0.5));
-                dbgfc.GetTriangulation(0.01, out GeoPoint[] trianglePoint, out GeoPoint2D[] triangleUVPoint, out int[] triangleIndex, out BoundingCube triangleExtent);
+                dbgfc.GetTriangulation(0.01, out GeoPoint[] trianglePoint, out GeoPoint2D[] triangleUVPoint, out int[] triangleIndex, out BoundingBox triangleExtent);
                 GeoObjectList dbgtr = new GeoObjectList();
                 for (int i = 0; i < triangleIndex.Length; i += 3)
                 {
@@ -2953,7 +2953,7 @@ namespace CADability.GeoObject
                 if (ips.Length == 0)
                 {
                     ICurve extended = curve.Clone();
-                    double length = face.GetBoundingCube().DiagonalLength + curve.Length;
+                    double length = face.GetBoundingBox().DiagonalLength + curve.Length;
                     if (extended.Extend(length, length)) surface.Intersect(extended, face.Domain, out ips, out _, out _);
                 }
             }
@@ -2973,11 +2973,11 @@ namespace CADability.GeoObject
             List<Shell> result = [shell];
             foreach (Shell inner in innerShells)
             {
-                BoundingCube innerExtent = inner.GetExtent(0.0);
+                BoundingBox innerExtent = inner.GetExtent(0.0);
                 List<Shell> next = [];
                 foreach (Shell part in result)
                 {   // a cavity in one part of the result does not touch the other parts
-                    if (BoundingCube.Disjoint(part.GetExtent(0.0), innerExtent))
+                    if (BoundingBox.Disjoint(part.GetExtent(0.0), innerExtent))
                     {
                         next.Add(part);
                         continue;
@@ -3003,7 +3003,7 @@ namespace CADability.GeoObject
             Face[] innerPart = innerOffset == 0.0 ? (shell.Clone() as Shell).Faces : GetOffsetParts(shell, -innerOffset, out innerIsConnected);
             foreach (Face face in outerPart) face.ReverseOrientation(); // orientation is for BooleanOperation, will be reversed at the end
             // close the open edges of the outer and inner parts with side faces
-            BoundingCube outerBB = BoundingCube.EmptyBoundingCube;
+            BoundingBox outerBB = BoundingBox.Empty;
             foreach (Face face in outerPart) outerBB.MinMax(face.GetExtent(0.0));
             //OctTree<Edge> outeropenEdges = new OctTree<Edge>(outerBB, outerBB.Size * 1e-6);
             //outeropenEdges.AddMany(outerPart.SelectMany(f => f.Edges).Where(e => e.SecondaryFace == null).ToHashSet());

@@ -171,7 +171,7 @@ namespace CADability.GeoObject
         private Block idea;
         private ModOp insertion;
         private WeakReference flattened, flattenedP;
-        private BoundingCube? extent;
+        private BoundingBox? extent;
         #region polymorph construction
         /// <summary>
         /// Signature of the factory method that <see cref="Construct"/> calls when one is registered in <see cref="Constructor"/>.
@@ -246,11 +246,11 @@ namespace CADability.GeoObject
             return result;
         }
         /// <inheritdoc/>
-        public override BoundingCube GetBoundingCube()
+        public override BoundingBox GetBoundingBox()
         {
             if (!extent.HasValue)
             {
-                extent = Flattened.GetBoundingCube();
+                extent = Flattened.GetBoundingBox();
             }
             return extent.Value;
         }
@@ -361,12 +361,12 @@ namespace CADability.GeoObject
         }
         #region IOctTreeInsertable members
         /// <inheritdoc/>
-        public override BoundingCube GetExtent(double precision)
+        public override BoundingBox GetExtent(double precision)
         {
-            return GetBoundingCube();
+            return GetBoundingBox();
         }
         /// <inheritdoc/>
-        public override bool HitTest(ref BoundingCube cube, double precision)
+        public override bool HitTest(ref BoundingBox cube, double precision)
         {
             return Flattened.HitTest(ref cube, precision);
         }

@@ -173,10 +173,10 @@ namespace CADability.Tests
         }
 
         [TestMethod]
-        public void GetBoundingCube_ContainsTheCurve()
+        public void GetBoundingBox_ContainsTheCurve()
         {
             HelicalCurve h = MakeTestHelix();
-            BoundingCube bb = h.GetBoundingCube();
+            BoundingBox bb = h.GetBoundingBox();
             for (int i = 0; i <= 100; ++i)
             {
                 Assert.IsTrue(bb.Contains(h.PointAt(i / 100.0), 1e-6), "point at " + i);

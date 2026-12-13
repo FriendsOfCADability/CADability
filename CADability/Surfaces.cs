@@ -1511,7 +1511,7 @@ namespace CADability.GeoObject
         {
             Face fc1 = Face.MakeFace(surface1, new SimpleShape(ext1.ToBorder()));
             Face fc2 = Face.MakeFace(surface2, new SimpleShape(ext2.ToBorder()));
-            BoundingCube ext = fc1.GetExtent(0.0) + fc1.GetExtent(0.0);
+            BoundingBox ext = fc1.GetExtent(0.0) + fc1.GetExtent(0.0);
             bool found = false;
             GeoPoint seed = GeoPoint.Invalid;
             bool SplitTestFunction(OctTree<Face>.Node<Face> node, Face objectToAdd)

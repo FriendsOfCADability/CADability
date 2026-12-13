@@ -679,17 +679,20 @@ marked "proposed" are candidates found on the way and still need a decision.
   Migration for applications: reference the package, call `Register()` once,
   replace `Project.ReadFromStream` by `BinaryProjectFormat.Read` and
   `Project.BindToTypeEvent` by `BinaryProjectFormat.BindToType`.
-- [ ] Rename `BoundingCube` to `BoundingBox` (decided 2026-12-13: an axis
+- [x] Renamed `BoundingCube` to `BoundingBox` (decided 2026-12-13: an axis
   parallel box, not a cube), together with `EmptyBoundingCube` ->
   `BoundingBox.Empty`, `InfiniteBoundingCube` -> `BoundingBox.Infinite`,
-  `UnitBoundingCube` -> `BoundingBox.UnitCube` (a mutable public static
-  field today, to become read-only), `GetBoundingCube()` ->
-  `GetBoundingBox()`, `HitBoundingCube`, `AllBoundingCubes`. Keep an
-  `[Obsolete(..., error: true)] struct BoundingCube` with the hint, as ShapeIt
-  did. JSON files name the type (`"$Type":"CADability.BoundingCube"`): the
-  reader maps the old name (`RenamedTypes`), and the writer should keep writing
-  the old name for a while so that 1.x can read files of 2.0. ShapeIt renamed
-  only the type, `Empty...` and `Infinite...`.
+  `UnitBoundingCube` -> `BoundingBox.UnitCube` (read-only now, it was a
+  mutable public static field), `GetBoundingCube()` -> `GetBoundingBox()`,
+  `HitBoundingCube` -> `HitBoundingBox`, `AllBoundingCubes` ->
+  `AllBoundingBoxes`, and the parameters named `boundingCube`. An
+  `[Obsolete(..., error: true)] struct BoundingCube` stays so that code of 1.x
+  gets a compiler error that names the replacements. Files: `RenamedTypes`
+  maps the old name when reading, now also as element type and as argument
+  of a generic type (JSON and the binary reader of `CADability.LegacyBinary`),
+  and `RenamedTypes.NameToWrite` makes the JSON writer keep writing
+  `CADability.BoundingCube`, so that 1.x reads files of 2.0. Drop that entry
+  of `writtenAs` once 1.x no longer matters. Tests: `BoundingBoxRenameTests`.
 
 - [x] Cleanup without a break (2026-12-13): removed the eight source files
   that were excluded from the build (`SelectActionContextMenu.cs`, the three

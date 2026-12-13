@@ -338,18 +338,18 @@ namespace CADability.GeoObject
         /// <summary>
         /// Checks whether this surface restricted by the provided parameters interferes with the provided cube.
         /// </summary>
-        /// <param name="cube">Bounding cube for the test</param>
+        /// <param name="cube">Bounding box for the test</param>
         /// <param name="umin">Minimum for the u parameter</param>
         /// <param name="umax">Maximum for the u parameter</param>
         /// <param name="vmin">Minimum for the v parameter</param>
         /// <param name="vmax">Maximum for the v parameter</param>
         /// <returns>true if the cube and the surface interfere</returns>
-        bool HitTest(BoundingCube cube, double umin, double umax, double vmin, double vmax);
+        bool HitTest(BoundingBox cube, double umin, double umax, double vmin, double vmax);
         /// <summary>
         /// Returns true, if this surface interferes with the provided cube. If this is the case
         /// uv will contain a point (in the parameter system of the surface) which is inside the cube
         /// </summary>
-        bool HitTest(BoundingCube cube, out GeoPoint2D uv);
+        bool HitTest(BoundingBox cube, out GeoPoint2D uv);
         /// <summary>
         /// Returns true, if this surface divides the space into two parts. If the surfaces is Oriented 
         /// <see cref="Orientation"/> returns a valid result
@@ -376,7 +376,7 @@ namespace CADability.GeoObject
         /// <param name="rough">true: a quickly computed extent which encloses the patch but may be larger than necessary
         /// (e.g. the hull of the poles of a NURBS surface), false: the extent should be as tight as possible</param>
         /// <returns></returns>
-        BoundingCube GetPatchExtent(BoundingRect uvPatch, bool rough = false);
+        BoundingBox GetPatchExtent(BoundingRect uvPatch, bool rough = false);
         /// <summary>
         /// Returns a curve where the u parameter of this surface is fixed and the v parameter starts a vmin and ends at vmax
         /// </summary>
@@ -3374,7 +3374,7 @@ namespace CADability.GeoObject
             }
             if (precision <= 0.0)
             {
-                BoundingCube ext = BoundingCube.EmptyBoundingCube;
+                BoundingBox ext = BoundingBox.Empty;
                 foreach (double u in us) foreach (double v in vs) ext.MinMax(Sample(u, v));
                 precision = ext.Size * 1e-6;
                 if (precision <= 0.0) precision = Precision.eps; // all points coincide
@@ -4091,12 +4091,12 @@ namespace CADability.GeoObject
             }
         }
         /// <inheritdoc/>
-        public virtual bool HitTest(BoundingCube cube, double umin, double umax, double vmin, double vmax)
+        public virtual bool HitTest(BoundingBox cube, double umin, double umax, double vmin, double vmax)
         {
             throw new NotImplementedException("HitTest must be implemented");
         }
         /// <inheritdoc/>
-        public virtual bool HitTest(BoundingCube cube, out GeoPoint2D uv)
+        public virtual bool HitTest(BoundingBox cube, out GeoPoint2D uv)
         {
             Polynom implicitSurface = GetImplicitPolynomial();
             uv = GeoPoint2D.Origin;
@@ -4196,7 +4196,7 @@ namespace CADability.GeoObject
             }
             return this.ParallelepipedHull.HitTest(cube, out uv);
         }
-        private bool DebugNewHitTest(BoundingCube cube, out GeoPoint2D uv)
+        private bool DebugNewHitTest(BoundingBox cube, out GeoPoint2D uv)
         {
             Polynom implicitSurface = GetImplicitPolynomial();
             uv = GeoPoint2D.Origin;
@@ -4400,9 +4400,9 @@ namespace CADability.GeoObject
         /// <param name="uvPatch"></param>
         /// <param name="rough">true: a quickly computed extent which may be larger than necessary is sufficient (ignored here)</param>
         /// <returns></returns>
-        public virtual BoundingCube GetPatchExtent(BoundingRect uvPatch, bool rough)
+        public virtual BoundingBox GetPatchExtent(BoundingRect uvPatch, bool rough)
         {   // kann natürlich in den einzelnen flächen besser gelöst werden
-            BoundingCube res = BoundingCube.EmptyBoundingCube;
+            BoundingBox res = BoundingBox.Empty;
             GeoPoint2D[] extr = GetExtrema();
             for (int i = 0; i < extr.Length; ++i)
             {
@@ -5966,12 +5966,12 @@ namespace CADability.GeoObject
 
         #region IOctTreeInsertable Members
 
-        BoundingCube IOctTreeInsertable.GetExtent(double precision)
+        BoundingBox IOctTreeInsertable.GetExtent(double precision)
         {   // IOctTreeInsertable wird nur verwendet um octtree.GetObjectsCloseTo aufzurufen, das sollte keinen extent verlangen
             throw new Exception("The method or operation is not implemented.");
         }
 
-        bool IOctTreeInsertable.HitTest(ref BoundingCube cube, double precision)
+        bool IOctTreeInsertable.HitTest(ref BoundingBox cube, double precision)
         {
             GeoPoint2D uv;
             return HitTest(cube, out uv);
@@ -6045,7 +6045,7 @@ namespace CADability.GeoObject
             else return null;
             if (pes.Count == 0) return new IDualSurfaceCurve[0]; // no intersection, because there are no common parepis
             // find a rough estimate of the size of the intersection curves
-            BoundingCube ext = BoundingCube.EmptyBoundingCube;
+            BoundingBox ext = BoundingBox.Empty;
             foreach (var parepi in pes)
             {
                 ext.MinMax(parepi.pll);

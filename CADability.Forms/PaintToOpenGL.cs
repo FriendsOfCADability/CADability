@@ -789,9 +789,9 @@ namespace CADability.Forms
         {
             backgroundColor = color;
         }
-        void IPaintTo3D.SetProjection(Projection projection, BoundingCube boundingCube)
+        void IPaintTo3D.SetProjection(Projection projection, BoundingBox boundingBox)
         {
-            // System.Diagnostics.Trace.WriteLine("SetProjection: " + boundingCube.ToString());
+            // System.Diagnostics.Trace.WriteLine("SetProjection: " + boundingBox.ToString());
             if (Wgl.wglGetCurrentContext() != renderContext) (this as IPaintTo3D).MakeCurrent();
             Gl.glViewport(0, 0, clientwidth, clientheight);
             Gl.glMatrixMode(Gl.GL_MODELVIEW);
@@ -799,7 +799,7 @@ namespace CADability.Forms
             Gl.glMatrixMode(Gl.GL_PROJECTION);
             Gl.glLoadIdentity();
             double[,] mm;
-            mm = projection.GetOpenGLProjection(0, clientwidth, 0, clientheight, boundingCube);
+            mm = projection.GetOpenGLProjection(0, clientwidth, 0, clientheight, boundingBox);
             double[] pmat = new double[16];
             // ACHTUNG: Matrix ist vertauscht!!!
             pmat[0] = mm[0, 0];
@@ -863,7 +863,7 @@ namespace CADability.Forms
             Gl.glLineWidth(1.0f);
             CheckError();
 
-            // OpenGlCustomize.InvokeSetProjection(this.renderContext, this, projection, boundingCube);
+            // OpenGlCustomize.InvokeSetProjection(this.renderContext, this, projection, boundingBox);
             // DEBUG: (dieser test diente zum Feststellen, wieviele Listen der OpenGL Treiber zulässt
             // zuerst waren das auf meinem rechner nur ca 9000 (opengl32.dll Version 5.x), nach Installation von
             // ATI Catalyst Controlcenter machen auch 1000000 kein Problem mehr
@@ -2131,12 +2131,12 @@ namespace CADability.Forms
             }
         }
         #endregion
-        public static Bitmap PaintToBitmap(GeoObjectList list, GeoVector viewDirection, int width, int height, BoundingCube? extent = null)
+        public static Bitmap PaintToBitmap(GeoObjectList list, GeoVector viewDirection, int width, int height, BoundingBox? extent = null)
         {
             Bitmap bmp = new Bitmap(width, height);
             System.Drawing.Graphics gr = System.Drawing.Graphics.FromImage(bmp);
             IntPtr dc = gr.GetHdc();
-            BoundingCube bc;
+            BoundingBox bc;
             if (extent.HasValue) bc = extent.Value;
             else bc = list.GetExtent();
             PaintToOpenGL paintTo3D = new PaintToOpenGL(bc.Size / Math.Max(width, height));

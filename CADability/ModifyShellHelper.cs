@@ -132,16 +132,16 @@ namespace CADability.Actions
         {
             List<Face> res = new List<Face>();
             Face[] originalFaces = original.Faces;
-            BoundingCube[] originalExtents = originalFaces.Select(f => f.GetExtent(0.0)).ToArray();
+            BoundingBox[] originalExtents = originalFaces.Select(f => f.GetExtent(0.0)).ToArray();
             foreach (Shell result in results)
             {
                 foreach (Face face in result.Faces)
                 {
-                    BoundingCube ext = face.GetExtent(0.0);
+                    BoundingBox ext = face.GetExtent(0.0);
                     bool found = false;
                     for (int i = 0; i < originalFaces.Length && !found; i++)
                     {
-                        if (BoundingCube.Disjoint(ext, originalExtents[i])) continue;
+                        if (BoundingBox.Disjoint(ext, originalExtents[i])) continue;
                         try
                         {
                             found = face.Surface.SameGeometry(face.Domain, originalFaces[i].Surface, originalFaces[i].Domain, Precision.eps, out ModOp2D _);

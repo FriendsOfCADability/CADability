@@ -460,8 +460,8 @@ Dimensions
             for (int i = 0; i < drawn.Count; i++)
             {
                 Assert.AreEqual(drawn[i].GetType(), block.Child(i).GetType(), "part " + i);
-                BoundingCube expected = drawn[i].GetBoundingCube();
-                BoundingCube actual = block.Child(i).GetBoundingCube();
+                BoundingBox expected = drawn[i].GetBoundingBox();
+                BoundingBox actual = block.Child(i).GetBoundingBox();
                 Assert.AreEqual(0.0, new GeoPoint(expected.Xmin, expected.Ymin, expected.Zmin)
                     | new GeoPoint(actual.Xmin, actual.Ymin, actual.Zmin), 1e-6, "part " + i + ": the same place");
                 Assert.AreEqual(0.0, new GeoPoint(expected.Xmax, expected.Ymax, expected.Zmax)
@@ -965,7 +965,7 @@ AcDbRotatedDimension
                 "rotation 0 means the dimension runs along the x axis");
             Assert.AreEqual("Dimensions", dim.Layer?.Name);
             Assert.AreEqual("DimensionLinear", dim.UserData["CADability.DxfDimension"]);
-            dim.GetBoundingCube(); // establishes the plane GetDimText measures in
+            dim.GetBoundingBox(); // establishes the plane GetDimText measures in
             Assert.AreEqual("100", dim.GetDimText(0), "the text is measured, not copied");
         }
 
@@ -1204,7 +1204,7 @@ AcDb3PointAngularDimension
             Assert.AreEqual(Dimension.EDimType.DimAngle, dim.DimType);
             Assert.AreEqual(3, dim.PointCount, "center and one point on each leg");
             Assert.AreEqual(0.0, dim.GetPoint(0) | new GeoPoint(0, 0, 0), 1e-8, "group 15 is the vertex");
-            dim.GetBoundingCube(); // establishes the plane GetDimText measures in
+            dim.GetBoundingBox(); // establishes the plane GetDimText measures in
             // Counterclockwise from the y leg to the x leg is 270°, and the arc point at -45°
             // lies on that side; the other way round it would read 90°.
             StringAssert.StartsWith(dim.GetDimText(0), "270", "the sector the dimension arc runs through");
@@ -1244,7 +1244,7 @@ AcDb3PointAngularDimension
             Assert.AreNotEqual(Lf(LinearDimension), withText, "the text override should be inserted");
             Dimension dim = SingleDimensionObject(ImportAsDimensions(StyledPrologue + withText + Epilogue));
 
-            dim.GetBoundingCube();
+            dim.GetBoundingBox();
             Assert.AreEqual("ca. ", dim.GetPrefix(0));
             Assert.AreEqual("100", dim.GetDimText(0), "the value keeps being measured");
             Assert.AreEqual(" mm", dim.GetPostfix(0));
@@ -1282,8 +1282,8 @@ AcDb3PointAngularDimension
             Assert.AreEqual(0.0, new SweepAngle(before.DimLineDirection, after.DimLineDirection).Radian, 1e-6,
                 "and its direction");
             Assert.AreEqual(before.DimensionStyle.TextSize, after.DimensionStyle.TextSize, 1e-8);
-            before.GetBoundingCube();
-            after.GetBoundingCube();
+            before.GetBoundingBox();
+            after.GetBoundingBox();
             Assert.AreEqual(before.GetDimText(0), after.GetDimText(0), "the measured text");
         }
 
@@ -1369,7 +1369,7 @@ AcDbArcDimension
             Assert.AreEqual(20.0, (dim.GetPoint(1) - dim.GetPoint(0)).Length, 1e-8,
                 "the legs keep the radius of the arc, the length is read off it");
 
-            dim.GetBoundingCube(); // establishes the plane GetDimText measures in
+            dim.GetBoundingBox(); // establishes the plane GetDimText measures in
             double arcLength = 20.0 * Math.PI / 2.0;
             Assert.AreEqual(arcLength, double.Parse(dim.GetDimText(0), CultureInfo.InvariantCulture), 1e-3);
             Assert.AreEqual("\u2312", dim.GetPrefix(0), "AutoCAD marks an arc length with its own symbol");
@@ -1446,7 +1446,7 @@ AcDbArcDimension
         {
             Model imported = ImportAsDimensions(StyledPrologue + ArcDimension + Epilogue);
             Dimension before = SingleDimensionObject(imported);
-            before.GetBoundingCube();
+            before.GetBoundingBox();
             string expected = before.GetDimText(0);
             Project project = Project.CreateSimpleProject();
             foreach (IGeoObject go in imported.AllObjects) project.GetActiveModel().Add(go.Clone());
@@ -1620,8 +1620,8 @@ AcDbArcDimension
             text.LineDirection = GeoVector.XAxis;
             text.GlyphDirection = GeoVector.YAxis;
             text.TextSize = textSize;
-            BoundingCube ext = BoundingCube.EmptyBoundingCube;
-            foreach (IGeoObject go in text.GetOutline()) ext.MinMax(go.GetBoundingCube());
+            BoundingBox ext = BoundingBox.Empty;
+            foreach (IGeoObject go in text.GetOutline()) ext.MinMax(go.GetBoundingBox());
             return ext.Ymax - ext.Ymin;
         }
 

@@ -414,17 +414,17 @@ namespace CADability.GeoObject
             }
         }
         /// <inheritdoc/>
-        public override BoundingCube GetBoundingCube()
+        public override BoundingBox GetBoundingBox()
         {
             ConditionalRecalc();
-            return base.GetBoundingCube();
+            return base.GetBoundingBox();
         }
         #endregion
         #region IOctTreeInsertable members
         /// <inheritdoc/>
-        public override BoundingCube GetExtent(double precision)
+        public override BoundingBox GetExtent(double precision)
         {
-            BoundingCube res = BoundingCube.EmptyBoundingCube;
+            BoundingBox res = BoundingBox.Empty;
             if (compoundShape != null)
             {
                 for (int i = 0; i < compoundShape.SimpleShapes.Length; ++i)
@@ -437,7 +437,7 @@ namespace CADability.GeoObject
             return res;
         }
         /// <inheritdoc/>
-        public override bool HitTest(ref BoundingCube cube, double precision)
+        public override bool HitTest(ref BoundingBox cube, double precision)
         {
             if (base.Count == 0) Recalc();
             if (base.Count > 0)

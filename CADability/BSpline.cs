@@ -75,7 +75,7 @@ namespace CADability.GeoObject
         private GeoPoint[] interpol; // Interpolation mit einer gewissen Genauigkeit
         private GeoVector[] interdir; // Interpolation mit einer gewissen Genauigkeit
         private double[] interparam; // die Parameter zur Interpolation
-        private BoundingCube extent;
+        private BoundingBox extent;
         private double length = double.MinValue; // cached arc length, see ICurve.Length
         private TetraederHull tetraederHull;
         private BSpline2D inOwnPlane; // see ICurve.PositionOf(GeoPoint)
@@ -166,7 +166,7 @@ namespace CADability.GeoObject
         /// </summary>
         private bool PolesLieIn(Plane pln)
         {
-            BoundingCube ext = BoundingCube.EmptyBoundingCube;
+            BoundingBox ext = BoundingBox.Empty;
             for (int i = 0; i < poles.Length; ++i) ext.MinMax(poles[i]);
             double tolerance = ext.Size * 1e-10;
             for (int i = 0; i < poles.Length; ++i)
@@ -412,7 +412,7 @@ namespace CADability.GeoObject
         private void MakeInterpol()
         {   // die Interpolation geht mindestens durch die Knotenpunkte
             // die Abweichung von der Kurve wird erstmal auf ein Verhältnis zur Gesamtgröße festgelegt
-            BoundingCube ext = new BoundingCube(poles);
+            BoundingBox ext = new BoundingBox(poles);
             double maxError = Math.Max(ext.Size / 100.0, Precision.eps * 100); // testweise 1/100 der gesamten Ausdehnung
             // Ein Problem bleibt bestehen. Der Fehlertest in der Mitte des Segments ist unsicher, denn bei einer
             // Art Wendepunkt kann das Segment die Sehne schneiden und so fälschlicherweise einen zu kleinen
@@ -576,7 +576,7 @@ namespace CADability.GeoObject
             : base()
         {
             if (Constructed != null) Constructed(this);
-            extent = BoundingCube.EmptyBoundingCube;
+            extent = BoundingBox.Empty;
         }
         /// <summary>
         /// Approximates the provided <paramref name="curve"/> by a cubic BSpline which interpolates the curve at
@@ -622,7 +622,7 @@ namespace CADability.GeoObject
             for (int i = 0; i <= initialIntervals; i++) nodes.Add((double)i / initialIntervals);
             if (precision <= 0.0)
             {
-                BoundingCube ext = BoundingCube.EmptyBoundingCube;
+                BoundingBox ext = BoundingBox.Empty;
                 foreach (double s in nodes) ext.MinMax(Sample(s));
                 precision = ext.Size * 1e-6;
                 if (precision <= 0.0) precision = Precision.eps; // all points coincide
@@ -776,7 +776,7 @@ namespace CADability.GeoObject
                 interdir = null;
                 interparam = null;
                 approximation = null;
-                extent = BoundingCube.EmptyBoundingCube;
+                extent = BoundingBox.Empty;
                 length = double.MinValue;
                 tetraederHull = null;
                 inOwnPlane = null;
@@ -2138,15 +2138,15 @@ namespace CADability.GeoObject
             }
         }
         /// <inheritdoc/>
-        public override BoundingCube GetBoundingCube()
+        public override BoundingBox GetBoundingBox()
         {
             if (extent.IsEmpty && poles != null)
             {
-                extent = BoundingCube.EmptyBoundingCube;
+                extent = BoundingBox.Empty;
                 double[] extx = (this as ICurve).GetExtrema(GeoVector.XAxis);
                 double[] exty = (this as ICurve).GetExtrema(GeoVector.YAxis);
                 double[] extz = (this as ICurve).GetExtrema(GeoVector.ZAxis);
-                BoundingCube res = BoundingCube.EmptyBoundingCube;
+                BoundingBox res = BoundingBox.Empty;
                 for (int i = 0; i < extx.Length; ++i)
                 {
                     extent.MinMax((this as ICurve).PointAt(extx[i]));
@@ -2227,12 +2227,12 @@ namespace CADability.GeoObject
         #endregion
         #region IOctTreeInsertable members
         /// <inheritdoc/>
-        public override BoundingCube GetExtent(double precision)
+        public override BoundingBox GetExtent(double precision)
         {
-            return GetBoundingCube();
+            return GetBoundingBox();
         }
         /// <inheritdoc/>
-        public override bool HitTest(ref BoundingCube cube, double precision)
+        public override bool HitTest(ref BoundingBox cube, double precision)
         {
             return this.TetraederHull.HitTest(cube);
         }
@@ -2350,7 +2350,7 @@ namespace CADability.GeoObject
                         break;
                 }
             }
-            extent = BoundingCube.EmptyBoundingCube;
+            extent = BoundingBox.Empty;
             if (Constructed != null) Constructed(this);
         }
         /// <summary>
@@ -2903,7 +2903,7 @@ namespace CADability.GeoObject
                 {
                     if (e is ThreadAbortException) throw (e);
                 }
-                ICurve aprox = (this as ICurve).Approximate(true, Math.Max(GetBoundingCube().Size / 1000, Precision.eps));
+                ICurve aprox = (this as ICurve).Approximate(true, Math.Max(GetBoundingBox().Size / 1000, Precision.eps));
                 length = aprox.Length; // last resort: the polygon through an approximation
                 return length;
             }
@@ -3952,7 +3952,7 @@ namespace CADability.GeoObject
         }
         double ICurve.PositionAtLength(double position)
         {   // sehr ineffizient:
-            ICurve aprox = (this as ICurve).Approximate(true, GetBoundingCube().Size / 1000);
+            ICurve aprox = (this as ICurve).Approximate(true, GetBoundingBox().Size / 1000);
             GeoPoint p = aprox.PointAt(aprox.PositionAtLength(aprox.Length / (this as ICurve).Length * position));
             return (this as ICurve).PositionOf(p);
         }
@@ -3968,11 +3968,11 @@ namespace CADability.GeoObject
         {
             return false;
         }
-        BoundingCube ICurve.GetExtent()
+        BoundingBox ICurve.GetExtent()
         {
             return GetExtent(0.0);
         }
-        bool ICurve.HitTest(BoundingCube cube)
+        bool ICurve.HitTest(BoundingBox cube)
         {
             return this.TetraederHull.HitTest(cube);
         }
@@ -4481,9 +4481,9 @@ namespace CADability.GeoObject
             }
             return 0;
         }
-        internal BoundingCube GetIntervalExtent(double pmin, double pmax)
+        internal BoundingBox GetIntervalExtent(double pmin, double pmax)
         {   // liefert die Ausdehnung eines Abschnitts der Kurve in 3D
-            BoundingCube res = BoundingCube.EmptyBoundingCube;
+            BoundingBox res = BoundingBox.Empty;
             res.MinMax(PointAtParam(pmin));
             res.MinMax(PointAtParam(pmax));
             if (!nurbsHelper) MakeNurbsHelper();
@@ -4512,7 +4512,7 @@ namespace CADability.GeoObject
         /// TetraederHull based ICurve.GetExtrema this is exact and complete (extrema without a sign change of
         /// the derivative at the tetraeder base points cannot be missed) and needs no iteration.
         /// </summary>
-        private void AddSpanExtremaExact(double pmin, double pmax, ref BoundingCube res)
+        private void AddSpanExtremaExact(double pmin, double pmax, ref BoundingBox res)
         {
             for (int i = 0; i < knots.Length - 1; ++i)
             {

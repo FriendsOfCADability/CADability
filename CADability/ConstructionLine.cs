@@ -9,7 +9,7 @@ namespace CADability.GeoObject
     /// (like the DXF RAY entity).
     /// CADability curves are always finite, so this object is displayed — and pickable, snappable
     /// and trimmable — as a very long finite segment. What distinguishes it from a plain
-    /// <see cref="Line"/> is its extent behavior: <see cref="GetBoundingCube"/> and the projected
+    /// <see cref="Line"/> is its extent behavior: <see cref="GetBoundingBox"/> and the projected
     /// extent only report the <see cref="BasePoint"/>, so zoom-to-extents and the model extent
     /// ignore the (huge) displayed length, exactly as AutoCAD ignores XLINE/RAY entities when
     /// zooming to the drawing extents. <see cref="GetExtent(double)"/> keeps reporting the real
@@ -130,25 +130,25 @@ namespace CADability.GeoObject
             if (ToCopyFrom is ConstructionLine cl) isRay = cl.isRay;
         }
         /// <summary>
-        /// Overrides <see cref="Line.GetBoundingCube"/>: only the <see cref="BasePoint"/> is
+        /// Overrides <see cref="Line.GetBoundingBox"/>: only the <see cref="BasePoint"/> is
         /// reported so the displayed (huge) segment does not contribute to the model extent
         /// and zoom-to-extents ignores the construction line.
         /// </summary>
-        /// <returns>the bounding cube of the base point</returns>
-        public override BoundingCube GetBoundingCube()
+        /// <returns>the bounding box of the base point</returns>
+        public override BoundingBox GetBoundingBox()
         {
-            return new BoundingCube(BasePoint);
+            return new BoundingBox(BasePoint);
         }
         /// <summary>
-        /// Overrides <see cref="Line.GetExtent(double)"/>: in contrast to <see cref="GetBoundingCube"/>
+        /// Overrides <see cref="Line.GetExtent(double)"/>: in contrast to <see cref="GetBoundingBox"/>
         /// this returns the real extent of the displayed segment, so spatial data structures
         /// (octree) used for picking and snapping cover the whole displayed line.
         /// </summary>
         /// <param name="precision"></param>
         /// <returns>the extent of the displayed segment</returns>
-        public override BoundingCube GetExtent(double precision)
+        public override BoundingBox GetExtent(double precision)
         {
-            BoundingCube res = BoundingCube.EmptyBoundingCube;
+            BoundingBox res = BoundingBox.Empty;
             res.MinMax(StartPoint);
             res.MinMax(EndPoint);
             return res;

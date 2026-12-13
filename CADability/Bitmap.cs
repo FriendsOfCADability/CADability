@@ -383,9 +383,9 @@ namespace CADability.GeoObject
             return res;
         }
         /// <inheritdoc/>
-        public override BoundingCube GetBoundingCube()
+        public override BoundingBox GetBoundingBox()
         {
-            return new BoundingCube(location, location + directionWidth, location + directionHeight, location + directionWidth + directionHeight);
+            return new BoundingBox(location, location + directionWidth, location + directionHeight, location + directionWidth + directionHeight);
         }
         /// <inheritdoc/>
         public override void PaintTo3D(IPaintTo3D paintTo3D)
@@ -424,12 +424,12 @@ namespace CADability.GeoObject
             return null;
         }
         /// <inheritdoc/>
-        public override BoundingCube GetExtent(double precision)
+        public override BoundingBox GetExtent(double precision)
         {
-            return new BoundingCube(location, location + directionWidth, location + directionWidth + directionHeight, location + directionHeight);
+            return new BoundingBox(location, location + directionWidth, location + directionWidth + directionHeight, location + directionHeight);
         }
         /// <inheritdoc/>
-        public override bool HitTest(ref BoundingCube cube, double precision)
+        public override bool HitTest(ref BoundingBox cube, double precision)
         {
             return cube.Interferes(new GeoPoint[] { location, location + directionWidth, location + directionWidth + directionHeight, location + directionHeight }, new int[] { 0, 1, 2, 0, 2, 3 });
         }
@@ -450,7 +450,7 @@ namespace CADability.GeoObject
         /// <inheritdoc/>
         public override bool HitTest(Projection.PickArea area, bool onlyInside)
         {
-            return BoundingCube.UnitBoundingCube.Interferes(new GeoPoint[] { area.ToUnitBox * location,
+            return BoundingBox.UnitCube.Interferes(new GeoPoint[] { area.ToUnitBox * location,
                 area.ToUnitBox * (location + directionWidth),
                 area.ToUnitBox * (location + directionWidth + directionHeight),
                 area.ToUnitBox * (location + directionHeight) },

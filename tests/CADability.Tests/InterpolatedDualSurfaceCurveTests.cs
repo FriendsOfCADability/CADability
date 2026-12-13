@@ -165,13 +165,13 @@ namespace CADability.Tests
         public void the_extent_contains_the_whole_curve()
         {
             InterpolatedDualSurfaceCurve curve = Ellipse();
-            BoundingCube extent = curve.GetExtent(0.0);
-            BoundingCube cube = curve.GetBoundingCube();
+            BoundingBox extent = curve.GetExtent(0.0);
+            BoundingBox cube = curve.GetBoundingBox();
             for (int i = 0; i <= 1000; i++)
             {
                 GeoPoint p = curve.PointAt(i / 1000.0);
                 Assert.IsTrue(extent.Contains(p, 1e-9), "GetExtent contains the point at " + (i / 1000.0) + ": " + p.ToString());
-                Assert.IsTrue(cube.Contains(p, 1e-9), "GetBoundingCube contains the point at " + (i / 1000.0) + ": " + p.ToString());
+                Assert.IsTrue(cube.Contains(p, 1e-9), "GetBoundingBox contains the point at " + (i / 1000.0) + ": " + p.ToString());
             }
         }
 

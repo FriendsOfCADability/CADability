@@ -22,13 +22,13 @@ namespace CADability.Tests
             dim.DimLineDirection = GeoVector.XAxis;
             dim.AddPoint(new GeoPoint(0, 0, 0));
             dim.AddPoint(new GeoPoint(100, 0, 0));
-            dim.GetBoundingCube(); // draws the dimension, which establishes the plane it measures in
+            dim.GetBoundingBox(); // draws the dimension, which establishes the plane it measures in
             Assert.AreEqual("100", dim.GetDimText(0));
 
             dim.Modify(ModOp.Rotate(GeoPoint.Origin, GeoVector.ZAxis, new SweepAngle(Math.PI / 2)));
             Assert.AreEqual(0.0, (dim.DimLineDirection.Normalized - GeoVector.YAxis).Length, 1e-12,
                 "the dimension line turns with the dimension");
-            dim.GetBoundingCube();
+            dim.GetBoundingBox();
             Assert.AreEqual("100", dim.GetDimText(0), "the rotated dimension measures the same distance");
 
             ModOp tilt = ModOp.Rotate(new GeoPoint(5, 5, 5), new GeoVector(1, 1, 0.3), new SweepAngle(0.65));
@@ -36,7 +36,7 @@ namespace CADability.Tests
             dim.Modify(tilt);
             Assert.AreEqual(0.0, (dim.DimLineDirection - expected).Length, 1e-12);
             Assert.AreEqual(0.0, dim.DimLineDirection * dim.Normal, 1e-12, "it stays in the plane of the dimension");
-            dim.GetBoundingCube();
+            dim.GetBoundingBox();
             Assert.AreEqual("100", dim.GetDimText(0));
         }
     }

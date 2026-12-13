@@ -182,7 +182,7 @@ namespace CADability.Tests
                 ICurve curve = ZeroGlyph(x0);
                 Assert.AreEqual(PlanarState.Planar, curve.GetPlanarState(), "x0 = " + x0);
                 Assert.AreEqual(1.0, curve.GetPlane().Normal.z, 1e-12, "x0 = " + x0);
-                BoundingCube ext = BoundingCube.EmptyBoundingCube;
+                BoundingBox ext = BoundingBox.Empty;
                 for (int i = 0; i <= 400; i++) ext.MinMax(curve.PointAt(i / 400.0));
                 Assert.AreEqual(2.933, ext.Xmax - ext.Xmin, 1e-3, "width at x0 = " + x0);
                 Assert.AreEqual(5.732, ext.Ymax - ext.Ymin, 1e-3, "height at x0 = " + x0);

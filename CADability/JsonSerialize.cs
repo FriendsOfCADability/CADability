@@ -1686,7 +1686,7 @@ namespace CADability
                 else
                 {
                     serializedTypes[val.GetType()] = typeIndex;
-                    (this as IJsonWriteData).AddProperty("$Type", val.GetType().FullName);
+                    (this as IJsonWriteData).AddProperty("$Type", RenamedTypes.NameToWrite(val.GetType()));
                     string assemblyName = val.GetType().Assembly.GetName().Name;
                     if (assemblyName != "CADability") (this as IJsonWriteData).AddProperty("$Assembly", assemblyName);
                 }
@@ -1800,7 +1800,7 @@ namespace CADability
             {
                 BeginObject();
                 WriteProperty("$Type");
-                WriteString(value.GetType().FullName);
+                WriteString(RenamedTypes.NameToWrite(value.GetType()));
                 WriteProperty("$Value");
                 WriteString(value.ToString());
                 EndObject();
@@ -1810,7 +1810,7 @@ namespace CADability
             {
                 BeginObject();
                 WriteProperty("$Type");
-                WriteString(value.GetType().FullName);
+                WriteString(RenamedTypes.NameToWrite(value.GetType()));
                 WriteProperty("$Value");
                 (value as IJsonSerialize).GetObjectData(this); // struct is only on a single level, no type hierarchy with multiple IJsonSerialize levels
                 EndObject();
@@ -1851,7 +1851,7 @@ namespace CADability
             {
                 BeginObject();
                 WriteProperty("$Type");
-                WriteString(value.GetType().FullName);
+                WriteString(RenamedTypes.NameToWrite(value.GetType()));
                 WriteProperty("$Value");
                 if (value.GetType().IsArray && value.GetType().GetArrayRank() == 2) // only one- or two-dimensional arrays implemented
                 {
@@ -2164,7 +2164,7 @@ namespace CADability
         protected JSonDictionary() { }
         public void GetObjectData(IJsonWriteData data)
         {
-            data.AddProperty("$OriginalType", originalType.FullName);
+            data.AddProperty("$OriginalType", RenamedTypes.NameToWrite(originalType));
             // we need to restore the types of keys and values when reading. Maybe they are the same for all items
             // then we create properties "$KeyType" and "$ValueType". 
             Type keyType = null;
@@ -2176,7 +2176,7 @@ namespace CADability
             {
                 Type kt = item.Key.GetType();
                 Type vt = item.Value == null ? typeof(object) : item.Value.GetType();
-                valTypes.Add(vt.FullName);
+                valTypes.Add(RenamedTypes.NameToWrite(vt));
                 if (kt.IsPrimitive || JsonSerialize.SerializeAsStruct(kt)) keyIsPrimitv = true;
                 if (firstItem)
                 {
@@ -2196,8 +2196,8 @@ namespace CADability
             else if (keyType == null) throw new ApplicationException("unable to save dictionary with different types for the key");
             // Mixed value types are always listed per value: a json array (List<Solid>, GeoPoint[] ...) or a struct
             // doesn't carry its type, only references to objects do.
-            if (keyType != null) data.AddProperty("$KeyType", keyType.ToString());
-            if (valType != null) data.AddProperty("$ValueType", valType.ToString());
+            if (keyType != null) data.AddProperty("$KeyType", RenamedTypes.NameToWrite(keyType.ToString()));
+            if (valType != null) data.AddProperty("$ValueType", RenamedTypes.NameToWrite(valType.ToString()));
             else data.AddProperty("$ValueTypes", valTypes.ToArray()); // the types, synchronous to the values
             foreach (DictionaryEntry item in this)
             {
@@ -2387,7 +2387,7 @@ namespace CADability
             string[] typeNames = new string[genericArgs.Length];
             for (int i = 0; i < genericArgs.Length; i++)
             {
-                typeNames[i] = genericArgs[i].FullName;
+                typeNames[i] = RenamedTypes.NameToWrite(genericArgs[i]);
             }
             data.AddProperty("$GenericTypes", typeNames);
 
@@ -2411,7 +2411,7 @@ namespace CADability
             }
 
             // Construct the ValueTuple type
-            Type tupleType = Type.GetType(typeName);
+            Type tupleType = Type.GetType(RenamedTypes.Resolve(typeName));
             if (tupleType == null)
             {
                 // Build the generic type manually

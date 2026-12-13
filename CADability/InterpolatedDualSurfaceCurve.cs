@@ -534,7 +534,7 @@ namespace CADability
         internal void Repair()
         {
             DualSurfaceCurveDiagnostics.Count("IDSC.Repair");
-            BoundingCube ext = BoundingCube.EmptyBoundingCube;
+            BoundingBox ext = BoundingBox.Empty;
             for (int i = 0; i < basePoints.Length; i++) ext.MinMax(basePoints[i].p3d);
             double eps = ext.Size * 1e-5;
             bool needsRepair = false;
@@ -851,7 +851,7 @@ namespace CADability
                     res.Add(fc);
                 }
                 pl.SetPoints(pnts, false);
-                double size = pl.GetBoundingCube().Size / 10;
+                double size = pl.GetBoundingBox().Size / 10;
                 res.Add(pl);
                 return res;
             }
@@ -985,9 +985,9 @@ namespace CADability
 #endif
         #region IGeoObject override
         /// <inheritdoc/>
-        public override BoundingCube GetBoundingCube()
+        public override BoundingBox GetBoundingBox()
         {   // not the base points: the curve bulges out between them. PointAt is the approximating spline, so its extent is exact
-            return ApproxBSpline.GetBoundingCube();
+            return ApproxBSpline.GetBoundingBox();
         }
         /// <inheritdoc/>
         public override void Modify(ModOp m)
@@ -1004,9 +1004,9 @@ namespace CADability
             InvalidateSecondaryData();
         }
         /// <inheritdoc/>
-        public override BoundingCube GetExtent(double precision)
+        public override BoundingBox GetExtent(double precision)
         {
-            return ApproxBSpline.GetBoundingCube();
+            return ApproxBSpline.GetBoundingBox();
         }
         public BoundingRect GetBoundingRect(bool onSurface1)
         {
@@ -1197,7 +1197,7 @@ namespace CADability
         internal BSpline PreciseApproximation(double relativePrecision)
         {
             _ = ApproxBSpline; // the exact points are calculated in the normal planes of this spline, so it must exist
-            BoundingCube ext = BasePointExtent();
+            BoundingBox ext = BasePointExtent();
             if (ext.IsEmpty || ext.Size == 0.0) return null;
             return BSpline.Approximate(pos =>
             {
@@ -1206,9 +1206,9 @@ namespace CADability
             }, ext.Size * relativePrecision);
         }
 
-        private BoundingCube BasePointExtent()
+        private BoundingBox BasePointExtent()
         {
-            BoundingCube ext = BoundingCube.EmptyBoundingCube;
+            BoundingBox ext = BoundingBox.Empty;
             foreach (SurfacePoint sp in basePoints) ext.MinMax(sp.p3d);
             return ext;
         }
@@ -2603,7 +2603,7 @@ namespace CADability
         /// </summary>
         private void RefineInconsistentInnerPoints()
         {
-            BoundingCube ext = BoundingCube.EmptyBoundingCube;
+            BoundingBox ext = BoundingBox.Empty;
             for (int i = 0; i < basePoints.Length; i++) ext.MinMax(basePoints[i].p3d);
             double tolerance = Math.Max(100 * Precision.eps, 1e-6 * ext.Size);
             for (int i = 1; i < basePoints.Length - 1; i++)

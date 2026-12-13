@@ -109,6 +109,7 @@ namespace CADability
         private bool dontReturnShell2 = false; // see DontReturnShell2
         private bool dontCombineConnectedFaces = false; // see DontCombineConnectedFaces
         private bool shellsAreUnchanged; // see Unchanged
+        private bool shellsMeet; // the shells intersect or touch, set in Execute
         private List<Face> unusedFaces; // faces, which ware not used in the multipleFaces mode
 
         // spatial search structures, built in Execute: faces to find candidate pairs for intersection, vertices to find or
@@ -2128,6 +2129,9 @@ namespace CADability
             FaceEdgeIntersections = new Dictionary<(Edge, Face), (List<Vertex>, bool)>();
 
             CreateFaceIntersections();
+            // whether the shells meet: they intersect, touch in a vertex or have overlapping faces (see Subtract)
+            shellsMeet = faceToIntersectionEdges.Count > 0 || faceToOverlappingFaces.Count > 0 || faceToOppositeFaces.Count > 0
+                || edgesToSplit.Values.Any(v => v.Count > 0) || FaceEdgeIntersections.Values.Any(v => v.vertices != null && v.vertices.Count > 0);
 
 #if DEBUG
             int dbgNumVert = verticesOctTree.GetAllObjects().Length;
@@ -4248,6 +4252,20 @@ namespace CADability
             return sres;
         }
         /// <summary>
+        /// Makes a solid from a result shell of <see cref="Result"/>. A cavity is a further connected component of such a shell
+        /// (<see cref="Shell.AddInnerHole"/>), while a <see cref="Solid"/> keeps its cavities as further shells, whose faces point
+        /// into the cavity (see <see cref="Solid.Shells"/>, like BRepOperation's cavities, #416).
+        /// </summary>
+        private static Solid MakeSolidWithCavities(Shell shell)
+        {
+            (HashSet<Face> hull, HashSet<Face>[] holes) = shell.GetHullAndHoles();
+            if (holes.Length == 0) return Solid.MakeSolid(shell);
+            Shell outer = Shell.MakeShell(hull.ToArray());
+            Shell[] cavities = new Shell[holes.Length];
+            for (int i = 0; i < holes.Length; i++) cavities[i] = Shell.MakeShell(holes[i].ToArray());
+            return Solid.MakeSolid(outer, cavities);
+        }
+        /// <summary>
         /// The difference <paramref name="sld1"/> - <paramref name="sld2"/>. Uses only the first shell of each solid.
         /// </summary>
         /// <returns>the resulting solids, or null, if nothing remains</returns>
@@ -4261,8 +4279,15 @@ namespace CADability
                 Solid[] sres = new Solid[res.Length];
                 for (int i = 0; i < res.Length; i++)
                 {
-                    sres[i] = Solid.MakeSolid(res[i]);
+                    sres[i] = MakeSolidWithCavities(res[i]);
                 }
+                if (sres.Length == 1 && sres[0].Shells.Length > 1 && operation.shellsMeet)
+                {   // sld2 lies inside sld1 and touches it from inside: a cavity must not touch the hull, so sld1 remains unchanged
+                    // (as with BRepOperation, see Solid.Subtract)
+                    sres[0] = Solid.MakeSolid(sld1.Shells[0].Clone() as Shell);
+                    sres[0].flags |= Solid.Flags.unchanged;
+                }
+                else if (sres.Length == 1 && operation.Unchanged && sres[0].Shells.Length == 1) sres[0].flags |= Solid.Flags.unchanged;
                 return sres;
             }
             return null;

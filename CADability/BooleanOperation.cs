@@ -2505,7 +2505,11 @@ namespace CADability
                     bool intersectionFound = false;
                     foreach (Edge edge in oppositeFace.Edges)
                     {
-                        if (mainFace.Contains(edge.Curve3D.PointAt(0.5), false)) // the edge lies on the main face
+                        GeoPoint edgeMiddle = edge.Curve3D.PointAt(0.5);
+                        // an edge within the precision of the outline of the main face lies on the outline, not inside the face: e.g. the
+                        // bottom edge of a box reaching 1e-5 into a cube with flush sides, whose vertices have been merged with the vertices
+                        // of the top edge of the side of the cube. Taken as inside, it removed that top edge, and the side of the cube was lost
+                        if (mainFace.Contains(edgeMiddle, false) && mainFace.DistanceToEdges(edgeMiddle) > precision) // the edge lies on the main face
                         {   // this edge, which is totally inside the main face, is dealt as an intersection edge of the opposite face
                             // the intersection edge is reverse to the edge orientation, to eliminate it.
                             bool forward = !edge.Forward(oppositeFace);
@@ -2542,6 +2546,7 @@ namespace CADability
             // adding the common part is done by creating a new common face from the intersection edges
             // it will be added to faceToIntersectionEdges and in Result(), the intersection edges will become the outline edges of the common face
             Dictionary<(Face, Face), Face> commonFaces = new Dictionary<(Face, Face), Face>(new UnorderedPairComparer<Face>());
+            Dictionary<Face, Face> commonFaceSurfaceOf = new Dictionary<Face, Face>(); // the face whose surface the common face has
             foreach (var kv in faceToOverlappingFaces)
             {
                 Face mainFace = kv.Key;
@@ -2555,16 +2560,23 @@ namespace CADability
                     if (commonFaces.ContainsKey((mainFace, otherFace)))
                     {
                         commonFace = commonFaces[(mainFace, otherFace)];
-                        commonFaceHasMainSurface = false;
+                        commonFaceHasMainSurface = commonFaceSurfaceOf[commonFace] == mainFace;
                     }
                     else
-                    {   // create a new face. The outline of the new face is the rectangular domain of the main face. The outline will not be used later, but is is needed for the face
-                        // in some situations.
-                        BoundingRect ext = mainFace.Domain;
+                    {   // create a new face. The outline of the new face is the rectangular domain of the face whose surface it takes. The outline
+                        // will not be used later, but is is needed for the face in some situations.
+                        // The surfaces are the same within the precision only. The common part is bounded by the surface which lies behind the
+                        // other one (in the material of both): the inner one of two coaxial cylinders whose radii differ by 1e-5 for the
+                        // intersection, the outer one for the union. Taking the surface of whichever face came first made a part of the
+                        // intersection of the coaxial cylinders as big as the bigger one.
+                        Face surfaceOf = mainFace;
+                        if (LiesInFrontOf(mainFace, otherFace)) surfaceOf = otherFace;
+                        BoundingRect ext = surfaceOf.Domain;
                         ext.InflateRelativeToSize(1.1);
-                        commonFace = Face.MakeFace(mainFace.Surface.Clone(), ext);
+                        commonFace = Face.MakeFace(surfaceOf.Surface.Clone(), ext);
                         commonFaces[(mainFace, otherFace)] = commonFace;
-                        commonFaceHasMainSurface = true;
+                        commonFaceSurfaceOf[commonFace] = surfaceOf;
+                        commonFaceHasMainSurface = surfaceOf == mainFace;
                     }
                     ModOp2D firstToSecond = kv.Value[otherFace];
                     foreach (Edge edge in otherFace.Edges)
@@ -2606,6 +2618,23 @@ namespace CADability
             commonOverlappingFaces = commonFaces.Values.ToHashSet();
         }
 
+        /// <summary>
+        /// Whether the surface of <paramref name="face"/>, which has the same surface as <paramref name="other"/> within the precision, lies
+        /// in front of the surface of <paramref name="other"/> (on the side its normal points to, away from the material) by more than a
+        /// tiny fraction of the precision, checked at an inner point of <paramref name="face"/>.
+        /// </summary>
+        private bool LiesInFrontOf(Face face, Face other)
+        {
+            try
+            {
+                GeoPoint p = face.Surface.PointAt(face.Area.GetSomeInnerPoint());
+                GeoPoint2D uv = other.Surface.PositionOf(p);
+                GeoVector n = other.Surface.GetNormal(uv);
+                if (Precision.IsNullVector(n)) return false;
+                return (p - other.Surface.PointAt(uv)) * n.Normalized > 1e-3 * precision;
+            }
+            catch (Exception) { return false; }
+        }
         /// <summary>
         /// Adds the vertices of the shell to verticesOctTree, merging them with vertices which are already there at the same position.
         /// </summary>
@@ -3727,6 +3756,9 @@ namespace CADability
                     remainingFaces.UnionWith(shell2.Faces);
                     remainingFaces.ExceptWith(discardedFaces);
                     Shell connectedShell = Shell.MakeShell(remainingFaces.ToArray(), true);
+                    // MakeShell connects edges only within Precision.eps: the bottom edges of a box reaching 1e-5 into a cube with flush
+                    // sides and the top edges of the cube connect the same (merged) vertices, but are 1e-5 apart
+                    if (connectedShell.HasOpenEdgesExceptPoles()) connectedShell.TryConnectOpenEdges(precision);
                     if (!connectedShell.HasOpenEdgesExceptPoles())
                     {
                         connectedShell.CombineConnectedFaces(false, false);

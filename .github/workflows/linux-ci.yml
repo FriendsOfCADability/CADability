@@ -31,17 +31,14 @@ jobs:
       - name: Setup .NET SDK
         uses: actions/setup-dotnet@v6
         with:
-          # ACadSharp's TargetFrameworks include net10.0, so restore needs the .NET 10 SDK.
-          # The test projects target net8.0, so its runtime is installed as well.
-          dotnet-version: |
-            8.0.x
-            10.0.x
+          # Everything that runs targets net10.0; ACadSharp's TargetFrameworks include net10.0 as well.
+          dotnet-version: '10.0.x'
 
       - name: Build the kernel
         run: dotnet build CADability/CADability.csproj -c Release
 
       - name: Build CADability.Forms
-        # Targets net8.0-windows and compiles on Linux with EnableWindowsTargeting (set in its csproj).
+        # Targets net10.0-windows and compiles on Linux with EnableWindowsTargeting (set in its csproj).
         # Built here because the GDI+ code that leaves the kernel moves into this project.
         run: dotnet build CADability.Forms/CADability.Forms.csproj -c Release
 

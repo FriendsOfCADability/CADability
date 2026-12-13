@@ -13,7 +13,7 @@ a crash.
 
 ```
 dotnet build tests/CADability.BooleanSweep -c Release
-dotnet tests/CADability.BooleanSweep/bin/Release/net8.0/CADability.BooleanSweep.dll --out sweep-results --baseline tests/CADability.BooleanSweep/baseline.csv
+dotnet tests/CADability.BooleanSweep/bin/Release/net10.0/CADability.BooleanSweep.dll --out sweep-results --baseline tests/CADability.BooleanSweep/baseline.csv
 ```
 
 Options:

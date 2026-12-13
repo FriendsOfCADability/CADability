@@ -1,7 +1,7 @@
 name: Windows CI
 
 # Builds the kernel and CADability.Forms and runs both test projects on Windows. There CADability.Tests
-# targets net8.0-windows and also runs the tests that need GDI+, WinForms or OpenGL (e.g. the
+# targets net10.0-windows and also runs the tests that need GDI+, WinForms or OpenGL (e.g. the
 # comparison of the GDI+ conversions in CADability.Forms with the kernel, and the rendering of
 # geometry compared against reference bitmaps), which the Linux CI compiles out (issue #412).
 
@@ -33,11 +33,8 @@ jobs:
       - name: Setup .NET SDK
         uses: actions/setup-dotnet@v6
         with:
-          # ACadSharp's TargetFrameworks include net10.0, so restore needs the .NET 10 SDK.
-          # The test projects target net8.0 (net8.0-windows), so its runtimes are installed as well.
-          dotnet-version: |
-            8.0.x
-            10.0.x
+          # Everything that runs targets net10.0 (net10.0-windows); ACadSharp's TargetFrameworks include net10.0 as well.
+          dotnet-version: '10.0.x'
 
       - name: Build the kernel
         run: dotnet build CADability/CADability.csproj -c Release

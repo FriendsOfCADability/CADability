@@ -13,8 +13,8 @@ namespace CADability.Tests
     internal static class LegacyBinaryFiles
     {
         /// <summary>
-        /// Allows the BinaryFormatter for the process (.NET 5 to 8), or ends the test as inconclusive where the runtime has
-        /// none. Tests calling it must be [DoNotParallelize].
+        /// Allows the BinaryFormatter for the process (.NET 5 to 8, and .NET 10 and later, where CADability.LegacyBinary brings
+        /// it along), or ends the test as inconclusive where the runtime has none. Tests calling it must be [DoNotParallelize].
         /// </summary>
         public static void RequireBinaryFormatter()
         {

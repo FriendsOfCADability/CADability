@@ -734,6 +734,17 @@ marked "proposed" are candidates found on the way and still need a decision.
   remainder of the CONDOR 4 import, used nowhere, and `FinishDeserialization`
   with `IFinishDeserialization`, "[Deprecated]" in their own documentation and
   from the era of the BinaryFormatter; only comments still named them.
+- [x] .NET 10 (2026-12-13; .NET 8 is out of support since 2026-11-10): the
+  packages stay `netstandard2.0`, so that .NET Framework 4.8 keeps working;
+  CADability.Forms, CADability.App and the test projects target `net10.0`
+  (`net10.0-windows`), the CI installs only the .NET 10 SDK.
+  `CADability.LegacyBinary` targets `netstandard2.0;net10.0`: for net10.0 it
+  depends on `System.Runtime.Serialization.Formatters`, which brings the
+  BinaryFormatter back, so binary files are read on .NET 10 as on .NET 8 when
+  the application sets `EnableUnsafeBinaryFormatterSerialization`. The new
+  WinForms analyzer of .NET 10 (WFO1000) required designer serialization
+  attributes on the public properties of the controls; `CadForm` overrides
+  `OnFormClosing` instead of the obsolete `OnClosing`.
 - [x] Removed the setting `DontUse.WindowsForms` (2026-12-13), a switch from
   the time the kernel used Windows Forms itself. Whether there is a user
   interface is now decided by the frame: `Project.SaveModified` and the

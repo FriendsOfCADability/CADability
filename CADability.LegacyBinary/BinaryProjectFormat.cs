@@ -14,11 +14,13 @@ namespace CADability.LegacyBinary
     /// once at the start of the application, then <see cref="Project.ReadFromFile(string)"/> opens binary files as well;
     /// or read a stream with <see cref="Read(Stream)"/>.
     /// <para>
-    /// The BinaryFormatter exists on .NET Framework, and on .NET 5 to 8 only when the application allows it with
+    /// The BinaryFormatter is part of .NET Framework. .NET 5 to 8 have it as well, and on .NET 10 and later this package
+    /// brings it along (the compatibility package System.Runtime.Serialization.Formatters), but there it works only when
+    /// the application allows it with
     /// <c>&lt;EnableUnsafeBinaryFormatterSerialization&gt;true&lt;/EnableUnsafeBinaryFormatterSerialization&gt;</c>.
-    /// .NET 9 and later do not have it any more: there reading throws a <see cref="BinaryFormatNotSupportedException"/>,
-    /// and the files have to be converted with an application on .NET Framework, by reading them and writing them with
-    /// <see cref="Project.WriteToFile(string)"/>. <see cref="IsSupported"/> tells whether the runtime can read them.
+    /// Elsewhere, e.g. on .NET 9, reading throws a <see cref="BinaryFormatNotSupportedException"/>.
+    /// <see cref="IsSupported"/> tells whether the runtime can read them. Reading a file and writing it with
+    /// <see cref="Project.WriteToFile(string)"/> converts it to the JSON format, which needs none of this.
     /// </para>
     /// <para>
     /// Deserializing with the BinaryFormatter can run code chosen by the author of the file. Read only files you trust.
@@ -56,8 +58,8 @@ namespace CADability.LegacyBinary
         }
 
         /// <summary>
-        /// True if the runtime has a BinaryFormatter that may be used: always on .NET Framework, on .NET 5 to 8 when the
-        /// application allows it (EnableUnsafeBinaryFormatterSerialization), never on .NET 9 and later.
+        /// True if the runtime has a BinaryFormatter that may be used: always on .NET Framework, on .NET 5 to 8 and on
+        /// .NET 10 and later when the application allows it (EnableUnsafeBinaryFormatterSerialization), never on .NET 9.
         /// </summary>
         public static bool IsSupported
         {
@@ -102,12 +104,13 @@ namespace CADability.LegacyBinary
                 new BinaryFormatter().Serialize(Stream.Null, 1);
                 supported = true; // a failure is not remembered: the application may still allow the BinaryFormatter
             }
-            catch (NotSupportedException e) // PlatformNotSupportedException on .NET 9 and later
+            catch (NotSupportedException e) // PlatformNotSupportedException where it is missing or not allowed
             {
                 throw new BinaryFormatNotSupportedException(null,
-                    "This runtime has no BinaryFormatter, which is needed to read the binary format of CADability 1.x: "
-                    + "it was removed in .NET 9 and must be allowed with EnableUnsafeBinaryFormatterSerialization on .NET 5 to 8. "
-                    + "Convert the file with an application on .NET Framework.", e);
+                    "The BinaryFormatter, which is needed to read the binary format of CADability 1.x, is not available: "
+                    + "the application has to allow it with EnableUnsafeBinaryFormatterSerialization (on .NET 5 to 8, and on "
+                    + ".NET 10 and later, where CADability.LegacyBinary brings it along); .NET 9 has none. "
+                    + "Reading the file and writing it again converts it to the JSON format.", e);
             }
         }
 

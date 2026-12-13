@@ -41,7 +41,7 @@ jobs:
 
       - name: Build the libraries
         # CopyLocalLockFileAssemblies puts the referenced packages next to the dlls, where docfx finds them.
-        # CADability.Forms targets net8.0-windows and builds on Linux with EnableWindowsTargeting (set in its csproj).
+        # CADability.Forms targets net10.0-windows and builds on Linux with EnableWindowsTargeting (set in its csproj).
         run: |
           dotnet build CADability/CADability.csproj -c Release -p:CopyLocalLockFileAssemblies=true
           dotnet build CADability.Forms/CADability.Forms.csproj -c Release -p:CopyLocalLockFileAssemblies=true
@@ -54,7 +54,7 @@ jobs:
         # assemblies, which the build of CADability.Forms restored into the NuGet cache
         run: |
           mkdir -p CADability.Forms/obj/docfx-refs
-          cp ~/.nuget/packages/microsoft.windowsdesktop.app.ref/8.*/ref/net8.0/*.dll CADability.Forms/obj/docfx-refs/
+          cp ~/.nuget/packages/microsoft.windowsdesktop.app.ref/10.*/ref/net10.0/*.dll CADability.Forms/obj/docfx-refs/
           docfx CADability/docfx.json
           docfx CADability.Forms/docfx.json
 

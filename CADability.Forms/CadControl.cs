@@ -50,6 +50,7 @@ namespace CADability.Forms
         /// Action that delegate the progress.
         /// In this way we can use a custom progress ui.
         /// </summary>
+        [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
         public Action<bool, double, string> ProgressAction
         {
             get { return cadFrame.ProgressAction; }
@@ -59,11 +60,13 @@ namespace CADability.Forms
         /// <summary>
         /// Indicates to create the menu on the parent form
         /// </summary>
+        [DefaultValue(false)]
         public bool CreateMainMenu { get; set; }
 
         /// <summary>
         /// Get or set a value indicating whether the ProperiesExplorer is displayed
         /// </summary>
+        [DefaultValue(true)]
         public bool PropertiesExplorerVisible
         {
             get { return propertiesExplorer.Visible; }
@@ -78,6 +81,7 @@ namespace CADability.Forms
         /// <summary>
         /// Get or set a value indicating whether the toolbars are displayed
         /// </summary>
+        [DefaultValue(true)]
         public bool ToolbarsVisible
         {
             get { return toolStripContainer.TopToolStripPanelVisible; }

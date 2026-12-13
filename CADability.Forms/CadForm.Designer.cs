@@ -78,7 +78,6 @@
             // cadCanvas
             // 
             this.cadCanvas.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.cadCanvas.Frame = null;
             this.cadCanvas.Location = new System.Drawing.Point(0, 0);
             this.cadCanvas.Name = "cadCanvas";
             this.cadCanvas.Size = new System.Drawing.Size(630, 607);
@@ -88,7 +87,6 @@
             // propertiesExplorer
             // 
             this.propertiesExplorer.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.propertiesExplorer.Frame = null;
             this.propertiesExplorer.Location = new System.Drawing.Point(0, 0);
             this.propertiesExplorer.Name = "propertiesExplorer";
             this.propertiesExplorer.Size = new System.Drawing.Size(481, 607);

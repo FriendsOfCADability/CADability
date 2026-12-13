@@ -6,8 +6,8 @@ namespace CADability
     /// Thrown when a project file in the binary format of CADability 1.x is to be read, but cannot be: CADability reads
     /// only its JSON format, and the binary format needs the package CADability.LegacyBinary, registered with
     /// <c>CADability.LegacyBinary.BinaryProjectFormat.Register()</c>, and a runtime with the BinaryFormatter (.NET Framework,
-    /// or .NET 5 to 8 with EnableUnsafeBinaryFormatterSerialization). The file is not changed; an application on .NET
-    /// Framework can convert it by reading it and writing it with <see cref="Project.WriteToFile(string)"/>.
+    /// or .NET 5 to 8 and .NET 10 and later with EnableUnsafeBinaryFormatterSerialization). The file is not changed; reading
+    /// it where that is available and writing it with <see cref="Project.WriteToFile(string)"/> converts it.
     /// </summary>
     public class BinaryFormatNotSupportedException : NotSupportedException
     {

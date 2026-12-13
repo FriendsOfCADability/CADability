@@ -2,16 +2,18 @@
 
   <!-- Reads project files in the binary format of CADability 1.x (BinaryFormatter). Kept out of the
        CADability package so that the kernel does not depend on the BinaryFormatter, which .NET 9 and later
-       no longer contain. Only an application that still has such files references this package. -->
+       no longer contain themselves. Only an application that still has such files references this package. -->
 
   <PropertyGroup>
-    <TargetFramework>netstandard2.0</TargetFramework>
+    <!-- netstandard2.0 for .NET Framework, whose BinaryFormatter is part of the runtime; net10.0 with the
+         compatibility package System.Runtime.Serialization.Formatters, which brings it back to .NET 9 and later. -->
+    <TargetFrameworks>netstandard2.0;net10.0</TargetFrameworks>
     <PackageId>CADability.LegacyBinary</PackageId>
     <!-- The version is the one of CADability.csproj, the single place where a release sets it, so that both
          packages always go out with the same number. -->
     <Version>$([System.Text.RegularExpressions.Regex]::Replace($([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)../CADability/CADability.csproj')), '(?s)^.*?&lt;Version&gt;\s*([^&lt;\s]+)\s*&lt;/Version&gt;.*$', '$1'))</Version>
     <Authors>FriendsOfCADability</Authors>
-    <Description>Reads project files (cdb) in the binary format of CADability 1.x, which used the BinaryFormatter. Call CADability.LegacyBinary.BinaryProjectFormat.Register() once, then Project.ReadFromFile opens such files again. Needs a runtime with the BinaryFormatter: .NET Framework, or .NET 5 to 8 with EnableUnsafeBinaryFormatterSerialization. Read only files you trust.</Description>
+    <Description>Reads project files (cdb) in the binary format of CADability 1.x, which used the BinaryFormatter. Call CADability.LegacyBinary.BinaryProjectFormat.Register() once, then Project.ReadFromFile opens such files again. Needs a runtime with the BinaryFormatter: .NET Framework, or .NET 5 to 8 and .NET 10 or later (where it brings the BinaryFormatter along through System.Runtime.Serialization.Formatters) with EnableUnsafeBinaryFormatterSerialization set to true. Read only files you trust.</Description>
     <RepositoryUrl>https://github.com/FriendsOfCADability/CADability</RepositoryUrl>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageTags>cad cadability binaryformatter legacy</PackageTags>
@@ -42,6 +44,10 @@
 
   <ItemGroup>
     <ProjectReference Include="..\CADability\CADability.csproj" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+    <PackageReference Include="System.Runtime.Serialization.Formatters" Version="10.0.16" />
   </ItemGroup>
 
   <Target Name="CheckVersionFromCADability" BeforeTargets="BeforeBuild">

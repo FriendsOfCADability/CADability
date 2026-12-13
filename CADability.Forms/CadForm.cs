@@ -99,12 +99,11 @@ namespace CADability.Forms
         {
             ToolBars.UpdateCommandState(topToolStripContainer.TopToolStripPanel);
         }
-        protected override void OnClosing(CancelEventArgs e)
-        {   // maybe we need to save the project
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {   // save the positions of the toolbars and the global settings
             ToolBars.SaveToolbarPositions(topToolStripContainer);
             Settings.SaveGlobalSettings();
-            // ToolStripManager.SaveSettings(this); // save the positions of the toolbars (doesn't work correctly)
-            base.OnClosing(e);
+            base.OnFormClosing(e);
         }
         protected override void OnFormClosed(FormClosedEventArgs e)
         {

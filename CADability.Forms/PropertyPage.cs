@@ -1,5 +1,6 @@
 ﻿using CADability.UserInterface;
 using System;
+using System.ComponentModel;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -1003,6 +1004,7 @@ namespace CADability.Forms
                 }
             }
         }
+        [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
         public IFrame Frame { get; set; }
         internal void OnEnter(bool ctrl)
         {

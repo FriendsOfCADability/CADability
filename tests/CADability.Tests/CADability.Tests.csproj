@@ -3,10 +3,10 @@
   <PropertyGroup>
     <!-- On Windows the tests also render geometry with CADability.Forms (OpenGL, WinForms) and
          compare the result against reference bitmaps. The Windows Desktop runtime does not exist
-         on Linux/macOS, so there the project targets plain net8.0 and the rendering checks are
+         on Linux/macOS, so there the project targets plain net10.0 and the rendering checks are
          compiled out (they are guarded by the WINDOWS symbol that the -windows TFM defines). -->
-    <TargetFramework Condition="'$(OS)' == 'Windows_NT'">net8.0-windows</TargetFramework>
-    <TargetFramework Condition="'$(OS)' != 'Windows_NT'">net8.0</TargetFramework>
+    <TargetFramework Condition="'$(OS)' == 'Windows_NT'">net10.0-windows</TargetFramework>
+    <TargetFramework Condition="'$(OS)' != 'Windows_NT'">net10.0</TargetFramework>
     <UseWindowsForms Condition="'$(OS)' == 'Windows_NT'">true</UseWindowsForms>
     <!-- allow running the tests when only a newer .NET runtime is installed -->
     <RollForward>Major</RollForward>

@@ -3,7 +3,7 @@
     {
       "src": [
         {
-          "src": "bin/Release/net8.0-windows",
+          "src": "bin/Release/net10.0-windows",
           "files": [
             "CADability.Forms.dll"
           ]

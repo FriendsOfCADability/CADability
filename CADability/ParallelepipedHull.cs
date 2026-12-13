@@ -3854,6 +3854,19 @@ namespace CADability.GeoObject
         /// <param name="found"></param>
         /// <param name="res"></param>
         /// <returns></returns>
+        /// <summary>
+        /// <see cref="ISurface.UDirection"/> and <see cref="ISurface.VDirection"/> at <paramref name="uv"/>, for a NURBS surface
+        /// from a single evaluation of the derivatives (the same values).
+        /// </summary>
+        private void Directions(GeoPoint2D uv, out GeoVector du, out GeoVector dv)
+        {
+            if (surface is NurbsSurface ns) ns.UVDirections(uv, out du, out dv);
+            else
+            {
+                du = surface.UDirection(uv);
+                dv = surface.VDirection(uv);
+            }
+        }
         private bool PositionOf(GeoPoint p3d, ParEpi found, out GeoPoint2D res, out double mindist)
         {
 #if DEBUGx
@@ -3884,8 +3897,7 @@ namespace CADability.GeoObject
 
             res = found.PositionOf(p3d, surface); // this is usually a good guess by the ParEpi
             if (!res.IsValid) res = found.uvPatch.GetCenter();
-            GeoVector dirx = surface.UDirection(res);
-            GeoVector diry = surface.VDirection(res);
+            Directions(res, out GeoVector dirx, out GeoVector diry);
             GeoVector dirz = dirx ^ diry; // the normal
             GeoPoint loc = surface.PointAt(res);
             double startDistance = loc | p3d;
@@ -3930,8 +3942,7 @@ namespace CADability.GeoObject
                 {
                     missed = 0; // this allows it to jump back and forth
                 }
-                dirx = surface.UDirection(res);
-                diry = surface.VDirection(res);
+                Directions(res, out dirx, out diry);
                 loc = surface.PointAt(res);
                 dirz = dirx ^ diry; // the normal
                 double d = Geometry.DistPL(p3d, loc, dirz);
@@ -3963,8 +3974,7 @@ namespace CADability.GeoObject
                 GeoPoint2D polished = new GeoPoint2D(res.x + (rhs * yz) / det, res.y + (dirx * (rhs ^ dirz)) / det);
                 if (polished.IsValid)
                 {
-                    GeoVector px = surface.UDirection(polished);
-                    GeoVector py = surface.VDirection(polished);
+                    Directions(polished, out GeoVector px, out GeoVector py);
                     double d = Geometry.DistPL(p3d, surface.PointAt(polished), px ^ py);
                     if (d < mindist)
                     {

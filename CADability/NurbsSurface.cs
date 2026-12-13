@@ -3876,6 +3876,37 @@ namespace CADability.GeoObject
                 return uKnots[uKnots.Length - 1] - uKnots[0]; // das muss so sein, sonst macht periodisch keinen Sinn, oder?
             }
         }
+        /// <summary>
+        /// <see cref="UDirection"/> and <see cref="VDirection"/> together, with the same values: both come from one
+        /// evaluation of the first derivatives, which each of them makes on its own. For the Newton iteration of
+        /// <see cref="ParallelepipedHull"/>, which needs both at every step.
+        /// </summary>
+        internal void UVDirections(GeoPoint2D uv, out GeoVector du, out GeoVector dv)
+        {
+            if (nubs == null && nurbs == null) Init();
+            if (IsUPeriodic && UPeriod > 0)
+            {
+                while (uv.x < uKnots[0]) uv.x += UPeriod;
+                while (uv.x >= uKnots[uKnots.Length - 1]) uv.x -= UPeriod;
+            }
+            if (IsVPeriodic && VPeriod > 0)
+            {
+                while (uv.y < vKnots[0]) uv.y += VPeriod;
+                while (uv.y >= vKnots[vKnots.Length - 1]) uv.y -= VPeriod;
+            }
+            if (nubs != null)
+            {
+                nubs.SurfaceDeriv1(uv.x, uv.y, out GeoPoint pnt, out GeoPoint derivu, out GeoPoint derivv);
+                du = derivu.ToVector();
+                dv = derivv.ToVector();
+            }
+            else
+            {
+                nurbs.SurfaceDeriv1(uv.x, uv.y, out GeoPointH pnt, out GeoPointH derivu, out GeoPointH derivv);
+                du = (GeoVector)derivu;
+                dv = (GeoVector)derivv;
+            }
+        }
         /// <inheritdoc/>
         public override GeoVector UDirection(GeoPoint2D uv)
         {

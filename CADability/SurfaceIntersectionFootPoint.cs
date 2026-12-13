@@ -49,12 +49,12 @@ public static class SurfaceIntersectionFootPoint
             double u = par[0], v = par[1], a = par[2], b = par[3];
 
             // We only need location + first derivatives here;
-            // Derivation2At is used because it's available in your interface.
-            s1.Derivation2At(new GeoPoint2D(u, v),
+            // Derivative2At is used because it's available in your interface.
+            s1.Derivative2At(new GeoPoint2D(u, v),
                 out GeoPoint s1p, out GeoVector s1u, out GeoVector s1v,
                 out _, out _, out _);
 
-            s2.Derivation2At(new GeoPoint2D(a, b),
+            s2.Derivative2At(new GeoPoint2D(a, b),
                 out GeoPoint s2p, out GeoVector s2u, out GeoVector s2v,
                 out _, out _, out _);
 
@@ -93,11 +93,11 @@ public static class SurfaceIntersectionFootPoint
         {
             double u = par[0], v = par[1], a = par[2], b = par[3];
 
-            s1.Derivation2At(new GeoPoint2D(u, v),
+            s1.Derivative2At(new GeoPoint2D(u, v),
                 out _, out GeoVector s1u, out GeoVector s1v,
                 out _, out _, out _);
 
-            s2.Derivation2At(new GeoPoint2D(a, b),
+            s2.Derivative2At(new GeoPoint2D(a, b),
                 out _, out GeoVector s2u, out GeoVector s2v,
                 out _, out _, out _);
 

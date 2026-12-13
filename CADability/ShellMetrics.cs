@@ -292,7 +292,7 @@ namespace CADability.GeoObject
         /// <summary>
         /// The integral of <paramref name="integrand"/>, a function of S, Su and Sv, over the parameter domain of a
         /// face, as the boundary integral of <see cref="GreenFaceIntegral"/>. Volume and area differ only in the
-        /// integrand. The derivatives come from <see cref="ISurface.DerivationAt"/> when that passes
+        /// integrand. The derivatives come from <see cref="ISurface.DerivativeAt"/> when that passes
         /// <see cref="DerivativesAreConsistent"/>, otherwise from central differences of PointAt.
         /// </summary>
         /// <param name="surface">The surface of the face</param>
@@ -324,7 +324,7 @@ namespace CADability.GeoObject
         {
             try
             {
-                surface.DerivationAt(uv, out GeoPoint location, out GeoVector du, out GeoVector dv);
+                surface.DerivativeAt(uv, out GeoPoint location, out GeoVector du, out GeoVector dv);
                 double res = integrand(location, du, dv);
                 return double.IsInfinity(res) ? double.NaN : res;
             }
@@ -353,7 +353,7 @@ namespace CADability.GeoObject
         }
 
         /// <summary>
-        /// Whether <see cref="ISurface.DerivationAt"/> really is the derivative of <see cref="ISurface.PointAt"/>,
+        /// Whether <see cref="ISurface.DerivativeAt"/> really is the derivative of <see cref="ISurface.PointAt"/>,
         /// checked against central differences at 3 x 3 points of the domain rectangle.
         /// <para>
         /// The integrand is built from DerivativeAt, the tetrahedron sum only from points, so a surface that gets its
@@ -376,7 +376,7 @@ namespace CADability.GeoObject
                     for (int j = 1; j <= 3; j++)
                     {
                         GeoPoint2D uv = new GeoPoint2D(rect.Left + i * rect.Width / 4.0, rect.Bottom + j * rect.Height / 4.0);
-                        surface.DerivationAt(uv, out GeoPoint _, out GeoVector du, out GeoVector dv);
+                        surface.DerivativeAt(uv, out GeoPoint _, out GeoVector du, out GeoVector dv);
                         GeoVector differenceU = (1.0 / (2.0 * hu)) * (surface.PointAt(new GeoPoint2D(uv.x + hu, uv.y)) - surface.PointAt(new GeoPoint2D(uv.x - hu, uv.y)));
                         GeoVector differenceV = (1.0 / (2.0 * hv)) * (surface.PointAt(new GeoPoint2D(uv.x, uv.y + hv)) - surface.PointAt(new GeoPoint2D(uv.x, uv.y - hv)));
                         // relative to the larger of the two, because one of them may vanish at a pole
@@ -829,7 +829,7 @@ namespace CADability.GeoObject
                 GeoVector fromSurface;
                 try
                 {
-                    surface.DerivationAt(uv, out GeoPoint _, out GeoVector du, out GeoVector dv);
+                    surface.DerivativeAt(uv, out GeoPoint _, out GeoVector du, out GeoVector dv);
                     fromSurface = du ^ dv;
                 }
                 catch (Exception) { continue; }

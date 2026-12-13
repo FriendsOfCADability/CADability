@@ -523,7 +523,7 @@ namespace CADability.GeoObject
 
                 GeoPoint pc = surface.PointAt(cnt);
                 GeoVector diru, dirv;
-                surface.DerivationAt(cnt, out pc, out diru, out dirv);
+                surface.DerivativeAt(cnt, out pc, out diru, out dirv);
                 l = Line.Construct();
                 l.SetTwoPoints(pc, pc + 10 * diru);
                 dc.Add(l);
@@ -536,7 +536,7 @@ namespace CADability.GeoObject
                 GeoVector duu;
                 GeoVector dvv;
                 GeoVector duv;
-                surface.Derivation2At(cnt, out pc, out du, out dv, out duu, out dvv, out duv);
+                surface.Derivative2At(cnt, out pc, out du, out dv, out duu, out dvv, out duv);
                 l = Line.Construct();
                 l.SetTwoPoints(pc, pc + 10 * du);
                 dc.Add(l);
@@ -1789,7 +1789,7 @@ namespace CADability.GeoObject
             {
                 norm.Norm();
 
-                surface.Derivation2At(result, out location, out du, out dv, out duu, out dvv, out duv);
+                surface.Derivative2At(result, out location, out du, out dv, out duu, out dvv, out duv);
                 GeoVector d2u = 0.5 * duu;
                 GeoVector d2v = 0.5 * dvv;
 #if DEBUG
@@ -1846,7 +1846,7 @@ namespace CADability.GeoObject
                     result = sp + t * ab;
                     uc = result.x; // for the next t
                     vc = result.y;
-                    surface.Derivation2At(result, out location, out du, out dv, out duu, out dvv, out duv);
+                    surface.Derivative2At(result, out location, out du, out dv, out duu, out dvv, out duv);
                     d2u = 0.5 * duu;
                     d2v = 0.5 * dvv;
                     bduvz = (b * duv.z); // for the next t
@@ -1906,7 +1906,7 @@ namespace CADability.GeoObject
             try // e.g. when the derivatives become 0
             {
                 normal.NormIfNotNull();
-                surface.Derivation2At(result, out location, out du, out dv, out duu, out dvv, out duv);
+                surface.Derivative2At(result, out location, out du, out dv, out duu, out dvv, out duv);
 #if DEBUG
                 DebuggerContainer dc = new DebuggerContainer();
                 GeoPoint lastPoint = location;
@@ -1932,7 +1932,7 @@ namespace CADability.GeoObject
                         double te;
                         do
                         {
-                            surface.Derivation2At(result + step, out location, out du, out dv, out duu, out dvv, out duv);
+                            surface.Derivative2At(result + step, out location, out du, out dv, out duu, out dvv, out duv);
                             te = Math.Abs(du.Normalized * normal) + Math.Abs(dv.Normalized * normal);
                             if (te < err) break;
                             step = 0.3 * step; // if the error does not get smaller, take a third of the step
@@ -2878,7 +2878,7 @@ namespace CADability.GeoObject
                     {
                         GeoPoint loc;
                         GeoVector du, dv;
-                        surface.DerivationAt(uv, out loc, out du, out dv);
+                        surface.DerivativeAt(uv, out loc, out du, out dv);
                         Matrix m = Matrix.RowVector(udir, vdir, udir ^ vdir);
                         Matrix s = m.SaveSolve(Matrix.RowVector(th.TetraederBase[i] - loc));
                         if (s != null)
@@ -4316,8 +4316,8 @@ namespace CADability.GeoObject
                     lip.ui1 = lip.vi1 = lip.ui2 = lip.vi2 = -1;
                     GeoVector diru1, dirv1, diru2, dirv2;
                     GeoPoint ip;
-                    surface1.DerivationAt(lip.uv1, out ip, out diru1, out dirv1);
-                    surface2.DerivationAt(lip.uv2, out ip, out diru2, out dirv2);
+                    surface1.DerivativeAt(lip.uv1, out ip, out diru1, out dirv1);
+                    surface2.DerivativeAt(lip.uv2, out ip, out diru2, out dirv2);
                     GeoVector n1 = (diru1 ^ dirv1).Normalized;
                     GeoVector n2 = (diru2 ^ dirv2).Normalized;
                     lip.cross = n1 ^ n2;
@@ -4363,8 +4363,8 @@ namespace CADability.GeoObject
                 lip.AdjustPeriodic(surface1, surface2, bounds1, bounds2);
                 lip.ui1 = lip.vi1 = lip.ui2 = lip.vi2 = -1;
                 GeoVector diru1, dirv1, diru2, dirv2;
-                surface1.DerivationAt(lip.uv1, out ip, out diru1, out dirv1);
-                surface2.DerivationAt(lip.uv2, out ip, out diru2, out dirv2);
+                surface1.DerivativeAt(lip.uv1, out ip, out diru1, out dirv1);
+                surface2.DerivativeAt(lip.uv2, out ip, out diru2, out dirv2);
                 GeoVector n1 = (diru1 ^ dirv1).Normalized;
                 GeoVector n2 = (diru2 ^ dirv2).Normalized;
                 lip.cross = n1 ^ n2;
@@ -6354,7 +6354,7 @@ namespace CADability.GeoObject
             bool converged = false;
             for (int iteration = 0; iteration < maxIterations; iteration++)
             {
-                surface.Derivation2At(uv, out GeoPoint loc, out GeoVector su, out GeoVector sv, out GeoVector suu, out GeoVector svv, out GeoVector suv);
+                surface.Derivative2At(uv, out GeoPoint loc, out GeoVector su, out GeoVector sv, out GeoVector suu, out GeoVector svv, out GeoVector suv);
                 double f1 = su * n;
                 double f2 = sv * n;
                 double a = suu * n, b = suv * n, c = svv * n;

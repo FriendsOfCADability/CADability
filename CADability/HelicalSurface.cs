@@ -243,7 +243,7 @@ namespace CADability.GeoObject
             }
         }
         /// <inheritdoc/>
-        public override void Derivation2At(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv, out GeoVector duu, out GeoVector dvv, out GeoVector duv)
+        public override void Derivative2At(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv, out GeoVector duu, out GeoVector dvv, out GeoVector duv)
         {
             double pos = GetPos(uv.y);
             if (!basisCurve2D.TryPointDeriv2At(pos, out GeoPoint2D p2d, out GeoVector2D deriv1, out GeoVector2D deriv2))

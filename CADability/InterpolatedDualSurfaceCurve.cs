@@ -696,7 +696,7 @@ namespace CADability
             double tolerance = Math.Max(10 * Precision.eps, 1e-5 * BasePointExtent().Size);
             for (int i = 0; i < 20; i++)
             {
-                surface.DerivationAt(uv, out GeoPoint location, out GeoVector du, out GeoVector dv);
+                surface.DerivativeAt(uv, out GeoPoint location, out GeoVector du, out GeoVector dv);
                 GeoVector delta = p - location;
                 double a11 = du * du, a12 = du * dv, a22 = dv * dv, r1 = du * delta, r2 = dv * delta;
                 double det = a11 * a22 - a12 * a12;

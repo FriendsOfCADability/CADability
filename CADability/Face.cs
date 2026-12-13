@@ -8196,7 +8196,7 @@ namespace CADability.GeoObject
                         GeoPoint2D spos = vertices[i].GetPositionOnFace(this);
                         GeoPoint f;
                         GeoVector du, dv;
-                        surface.DerivationAt(spos, out f, out du, out dv);
+                        surface.DerivativeAt(spos, out f, out du, out dv);
                         foot = f;
                         n = du ^ dv;
                     }
@@ -11962,7 +11962,7 @@ namespace CADability.GeoObject
 
                 GeoPoint loc;
                 GeoVector diru, dirv;
-                surface.DerivationAt(c2d.StartPoint, out loc, out diru, out dirv);
+                surface.DerivativeAt(c2d.StartPoint, out loc, out diru, out dirv);
                 GeoVector normal = diru ^ dirv;
                 if (normal.Length > Precision.eps)
                 {   // check correct orientation of 2d and 3d curve

@@ -247,7 +247,7 @@ namespace CADability.GeoObject
             return v * zAxis / Math.Sqrt(sqr(v) + sqr(u)) + yAxis;
         }
         /// <inheritdoc/>
-        public override void DerivationAt(GeoPoint2D uv, out GeoPoint p, out GeoVector du, out GeoVector dv)
+        public override void DerivativeAt(GeoPoint2D uv, out GeoPoint p, out GeoVector du, out GeoVector dv)
         {
             double u = uv.x;
             double v = uv.y;
@@ -257,7 +257,7 @@ namespace CADability.GeoObject
             dv = v * zAxis / sc3 + yAxis;
         }
         /// <inheritdoc/>
-        public override void Derivation2At(GeoPoint2D uv, out GeoPoint p, out GeoVector du, out GeoVector dv, out GeoVector duu, out GeoVector dvv, out GeoVector duv)
+        public override void Derivative2At(GeoPoint2D uv, out GeoPoint p, out GeoVector du, out GeoVector dv, out GeoVector duu, out GeoVector dvv, out GeoVector duv)
         {
             double u = uv.x;
             double v = uv.y;

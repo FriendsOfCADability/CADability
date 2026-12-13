@@ -94,7 +94,7 @@ namespace CADability.GeoObject
             return base.PointAt(toPeriodic(uv));
         }
         /// <inheritdoc/>
-        public override void DerivationAt(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv)
+        public override void DerivativeAt(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv)
         {
             // Maxima code:
             // fx(u,v):= cos(atan2(v,u));
@@ -112,7 +112,7 @@ namespace CADability.GeoObject
             dv = toCylinder * new GeoVector(-(u * v) / rt3, 1 / rt - v * v / rt3, v / rt);
         }
         /// <inheritdoc/>
-        public override void Derivation2At(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv,
+        public override void Derivative2At(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv,
             out GeoVector duu, out GeoVector dvv, out GeoVector duv)
         {
             double u = uv.x;

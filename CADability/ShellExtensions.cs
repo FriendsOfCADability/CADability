@@ -398,7 +398,7 @@ namespace CADability.GeoObject
             for (int iter = 0; iter < maxIter; iter++)
             {
                 // First- and second-order surface data
-                surface.Derivation2At(
+                surface.Derivative2At(
                     uv, out GeoPoint loc, out GeoVector du, out GeoVector dv,
                     out GeoVector duu, out GeoVector dvv, out GeoVector duv);
 
@@ -682,7 +682,7 @@ namespace CADability.GeoObject
                     }
                     Face res = Face.MakeFace(toroidalSurface, new SimpleShape(bdr));
                     // orientation for the toroidalSurface is difficult, so we fix it here
-                    res.Surface.DerivationAt(bdr.Extent.GetCenter(), out GeoPoint loc, out GeoVector du, out GeoVector dv);
+                    res.Surface.DerivativeAt(bdr.Extent.GetCenter(), out GeoPoint loc, out GeoVector du, out GeoVector dv);
                     GeoPoint locOnAxis = axis.Curve3D.PointAt(axis.Curve3D.PositionOf(loc));
                     double dd = (du ^ dv) * (locOnAxis - loc);
                     if (Math.Sign(dd) == Math.Sign(radius)) res.ReverseOrientation();
@@ -693,7 +693,7 @@ namespace CADability.GeoObject
                 else
                 {
                     Face res = Face.MakeFace(toroidalSurface, new SimpleShape(bdr));
-                    res.Surface.DerivationAt(bdr.Extent.GetCenter(), out GeoPoint loc, out GeoVector du, out GeoVector dv);
+                    res.Surface.DerivativeAt(bdr.Extent.GetCenter(), out GeoPoint loc, out GeoVector du, out GeoVector dv);
                     GeoPoint locOnAxis = axis.Curve3D.PointAt(axis.Curve3D.PositionOf(loc));
                     double dd = (du ^ dv) * (locOnAxis - loc);
                     if (Math.Sign(dd) == Math.Sign(radius)) res.ReverseOrientation();

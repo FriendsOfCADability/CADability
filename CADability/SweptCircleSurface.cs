@@ -382,7 +382,7 @@ namespace CADability.GeoObject
             }
             public override bool TryPointDeriv2At(double position, out GeoPoint point, out GeoVector deriv, out GeoVector deriv2)
             {
-                sweptCircle.Derivation2At(new GeoPoint2D(posToParam(position), v0), out GeoPoint location, out GeoVector du, out GeoVector dv, out GeoVector duu, out GeoVector dvv, out GeoVector duv);
+                sweptCircle.Derivative2At(new GeoPoint2D(posToParam(position), v0), out GeoPoint location, out GeoVector du, out GeoVector dv, out GeoVector duu, out GeoVector dvv, out GeoVector duv);
                 point = location;
                 deriv = (umax - umin) * du;
                 deriv2 = (umax - umin) * (umax - umin) * duu;
@@ -994,7 +994,7 @@ namespace CADability.GeoObject
             }
             return base.GetProjectedCurve(curve, precision);
         }
-        public override void Derivation2At(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv, out GeoVector duu, out GeoVector dvv, out GeoVector duv)
+        public override void Derivative2At(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv, out GeoVector duu, out GeoVector dvv, out GeoVector duv)
         {
             double u = uv.x;
             double v = uv.y;
@@ -1039,7 +1039,7 @@ namespace CADability.GeoObject
                 duu = acc + radius * sinV * (xAxis ^ tangent2nd);
                 duv = -radius * curvature * speed * cosV * tangent;
                 dvv = -(location - spinePoint);
-                base.Derivation2At(uv, out GeoPoint _location, out GeoVector _du, out GeoVector _dv, out GeoVector _duu, out GeoVector _dvv, out GeoVector _duv); // for debug only
+                base.Derivative2At(uv, out GeoPoint _location, out GeoVector _du, out GeoVector _dv, out GeoVector _duu, out GeoVector _dvv, out GeoVector _duv); // for debug only
                 GeoPoint __location = PointAt(uv); // for debug only
             }
             else

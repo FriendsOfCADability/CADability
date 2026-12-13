@@ -153,7 +153,7 @@ namespace CADability.Tests
             {
                 ForEveryInnerParameter(surface, (uv) =>
                 {
-                    surface.Derivation2At(uv, out GeoPoint location, out GeoVector du, out GeoVector dv,
+                    surface.Derivative2At(uv, out GeoPoint location, out GeoVector du, out GeoVector dv,
                                           out GeoVector _, out GeoVector _, out GeoVector _);
                     Assert.IsTrue((location | surface.PointAt(uv)) < 1e-9, $"{what} at {uv}: location");
                     AssertSameVector($"{what} at {uv}: du", surface.UDirection(uv), du, 1e-9);
@@ -433,7 +433,7 @@ namespace CADability.Tests
         private static void AssertSecondDerivatives(string what, SweptCurveSurface surface, GeoPoint2D uv, double tolerance)
         {
             const double h = 1e-5;
-            surface.Derivation2At(uv, out GeoPoint _, out GeoVector _, out GeoVector _,
+            surface.Derivative2At(uv, out GeoPoint _, out GeoVector _, out GeoVector _,
                                   out GeoVector duu, out GeoVector dvv, out GeoVector duv);
             GeoVector duuNumeric = (surface.UDirection(new GeoPoint2D(uv.x + h, uv.y))
                                   - surface.UDirection(new GeoPoint2D(uv.x - h, uv.y))) / (2.0 * h);

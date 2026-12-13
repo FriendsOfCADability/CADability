@@ -272,7 +272,7 @@ namespace CADability
             return p2 - p1; // ist ja auf die Länge bezogen, wie es sein soll
         }
         /// <inheritdoc/>
-        public override void DerivationAt(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv)
+        public override void DerivativeAt(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv)
         {
             GeoPoint p1 = firstCurve.PointAt(uv.x);
             GeoPoint p2 = secondCurve.PointAt(uv.x);
@@ -283,7 +283,7 @@ namespace CADability
             dv = p2 - p1;
         }
         /// <inheritdoc/>
-        public override void Derivation2At(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv, out GeoVector duu, out GeoVector dvv, out GeoVector duv)
+        public override void Derivative2At(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv, out GeoVector duu, out GeoVector dvv, out GeoVector duv)
         {
             GeoPoint p1, p2;
             GeoVector dir11, dir12, dir21, dir22;
@@ -291,7 +291,7 @@ namespace CADability
             bool ok2 = secondCurve.TryPointDeriv2At(uv.x, out p2, out dir21, out dir22);
             if (ok1 && ok2)
             {   // noch nicht ausführlich getestet
-                // base.Derivation2At(uv, out location, out du, out dv, out duu, out dvv, out duv); sollte das gleiche Ergebnis liefern
+                // base.Derivative2At(uv, out location, out du, out dv, out duu, out dvv, out duv); sollte das gleiche Ergebnis liefern
                 location = p1 + uv.y * (p2 - p1);
                 du = ((1.0 - uv.y) * dir11 + uv.y * dir21);
                 duu = ((1.0 - uv.y) * dir12 + uv.y * dir22);
@@ -301,7 +301,7 @@ namespace CADability
             }
             else
             {
-                base.Derivation2At(uv, out location, out du, out dv, out duu, out dvv, out duv);
+                base.Derivative2At(uv, out location, out du, out dv, out duu, out dvv, out duv);
             }
         }
         /// <inheritdoc/>

@@ -134,7 +134,7 @@ namespace CADability.GeoObject
         /// </summary>
         private bool Frame(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv, out GeoVector normal, out GeoVector ou, out GeoVector ov)
         {
-            surface.Derivation2At(uv, out location, out du, out dv, out GeoVector duu, out GeoVector dvv, out GeoVector duv);
+            surface.Derivative2At(uv, out location, out du, out dv, out GeoVector duu, out GeoVector dvv, out GeoVector duv);
             GeoVector n = du ^ dv;
             double length = n.Length;
             if (length == 0.0 || double.IsNaN(length))
@@ -219,7 +219,7 @@ namespace CADability.GeoObject
             {
                 if (sampleT != null) return;
                 // the side of the offset, which contains the spine
-                surface.DerivationAt(uvHint, out GeoPoint hintLocation, out GeoVector hdu, out GeoVector hdv);
+                surface.DerivativeAt(uvHint, out GeoPoint hintLocation, out GeoVector hdu, out GeoVector hdv);
                 side = ((SpinePoint(tA) - hintLocation) * (hdu ^ hdv)) < 0.0 ? -1.0 : 1.0;
                 int count = Math.Max(32, 2 * pipe.Spine.GetSavePositions().Length);
                 double[] ts = new double[count + 1];
@@ -728,7 +728,7 @@ namespace CADability.GeoObject
                         GeoPoint p = surface.PointAt(modOp.GetInverse() * uv);
                         if (i > 0) length += p | last;
                         last = p;
-                        surface.DerivationAt(modOp.GetInverse() * uv, out _, out GeoVector du, out GeoVector dv);
+                        surface.DerivativeAt(modOp.GetInverse() * uv, out _, out GeoVector du, out GeoVector dv);
                         scale = Math.Max(scale, Math.Max(du.Length, dv.Length));
                     }
                     double precision = Math.Max(length * 1e-6, Precision.eps) / Math.Max(scale, 1e-12);

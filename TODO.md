@@ -734,8 +734,15 @@ marked "proposed" are candidates found on the way and still need a decision.
   remainder of the CONDOR 4 import, used nowhere, and `FinishDeserialization`
   with `IFinishDeserialization`, "[Deprecated]" in their own documentation and
   from the era of the BinaryFormatter; only comments still named them.
-- [ ] Proposed: remove the setting `DontUse.WindowsForms` (6 queries), a
-  switch from the time the kernel used Windows Forms itself.
+- [x] Removed the setting `DontUse.WindowsForms` (2026-12-13), a switch from
+  the time the kernel used Windows Forms itself. Whether there is a user
+  interface is now decided by the frame: `Project.SaveModified` and the
+  question before removing an attribute that is in use ask only when
+  `Frame?.UIService` exists (without one, as before with the setting, the
+  project is saved and the attribute removed without asking); the progress
+  bar of reading a file already does nothing without a frame.
+  `PaintToOpenGLException` no longer shows a message box from its
+  constructor; the exception reaches the caller.
 - [x] Removed the 92 `[Obsolete]` members (2026-12-13): the old event and
   delegate API of the property entries (`DoubleProperty`, `LengthProperty`,
   `AngleProperty`, `GeoPointProperty`, `GeoVectorProperty`, `StringProperty`:

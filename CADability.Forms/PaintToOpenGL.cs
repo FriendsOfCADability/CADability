@@ -19,8 +19,6 @@ namespace CADability.Forms
         internal PaintToOpenGLException(String msg)
             : base(msg)
         {
-            if (!Settings.GlobalSettings.GetBoolValue("DontUse.WindowsForms", false))
-                MessageBox.Show(msg);
         }
     }
     /// <summary>

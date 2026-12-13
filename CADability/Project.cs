@@ -1012,8 +1012,8 @@ namespace CADability
         }
         /// <summary>
         /// Checks whether the project has been modified (<see cref="IsModified"/>) and, if so, asks the user whether to save
-        /// it; on "yes" the project is written to its file. Without a user interface (setting "DontUse.WindowsForms") a
-        /// modified project is saved without asking.
+        /// it; on "yes" the project is written to its file. Without a user interface (no frame with a
+        /// <see cref="IFrame.UIService"/>) a modified project is saved without asking.
         /// </summary>
         /// <returns>false if the user pressed cancel, true otherwise (saved or discarded)</returns>
         public virtual bool SaveModified()
@@ -1022,9 +1022,10 @@ namespace CADability
             {
 
                 string msg = StringTable.GetString("Project.SaveModified");
-                if (!Settings.GlobalSettings.GetBoolValue("DontUse.WindowsForms", false))
+                IUIService ui = Frame?.UIService;
+                if (ui != null)
                 {
-                    switch (Frame.UIService.ShowMessageBox(msg, "CADability", MessageBoxButtons.YesNoCancel))
+                    switch (ui.ShowMessageBox(msg, "CADability", MessageBoxButtons.YesNoCancel))
                     {
                         case DialogResult.Yes:
                             return WriteToFile(FileName);
@@ -1426,7 +1427,6 @@ namespace CADability
         }
         internal static Project ReadFromFile(string FileName, bool useProgress)
         {
-            useProgress = useProgress && !Settings.GlobalSettings.GetBoolValue("DontUse.WindowsForms", false);
             if (FileName == null)
             {
                 return null;
@@ -1548,8 +1548,6 @@ namespace CADability
         /// file without shells</returns>
         public static Project ReadFromFile(string FileName, string Format, bool useProgress, bool makeCompounds = true)
         {
-            useProgress = useProgress && !Settings.GlobalSettings.GetBoolValue("DontUse.WindowsForms", false);
-
             //Settings.GlobalSettings.SetValue("StepImport.ImportOnlyAssembly", false);
             bool onlyAssembly = Settings.GlobalSettings.GetBoolValue("StepImport.ImportOnlyAssembly", false);
             // System.Diagnostics.Trace.WriteLine("ReadFromFile: " + DateTime.Now.ToString());
@@ -1975,9 +1973,10 @@ namespace CADability
             }
             if (used)
             {
-                if (!Settings.GlobalSettings.GetBoolValue("DontUse.WindowsForms", false))
+                IUIService ui = Frame?.UIService;
+                if (ui != null)
                 {
-                    if (DialogResult.No == Frame.UIService.ShowMessageBox(StringTable.GetFormattedString(resourceId + ".ItemIsUsed", attribute.Name), StringTable.GetString(resourceId + ".Label"), MessageBoxButtons.YesNo))
+                    if (DialogResult.No == ui.ShowMessageBox(StringTable.GetFormattedString(resourceId + ".ItemIsUsed", attribute.Name), StringTable.GetString(resourceId + ".Label"), MessageBoxButtons.YesNo))
                     {
                         return false;
                     }

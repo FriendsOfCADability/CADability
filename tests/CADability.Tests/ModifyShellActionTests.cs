@@ -266,6 +266,23 @@ namespace CADability.Tests
             }
         }
 
+        /// <summary>
+        /// The hollow action as the user drives it: click the solid, click the top face as an opening, enter the wall
+        /// thickness.
+        /// </summary>
+        [TestMethod]
+        public void the_hollow_action_opens_a_face_picked_with_the_mouse()
+        {
+            (Project project, Model model, Solid box, IFrame frame) = Setup();
+            Constr3DMakeHollow action = new Constr3DMakeHollow();
+            Start(frame, action);
+            Click(action, "OnMouseOverSolid", "solidInput", box);
+            Click(action, "OnMouseOverOpenFaces", "openFacesInput", TopFace(box));
+            action.WallThickness = 1.0;
+            action.OnDone();
+            Assert.AreEqual(1000.0 - 8.0 * 8.0 * 9.0, TheSolid(model).Volume(1e-4), 1e-6 * 1000.0);
+        }
+
         [TestMethod]
         public void the_hollow_action_opens_the_top_face_and_undo_restores_it()
         {

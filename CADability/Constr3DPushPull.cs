@@ -117,6 +117,9 @@ namespace CADability.Actions
                     FeedBack.AddSelected(face);
                 }
                 facesInput.SetGeoObject(faces.ToArray(), null);
+                // The input takes several faces, so a click does not fix it. Once a face is selected it is optional: otherwise
+                // Enter in the distance field returned to the face input and the action was never finished (as Constr3DFillet does).
+                facesInput.Optional = faces.Count > 0;
                 Recalc();
             }
             return true;

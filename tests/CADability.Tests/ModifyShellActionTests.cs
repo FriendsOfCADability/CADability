@@ -205,6 +205,67 @@ namespace CADability.Tests
             Assert.AreEqual(700.0, TheSolid(model).Volume(1e-4), 1e-6 * 700.0);
         }
 
+        /// <summary>
+        /// Clicks <paramref name="objects"/> in the view while <paramref name="input"/> is active, as
+        /// <c>GeoObjectInput.OnMouse</c> does: the handler of the action is called with up = true, and an input that takes a
+        /// single object is fixed when the handler accepts it.
+        /// </summary>
+        private static void Click(object action, string handler, string input, params IGeoObject[] objects)
+        {
+            const BindingFlags any = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+            ConstructAction.GeoObjectInput geoObjectInput = (ConstructAction.GeoObjectInput)action.GetType().GetField(input, any)!.GetValue(action)!;
+            bool accepted = (bool)action.GetType().GetMethod(handler, any)!.Invoke(action, new object[] { geoObjectInput, objects, true })!;
+            Assert.IsTrue(accepted, handler + " accepts the click");
+            if (!geoObjectInput.MultipleInput) geoObjectInput.Fixed = true;
+        }
+
+        /// <summary>
+        /// After the objects have been picked with the mouse, only the value input is left: no object input may still demand
+        /// input, otherwise Enter in the value field goes back to that input instead of finishing the action. Flächen
+        /// verschieben (push/pull) did that: its face input takes several faces and was never fixed or optional, so the
+        /// action could not be finished interactively.
+        /// </summary>
+        [TestMethod]
+        [DataRow("fillet")]
+        [DataRow("chamfer")]
+        [DataRow("pushpull")]
+        [DataRow("hollow")]
+        public void after_picking_with_the_mouse_only_the_value_is_left(string which)
+        {
+            (Project project, Model model, Solid box, IFrame frame) = Setup();
+            ConstructAction action;
+            switch (which)
+            {
+                case "fillet":
+                    action = new Constr3DFillet();
+                    Start(frame, action);
+                    Click(action, "OnMouseOverEdges", "geoObjectInput", BottomFrontEdge(box).Curve3D as IGeoObject);
+                    break;
+                case "chamfer":
+                    action = new Constr3DChamfer();
+                    Start(frame, action);
+                    Click(action, "OnMouseOverFace", "faceInput", BottomFrontEdge(box).PrimaryFace);
+                    Click(action, "OnMouseOverEdges", "edgesInput", BottomFrontEdge(box).Curve3D as IGeoObject);
+                    break;
+                case "pushpull":
+                    action = new Constr3DPushPull();
+                    Start(frame, action);
+                    Click(action, "OnMouseOverFaces", "facesInput", TopFace(box));
+                    break;
+                default:
+                    action = new Constr3DMakeHollow();
+                    Start(frame, action);
+                    Click(action, "OnMouseOverSolid", "solidInput", box);
+                    break;
+            }
+            foreach (FieldInfo field in action.GetType().GetFields(BindingFlags.Instance | BindingFlags.NonPublic)
+                .Where(f => f.FieldType == typeof(ConstructAction.GeoObjectInput)))
+            {
+                ConstructAction.GeoObjectInput input = (ConstructAction.GeoObjectInput)field.GetValue(action)!;
+                Assert.IsTrue(input.Fixed || input.Optional, field.Name + " still demands input");
+            }
+        }
+
         [TestMethod]
         public void the_hollow_action_opens_the_top_face_and_undo_restores_it()
         {

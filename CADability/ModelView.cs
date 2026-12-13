@@ -1285,18 +1285,77 @@ namespace CADability
         }
         void IView.OnMouseEnter(System.EventArgs e)
         {
-            canvas.Frame.ActiveView = this;
+            MouseOver(true);
             canvas.Frame.ActionStack.OnMouseEnter(e, this);
         }
         void IView.OnMouseHover(System.EventArgs e)
         {
-            canvas.Frame.ActiveView = this;
+            MouseOver(true);
             canvas.Frame.ActionStack.OnMouseHover(e, this);
         }
         void IView.OnMouseLeave(System.EventArgs e)
         {
-            canvas.Frame.ActiveView = this;
+            MouseOver(false);
             canvas.Frame.ActionStack.OnMouseLeave(e, this);
+        }
+        /// <summary>
+        /// The mouse entered or left this view: it becomes the active view (see <see cref="FrameImpl.OnMouseOverView"/>, which only
+        /// treats a split drawing area differently)
+        /// </summary>
+        private void MouseOver(bool entering)
+        {
+            if (canvas.Frame is FrameImpl frameImpl) frameImpl.OnMouseOverView(this, entering);
+            else canvas.Frame.ActiveView = this;
+        }
+        /// <summary>
+        /// Registers the paint handlers and the display change handlers, which the actions have registered with
+        /// <paramref name="source"/>, with this view as well. Used for a view that is shown in an additional pane of a split
+        /// drawing area while actions are running, so that the feedback and the selection of the actions show in it.
+        /// Handlers of other objects, e.g. of a context menu that is shown in <paramref name="source"/> only, are not copied.
+        /// </summary>
+        internal void CopyActionHandlers(ModelView source)
+        {
+            if (source.PaintActiveEvent != null)
+            {
+                foreach (Delegate d in source.PaintActiveEvent.GetInvocationList())
+                {
+                    if (d.Target is CADability.Actions.Action) PaintActiveEvent += (PaintView)d;
+                }
+            }
+            if (source.PaintSelectEvent != null)
+            {
+                foreach (Delegate d in source.PaintSelectEvent.GetInvocationList())
+                {
+                    if (d.Target is CADability.Actions.Action) PaintSelectEvent += (PaintView)d;
+                }
+            }
+            if (source.DisplayChangedEvent != null)
+            {
+                foreach (Delegate d in source.DisplayChangedEvent.GetInvocationList())
+                {
+                    if (d.Target is CADability.Actions.Action) DisplayChangedEvent += (DisplayChangedDelegate)d;
+                }
+            }
+        }
+        /// <summary>
+        /// Releases a view that the frame created for an additional pane of a split drawing area and no longer shows: the
+        /// view stops following the changes of the project, the model and the projection, and drops the handlers of the actions,
+        /// so that it can be garbage collected.
+        /// </summary>
+        internal void ReleasePaneView()
+        {
+            project.LayerList.LayerAddedEvent -= OnLayerListLayerAdded;
+            project.LayerList.LayerRemovedEvent -= OnLayerListLayerRemoved;
+            project.LayerList.DidModifyEvent -= OnLayerListDidModify;
+            if (projectedModel != null)
+            {
+                projectedModel.NeedsRepaintEvent -= ProjectedModelNeedsRepaint;
+                projectedModel.Projection.ProjectionChangedEvent -= OnProjectionChanged;
+                projectedModel.DisconnectEvents();
+            }
+            PaintActiveEvent = null;
+            PaintSelectEvent = null;
+            DisplayChangedEvent = null;
         }
         void IView.OnMouseMove(MouseEventArgs eIn)
         {

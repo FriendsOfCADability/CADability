@@ -54,6 +54,7 @@ namespace CADability.Forms
             : base(propertiesExplorer, cadCanvas)
         {
             this.commandHandler = commandHandler;
+            if (cadCanvas != null) SplitViewHost = new SplitCanvasHost(cadCanvas, this); // the menu "View" → "Split window"
         }
         /// <summary>
         /// Constructor without form dependency.
@@ -64,6 +65,7 @@ namespace CADability.Forms
             : base(cadCanvas)
         {
             this.commandHandler = commandHandler;
+            if (cadCanvas != null) SplitViewHost = new SplitCanvasHost(cadCanvas, this); // the menu "View" → "Split window"
         }
 
         #region FrameImpl override

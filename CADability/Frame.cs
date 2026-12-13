@@ -478,6 +478,7 @@ namespace CADability
                     project.ViewChangedEvent -= new CADability.Project.ViewChangedDelegate(OnProjectViewChanged);
                     project.RefreshEvent -= new CADability.Project.RefreshDelegate(project_RefreshEvent);
                 }
+                ReleasePaneViews(true); // they show the old project; the panes get views of the new project below
                 project = value;
                 modelViews.Clear();
                 layoutViews.Clear();
@@ -492,7 +493,6 @@ namespace CADability
                 SetProjectProperties();
                 FileNameChangedEvent?.Invoke(project.FileName);
                 UpdateViewMenu(true);
-                // OnSplit(ESplitMode.single); no view splitting in this implementation
                 foreach (IView view in AllViews)
                 {
                     view.Connect(canvas);
@@ -500,6 +500,7 @@ namespace CADability
                 IView active = FindView(project.ActiveViewName);
                 if (active != null) ActiveView = active;
                 else ActiveView = FirstModelView;
+                if (IsSplit) ShowPaneViews(); // the drawing area stays split, the additional panes show the new project
                 // canvas.ShowView(ActiveView); // setting the ActiveView already calls canvas.ShowView
                 // die Views in dem View Tab anzeigen
                 SetViewProperties();
@@ -518,8 +519,9 @@ namespace CADability
         public abstract IUIService UIService { get; }
         /// <summary>
         /// All views currently open in the frame: the model views, followed by the layout views, the GDI views and the animated
-        /// views (layout and GDI views do not exist in the WebAssembly build). The array is a snapshot; adding or removing views
-        /// does not change it.
+        /// views (layout and GDI views do not exist in the WebAssembly build). While the drawing area is split
+        /// (<see cref="SplitLayout"/>), the views of the additional panes follow at the end. The array is a snapshot; adding or
+        /// removing views does not change it.
         /// </summary>
         public IView[] AllViews
         {
@@ -536,13 +538,16 @@ namespace CADability
                 }
                 res.AddRange(gdiViews);
                 res.AddRange(animatedViews);
+                res.AddRange(paneViews);
                 return res.ToArray();
             }
         }
         private IView activeView;
         /// <summary>
         /// The view that currently has the focus and receives the commands and the mouse input. Setting it shows the view on the
-        /// canvas and updates the "View" page of the control center.
+        /// canvas and updates the "View" page of the control center. While the drawing area is split (<see cref="SplitLayout"/>),
+        /// setting it to the view of one of the panes makes that pane the active one without moving any view; any other view
+        /// replaces the view of the main pane.
         /// </summary>
         public IView ActiveView
         {
@@ -552,10 +557,26 @@ namespace CADability
             }
             set
             {
+                ICanvas pane = IsSplit && value != null ? PaneCanvasOf(value) : null;
+                if (pane != null)
+                {   // one of the panes of the split drawing area: it becomes the active pane
+                    activeView = value;
+                    if (focusedView != value)
+                    {
+                        focusedView = value;
+                        splitViewHost?.MarkActivePane(pane);
+                    }
+                    return;
+                }
                 if (activeView != value)
                 {
                     activeView = value;
                     canvas.ShowView(activeView);
+                    if (IsSplit)
+                    {   // the view replaces the view of the main pane, which becomes the active pane
+                        focusedView = activeView;
+                        splitViewHost?.MarkActivePane(canvas);
+                    }
                     SetViewProperties();
                 }
             }
@@ -632,6 +653,224 @@ namespace CADability
             }
         }
 
+
+        #region Split drawing area
+        private ISplitViewHost splitViewHost;
+        private SplitViewLayout splitLayout = SplitViewLayout.Single;
+        private ICanvas[] paneCanvases; // while the drawing area is split: the canvases of all panes, the main canvas first; otherwise null
+        private List<ModelView> paneViews = new List<ModelView>(); // the views the frame created for the additional panes (not part of the project)
+        private IView focusedView; // while the drawing area is split: the view of the active pane, i.e. the pane that was clicked last
+
+        /// <summary>
+        /// The application part that splits the drawing area into several panes (see <see cref="ISplitViewHost"/>). Without a host,
+        /// which is the default, the frame shows a single view and the commands of the menu "View" → "Split window" are disabled.
+        /// </summary>
+        public ISplitViewHost SplitViewHost
+        {
+            get { return splitViewHost; }
+            set { splitViewHost = value; }
+        }
+        /// <summary>
+        /// The current arrangement of the drawing area, changed with <see cref="SetSplitLayout(SplitViewLayout)"/>. It is not
+        /// saved with the project; opening another project keeps it.
+        /// </summary>
+        public SplitViewLayout SplitLayout => splitLayout;
+        /// <summary>
+        /// The canvases that currently show a view, in the order of the panes of <see cref="SplitLayout"/>: only the main canvas
+        /// when the drawing area is not split. The array is a snapshot.
+        /// </summary>
+        public ICanvas[] PaneCanvases
+        {
+            get
+            {
+                if (paneCanvases != null) return (ICanvas[])paneCanvases.Clone();
+                if (canvas != null) return new ICanvas[] { canvas };
+                return new ICanvas[0];
+            }
+        }
+        private bool IsSplit => paneCanvases != null && paneCanvases.Length > 1;
+        /// <summary>
+        /// Splits the drawing area into the panes of the provided layout (or restores the single view for
+        /// <see cref="SplitViewLayout.Single"/>). The main pane keeps the view it is showing, which becomes the
+        /// <see cref="ActiveView"/>; the other panes show new views of the active model from standard directions (top, front,
+        /// right, isometric), which are not added to the project. Each pane is a complete view: clicking into it makes it the
+        /// <see cref="ActiveView"/>, and the selection and the feedback of the actions are shown in all panes. Needs a
+        /// <see cref="SplitViewHost"/>; the menu commands "MenuId.Split.*" call this method.
+        /// </summary>
+        /// <param name="layout">The new arrangement</param>
+        /// <returns>true if the drawing area shows the requested layout, false if it could not be arranged</returns>
+        public bool SetSplitLayout(SplitViewLayout layout)
+        {
+            if (layout == splitLayout) return true;
+            if (splitViewHost == null || project == null || canvas == null) return false;
+            if (layout != SplitViewLayout.Single && !(canvas.GetView() is ModelView))
+            {   // the panes show the model: the main pane shows a model view as well
+                ModelView first = FirstModelView;
+                if (first == null) return false;
+                ActiveView = first;
+            }
+            ICanvas[] canvases = splitViewHost.ArrangePanes(layout);
+            if (canvases == null || canvases.Length == 0 || canvases[0] != canvas) return false;
+            ReleasePaneViews(false); // the host has disposed their canvases, which disconnected them
+            splitLayout = layout;
+            paneCanvases = canvases.Length > 1 ? (ICanvas[])canvases.Clone() : null;
+            IView mainView = canvas.GetView();
+            if (IsSplit) ShowPaneViews();
+            if (IsSplit && mainView is ModelView template)
+            {   // the actions have registered their paint handlers (feedback, selection) with the views they knew of
+                foreach (ModelView paneView in paneViews) paneView.CopyActionHandlers(template);
+            }
+            // the main pane becomes the active pane
+            activeView = mainView;
+            focusedView = IsSplit ? mainView : null;
+            if (IsSplit) splitViewHost.MarkActivePane(canvas);
+            ViewsChangedEvent?.Invoke(this);
+            return true;
+        }
+        /// <summary>
+        /// The view directions of the standard views offered in the panes: view direction, the direction that points upwards on
+        /// the screen and the menu id whose text names the view. Same directions as the menu commands "MenuId.Projection.Direction.*".
+        /// </summary>
+        private static readonly (GeoVector direction, GeoVector up, string name) paneTop = (-GeoVector.ZAxis, GeoVector.YAxis, "MenuId.Projection.Direction.FromTop");
+        private static readonly (GeoVector direction, GeoVector up, string name) paneFront = (GeoVector.YAxis, GeoVector.ZAxis, "MenuId.Projection.Direction.FromFront");
+        private static readonly (GeoVector direction, GeoVector up, string name) paneRight = (-GeoVector.XAxis, GeoVector.ZAxis, "MenuId.Projection.Direction.FromRight");
+        private static readonly (GeoVector direction, GeoVector up, string name) paneIsometric = (new GeoVector(-1, -1, -1).Normalized, GeoVector.ZAxis, "MenuId.Projection.Direction.Isometric");
+        /// <summary>
+        /// The standard views for the additional panes (pane 1, 2, ...) of the layout. The main pane shows the existing view
+        /// <paramref name="mainView"/>, so a standard view in the same direction is left out.
+        /// </summary>
+        private static (GeoVector direction, GeoVector up, string name)[] PaneDirections(SplitViewLayout layout, IView mainView)
+        {
+            List<(GeoVector direction, GeoVector up, string name)> candidates;
+            int count;
+            switch (layout)
+            {
+                case SplitViewLayout.DoubleHorizontal:
+                case SplitViewLayout.DoubleVertical:
+                    candidates = new List<(GeoVector, GeoVector, string)> { paneFront, paneTop, paneIsometric };
+                    count = 1;
+                    break;
+                case SplitViewLayout.TripleHorizontal:
+                case SplitViewLayout.TripleVertical:
+                    candidates = new List<(GeoVector, GeoVector, string)> { paneFront, paneRight, paneTop, paneIsometric };
+                    count = 2;
+                    break;
+                case SplitViewLayout.Quadruple:
+                    // the classic arrangement: top | isometric over front | right, the existing view (top left) replaces
+                    // the standard view with its direction, or the isometric view, if it has none of these directions
+                    candidates = new List<(GeoVector, GeoVector, string)> { paneTop, paneIsometric, paneFront, paneRight };
+                    count = 3;
+                    break;
+                default:
+                    return new (GeoVector, GeoVector, string)[0];
+            }
+            Projection mainProjection = mainView?.Projection;
+            int same = -1;
+            if (mainProjection != null && !mainProjection.IsPerspective)
+            {
+                same = candidates.FindIndex(c => Precision.SameNotOppositeDirection(mainProjection.Direction, c.direction));
+            }
+            if (same >= 0) candidates.RemoveAt(same);
+            else if (layout == SplitViewLayout.Quadruple) candidates.Remove(paneIsometric);
+            return candidates.GetRange(0, count).ToArray();
+        }
+        /// <summary>
+        /// Creates the views of the additional panes of the current layout and shows them on their canvases.
+        /// </summary>
+        private void ShowPaneViews()
+        {
+            IView mainView = canvas.GetView();
+            ModelView template = mainView as ModelView;
+            (GeoVector direction, GeoVector up, string name)[] directions = PaneDirections(splitLayout, mainView);
+            for (int i = 1; i < paneCanvases.Length && i - 1 < directions.Length; i++)
+            {
+                ModelView paneView = CreatePaneView(directions[i - 1].direction, directions[i - 1].up, directions[i - 1].name, template);
+                paneViews.Add(paneView);
+                paneCanvases[i].ShowView(paneView);
+                paneView.ZoomTotal(1.1);
+            }
+        }
+        /// <summary>
+        /// Creates a view for an additional pane: a <see cref="ModelView"/> of the model of <paramref name="template"/> (or the
+        /// active model) in the provided direction, with the display settings of <paramref name="template"/>. The view is not
+        /// added to the project.
+        /// </summary>
+        private ModelView CreatePaneView(GeoVector direction, GeoVector up, string nameId, ModelView template)
+        {
+            Model model = template != null ? template.Model : project.GetActiveModel();
+            Projection projection = new Projection(Projection.StandardProjection.FromTop);
+            if (template != null)
+            {
+                projection.DrawingPlane = template.Projection.DrawingPlane;
+                projection.ShowFaces = template.Projection.ShowFaces;
+                projection.ShowDrawingPlane = template.Projection.ShowDrawingPlane;
+            }
+            // like the menu commands: the drawing plane is only changed, if it would be seen edge on
+            projection.SetDirection(direction, up, model.Extent);
+            ProjectedModel projectedModel = new ProjectedModel(model, projection);
+            // ModelView.ProjectedModel replaces the projected model of the project with the same name, so the name must be unique
+            string name = StringTable.GetString(nameId);
+            string uniqueName = name;
+            for (int i = 2; project.FindModelViewName(uniqueName); i++) uniqueName = name + " (" + i.ToString() + ")";
+            projectedModel.Name = uniqueName;
+            if (template != null)
+            {
+                foreach (Layer layer in template.ProjectedModel.GetVisibleLayers()) projectedModel.AddVisibleLayer(layer);
+            }
+            ModelView paneView = new ModelView(project);
+            paneView.Frame = this;
+            paneView.ProjectedModel = projectedModel;
+            return paneView;
+        }
+        /// <summary>
+        /// Removes the views of the additional panes: they no longer follow the changes of the model and the project.
+        /// </summary>
+        /// <param name="disconnect">true: the views are still shown on their canvases and release their display lists</param>
+        private void ReleasePaneViews(bool disconnect)
+        {
+            List<ModelView> toRelease = paneViews;
+            paneViews = new List<ModelView>();
+            foreach (ModelView paneView in toRelease)
+            {
+                ICanvas paneCanvas = (paneView as IView).Canvas;
+                if (disconnect && paneCanvas != null) (paneView as IView).Disconnect(paneCanvas);
+                paneView.ReleasePaneView();
+                if (activeView == paneView) activeView = null;
+                if (focusedView == paneView) focusedView = null;
+            }
+        }
+        /// <summary>
+        /// The canvas of the pane that shows the provided view, or null, if no pane shows it
+        /// </summary>
+        private ICanvas PaneCanvasOf(IView view)
+        {
+            if (paneCanvases == null) return null;
+            foreach (ICanvas paneCanvas in paneCanvases)
+            {
+                if (paneCanvas.GetView() == view) return paneCanvas;
+            }
+            return null;
+        }
+        /// <summary>
+        /// Called by the views when the mouse enters or leaves them. With a single pane the view becomes the active view, as it
+        /// always did. While the drawing area is split, the view under the mouse is the active view only as long as the mouse is
+        /// in it (the actions use the active view while they process the mouse input), but it does not become the active pane:
+        /// when the mouse leaves it, the pane that was clicked last is active again, so that a command from the menu or tool bar
+        /// acts on that pane.
+        /// </summary>
+        /// <param name="view">The view the mouse entered or left</param>
+        /// <param name="entering">true: the mouse entered the view or rests on it, false: the mouse left it</param>
+        internal void OnMouseOverView(IView view, bool entering)
+        {
+            if (!IsSplit || PaneCanvasOf(view) == null)
+            {
+                ActiveView = view;
+                return;
+            }
+            if (entering) activeView = view;
+            else if (activeView == view && focusedView != null) activeView = focusedView; // unless the mouse already entered another pane
+        }
+        #endregion
 
         //public Control DisplayArea => throw new NotImplementedException();
 
@@ -1962,6 +2201,24 @@ namespace CADability
                         newAnimatedView.SelectionEnabled = true;
                     }
                     return true;
+                case "MenuId.Split.Single":
+                    SetSplitLayout(SplitViewLayout.Single);
+                    return true;
+                case "MenuId.Split.DoubleHor":
+                    SetSplitLayout(SplitViewLayout.DoubleHorizontal);
+                    return true;
+                case "MenuId.Split.DoubleVer":
+                    SetSplitLayout(SplitViewLayout.DoubleVertical);
+                    return true;
+                case "MenuId.Split.TripleHor":
+                    SetSplitLayout(SplitViewLayout.TripleHorizontal);
+                    return true;
+                case "MenuId.Split.TripleVer":
+                    SetSplitLayout(SplitViewLayout.TripleVertical);
+                    return true;
+                case "MenuId.Split.Quadruple":
+                    SetSplitLayout(SplitViewLayout.Quadruple);
+                    return true;
                 case "MenuId.View.NewGDIView":
                     if (project != null)
                     {
@@ -1981,6 +2238,12 @@ namespace CADability
             // forward command handling to the active view
             if ((ActiveView is ICommandHandler) && (ActiveView as ICommandHandler).OnCommand(MenuId)) return true;
             return false; // could not handle this command
+        }
+        private bool UpdateSplitCommand(SplitViewLayout layout, CommandState commandState)
+        {
+            commandState.Enabled = splitViewHost != null && project != null;
+            commandState.Checked = splitLayout == layout;
+            return true;
         }
         bool checkModelExist()
         {
@@ -2009,6 +2272,21 @@ namespace CADability
                 case "MenuId.View.Layout":
                     UpdateViewMenu(false); // die ModelViews können umbenannt worden sein ...
                     return true;
+                case "MenuId.View.Split":
+                    CommandState.Enabled = splitViewHost != null && project != null;
+                    return true;
+                case "MenuId.Split.Single":
+                    return UpdateSplitCommand(SplitViewLayout.Single, CommandState);
+                case "MenuId.Split.DoubleHor":
+                    return UpdateSplitCommand(SplitViewLayout.DoubleHorizontal, CommandState);
+                case "MenuId.Split.DoubleVer":
+                    return UpdateSplitCommand(SplitViewLayout.DoubleVertical, CommandState);
+                case "MenuId.Split.TripleHor":
+                    return UpdateSplitCommand(SplitViewLayout.TripleHorizontal, CommandState);
+                case "MenuId.Split.TripleVer":
+                    return UpdateSplitCommand(SplitViewLayout.TripleVertical, CommandState);
+                case "MenuId.Split.Quadruple":
+                    return UpdateSplitCommand(SplitViewLayout.Quadruple, CommandState);
                 case "MenuId.Snap.ObjectSnapPoint":
                     CommandState.Checked = (snapMode & SnapPointFinder.SnapModes.SnapToObjectSnapPoint) != 0;
                     return true;

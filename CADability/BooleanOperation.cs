@@ -2401,6 +2401,16 @@ namespace CADability
         /// Note that <see cref="SplitByFace"/> assigns the two results the other way round.</returns>
         public static (Shell[] upperPart, Shell[] lowerPart) SplitByPlane(Shell shell, Plane pln)
         {
+            Shell[] up = SplitByPlane(shell, pln, true, out Shell[] lp);
+            return (up, lp);
+        }
+        /// <summary>
+        /// The upper part of <see cref="SplitByPlane(Shell, Plane)"/> alone, for callers which do not need the lower part: it
+        /// saves the second boolean operation.
+        /// </summary>
+        internal static Shell[] UpperPartOfSplitByPlane(Shell shell, Plane pln) => SplitByPlane(shell, pln, false, out _);
+        private static Shell[] SplitByPlane(Shell shell, Plane pln, bool withLowerPart, out Shell[] lowerPart)
+        {
             Shell shellToSplit = shell;
             BoundingCube ext = shellToSplit.GetExtent(0.0);
             GeoPoint2D cnt2d = pln.Project(ext.GetCenter());
@@ -2408,15 +2418,20 @@ namespace CADability
             Face fcpl = Face.MakeFace(new PlaneSurface(pln), br);
             Face fcpl1 = fcpl.Clone() as Face;
             fcpl1.MakeInverseOrientation();
-            Shell splittingShell = Shell.MakeShell([fcpl], false); // the plane as a shell with only one face, which exceeds the solid
-            BooleanOperation bo = new BooleanOperation();
-            bo.SetShells(shellToSplit, splittingShell, Operation.difference);
-            Shell[] lp = bo.Execute();
+            BooleanOperation bo;
+            Shell splittingShell;
+            lowerPart = null;
+            if (withLowerPart)
+            {
+                splittingShell = Shell.MakeShell([fcpl], false); // the plane as a shell with only one face, which exceeds the solid
+                bo = new BooleanOperation();
+                bo.SetShells(shellToSplit, splittingShell, Operation.difference);
+                lowerPart = bo.Execute();
+            }
             bo = new BooleanOperation();
             splittingShell = Shell.MakeShell([fcpl1], false); // the same plane but inversed
             bo.SetShells(shellToSplit, splittingShell, Operation.difference);
-            Shell[] up = bo.Execute();
-            return (up, lp);
+            return bo.Execute();
         }
         /// <summary>
         /// Splits a shell by a face, which must cut the shell completely (it must not end inside the shell). The face is subtracted

@@ -9,6 +9,7 @@ namespace CADability.Tests
     public class ScratchRoundEdges5
     {
         public TestContext TestContext { get; set; } = null!;
+        private static readonly bool TraceEachStep = false; // writes every sample of the spine when true
 
         private static double CylGap(CylindricalSurface cyl, GeoPoint p)
         {   // signed distance to a (circular) cylinder: distance to the axis minus the radius
@@ -94,7 +95,7 @@ namespace CADability.Tests
                     // contact gap: smallest distance of the swept circle at u to the base cylinders (signed)
                     double gTop = MinGap(sw, top, u), gBot = MinGap(sw, bottom, u);
                     maxTop = Math.Max(maxTop, gTop); maxBot = Math.Max(maxBot, gBot);
-                    if (false) TestContext.WriteLine($"   u={u:F3} spineErr={e1:E2},{e2:E2} gapTop={gTop:E2} gapBottom={gBot:E2}");
+                    if (TraceEachStep) TestContext.WriteLine($"   u={u:F3} spineErr={e1:E2},{e2:E2} gapTop={gTop:E2} gapBottom={gBot:E2}");
                 }
                 TestContext.WriteLine($"  max spineErr={maxSpine:E2} gapTop={maxTop:E2} gapBottom={maxBot:E2} circleRadiusErr={maxCircle:E2}");
                 // the exact intersection points of the spine

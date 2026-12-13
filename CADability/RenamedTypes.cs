@@ -51,7 +51,8 @@ namespace CADability
         {
             // CADability 1.x reads BoundingCube only
             ["CADability.BoundingBox"] = "CADability.BoundingCube",
-            // CADability 1.x reads the style of a text as System.Drawing.FontStyle
+            // CADability 1.x knows the style of a text only as System.Drawing.FontStyle (a Text writes the plain value name,
+            // this applies where the type name is written)
             ["CADability.Substitutes.FontStyle"] = "System.Drawing.FontStyle",
         };
 

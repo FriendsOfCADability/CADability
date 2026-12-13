@@ -37,7 +37,7 @@ namespace CADability.Tests
         }
 
         [TestMethod]
-        public void TheStyleOfATextIsWrittenAsSystemDrawingFontStyleAndReadBack()
+        public void TheStyleOfATextIsWrittenAsCADability1xWritesItAndReadBack()
         {
             Project project = Project.CreateSimpleProject();
             Text text = Text.Construct();
@@ -46,7 +46,9 @@ namespace CADability.Tests
             MemoryStream written = new MemoryStream();
             project.WriteToJson(written);
             string json = Encoding.UTF8.GetString(written.ToArray());
-            Assert.IsTrue(json.Contains("\"System.Drawing.FontStyle\""), "the name CADability 1.x knows");
+            // a property of a known enum type is written as the plain name of the value, which CADability 1.x parses into
+            // System.Drawing.FontStyle: the values and names of both enums are the same
+            Assert.IsTrue(json.Contains("\"FontStyle\":\"Bold, Italic\""), "the value as CADability 1.x writes and reads it");
             Assert.IsFalse(json.Contains("CADability.Substitutes.FontStyle"));
 
             Project read = Project.ReadFromJson(new MemoryStream(written.ToArray()));

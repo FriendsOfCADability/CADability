@@ -798,8 +798,9 @@ marked "proposed" are candidates found on the way and still need a decision.
   `IPaintTo3D` (`PrepareIcon`, `PrepareBitmap`, `RectangularBitmap`,
   `DisplayIcon`, `DisplayBitmap`), `IUIService.GetBitmap` and the hot spot
   icons of the actions; the style of a text is `Substitutes.FontStyle` (the
-  values of System.Drawing; JSON files keep naming
-  `System.Drawing.FontStyle` through `RenamedTypes`, so 1.x reads them).
+  values and names of System.Drawing: a text writes its style as the plain
+  name, e.g. `"Bold, Italic"`, which 1.x parses as before; where a type name
+  is written, `RenamedTypes` keeps `System.Drawing.FontStyle`).
   `IUIService` prints with the neutral `PageSetup`: `ShowPageSetupDlg` and
   `ShowPrintDlg` take and return one, the new `Print(IView, PageSetup)`
   replaces `CreatePaintInterface`, `LayoutView.Print(PrintDocument)` became

@@ -2084,6 +2084,9 @@ namespace CADability.Shapes
             for (int i = 0; i < segment.Count; i++)
             {
                 GeoPoint2D mp = new GeoPoint2D(segment[i].StartPoint, segment[i].EndPoint); // versuche mit diesem Punkt
+                // the point to test is the middle between the ends of this segment (e.g. it is the start of a closed segment):
+                // no direction, try the next segment
+                if ((mp - fromHere).Length == 0.0) continue;
                 GeoVector2D dir = (mp - fromHere).Normalized;
                 int forward = 0, backward = 0;
                 bool badPoint = false;

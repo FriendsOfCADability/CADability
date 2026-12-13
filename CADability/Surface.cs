@@ -10,7 +10,6 @@ using MathNet.Numerics.LinearAlgebra.Factorization;
 using MathNet.Numerics.Optimization;
 using System;
 using System.Collections.Generic;
-using MathNet.Numerics.LinearAlgebra.Factorization;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
@@ -2503,7 +2502,7 @@ namespace CADability.GeoObject
         /// Internal state: it must be reset to null (see <see cref="InvalidateSecondaryData"/>) whenever the geometry of the surface changes.
         /// </summary>
         protected GeoPoint2D[] extrema; // Achtung, muss bei Modify auf null gesetzt werden
-        protected BoundingRect domain = BoundingRect.EmptyBoundingRect;
+        internal BoundingRect domain = BoundingRect.EmptyBoundingRect; // internal as usedArea in 1.9 (a protected field would differ from Domain only in case, CS3005)
         internal ParallelepipedHull parallelepipedHull;
         internal virtual ParallelepipedHull ParallelepipedHull
         {

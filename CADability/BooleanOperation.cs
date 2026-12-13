@@ -3509,7 +3509,9 @@ namespace CADability
                 combinedShells.Sort((s1, s2) => s1.Volume(triangulationPrecision).CompareTo(s2.Volume(triangulationPrecision))); // smallest volume first, to find the innermost surrounding shell
                 foreach (Shell hole in holes)
                 {
+#pragma warning disable CS0219 // only used by the check commented out below (as in ShapeIt)
                     bool isHole = false;
+#pragma warning restore CS0219
                     foreach (Shell sh in combinedShells)
                     {
                         if (IsInsideShell(hole.Faces, sh))

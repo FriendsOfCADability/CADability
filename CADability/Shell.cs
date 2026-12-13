@@ -6843,7 +6843,9 @@ namespace CADability.GeoObject
                 }
             }
             List<ICurve> outline = new List<ICurve>();
+#pragma warning disable CS0219 // only used by the code commented out below (as in ShapeIt)
             bool hasPoles = false;
+#pragma warning restore CS0219
             for (int i = 0; i < loop.Length; i++)
             {
                 if (loop[i].Curve3D != null) outline.Add(loop[i].Curve3D.Clone());

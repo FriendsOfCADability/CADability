@@ -354,6 +354,7 @@ namespace CADability.GeoObject
                     ISurface connectingToroid = SweptCircleSurface.MakePipeSurface(toroidalSpine, radius, commonFace.Surface.GetNormal(commonFace.Surface.PositionOf(vtx.Position)));
                     Face dbgpatch = Face.MakeFace(connectingToroid, new BoundingRect(0, -Math.PI / 2, 1, Math.PI / 2));
                     return null;
+#pragma warning disable CS0162 // unreachable: kept as in ShapeIt
                     PlaneSurface pln1 = new PlaneSurface(new Plane(toroidalSpine.StartPoint, -toroidalSpine.StartDirection));
                     Face toClipWith1 = Face.MakeFace(pln1, new BoundingRect(GeoPoint2D.Origin, radius * 1.1, radius * 1.1));
                     PlaneSurface pln2 = new PlaneSurface(new Plane(toroidalSpine.EndPoint, toroidalSpine.EndDirection));
@@ -486,6 +487,7 @@ namespace CADability.GeoObject
                 }
             }
             return null;
+#pragma warning restore CS0162
         }
         /// <summary>
         /// Create a fillet as a single face, consisting of a ISurfaceOfExtrusion surface (cylinder, torus, sweptCircle) and four edges:

@@ -547,7 +547,6 @@ namespace CADability
             }
             BSpline2D bsp = new BSpline2D(pnts, 3, false);
             return bsp;
-            return base.GetProjectedCurve(curve, precision);
         }
         public override bool IsUPeriodic
         {

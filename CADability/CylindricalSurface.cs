@@ -87,7 +87,7 @@ namespace CADability.GeoObject
                 toCylinder = m2 * m1;
                 toUnit = toCylinder.GetInverse();
             }
-            catch (Exception ex)
+            catch (Exception)
             {
                 //ActiveFrame.Frame.UIService.ShowMessageBox("Error creating CylindricalSurface{" + directionX + ", " + directionY + ", " + directionZ + "}: " + ex.Message, "CylindricalSurface", MessageBoxButtons.OK);
                 //throw new ApplicationException("CylindricalSurface: " + ex.Message);
@@ -1487,6 +1487,7 @@ namespace CADability.GeoObject
 
                 return base.GetDualSurfaceCurves(thisBounds, other, otherBounds, seeds, extremePositions);
                 // the following returns bad results with more than two seeds, and it is too complex
+#pragma warning disable CS0162 // unreachable: kept as in ShapeIt
 
 
                 ImplicitPSurface ips = (torus as IImplicitPSurface).GetImplicitPSurface();
@@ -1904,6 +1905,7 @@ namespace CADability.GeoObject
             }
             // a pipe touching this cylinder (rounding edges) is handled by ISurfaceImpl.TangentialPipeIntersection in the base implementation
             return base.GetDualSurfaceCurves(thisBounds, other, otherBounds, seeds, extremePositions);
+#pragma warning restore CS0162
         }
 
         private static (int below, int above) FindClosestIndex(double[] pars, double closeTo, bool isPeriodic)

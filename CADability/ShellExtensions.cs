@@ -2254,7 +2254,9 @@ namespace CADability.GeoObject
                         else if (item.Value[0].StartVertex(commonFace) == item.Value[1].EndVertex(commonFace)) forwardConnected = false;
                         else continue; // edges are not connected properly
                         double orientation = (forwardConnected ? 1 : -1) * normalCommon * (normal1 ^ normal2); // >0: convex, <0: concave, ==0: tangential
+#pragma warning disable CS0219 // computed but not used yet (as in ShapeIt)
                         EdgeConnection edgeConnection;
+#pragma warning restore CS0219
                         if (orientation > 1e-6) edgeConnection = EdgeConnection.Convex;
                         else if (orientation < -1e-6) edgeConnection = EdgeConnection.Concave;
                         else edgeConnection = EdgeConnection.Tangential;

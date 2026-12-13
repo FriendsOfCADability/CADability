@@ -15,6 +15,8 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Tests", "Tests", "{C605F551
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "ACadSharp", "external\ACadSharp\src\ACadSharp\ACadSharp.csproj", "{CB24B9AC-5004-43B1-B98E-19EB37DC871E}"
 EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "CADability.LegacyBinary", "CADability.LegacyBinary\CADability.LegacyBinary.csproj", "{BD27E8AD-CF9C-4FDC-92AF-7D3B2A5E33B4}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -85,6 +87,18 @@ Global
 		{CB24B9AC-5004-43B1-B98E-19EB37DC871E}.RelWithDoc|Any CPU.Build.0 = Release|Any CPU
 		{CB24B9AC-5004-43B1-B98E-19EB37DC871E}.RelWithDoc|x64.ActiveCfg = Release|Any CPU
 		{CB24B9AC-5004-43B1-B98E-19EB37DC871E}.RelWithDoc|x64.Build.0 = Release|Any CPU
+		{BD27E8AD-CF9C-4FDC-92AF-7D3B2A5E33B4}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{BD27E8AD-CF9C-4FDC-92AF-7D3B2A5E33B4}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{BD27E8AD-CF9C-4FDC-92AF-7D3B2A5E33B4}.Debug|x64.ActiveCfg = Debug|x64
+		{BD27E8AD-CF9C-4FDC-92AF-7D3B2A5E33B4}.Debug|x64.Build.0 = Debug|x64
+		{BD27E8AD-CF9C-4FDC-92AF-7D3B2A5E33B4}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{BD27E8AD-CF9C-4FDC-92AF-7D3B2A5E33B4}.Release|Any CPU.Build.0 = Release|Any CPU
+		{BD27E8AD-CF9C-4FDC-92AF-7D3B2A5E33B4}.Release|x64.ActiveCfg = Release|x64
+		{BD27E8AD-CF9C-4FDC-92AF-7D3B2A5E33B4}.Release|x64.Build.0 = Release|x64
+		{BD27E8AD-CF9C-4FDC-92AF-7D3B2A5E33B4}.RelWithDoc|Any CPU.ActiveCfg = RelWithDoc|Any CPU
+		{BD27E8AD-CF9C-4FDC-92AF-7D3B2A5E33B4}.RelWithDoc|Any CPU.Build.0 = RelWithDoc|Any CPU
+		{BD27E8AD-CF9C-4FDC-92AF-7D3B2A5E33B4}.RelWithDoc|x64.ActiveCfg = RelWithDoc|x64
+		{BD27E8AD-CF9C-4FDC-92AF-7D3B2A5E33B4}.RelWithDoc|x64.Build.0 = RelWithDoc|x64
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

@@ -13,7 +13,7 @@ namespace CADability
     /// </para>
     /// <para>
     /// Both readers use it, so one entry covers both formats: <see cref="JsonSerialize"/> for the current one
-    /// and the serialization binder of <see cref="Project"/> for the old binary one. That binder has been
+    /// and the serialization binder of the package CADability.LegacyBinary for the old binary one. That binder has been
     /// doing the same thing by hand since the Condor days - it still maps Condor.* onto CADability.* and the
     /// attribute classes into their namespace - and those entries are deliberately left where they are rather
     /// than moved here, because they also rewrite the assembly name, which this table does not do.
@@ -52,6 +52,25 @@ namespace CADability
             if (suffix > 0 && renamed.TryGetValue(typeName.Substring(0, suffix), out current))
                 return current + typeName.Substring(suffix);
             return typeName;
+        }
+
+        /// <summary>
+        /// The type that reads a GDI+ object of a file of CADability 1.x without GDI+ (issue #412): a bitmap of a picture or
+        /// an icon is read as its image file bytes, the page settings with all their parts as the values a
+        /// <see cref="PageSetup"/> is made of. Both readers use it: <see cref="JsonSerialize"/> and the binary reader of the
+        /// package CADability.LegacyBinary.
+        /// </summary>
+        /// <param name="assemblyName">The assembly named in the file, or null when the file names none. When it is given, only
+        /// the types of System.Drawing are substituted.</param>
+        /// <param name="typeName">The full name of the type as recorded in the file</param>
+        /// <returns>The type to read the object as, or null when the type is not substituted</returns>
+        public static Type LegacySubstitute(string assemblyName, string typeName)
+        {
+            if (typeName == null) return null;
+            if (assemblyName != null && !assemblyName.StartsWith("System.Drawing", StringComparison.Ordinal)) return null;
+            if (LegacyImageData.IsGdiImageType(typeName)) return typeof(LegacyImageData);
+            if (LegacyPrintingData.IsPrintingType(typeName)) return typeof(LegacyPrintingData);
+            return null;
         }
 
         /// <summary>

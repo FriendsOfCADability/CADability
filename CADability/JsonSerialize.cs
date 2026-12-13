@@ -1361,12 +1361,8 @@ namespace CADability
                     for (int i = 0; i < la.Length; i++) loadedAssemblies[la[i].FullName.Split(',')[0]] = la[i];
                 }
 
-                Type tp = null;
-                // a GDI+ bitmap of a picture or icon in a file of CADability 1.x: only its image file bytes are read, so that
-                // the file opens without GDI+ (issue #412)
-                if (LegacyImageData.IsGdiImageType(typeName)) tp = typeof(LegacyImageData);
-                // the page settings in a file of CADability 1.x: their values are read into a PageSetup (issue #412)
-                if (LegacyPrintingData.IsPrintingType(typeName)) tp = typeof(LegacyPrintingData);
+                // a GDI+ bitmap or the page settings in a file of CADability 1.x are read without GDI+ (issue #412)
+                Type tp = RenamedTypes.LegacySubstitute(null, typeName);
                 if (tp == null && assemblyName == null && typeName.StartsWith("System.Drawing.")) assemblyName = "System.Drawing"; // this is for old files, where System.Drawing objects where handled different
                 if (tp == null && assemblyName == null) tp = Type.GetType(typeName);
                 if (tp == null)

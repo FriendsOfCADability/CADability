@@ -1,6 +1,6 @@
 using CADability.GeoObject;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
-using System.Runtime.Serialization.Formatters.Binary;
+using CADability.LegacyBinary;
 using Path = System.IO.Path;
 
 namespace CADability.Tests
@@ -60,27 +60,11 @@ namespace CADability.Tests
 
         [TestMethod]
         [DoNotParallelize] // enables the BinaryFormatter for the process
-        public void AProjectWithAPictureIsWrittenInTheBinaryFormatWithoutGdi()
+        public void AProjectWithAPictureIsReadFromTheBinaryFormatWithoutGdi()
         {
             // the binary format used to contain the GDI+ bitmap, which could only be written and read with GDI+
-            AppContext.SetSwitch("System.Runtime.Serialization.EnableUnsafeBinaryFormatterSerialization", true);
-            try
-            {
-#pragma warning disable SYSLIB0011 // the binary format is only tested, for old applications
-                new BinaryFormatter().Serialize(new MemoryStream(), 1);
-#pragma warning restore SYSLIB0011
-            }
-            catch (Exception e) when (e is NotSupportedException || e is PlatformNotSupportedException)
-            {
-                Assert.Inconclusive("this runtime has no BinaryFormatter: " + e.Message);
-            }
-            MemoryStream written = new MemoryStream();
-#pragma warning disable CS0618 // this test is about the deprecated binary format, so it writes it on purpose
-            MakeProject().WriteToStream(written);
-#pragma warning restore CS0618
-#pragma warning disable CS0618 // ReadFromStream is kept for binary files
-            Project read = Project.ReadFromStream(new MemoryStream(written.ToArray()));
-#pragma warning restore CS0618
+            LegacyBinaryFiles.RequireBinaryFormatter();
+            Project read = BinaryProjectFormat.Read(new MemoryStream(LegacyBinaryFiles.Write(MakeProject())));
             CollectionAssert.AreEqual(Png3x2, read.GetActiveModel().AllObjects.OfType<Picture>().Single().ImageData);
         }
 

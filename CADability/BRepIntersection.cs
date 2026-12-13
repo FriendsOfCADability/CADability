@@ -11313,32 +11313,6 @@ namespace CADability
                 // schauen, in welches äußere Umrandung sie gehören (wenn überhaupt)
                 // dann noch die Edges vom alten face auf die neuen faces übertragen.
             }
-#if DEBUGser // es gab Fehler beim Serialisieren, die wurden hier getestet. Stehengelassen zum Nachahmen
-            Stream stream = new MemoryStream();
-            BinaryFormatter formatter = new BinaryFormatter(null, new StreamingContext(StreamingContextStates.File, null));
-            formatter.AssemblyFormat = System.Runtime.Serialization.Formatters.FormatterAssemblyStyle.Simple;
-            // formatter.TypeFormat = System.Runtime.Serialization.Formatters.FormatterTypeStyle.XsdString; // XsdString macht das wechseln von .NET Frameworks schwierig
-            formatter.Serialize(stream, trimmedFaces);
-            stream.Seek(0, SeekOrigin.Begin);
-            formatter = new BinaryFormatter();
-            List<Face> tfread = (List<Face>)formatter.Deserialize(stream);
-            foreach (Face fc in tfread)
-            {
-                GeoPoint[] trianglePoint;
-                GeoPoint2D[] triangleUVPoint;
-                int[] triangleIndex;
-                BoundingCube triangleExtent;
-                fc.GetTriangulation(0.01, out trianglePoint, out triangleUVPoint, out triangleIndex, out triangleExtent);
-                foreach (Edge edg in fc.Edges)
-                {
-                    if (edg.Curve3D!=null)
-                    {
-                        ICurve cv = edg.Curve3D.Approximate(true, 0.01);
-                    }
-                }
-            }
-
-#endif
             HashSet<Face> facesToAdd = new HashSet<Face>(trimmedFaces);
             HashSet<Face> allFaces = new HashSet<Face>();
             while (facesToAdd.Count > 0)

@@ -649,6 +649,43 @@ two new limitations are a sphere touching the bottom of a box from inside within
   `FormsSubst.cs` mirror the C headers and suppress CS1591 with a pragma.
   CADability.Forms still has 139 members without a comment.
 
+## CADability 2.0 (breaking changes)
+
+Collected for the next major version; #256 is the public discussion. Only what
+is decided or done is listed here.
+
+- [x] Reading the binary format of CADability 1.x (BinaryFormatter) is moved
+  into the separate package `CADability.LegacyBinary` (branch
+  `claude/pensive-turing-m8yw1g`). CADability itself reads and writes only
+  JSON. Removed from CADability: `Project.WriteToStream`, `ReadFromStream`,
+  `SerializeObject`, `DeserializeObject`, `SerializeDeserialize` (DEBUG),
+  `BindToTypeEvent`/`BindToTypeDelegate`, `DebuggerContainer.SerializeAndDeserialize`
+  and the internal binders and placeholder classes. New in CADability:
+  `Project.LegacyBinaryReader` (the hook the package sets),
+  `BinaryFormatNotSupportedException` (thrown by `Project.ReadFromFile` for a
+  binary file when the package is not registered or the runtime has no
+  BinaryFormatter) and `RenamedTypes.LegacySubstitute` (the GDI+ substitutes
+  of #412, shared by both readers). The package: `BinaryProjectFormat.Register()`,
+  `Read(Stream)`, `IsSupported`, `BindToType`; it binds the types of
+  CADability to the loaded assembly whatever version a file names (the
+  FileLoadException detour of strong-named assemblies on .NET Framework is
+  gone) and keeps the conversion of very old files with `cdbFixFw2.exe`.
+  `ISerializable` stays: the JSON format writes 20 types through it.
+  Migration for applications: reference the package, call `Register()` once,
+  replace `Project.ReadFromStream` by `BinaryProjectFormat.Read` and
+  `Project.BindToTypeEvent` by `BinaryProjectFormat.BindToType`.
+- [ ] Rename `BoundingCube` to `BoundingBox` (decided 2026-12-13: an axis
+  parallel box, not a cube), together with `EmptyBoundingCube` ->
+  `BoundingBox.Empty`, `InfiniteBoundingCube` -> `BoundingBox.Infinite`,
+  `UnitBoundingCube` -> `BoundingBox.UnitCube` (a mutable public static
+  field today, to become read-only), `GetBoundingCube()` ->
+  `GetBoundingBox()`, `HitBoundingCube`, `AllBoundingCubes`. Keep an
+  `[Obsolete(..., error: true)] struct BoundingCube` with the hint, as ShapeIt
+  did. JSON files name the type (`"$Type":"CADability.BoundingCube"`): the
+  reader maps the old name (`RenamedTypes`), and the writer should keep writing
+  the old name for a while so that 1.x can read files of 2.0. ShapeIt renamed
+  only the type, `Empty...` and `Infinite...`.
+
 ## Open discussions / feature requests (no action from triage)
 
 - #256 CADability 2.0 ideas: an ongoing discussion. NuGet package and

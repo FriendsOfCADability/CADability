@@ -3,7 +3,7 @@ using CADability.GeoObject;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System.Drawing;
 using System.Runtime.CompilerServices;
-using System.Runtime.Serialization.Formatters.Binary;
+using CADability.LegacyBinary;
 using Icon = CADability.GeoObject.Icon;
 using Path = System.IO.Path;
 
@@ -158,22 +158,10 @@ namespace CADability.Tests
         [DataRow("pictures-1x-net48.cdb", true)]
         public void A1xBinaryFileWithPicturesOpens(string file, bool jpegKept)
         {
-            AppContext.SetSwitch("System.Runtime.Serialization.EnableUnsafeBinaryFormatterSerialization", true);
-            try
-            {
-#pragma warning disable SYSLIB0011 // the binary format is only read, for old files
-                new BinaryFormatter().Serialize(new MemoryStream(), 1);
-#pragma warning restore SYSLIB0011
-            }
-            catch (Exception e) when (e is NotSupportedException || e is PlatformNotSupportedException)
-            {
-                Assert.Inconclusive("this runtime has no BinaryFormatter: " + e.Message);
-            }
+            LegacyBinaryFiles.RequireBinaryFormatter();
             using (FileStream stream = File.OpenRead(CdbFile(file)))
             {
-#pragma warning disable CS0618 // ReadFromStream is kept for old binary files
-                AssertLegacyPictures(Project.ReadFromStream(stream), file, jpegKept);
-#pragma warning restore CS0618
+                AssertLegacyPictures(BinaryProjectFormat.Read(stream), file, jpegKept);
             }
         }
 

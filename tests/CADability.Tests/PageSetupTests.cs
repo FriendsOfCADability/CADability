@@ -1,7 +1,7 @@
 using CADability.GeoObject;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System.Runtime.CompilerServices;
-using System.Runtime.Serialization.Formatters.Binary;
+using CADability.LegacyBinary;
 using Path = System.IO.Path;
 
 namespace CADability.Tests
@@ -52,23 +52,11 @@ namespace CADability.Tests
         [DoNotParallelize] // enables the BinaryFormatter for the process
         public void A1xBinaryFileWithPageSettingsOpens()
         {
-            AppContext.SetSwitch("System.Runtime.Serialization.EnableUnsafeBinaryFormatterSerialization", true);
-            try
-            {
-#pragma warning disable SYSLIB0011 // the binary format is only read, for old files
-                new BinaryFormatter().Serialize(new MemoryStream(), 1);
-#pragma warning restore SYSLIB0011
-            }
-            catch (Exception e) when (e is NotSupportedException || e is PlatformNotSupportedException)
-            {
-                Assert.Inconclusive("this runtime has no BinaryFormatter: " + e.Message);
-            }
+            LegacyBinaryFiles.RequireBinaryFormatter();
             using (FileStream stream = File.OpenRead(CdbFile("pagesettings-1x-net48.cdb")))
             {
                 // the binary format has the private fields, where an unchanged printer name is empty: the default printer
-#pragma warning disable CS0618 // ReadFromStream is kept for old binary files
-                AssertLegacyPages(Project.ReadFromStream(stream), null, "pagesettings-1x-net48.cdb");
-#pragma warning restore CS0618
+                AssertLegacyPages(BinaryProjectFormat.Read(stream), null, "pagesettings-1x-net48.cdb");
             }
         }
 

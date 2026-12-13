@@ -17,7 +17,6 @@ using System.Runtime.Serialization;
 using ACadSharp;
 using ACadSharp.IO;
 using Color = System.Drawing.Color;
-using System.Runtime.Serialization.Formatters.Binary;
 using System.Threading;
 // using System.Runtime.Serialization.Formatters.Soap; Müsste man mal einführen, referenz muss verwendet werden
 
@@ -76,130 +75,6 @@ namespace CADability
         public string ResourceId
         {
             get { return resourceId; }
-        }
-    }
-    internal class ProjectOldVersionException : ApplicationException
-    {
-        public ProjectOldVersionException(string message, Exception innerEx)
-            : base(message, innerEx)
-        {
-        }
-    }
-
-    [Serializable]
-    internal class UnDeseriazableBlock : Block
-    {
-        public UnDeseriazableBlock()
-        {
-        }
-        #region ISerializable Members
-        protected UnDeseriazableBlock(SerializationInfo info, StreamingContext context) : base(info, context)
-        {
-            SerializationInfoEnumerator e = info.GetEnumerator();
-            while (e.MoveNext())
-            {
-                this.UserData.Add(e.Name, e.Value);
-            }
-        }
-        #endregion
-
-    }
-    [Serializable]
-    internal class UnDeseriazableObject : ISerializable, ISerializationSurrogate
-    {
-        public UnDeseriazableObject()
-        {
-        }
-        Dictionary<string, object> deserializedObjects;
-        #region ISerializable Members
-        protected UnDeseriazableObject(SerializationInfo info, StreamingContext context)
-        {
-            deserializedObjects = new Dictionary<string, object>();
-            SerializationInfoEnumerator e = info.GetEnumerator();
-            while (e.MoveNext())
-            {
-                deserializedObjects[e.Name] = e.Value;
-            }
-        }
-        void ISerializable.GetObjectData(SerializationInfo info, StreamingContext context)
-        {
-            // es macht keinen Sinn dieses Objekt abzuspeichern, denn der Typname zum späteren deserialisieren
-            // ist nicht mehr da.
-        }
-        #endregion
-
-        #region ISerializationSurrogate Members
-
-        void ISerializationSurrogate.GetObjectData(object obj, SerializationInfo info, StreamingContext context)
-        {
-            throw new NotImplementedException();
-        }
-
-        object ISerializationSurrogate.SetObjectData(object obj, SerializationInfo info, StreamingContext context, ISurrogateSelector selector)
-        {
-            throw new NotImplementedException();
-        }
-
-        #endregion
-    }
-
-    sealed class CompareInfoSerializationSurrogate : ISerializationSurrogate
-    {
-        // hierher kommt die Lösung: http://social.msdn.microsoft.com/Forums/en-US/wcf/thread/283e646b-53d8-4f1d-b677-85d336392fcd
-        public void GetObjectData(Object obj,
-           SerializationInfo info, StreamingContext context)
-        {
-
-            CompareInfo c = (CompareInfo)obj;
-        }
-
-        public object SetObjectData(object obj, SerializationInfo info, StreamingContext context, ISurrogateSelector selector)
-        {
-            CompareInfo template = CompareInfo.GetCompareInfo((int)info.GetInt32("culture"));
-            foreach (var field in typeof(CompareInfo).GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance))
-            {
-                // System.Diagnostics.Trace.WriteLine("field: " + field.ToString());
-                field.SetValue(obj, field.GetValue(template));
-            }
-            return obj;
-        }
-    }
-
-    class DeserialisationSurrogat : ISurrogateSelector
-    {
-        #region ISurrogateSelector Members
-
-        void ISurrogateSelector.ChainSelector(ISurrogateSelector selector)
-        {
-            throw new NotImplementedException();
-        }
-
-        ISurrogateSelector ISurrogateSelector.GetNextSelector()
-        {
-            throw new NotImplementedException();
-        }
-
-        ISerializationSurrogate ISurrogateSelector.GetSurrogate(Type type, StreamingContext context, out ISurrogateSelector selector)
-        {
-            throw new NotImplementedException();
-        }
-
-        #endregion
-    }
-
-    [Serializable]
-    class SCompareInfo : ISerializable
-    {
-        protected SCompareInfo(SerializationInfo info, StreamingContext context)
-        {
-        }
-        public void GetObjectData(SerializationInfo info, StreamingContext context)
-        {
-            throw new NotImplementedException();
-        }
-        public static implicit operator CompareInfo(SCompareInfo s)
-        {
-            return CultureInfo.InvariantCulture.CompareInfo;
         }
     }
     /// <summary>
@@ -1230,20 +1105,6 @@ namespace CADability
         }
         
         /// <summary>
-        /// Writes the project data to the given stream using binary serialization. Resets the IsModified flag.
-        /// This method is obsolete. Use <see cref="WriteToJson"/> instead for new code.
-        /// </summary>
-        /// <param name="stream">Stream where to write the data</param>
-        [Obsolete("Use WriteToJson instead. Binary serialization is deprecated in favor of JSON format.")]
-        public void WriteToStream(Stream stream)
-        {
-            BinaryFormatter formatter = new BinaryFormatter(null, new StreamingContext(StreamingContextStates.File, null));
-            formatter.AssemblyFormat = System.Runtime.Serialization.Formatters.FormatterAssemblyStyle.Simple;
-            formatter.Serialize(stream, this);
-            isModified = false;
-        }
-
-        /// <summary>
         /// Writes the Project to a JSON formatted stream. Resets the IsModified flag.
         /// </summary>
         /// <param name="stream">The Stream to write the JSON serialized project data to</param>
@@ -1541,313 +1402,24 @@ namespace CADability
         }
 
         /// <summary>
-        /// Reads the GDI+ objects in binary project files of CADability 1.x without GDI+ (issue #412): the bitmaps of pictures
-        /// and icons as <see cref="LegacyImageData"/>, i.e. as their image file bytes, and the page settings with all their
-        /// parts as <see cref="LegacyPrintingData"/>, from which a <see cref="PageSetup"/> is made. All other types are bound
-        /// as usual.
+        /// Reads a project file in the binary format of CADability 1.x: the stream of the open file, positioned at its start,
+        /// and the name of the file. Set by <c>CADability.LegacyBinary.BinaryProjectFormat.Register()</c> of the package
+        /// CADability.LegacyBinary; CADability itself reads and writes only the JSON format. While it is null,
+        /// <see cref="ReadFromFile(string)"/> throws a <see cref="BinaryFormatNotSupportedException"/> for a binary file.
         /// </summary>
-        private class LegacySystemDrawingBinder : SerializationBinder
-        {
-            public override Type BindToType(string assemblyName, string typeName)
-            {
-                return BindLegacySystemDrawing(assemblyName, typeName); // null: the formatter's own binding
-            }
-        }
-        private static Type BindLegacySystemDrawing(string assemblyName, string typeName)
-        {
-            if (assemblyName == null || !assemblyName.StartsWith("System.Drawing")) return null;
-            if (LegacyImageData.IsGdiImageType(typeName)) return typeof(LegacyImageData);
-            if (LegacyPrintingData.IsPrintingType(typeName)) return typeof(LegacyPrintingData);
-            return null;
-        }
-        private class CondorSerializationBinder : SerializationBinder
-        {
-            public override Type BindToType(string assemblyName, string typeName)
-            {
-                System.Diagnostics.Trace.WriteLine("BindToType: " + assemblyName + ", " + typeName);
-                Type legacy = BindLegacySystemDrawing(assemblyName, typeName);
-                if (legacy != null) return legacy;
-                // Classes renamed since the file was written. The same table the json reader uses, so a rename
-                // is entered once and both formats can still be read.
-                typeName = RenamedTypes.Resolve(typeName);
-                // Diese Zeilen dienen dazu alte CONDOR Dateien lesbar zu machen.
-                // evtl. machen sie Schwierigkeiten, wenn Objekte von anderen Modulen
-                // deserialisiert werden sollen. Dann müsste man weiter unten es wieder 
-                // rausnehmen (CondorSerializationBinder)
-                if (typeName.StartsWith("Condor."))
-                {
-                    typeName = typeName.Replace("Condor.", "CADability.");
-                }
-                if (assemblyName.StartsWith("Condor"))
-                {
-                    assemblyName = assemblyName.Replace("Condor", "CADability");
-                }
-                if (typeName.StartsWith("CADability.DimensionStyle"))
-                {
-                    typeName = typeName.Replace("CADability.DimensionStyle", "CADability.Attribute.DimensionStyle");
-                }
-                if (typeName.StartsWith("CADability.HatchStyle"))
-                {
-                    typeName = typeName.Replace("CADability.HatchStyle", "CADability.Attribute.HatchStyle");
-                }
-                if (typeName.StartsWith("CADability.LineWidth"))
-                {
-                    typeName = typeName.Replace("CADability.LineWidth", "CADability.Attribute.LineWidth");
-                }
-                if (typeName.StartsWith("CADability.LinePattern"))
-                {
-                    typeName = typeName.Replace("CADability.LinePattern", "CADability.Attribute.LinePattern");
-                }
-                if (typeName.StartsWith("CADability.Filter"))
-                {
-                    typeName = typeName.Replace("CADability.Filter", "CADability.Attribute.Filter");
-                }
+        public static Func<Stream, string, Project> LegacyBinaryReader { get; set; }
 
-                switch (typeName)
-                {
-                    case "CADability.Layout+Patch": // Klassennamen geändert von privater Klasse nach außerhalb
-                        typeName = "CADability.LayoutPatch";
-                        break;
-                    case "CADability.GeoObjectList":
-                        typeName = "CADability.GeoObject.GeoObjectList";
-                        break;
-                    case "CADability.ColorList":
-                        typeName = "CADability.Attribute.ColorList";
-                        break;
-                    case "CADability.LayerList":
-                        typeName = "CADability.Attribute.LayerList";
-                        break;
-                    case "CADability.LineWidthList":
-                        typeName = "CADability.Attribute.LineWidthList";
-                        break;
-                    case "CADability.LinePatternList":
-                        typeName = "CADability.Attribute.LinePatternList";
-                        break;
-                    case "CADability.HatchStyleList":
-                        typeName = "CADability.Attribute.HatchStyleList";
-                        break;
-                    case "CADability.DimensionStyleList":
-                        typeName = "CADability.Attribute.DimensionStyleList";
-                        break;
-                    case "CADability.StyleList":
-                        typeName = "CADability.Attribute.StyleList";
-                        break;
-                    case "CADability.ColorDef":
-                        typeName = "CADability.Attribute.ColorDef";
-                        break;
-                    case "CADability.Layer":
-                        typeName = "CADability.Attribute.Layer";
-                        break;
-                    case "CADability.LineWidth":
-                        typeName = "CADability.Attribute.LineWidth";
-                        break;
-                    case "CADability.LinePattern":
-                        typeName = "CADability.Attribute.LinePattern";
-                        break;
-                    case "CADability.HatchStyle":
-                        typeName = "CADability.Attribute.HatchStyle";
-                        break;
-                    case "CADability.DimensionStyle":
-                        typeName = "CADability.Attribute.DimensionStyle";
-                        break;
-                    case "CADability.Style":
-                        typeName = "CADability.Attribute.Style";
-                        break;
-                    case "CADability.ColorDef+ColorSource":
-                        typeName = "CADability.Attribute.ColorDef+ColorSource";
-                        break;
-                    case "CADability.LinePattern+Scaling":
-                        typeName = "CADability.Attribute.LinePattern+Scaling";
-                        break;
-                    case "CADability.ICurve":
-                        typeName = "CADability.GeoObject.ICurve";
-                        break;
-                    case "CADability.Attribute.HatchStyleContour+HoleMode":
-                        typeName = "CADability.Attribute.HatchStyleContour+EHoleMode";
-                        break;
-                }
-                Type res = null;
-                res = Type.GetType(typeName);
-                if (res == null)
-                {
-                    if (Project.BindToTypeEvent != null) res = Project.BindToTypeEvent(assemblyName, typeName);
-                }
-                if (res == null && (typeName == "ErsaCAD.EDC_ProzessPunkt" || typeName == "ErsaCAD.EDC_PositionierBahn"))
-                {
-                    res = typeof(UnDeseriazableBlock);
-                }
-                if (res == null && !typeName.StartsWith("System."))
-                {
-                    res = typeof(UnDeseriazableObject);
-                }
-                if (typeName.StartsWith("System.Globalization.CompareInfo"))
-                {
-                    // res = typeof(SCompareInfo);
-                }
-                //if (typeName.StartsWith("System.Collections.ListDictionaryInternal"))
-                //{
-                //}
-
-                return res;
-            }
-        }
-        /// <summary>
-        /// Delegate to enable the deserialization of objects that have been renamed or changed the version number.
-        /// </summary>
-        /// <param name="assemblyName">Name of the assembly</param>
-        /// <param name="typeName">neme of the type</param>
-        /// <returns>The type of an object that can be constructed for deserialization</returns>
-        public delegate Type BindToTypeDelegate(string assemblyName, string typeName);
-        /// <summary>
-        /// Event that gets called when a type cannot be resolved during the deserialization. Provide the Type
-        /// of an constructable object as a result.
-        /// </summary>
-        static public event BindToTypeDelegate BindToTypeEvent;
-        private static string cdbFixFw2;
-        /* Serialisierung als JSON Objekt:
-         * Man kann das ISerializable Interface und den Konstruktor mit SerializationInfo info, StreamingContext context dazu verwenden, alle bestehenden
-         * Daten aus den Objekten zu speichern bzw. restaurieren. Siehe LaserParameter.cs: ReadISerializabelFromXml und SaveISerializabelToXml.
-         * Dabei ist noch kein ObjectGraph verwirklicht. 
-         * Implementierung des ObjectGraph: Alle Objekte kommen in ein Dictionary<object,int> und bekommen zwei zusätzliche Eigenschaften:
-         * JSON_Type: der Typname und JSON_Id: der Index
-         * Wenn ein Objekt serialisiert wird, dann wird unterschieden, ob wir uns im Root befinden, oder nicht:
-         * Im Root werden die beiden Eigenschaften JSON_Type und JSON_Id und alle weiteren Eigenschaften geschrieben,
-         * nicht im root wird nur die JSON_Id geschrieben. 
-         * Das Lesen ist schwierig, wenn es einen Zyklus gibt: Im Konstruktor wird schon auf den Type gecastet, d.h. das Objekt muss schon da sein.
-         * Aber man kann ja kein leeres Objekt erzeugen
-         */
-        /// <summary>
-        /// Creates a new project reading the data from the given stream using binary deserialization.
-        /// This method is obsolete but kept for backward compatibility to read legacy binary format files.
-        /// Use <see cref="ReadFromJson(Stream)"/> for new code.
-        /// </summary>
-        /// <param name="stream">Stream to read from</param>
-        /// <returns>The deserialized Project or null if deserialization fails</returns>
-        [Obsolete("Use ReadFromJson for new code. This method is kept only for reading legacy binary format files.")]
-        public static Project ReadFromStream(Stream stream)
-        {
-            // BinaryFormatter formatter = new BinaryFormatter();
-            FinishDeserialization finishDeserialization = new FinishDeserialization();
-            BinaryFormatter formatter = new BinaryFormatter(); 
-            
-            //(null,new StreamingContext(StreamingContextStates.File,finishDeserialization));
-            // so kann man ggf. die ganze Serialisierung auf JSON umstellen:
-            // SerializationInfo si = new SerializationInfo(typeof(Project), new FormatterConverter());
-            // damit kann man GetData aufrufen und dann si wiederum nach zugefügten Einträgen iterieren
-            // mit NewtonSoft (https://github.com/JamesNK/Newtonsoft.Json) scheint das mehr Sinn zu machen als mit DataContract
-
-#if FW2
-            formatter.Binder = new CondorSerializationBinder(); // das soll hier gleich laufen, damit nicht versucht wird die CADability.dll zu laden
-#else
-            formatter.Binder = new LegacySystemDrawingBinder();
-#endif
-            long startPosition = stream.Position;
-            try
-            {
-                int tcstart = Environment.TickCount;
-                // object o = formatter.Deserialize(stream);
-                Project res = (Project)formatter.Deserialize(stream);
-                int time = Environment.TickCount - tcstart;
-                //System.Diagnostics.Trace.WriteLine("ReadTime: " + time.ToString());
-                return res;
-            }
-            catch (TargetInvocationException e)
-            {	// wenn irgend ein Konstruktor fehlschlägt, dann zeigt der Stacktrace
-                // von TargetInvocationException.InnerException die eigentliche Ursache!
-                // System.Diagnostics.Debug.WriteLine(e.InnerException.StackTrace);
-                if (e.InnerException is ProjectSerializationException)
-                {
-                    if ((e.InnerException as ProjectSerializationException).ResourceId != null)
-                    {
-                        string msg = StringTable.GetString((e.InnerException as ProjectSerializationException).ResourceId);
-                        //if (!Settings.GlobalSettings.GetBoolValue("DontUse.WindowsForms", false))
-                        //    if (msg != null) MessageBox.Show(msg);
-                    }
-                }
-                return null;
-            }
-            catch (ProjectSerializationException e)
-            {
-                if (e.ResourceId != null)
-                {
-                    string msg = StringTable.GetString(e.ResourceId);
-                    //if (!Settings.GlobalSettings.GetBoolValue("DontUse.WindowsForms", false))
-                    //    if (msg != null) MessageBox.Show(msg);
-                }
-                return null;
-            }
-            catch (Exception)
-            {
-                formatter = new BinaryFormatter(); // (null, new StreamingContext(StreamingContextStates.File, finishDeserialization));
-                formatter.Binder = new CondorSerializationBinder();
-                //formatter.AssemblyFormat = System.Runtime.Serialization.Formatters.FormatterAssemblyStyle.Simple;
-                //formatter.TypeFormat = System.Runtime.Serialization.Formatters.FormatterTypeStyle.XsdString;
-
-                // Achtung: die folgenden Zeilen bringen das Deserialisieren auch durcheinander (sie bewirken, die CompareInfo exception):
-                //SurrogateSelector ss = new SurrogateSelector();
-                //ss.AddSurrogate(typeof(CompareInfo), new StreamingContext(StreamingContextStates.All), new CompareInfoSerializationSurrogate());
-                //formatter.SurrogateSelector = ss;
-
-                // Diesen Artikel lesen: http://msdn.microsoft.com/en-us/magazine/cc188950.aspx
-                //formatter.FilterLevel = System.Runtime.Serialization.Formatters.TypeFilterLevel.Low;
-                try
-                {
-                    stream.Position = startPosition;
-                    Project res = (Project)formatter.Deserialize(stream);
-                    // finishDeserialization.DeserializationDone();
-                    return res;
-                }
-                catch (Exception ex)
-                {
-                    if (ex is ThreadAbortException) throw (ex);
-                    if (ex is OutOfMemoryException) throw (ex);
-                    if (ex.Message.Contains("CompareInfo")) throw new ProjectOldVersionException("probably old version cdb file, must be converted", ex);
-                    if (ex is ArgumentNullException) throw new ProjectOldVersionException("probably old version cdb file, must be converted", ex);
-                    if (ex is ArgumentOutOfRangeException) throw new ProjectOldVersionException("probably old version cdb file, must be converted", ex);
-                    if (ex is OverflowException) throw new ProjectOldVersionException("probably old version cdb file, must be converted", ex);
-                    if (ex is SerializationException) throw new ProjectOldVersionException("probably old version cdb file, must be converted", ex);
-                    if (ex is OutOfMemoryException) throw new ProjectOldVersionException("probably old version cdb file, must be converted", ex);
-                    if (ex is System.IO.FileLoadException) throw new ProjectOldVersionException("probably old version cdb file, must be converted", ex);
-
-                    // System.Diagnostics.Debug.WriteLine(ex.StackTrace);
-                    return null;
-                }
-            }
-            // wenn hier was schiefgeht ist es schwer zu debuggen. In alle
-            // Konstruktoren mit (SerializationInfo info, StreamingContext context)
-            // müsste ein Writeln, damit man weiß, wo es aussteigt.
-            // ACHTUNG: Verändern eines Namespaces in dem sich die zu serialisierenden 
-            // Objekte befinden macht das Einlesen unmöglich. Dazu müsste man "SerializationBinder"
-            // überschreiben und eine entsprechende tabelle benutzen.
-        }
-        private static Project ReadFromConvertedStream(FileStream stream)
-        {   // hier unbedingt CondorSerializationBinder verwenden, denn sonst wird die "PureCADability.dll" in den Typnamen verwendet
-            BinaryFormatter formatter = new BinaryFormatter(); //(null,new StreamingContext(StreamingContextStates.File,finishDeserialization));
-            long startPosition = stream.Position;
-            formatter.Binder = new CondorSerializationBinder();
-            formatter.AssemblyFormat = System.Runtime.Serialization.Formatters.FormatterAssemblyStyle.Simple;
-            //formatter.TypeFormat = System.Runtime.Serialization.Formatters.FormatterTypeStyle.XsdString;
-
-            try
-            {
-                stream.Position = startPosition;
-                Project res = (Project)formatter.Deserialize(stream);
-                return res;
-            }
-            catch (Exception ex)
-            {
-                if (ex is ThreadAbortException) throw (ex);
-                return null;
-            }
-        }
         /// <summary>
         /// Reads a project from a file in CADability's own format (cdb): the JSON format written by
-        /// <see cref="WriteToFile(string)"/>, or the binary format of older versions, which is converted when read. To read
-        /// DXF, DWG, STEP or STL files use <see cref="ReadFromFile(string, string)"/>.
+        /// <see cref="WriteToFile(string)"/>. Files in the binary format of CADability 1.x are read only with the package
+        /// CADability.LegacyBinary (see <see cref="LegacyBinaryReader"/>). To read DXF, DWG, STEP or STL files use
+        /// <see cref="ReadFromFile(string, string)"/>.
         /// </summary>
         /// <param name="FileName">The name of the file</param>
         /// <returns>The project read from the file, or null when <paramref name="FileName"/> is null or the file does not
         /// contain a project</returns>
+        /// <exception cref="BinaryFormatNotSupportedException">The file is in the binary format of CADability 1.x, and
+        /// CADability.LegacyBinary is not registered or the runtime has no BinaryFormatter</exception>
         public static Project ReadFromFile(string FileName)
         {
             return ReadFromFile(FileName, true);
@@ -1877,66 +1449,29 @@ namespace CADability
 
         private static Project ReadCdbFile(string FileName, bool useProgress, IJsonProgress progress)
         {
-            Project res = null;
+            Project res;
             using (FileStream stream = File.Open(FileName, FileMode.Open, System.IO.FileAccess.Read, FileShare.Read))
             {
                 int firstByte = stream.ReadByte();
                 stream.Seek(0, SeekOrigin.Begin);
-                if (firstByte == 123)
+                if (firstByte == '{')
                 {
                     res = ReadFromJson(stream, progress);
                 }
                 else
-                {
-                    try
-                    {
-#pragma warning disable CS0618 // reading the legacy binary format is what ReadFromStream is kept for
-                        res = ReadFromStream(stream);
-#pragma warning restore CS0618
-                    }
-                    catch (ProjectOldVersionException)
-                    {
-                        stream.Close();
-                        stream.Dispose();
-                        if (cdbFixFw2 == null)
-                        {
-                            Assembly ThisAssembly = Assembly.GetExecutingAssembly();
-                            int lastSlash = ThisAssembly.Location.LastIndexOf('\\');
-                            if (lastSlash >= 0)
-                            {
-                                string path = ThisAssembly.Location.Substring(0, lastSlash);
-                                lastSlash = path.LastIndexOf('\\');
-                                //if (lastSlash >= 0) // das geht noch ein level zurück, wir erwarten die Anwendung im selben Verzeichnis wie CADability 
-                                //{
-                                //    path = path.Substring(0, lastSlash);
-                                //}
-                                string[] files = Directory.GetFiles(path, "cdbFixFw2.exe", SearchOption.AllDirectories);
-                                if (files.Length > 0)
-                                {
-                                    cdbFixFw2 = files[0];
-                                }
-                            }
-                        }
-                        if (cdbFixFw2 != null)
-                        {
-                            Process process = Process.Start(cdbFixFw2, "\"" + FileName + "\"");
-                            if (process != null)
-                            {
-                                process.WaitForExit();
-                                if (process.ExitCode == 0) // d.h. OK
-                                {
-                                    res = ReadConvertedFile(FileName, useProgress);
-                                }
-                            }
-                        }
-                    }
+                {   // the binary format of CADability 1.x, read by the package CADability.LegacyBinary
+                    Func<Stream, string, Project> legacyReader = LegacyBinaryReader;
+                    if (legacyReader == null) throw new BinaryFormatNotSupportedException(FileName,
+                        "The file '" + FileName + "' is in the binary format of CADability 1.x. Reference the package "
+                        + "CADability.LegacyBinary and call CADability.LegacyBinary.BinaryProjectFormat.Register() to read it.", null);
+                    res = legacyReader(stream, FileName);
                 }
-                if (res != null)
-                {
-                    res.fileName = FileName;
-                }
-                return res;
             }
+            if (res != null)
+            {
+                res.fileName = FileName;
+            }
+            return res;
         }
 
         /// <summary>
@@ -1970,37 +1505,6 @@ namespace CADability
 
             // Reset the modified flag since we just loaded the project from file
             res.isModified = false;
-            return res;
-        }
-
-        private static Project ReadConvertedFile(string FileName, bool useProgress)
-        {
-            Project res = null;
-            FileStream stream = File.Open(FileName, FileMode.Open, FileAccess.Read, FileShare.Read);
-            useProgress = useProgress && !Settings.GlobalSettings.GetBoolValue("DontUse.WindowsForms", false);
-            //ProgressFeedBack pf = null;
-            //if (useProgress)
-            //{
-            //    pf = new ProgressFeedBack();
-            //    pf.Title = StringTable.GetFormattedString("ReadFile.Progress", FileName);
-            //    pf.StreamPosition(50, stream);
-            //    pf.Float(100);
-            //}
-            try
-            {
-                //if (pf != null) pf.Start();
-                res = ReadFromConvertedStream(stream);
-                if (res != null)
-                {
-                    res.fileName = FileName;
-                }
-            }
-            finally
-            {
-                //if (pf != null) pf.Stop();
-                stream.Close();
-            }
-            if (res != null) res.WriteToFile(FileName); // und gleich wieder rausschreiben, denn an den konvertierten Objekten hängt die falsche DLL
             return res;
         }
         private static Project ImportDXF(string filename, bool useProgress)
@@ -2557,56 +2061,6 @@ namespace CADability
                 hs.HatchStyle = HatchStyleList.Current;
             }
         }
-        /// <summary>
-        /// Writes the given object to a file with the <see cref="BinaryFormatter"/>, overwriting an existing file. Obsolete:
-        /// the BinaryFormatter is deprecated and disabled on current .NET versions, and CADability writes its own files in
-        /// JSON format (<see cref="JsonSerialize"/>). Not used by CADability itself.
-        /// </summary>
-        /// <param name="toSerialize">The object to write</param>
-        /// <param name="fileName">The name of the file</param>
-        public static void SerializeObject(ISerializable toSerialize, string fileName)
-        {
-            Stream stream = File.Open(fileName, System.IO.FileMode.Create);
-            BinaryFormatter formatter = new BinaryFormatter();
-            formatter.Serialize(stream, toSerialize);
-            stream.Close();
-            stream.Dispose();
-        }
-        /// <summary>
-        /// Reads an object written by <see cref="SerializeObject(ISerializable, string)"/> from the file. Obsolete, see there.
-        /// </summary>
-        /// <param name="fileName">The name of the file</param>
-        /// <returns>The object read</returns>
-        public static object DeserializeObject(string fileName)
-        {
-            Stream stream = File.Open(fileName, System.IO.FileMode.Open, FileAccess.Read, FileShare.Read);
-            BinaryFormatter formatter = new BinaryFormatter();
-            object res = formatter.Deserialize(stream);
-            stream.Close();
-            stream.Dispose();
-            return res;
-        }
-#if DEBUG
-        /// <summary>
-        /// Serializes the given object into a memory stream and immediately deserializes it again. This can be used to test for
-        /// problems with the serialization (e.g. loss of data). The returned object has no connection to any other object any
-        /// more; it is a deep copy of the input.
-        /// </summary>
-        /// <param name="toSerialize">The object to serialize; it must be serializable</param>
-        /// <returns>The deserialized copy</returns>
-        public static object SerializeDeserialize(object toSerialize)
-        {
-            Stream stream = new MemoryStream();
-            BinaryFormatter formatter = new BinaryFormatter(null, new StreamingContext(StreamingContextStates.File, null));
-            formatter.AssemblyFormat = System.Runtime.Serialization.Formatters.FormatterAssemblyStyle.Simple;
-            // formatter.TypeFormat = System.Runtime.Serialization.Formatters.FormatterTypeStyle.XsdString; // XsdString macht das wechseln von .NET Frameworks schwierig
-            formatter.Serialize(stream, toSerialize);
-            stream.Seek(0, SeekOrigin.Begin);
-            formatter = new BinaryFormatter();
-            return formatter.Deserialize(stream);
-
-        }
-#endif
         #region ISerializable Members
         /// <summary>
         /// Constructor required by deserialization

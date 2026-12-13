@@ -2,10 +2,15 @@
 
 ## Releasing a new version to NuGet
 
-The package on nuget.org is published by `.github/workflows/nuget.yml`. The
-workflow packs `CADability/CADability.csproj` **as it exists on the ref the
-workflow runs from** — the tag name is never used as the version number, so the
-csproj is the single source of truth for what gets published.
+The packages on nuget.org are published by `.github/workflows/nuget.yml`. The
+workflow packs `CADability/CADability.csproj` and
+`CADability.LegacyBinary/CADability.LegacyBinary.csproj` **as they exist on the
+ref the workflow runs from** — the tag name is never used as the version
+number, so `CADability.csproj` is the single source of truth for what gets
+published. `CADability.LegacyBinary` (the reader of the binary project files of
+CADability 1.x) has no version of its own: its csproj reads `<Version>` from
+`CADability.csproj`, so both packages always go out with the same number, and
+`LegacyBinaryPackageTests.ThePackageHasTheVersionOfCADability` checks it.
 
 1. **Bump the version.** Edit `<Version>` in `CADability/CADability.csproj`
    (near the top of the first `<PropertyGroup>`). Follow SemVer, and read it
@@ -30,18 +35,20 @@ csproj is the single source of truth for what gets published.
    Use the manual trigger whenever the tag cannot be pushed (see below). It
    publishes the identical package, because the version comes from the csproj
    and not from the tag.
-4. **Verify.** The *Push NuGet package* step must log
-   `Your package was pushed.` — do not infer success from a green run alone,
-   because the push uses `--skip-duplicate` and therefore also succeeds
-   quietly when the version is already on nuget.org. After that it takes a few
-   minutes for nuget.org to validate and index the package, so
+4. **Verify.** The *Push NuGet packages* step must log
+   `Your package was pushed.` once for each package — do not infer success
+   from a green run alone, because the push uses `--skip-duplicate` and
+   therefore also succeeds quietly when the version is already on nuget.org.
+   After that it takes a few minutes for nuget.org to validate and index the
+   package, so
    `https://api.nuget.org/v3-flatcontainer/cadability/index.json` still returns
    404 for the fresh version for a while. That is expected and not a failure.
 
-   The build also produces a symbol package (`CADability.<version>.snupkg`)
-   next to the `.nupkg`. `dotnet nuget push` uploads it along with the package
-   without the workflow naming it, so the log shows a second upload. Symbols
-   let consumers step into CADability sources from their own debugger, so if
+   The build also produces a symbol package (`CADability.<version>.snupkg`,
+   likewise for `CADability.LegacyBinary`) next to each `.nupkg`.
+   `dotnet nuget push` uploads it along with the package without the workflow
+   naming it, so the log shows one more upload per package. Symbols let
+   consumers step into CADability sources from their own debugger, so if
    that upload ever stops happening, the release is incomplete even though the
    package itself is fine.
 5. **Make sure the tag exists.** Every `1.1.x` release is tagged. If the

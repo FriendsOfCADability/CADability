@@ -962,8 +962,17 @@ namespace CADability
                     }
                 }
             }
-            if (c3ds != null || Surfaces.Intersect(fc1.Surface, fc1.Area.GetExtent(), fc2.Surface, fc2.Area.GetExtent(), points, out c3ds,
-                out crvsOnSurface1, out crvsOnSurface2, out params3d, out params2dFace1, out params2dFace2, out paramsuvsurf1, out paramsuvsurf2, precision, pointPrecision))
+            bool intersects = c3ds != null || Surfaces.Intersect(fc1.Surface, fc1.Area.GetExtent(), fc2.Surface, fc2.Area.GetExtent(), points, out c3ds,
+                out crvsOnSurface1, out crvsOnSurface2, out params3d, out params2dFace1, out params2dFace2, out paramsuvsurf1, out paramsuvsurf2, precision, pointPrecision);
+            if (alreadyCalculated == null && (!intersects || !HasCurveThroughTwoPoints(params3d)) &&
+                TangentialContactAlongEdge(fc1, fc2, points, out ICurve[] tc3ds, out ICurve2D[] tcrvs1, out ICurve2D[] tcrvs2, out double[,] tparams3d,
+                    out double[,] tparams2d1, out double[,] tparams2d2, out GeoPoint2D[] tuv1, out GeoPoint2D[] tuv2))
+            {
+                intersects = true;
+                c3ds = tc3ds; crvsOnSurface1 = tcrvs1; crvsOnSurface2 = tcrvs2; params3d = tparams3d; params2dFace1 = tparams2d1; params2dFace2 = tparams2d2;
+                paramsuvsurf1 = tuv1; paramsuvsurf2 = tuv2;
+            }
+            if (intersects)
             {
                 if (usedVertices.Count < points.Count)
                 {
@@ -1353,14 +1362,17 @@ namespace CADability
                 // it is also tangential at the midpoint of the intersection curve.
                 // We consider the whole intersection curve beeing tangential.
                 // It may be an existing edge of fc1 or fc2. Lets try to find them.
+                // an edge of one of the faces within the precision of the curve: e.g. the tangent edge of a rounding, and the intersection
+                // of the rounding with the bottom of a box 3e-8 tilted, which lies 1.2e-6 beside it
+                double edgeTolerance = Math.Max(Precision.eps, precision);
                 int numberOfEdgesOnFc = 0;
                 Face faceWithEdge = null;
                 Face otherFace = null;
                 foreach (Edge edg in fc1.AllEdges)
                 {
-                    if (edg.Curve3D != null && Curves.Overlapping(edg.Curve3D, intersectionCurve, Precision.eps, out double u1, out double u2, out double v1, out double v2))
+                    if (edg.Curve3D != null && Curves.Overlapping(edg.Curve3D, intersectionCurve, edgeTolerance, out double u1, out double u2, out double v1, out double v2))
                     {
-                        if (edg.Curve3D.DistanceTo(intersectionCurve.PointAt(0.5)) < Precision.eps)
+                        if (edg.Curve3D.DistanceTo(intersectionCurve.PointAt(0.5)) < edgeTolerance)
                         {
                             ++numberOfEdgesOnFc;
                             faceWithEdge = fc1;
@@ -1371,9 +1383,9 @@ namespace CADability
                 }
                 foreach (Edge edg in fc2.AllEdges)
                 {
-                    if (edg.Curve3D != null && Curves.Overlapping(edg.Curve3D, intersectionCurve, Precision.eps, out double u1, out double u2, out double v1, out double v2))
+                    if (edg.Curve3D != null && Curves.Overlapping(edg.Curve3D, intersectionCurve, edgeTolerance, out double u1, out double u2, out double v1, out double v2))
                     {
-                        if (edg.Curve3D.DistanceTo(intersectionCurve.PointAt(0.5)) < Precision.eps)
+                        if (edg.Curve3D.DistanceTo(intersectionCurve.PointAt(0.5)) < edgeTolerance)
                         {
                             ++numberOfEdgesOnFc;
                             faceWithEdge = fc2;
@@ -1477,6 +1489,10 @@ namespace CADability
                     }
                     stepSize *= 2;
                 }
+                // The probes did not decide, e.g. because one of the faces ends close to the curve on one side. The surfaces still cross
+                // each other at a small, but well defined angle: a cylinder lying 1e-5 deep in the top face of a box is cut in two lines
+                // 1e-2 beside the line of contact, at an angle of 2e-3. A real touching curve has parallel normals.
+                if (normalsCrossedMiddle.Length > 1e-3) return (normalsCrossedMiddle * intersectionCurve.DirectionAt(0.5)) > 0;
             }
             return null;
         }
@@ -1683,6 +1699,93 @@ namespace CADability
             return res;
         }
 
+        /// <summary>
+        /// True, if one of the curves in <paramref name="params3d"/> (as returned by Surfaces.Intersect) passes through at least two of
+        /// the points.
+        /// </summary>
+        private static bool HasCurveThroughTwoPoints(double[,] params3d)
+        {
+            if (params3d == null) return false;
+            for (int i = 0; i < params3d.GetLength(0); i++)
+            {
+                int n = 0;
+                for (int j = 0; j < params3d.GetLength(1); j++) if (params3d[i, j] != double.MinValue) ++n;
+                if (n >= 2) return true;
+            }
+            return false;
+        }
+        /// <summary>
+        /// The surfaces of <paramref name="face1"/> and <paramref name="face2"/> have no intersection curve through the intersection
+        /// <paramref name="points"/>, but one of the faces is tangent to the other one along one of its edges, where it meets a face
+        /// with the same surface as the other one: e.g. a rounding is tangent along its edge to the bottom of a box, which lies 1e-5
+        /// below the plane of the rounding. 1e-7 away it would cut the rounding close to the edge, and the intersection points would
+        /// be moved onto the edge (<see cref="SnapTangentialIntersection"/>); further away the surfaces do not meet, but the face of
+        /// the box still has to be split along that edge. Returns the curve of the edge as the intersection curve, in the form
+        /// Surfaces.Intersect returns it. Ported from BRepOperation (#400).
+        /// </summary>
+        private bool TangentialContactAlongEdge(Face face1, Face face2, List<GeoPoint> points, out ICurve[] c3ds, out ICurve2D[] crvsOnSurface1, out ICurve2D[] crvsOnSurface2,
+            out double[,] params3d, out double[,] params2dFace1, out double[,] params2dFace2, out GeoPoint2D[] paramsuvsurf1, out GeoPoint2D[] paramsuvsurf2)
+        {
+            c3ds = null; crvsOnSurface1 = null; crvsOnSurface2 = null; params3d = null; params2dFace1 = null; params2dFace2 = null; paramsuvsurf1 = null; paramsuvsurf2 = null;
+            if (points.Count < 2 || coincidentFaces == null) return false;
+            foreach ((Face onFace, Face other) in new[] { (face1, face2), (face2, face1) })
+            {
+                if (!coincidentFaces.TryGetValue(other, out HashSet<Face> overlappingOther)) continue;
+                foreach (Edge edge in onFace.AllEdges)
+                {
+                    ICurve curve = edge.Curve3D;
+                    if (curve == null || !overlappingOther.Contains(edge.OtherFace(onFace))) continue; // only an edge to a face with the same surface as the other face
+                    double[] u = new double[points.Count];
+                    int onCurve = 0;
+                    for (int j = 0; j < points.Count; j++)
+                    {
+                        u[j] = double.MinValue;
+                        if (curve.DistanceTo(points[j]) < precision)
+                        {
+                            u[j] = curve.PositionOf(points[j]);
+                            ++onCurve;
+                        }
+                    }
+                    if (onCurve < 2) continue;
+                    double umin = u.Where(x => x != double.MinValue).Min(), umax = u.Where(x => x != double.MinValue).Max();
+                    // the part of the edge between the points lies on the other surface, which is tangent there
+                    bool tangent = true;
+                    for (int k = 0; k <= 4 && tangent; k++)
+                    {
+                        GeoPoint p = curve.PointAt(umin + k * (umax - umin) / 4);
+                        tangent = Math.Abs(other.Surface.GetDistance(p)) < precision &&
+                            Precision.SameDirection(face1.Surface.GetNormal(face1.Surface.PositionOf(p)), face2.Surface.GetNormal(face2.Surface.PositionOf(p)), false);
+                    }
+                    if (!tangent) continue;
+                    ICurve c3d = curve.Clone();
+                    ICurve2D c1 = face1.Surface.GetProjectedCurve(c3d, 0.0);
+                    ICurve2D c2 = face2.Surface.GetProjectedCurve(c3d, 0.0);
+                    if (c1 == null || c2 == null) continue;
+                    SurfaceHelper.AdjustPeriodic(face1.Surface, face1.Domain, c1);
+                    SurfaceHelper.AdjustPeriodic(face2.Surface, face2.Domain, c2);
+                    c3ds = new ICurve[] { c3d };
+                    crvsOnSurface1 = new ICurve2D[] { c1 };
+                    crvsOnSurface2 = new ICurve2D[] { c2 };
+                    params3d = new double[1, points.Count];
+                    params2dFace1 = new double[1, points.Count];
+                    params2dFace2 = new double[1, points.Count];
+                    paramsuvsurf1 = new GeoPoint2D[points.Count];
+                    paramsuvsurf2 = new GeoPoint2D[points.Count];
+                    for (int j = 0; j < points.Count; j++)
+                    {
+                        paramsuvsurf1[j] = face1.Surface.PositionOf(points[j]);
+                        paramsuvsurf2[j] = face2.Surface.PositionOf(points[j]);
+                        SurfaceHelper.AdjustPeriodic(face1.Surface, face1.Domain, ref paramsuvsurf1[j]);
+                        SurfaceHelper.AdjustPeriodic(face2.Surface, face2.Domain, ref paramsuvsurf2[j]);
+                        params3d[0, j] = u[j];
+                        params2dFace1[0, j] = u[j] == double.MinValue ? double.MinValue : c1.PositionOf(paramsuvsurf1[j]);
+                        params2dFace2[0, j] = u[j] == double.MinValue ? double.MinValue : c2.PositionOf(paramsuvsurf2[j]);
+                    }
+                    return true;
+                }
+            }
+            return false;
+        }
         /// <summary>
         /// An edge, which grazes the surface of a face, has an ill-conditioned intersection point with it: when the edge enters a cylinder
         /// of radius r at a depth d near a tangent line, the intersection point moves by sqrt(2*r*d) along the surface, i.e. by 1.3e-3 for

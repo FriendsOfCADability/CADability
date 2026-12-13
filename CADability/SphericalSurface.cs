@@ -941,13 +941,21 @@ namespace CADability.GeoObject
                         else crossings.Add(uv => uv.y - vb);
                     }
                 }
+                // the uv values of the n + 1 points of the circle are the same for each of the functions
+                GeoPoint2D[] sampleUv = null;
+                if (crossings.Count > 0)
+                {
+                    sampleUv = new GeoPoint2D[n + 1];
+                    sampleUv[0] = surface.PositionOf(circle.PointAt(0.0));
+                    for (int i = 1; i <= n; i++) sampleUv[i] = surface.PositionOf(circle.PointAt(i / (double)n));
+                }
                 foreach (Func<GeoPoint2D, double> f in crossings)
                 {
-                    double f0 = f(surface.PositionOf(circle.PointAt(0.0)));
+                    double f0 = f(sampleUv[0]);
                     for (int i = 1; i <= n; i++)
                     {
                         double t1 = (i - 1) / (double)n, t2 = i / (double)n;
-                        double f2 = f(surface.PositionOf(circle.PointAt(t2)));
+                        double f2 = f(sampleUv[i]);
                         if (Math.Sign(f0) != Math.Sign(f2))
                         {
                             double fa = f0;

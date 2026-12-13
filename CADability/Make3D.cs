@@ -3434,16 +3434,6 @@ namespace CADability.GeoObject
             }
             return null;
         }
-        /// <summary>
-        /// Was meant to return the type of a file readable by the external DTK import library, which is not part of this
-        /// distribution. Always returns the string "error: dtk is not installed".
-        /// </summary>
-        /// <param name="filename">ignored</param>
-        /// <returns>"error: dtk is not installed"</returns>
-        static public string GetDtkFileType(string filename)
-        {
-            return "error: dtk is not installed";
-        }
         //static public Solid[] SplitSolid(Solid s, Plane pln)
         //{
         //    return null;

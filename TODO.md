@@ -759,6 +759,9 @@ marked "proposed" are candidates found on the way and still need a decision.
   parameter `autoModifyWithMouse` of the constructors of `AngleProperty`,
   `DoubleProperty`, `GeoPointProperty`, `GeoVectorProperty` and
   `LengthProperty`, which was not evaluated.
+- [x] Removed `Make3D.GetDtkFileType`, which always returned "error: dtk is
+  not installed", the last remainder of an import through the external DTK
+  library (presumably Datakit), which was never part of CADability.
 - [ ] Proposed: remove `BRepOperation` (`BRepIntersection.cs`, about 12,000
   lines) and `CADABILITY_BOOLEAN_ENGINE`, after `Solid.SplitByPlane` has moved
   to `BooleanOperation` (see the boolean engine entries above).

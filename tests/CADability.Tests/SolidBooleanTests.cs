@@ -122,8 +122,12 @@ namespace CADability.Tests
             Solid[] parts = cylinder.SplitByPlane(new Plane(new GeoPoint(0, 0, 5), new GeoVector(1, 0, 1)));
 
             Assert.AreEqual(2, parts.Length);
-            // the plane through the centre of the axis cuts the cylinder into two halves of the same volume
-            foreach (Solid part in parts) AssertVolume(45 * Math.PI, VolumeOf(part), "volume of a half");
+            // The plane through the centre of the axis cuts the cylinder into two halves of the same volume. The volume of
+            // a curved shell is integrated, about 1e-6 off the exact one, so the halves are compared with the cylinder.
+            double whole = VolumeOf(cylinder);
+            Assert.AreEqual(90 * Math.PI, whole, 90 * Math.PI * 1e-5, "volume of the cylinder");
+            foreach (Solid part in parts) Assert.AreEqual(whole / 2, VolumeOf(part), whole * 1e-5, "volume of a half");
+            Assert.AreEqual(whole, parts.Sum(p => VolumeOf(p)), whole * 1e-5, "the halves add up to the cylinder");
         }
 
         /// <summary>

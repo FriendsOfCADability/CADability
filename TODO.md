@@ -548,6 +548,13 @@ two new limitations are a sphere touching the bottom of a box from inside within
     ("MasterStatus": "KnownFail"), UniteBug17 and UniteBug20 give what master 3f59b15 gave again.
   - ShapeIt's `BooleanOperation` no longer reproduces UniteBug1 (+5.2e-4 volume, euler 2 instead of 1, maybe better)
     and ChamferBug2 (-0.12 % volume). DifferenceTest3 and DifferenceTest4 pass again since the `NurbsSurface` hull fix.
+- [x] One boolean engine (branch `claude/one-boolean-engine`): `Solid.Unite`, `Intersect` and `Subtract` use ShapeIt's
+  `BooleanOperation` by default (`Solid.UseBooleanOperation`). Measured at a0015a03 with both engines: test suite
+  1544 passed with each; boolean sweep 722 OK / 26 LIMITATION against 713 / 35 with `BRepOperation`, 9 cases fixed,
+  none broken, about 17 % longer run. `SplitByPlane` still uses `BRepOperation`.
+- [ ] `CADABILITY_BOOLEAN_ENGINE=BRepOperation` brings the old engine back for one release as a fallback; remove
+  `BRepOperation` (`BRepIntersection.cs`, about 12,000 lines) after that, together with `SplitByPlane` moved over.
+- [ ] The 26 LIMITATION cases of the sweep with `BooleanOperation`.
 - [ ] Minor: an intersection 2d curve moved by a period or trimmed reaches 1.9.2 as a plain projection, a plane
   projection with a non-isometric modification as a BSpline2D; the binary (BinaryFormatter) writer does not
   substitute. `Shell.GetOffset` of ruled solids and solids of revolution returns nothing or takes minutes.

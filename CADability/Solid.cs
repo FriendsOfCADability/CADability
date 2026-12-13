@@ -776,6 +776,14 @@ namespace CADability.GeoObject
             }
         }
         /// <summary>
+        /// Which engine the boolean operations of <see cref="Solid"/> use: true (the default) ShapeIt's
+        /// <see cref="BooleanOperation"/>, which fillets, chamfers and PushPull use as well, false the older
+        /// <see cref="BRepOperation"/>. BooleanOperation solves every case of the boolean sweep and the tests that
+        /// BRepOperation solves, and some more. The old engine stays selectable for one release as a fallback, with the
+        /// environment variable CADABILITY_BOOLEAN_ENGINE=BRepOperation, and is removed afterwards.
+        /// </summary>
+        internal static bool UseBooleanOperation = System.Environment.GetEnvironmentVariable("CADABILITY_BOOLEAN_ENGINE") != "BRepOperation";
+        /// <summary>
         /// Unites the two solids and returns the union as a new solid; the operands are not modified. If the solids are
         /// disjunct (they do not overlap, touch or intersect), null is returned. Only the outer shell of each solid takes
         /// part in the operation, cavities (further entries of <see cref="Shells"/>) are ignored. The result has no layer or
@@ -784,13 +792,6 @@ namespace CADability.GeoObject
         /// <param name="solid1">first solid</param>
         /// <param name="solid2">second solid</param>
         /// <returns>union or null</returns>
-        /// <summary>
-        /// Which engine the boolean operations of <see cref="Solid"/> use: false (the default) <see cref="BRepOperation"/>,
-        /// true ShapeIt's <see cref="BooleanOperation"/>, which fillets, chamfers and PushPull use already. Only for the
-        /// transition to a single engine: the tests and the boolean sweep run with both until BooleanOperation is at least
-        /// as good. Set by the environment variable CADABILITY_BOOLEAN_ENGINE=BooleanOperation.
-        /// </summary>
-        internal static bool UseBooleanOperation = System.Environment.GetEnvironmentVariable("CADABILITY_BOOLEAN_ENGINE") == "BooleanOperation";
         static public Solid Unite(Solid solid1, Solid solid2)
         {
             if (UseBooleanOperation) return BooleanOperation.Unite(solid1, solid2);

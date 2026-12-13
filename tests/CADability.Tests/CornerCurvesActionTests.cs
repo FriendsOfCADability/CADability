@@ -89,7 +89,7 @@ namespace CADability.Tests
             (Project project, Model model, Polyline square, IFrame frame) = Setup();
             CornerCurvesAction action = Start(frame, CornerGeometry.Operation.Chamfer);
             Call(action, "SetSize", 2.0);
-            Call(action, "SetChamferMethod", (int)CornerGeometry.ChamferMethod.OnFirstCurve);
+            Call(action, "SetChamferMethod", 0 /* on first curve */);
             Assert.IsTrue((bool)Call(action, "SetChamferAngle", new Angle(30.0 * Math.PI / 180.0)), "30° is a valid angle");
             Assert.IsFalse((bool)Call(action, "SetChamferAngle", new Angle(0.0)), "0° only works along the bisector");
             Assert.IsTrue((bool)Call(action, "MouseOverCorners", null!, new ICurve[] { square }, true), "the square can be chamfered");
@@ -114,7 +114,7 @@ namespace CADability.Tests
             (_, Model model, Polyline square, IFrame frame) = Setup();
             CornerCurvesAction action = Start(frame, CornerGeometry.Operation.Chamfer);
             Call(action, "SetSize", 1.0);
-            Call(action, "SetChamferMethod", (int)CornerGeometry.ChamferMethod.Bisector);
+            Call(action, "SetChamferMethod", 2 /* bisector */);
             Assert.IsTrue((bool)Call(action, "SetChamferAngle", new Angle(0.0)), "0° is the symmetric chamfer along the bisector");
             Assert.IsTrue((bool)Call(action, "MouseOverCorners", null!, new ICurve[] { square }, true), "the square can be chamfered");
             action.OnDone();
@@ -133,7 +133,7 @@ namespace CADability.Tests
             project.Undo.Clear();
             CornerCurvesAction action = StartSingle(frame, CornerGeometry.Operation.Chamfer);
             Call(action, "SetSize", 2.0);
-            Call(action, "SetChamferMethod", (int)CornerGeometry.ChamferMethod.OnFirstCurve);
+            Call(action, "SetChamferMethod", 0 /* on first curve */);
             Call(action, "SetChamferAngle", new Angle(45.0 * Math.PI / 180.0));
             // in the upper left quadrant of the crossing, closer to the horizontal line
             PointAt(action, 4.0, 0.5, horizontal, vertical);

@@ -24,7 +24,7 @@ namespace CADability
         /// "ToolsCutOff.Method.Values" (on object, chamfer length, center line) and of
         /// <see cref="CADability.Actions.ConstrDefaults.DefaultCutOffMethod"/>.
         /// </summary>
-        public enum ChamferMethod
+        internal enum ChamferMethod
         {
             /// <summary>
             /// The size is the distance from the corner to the point where the chamfer starts on the first curve; the
@@ -87,7 +87,7 @@ namespace CADability
         /// corner, for <see cref="ChamferMethod.Bisector"/> it may be 0 or negative (an angle above 180° counts as
         /// negative). Returns false if the chamfer does not fit on the two curves.
         /// </summary>
-        public static bool TryComputeChamfer(ICurve curve1, ICurve curve2, GeoPoint pick, double size,
+        internal static bool TryComputeChamfer(ICurve curve1, ICurve curve2, GeoPoint pick, double size,
             ChamferMethod method, Angle angle, Plane drawingPlane, out Line chamfer, out GeoPoint cornerPoint)
         {
             bool ok = TryComputeCornerCurve(curve1, curve2, pick, size, Operation.Chamfer,
@@ -443,7 +443,7 @@ namespace CADability
         /// meaning <paramref name="method"/> defines (see <see cref="ChamferMethod"/>). At each corner the segment before
         /// the corner is the first curve the size and the angle refer to.
         /// </summary>
-        public static List<ICurve> AllCorners(IReadOnlyList<ICurve> segments, bool closed, double size,
+        internal static List<ICurve> AllCorners(IReadOnlyList<ICurve> segments, bool closed, double size,
             ChamferMethod method, Angle angle, Plane drawingPlane)
         {
             return AllCorners(segments, closed, size, Operation.Chamfer,

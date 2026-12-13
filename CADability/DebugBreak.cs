@@ -21,7 +21,7 @@ namespace CADability
     /// release build of CADability and cost nothing there.
     /// </para>
     /// </summary>
-    public static class DebugBreak
+    internal static class DebugBreak
     {
         /// <summary>
         /// Name of the environment variable which is evaluated in addition to the explicitly

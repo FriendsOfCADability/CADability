@@ -1520,7 +1520,7 @@ namespace CADability.GeoObject
             Shell.ConnectFaces(res, connectPrecision);
             return res;
         }
-        public static Shell RoundEdgesOld(this Shell shell, IEnumerable<Edge> edges, double radius)
+        internal static Shell RoundEdgesOld(this Shell shell, IEnumerable<Edge> edges, double radius)
         {
             if (radius < 0) radius = -radius; // radius always >0
             List<Shell> shellsToSubtract = new List<Shell>();
@@ -2101,7 +2101,7 @@ namespace CADability.GeoObject
             ChamferEdges re = new ChamferEdges(shell, edges, length1, length2);
             return re.Execute();
         }
-        public static Shell RoundEdgesX(this Shell shell, IEnumerable<Edge> edges, double radius)
+        internal static Shell RoundEdgesX(this Shell shell, IEnumerable<Edge> edges, double radius)
         {
             if (radius < 0) radius = -radius; // radius always >0
 
@@ -2968,7 +2968,7 @@ namespace CADability.GeoObject
             if (!pushedShell.PushPull(openFaces.Select(f => clonedFaces[f]), innerOffset)) return [];
             // The inward offset may consist of several parts, e.g. when a section of the solid thinner than twice the wall
             // thickness vanishes: each part is a cavity (or, through the open faces, a pocket) of its own.
-            Shell[] innerShells = pushedShell.GetOffset(-innerOffset);
+            Shell[] innerShells = ShellExtensions.GetOffset(pushedShell, -innerOffset);
             if (innerShells.Length == 0) return [];
             List<Shell> result = [shell];
             foreach (Shell inner in innerShells)

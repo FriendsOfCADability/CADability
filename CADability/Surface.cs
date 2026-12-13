@@ -586,25 +586,15 @@ namespace CADability.GeoObject
         double Fit(IEnumerable<GeoPoint> toPoints);
         bool IsCurveOnSurface(ICurve curve);
         /// <summary>
-        /// Performs a fast conservative test whether the given line segment
-        /// may intersect this surface.
-        /// Returns false if an intersection can be safely excluded.
+        /// Sets <see cref="Domain"/> to <paramref name="boundingRect"/>; the same as setting <see cref="Domain"/>,
+        /// kept for compatibility with version 1.9.
         /// </summary>
-        bool MayIntersectSegment(GeoPoint a, GeoPoint b);
+        /// <param name="boundingRect">the new domain of the surface</param>
+        void SetBounds(BoundingRect boundingRect);
     }
 
     public static class SurfaceExtension
     {
-        /// <summary>
-        /// Sets the <see cref="ISurface.Domain"/> of the surface. ISurface.SetBounds was replaced by the
-        /// <see cref="ISurface.Domain"/> property; this extension keeps existing calls compiling.
-        /// </summary>
-        /// <param name="surface">the surface</param>
-        /// <param name="boundingRect">the new domain</param>
-        public static void SetBounds(this ISurface surface, BoundingRect boundingRect)
-        {
-            surface.Domain = boundingRect;
-        }
         /// <summary>
         ///  
         /// </summary>
@@ -4697,6 +4687,13 @@ namespace CADability.GeoObject
             GeoPoint p0 = PointAt(uv);
             return p | p0;
         }
+        /// <summary>
+        /// Performs a fast conservative test whether the line segment from <paramref name="a"/> to <paramref name="b"/>
+        /// may intersect this surface. Returns false only if an intersection can be safely excluded.
+        /// </summary>
+        /// <param name="a">start point of the segment</param>
+        /// <param name="b">end point of the segment</param>
+        /// <returns>false when the segment certainly does not intersect the surface</returns>
         public virtual bool MayIntersectSegment(GeoPoint a, GeoPoint b)
         {   // most surfaces can do better!
             GeoPoint2D[] uv = GetLineIntersection(a, b - a);

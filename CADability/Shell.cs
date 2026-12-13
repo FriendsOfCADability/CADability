@@ -4038,6 +4038,24 @@ namespace CADability.GeoObject
             return res;
         }
 
+        /// <summary>
+        /// Creates the offset of this shell at distance <paramref name="dist"/>, positive outward with respect to the orientation
+        /// of the shell. Kept for compatibility with version 1.9; it forwards to <see cref="ShellExtensions.GetOffset(Shell, double)"/>,
+        /// which computes the offset since version 1.10.
+        /// </summary>
+        /// <param name="dist">the offset distance, positive outward with respect to the orientation of the shell</param>
+        /// <param name="allowOpenEdges">true: shells with open edges are accepted as result, false: only closed shells are
+        /// returned</param>
+        /// <param name="parallelEdges">ignored since version 1.10: the dictionary is left unchanged</param>
+        /// <returns>the offset shells, empty when no valid offset could be made</returns>
+        [Obsolete("Use ShellExtensions.GetOffset(Shell, double). The parameter parallelEdges is no longer filled.")]
+        public Shell[] GetOffset(double dist, bool allowOpenEdges = true, Dictionary<Edge, Edge> parallelEdges = null)
+        {
+            Shell[] res = ShellExtensions.GetOffset(this, dist);
+            if (allowOpenEdges) return res;
+            return res.Where(s => !s.HasOpenEdgesExceptPoles()).ToArray();
+        }
+
         //public Shell[] GetOffset(double dist, bool allowOpenEdges = true, Dictionary<Edge, Edge> parallelEdges = null)
         //{
 

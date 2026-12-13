@@ -2,21 +2,23 @@
 
 CADability 1.10.0 is on [nuget.org](https://www.nuget.org/packages/CADability/1.10.0). Minor release: the geometric kernel of ShapeIt is merged into CADability ([#595](https://github.com/FriendsOfCADability/CADability/pull/595)). It brings rounding (fillets), chamfering, push/pull of faces and hollowing out of solids, as API and as actions with menu entries, swept surfaces, and ShapeIt's boolean engine, which is now the engine of `Solid.Unite`, `Solid.Intersect` and `Solid.Subtract`. The window layout menu (*View → Split window*) works now ([#597](https://github.com/FriendsOfCADability/CADability/pull/597)). Files stay exchangeable with 1.9.x in both directions, as long as they contain only geometry that 1.9.x knows.
 
-> **Recompile, and check the list below if you implement CADability interfaces.** 1.10.0 mostly adds public API, but it is not fully binary compatible with 1.9.3:
+> **No recompilation needed for callers.** 1.10.0 is binary compatible with 1.9.3 for code that uses CADability: nothing public is removed and no signature is changed (some overrides of derived classes are gone, the virtual methods of their base classes remain and are called instead). Two kinds of code need attention:
 >
-> - **Members added to public interfaces** (source break for classes outside CADability that implement them; callers are not affected):
->   - `ISurface`: `Domain` (get/set), `HasDomain`, `IsCurveOnSurface(ICurve)`, `MayIntersectSegment(GeoPoint, GeoPoint)`, `DerivativeAt(...)`, `Derivative2At(...)`. A surface derived from `ISurfaceImpl` inherits all of them and is not affected, except as described for `DerivationAt` below.
+> - **Classes outside CADability that implement `ISurface` or `IDualSurfaceCurve` directly** do not compile until they implement the new interface members (classes compiled against 1.9.x and not recompiled throw `TypeLoadException` or `MissingMethodException` when CADability calls them):
+>   - `ISurface`: `Domain` (get/set), `HasDomain`, `IsCurveOnSurface(ICurve)`, `DerivativeAt(...)`, `Derivative2At(...)`.
 >   - `IDualSurfaceCurve`: `Trim(GeoPoint, GeoPoint)` and `Reverse()`.
->   - `IView`: `LastSnapPlane` (get).
-> - **Removed or changed signatures** (binary break: code compiled against 1.9.x throws `MissingMethodException` where it calls them; recompile):
->   - `ISurface.SetBounds(BoundingRect)` is no longer a member of the interface. It is replaced by the property `ISurface.Domain`; the extension method `SurfaceExtension.SetBounds(this ISurface, BoundingRect)` keeps such calls compiling (namespace `CADability.GeoObject`). Calls on a concrete surface class (`ISurfaceImpl.SetBounds`) are not affected.
->   - `Shell.GetOffset(double dist, bool allowOpenEdges = true, Dictionary<Edge, Edge> parallelEdges = null)` is replaced by the extension method `ShellExtensions.GetOffset(this Shell, double)`. `shell.GetOffset(d)` compiles unchanged; the parameters `allowOpenEdges` and `parallelEdges` have no replacement. The algorithm is ShapeIt's (see *Behaviour changes*).
->   - `ProjectedCurve`: the constructor `(ICurve, ISurface, bool forward, BoundingRect domain, double precision = 0.0)` is now `(ICurve, ISurface, bool forward, BoundingRect domain)`, and the constructor `(ICurve, ISurface, double startParam, double endParam, BoundingRect domain)` is gone (trim the 3d curve before projecting it).
->   - `GeneralCurve.MakeTetraederHull()` (protected) is gone.
->   - `InterpolatedDualSurfaceCurve` no longer implements `IDeserializationCallback`.
-> - **Newly `[Obsolete]`** (they still work; a build that treats warnings as errors fails on CS0618):
->   - `ISurface.DerivationAt` and `ISurface.Derivation2At` (and the same members of `ISurfaceImpl`) are renamed to `DerivativeAt` and `Derivative2At`; the old names forward to the new ones and will be removed in 2.0. **A class derived from a CADability surface that overrides `DerivationAt` or `Derivation2At` must override `DerivativeAt` and `Derivative2At` instead: CADability no longer calls the old names, so such an override is silently ignored.**
->   - `InterpolatedDualSurfaceCurve.ProjectedCurve` is now a thin subclass of `CADability.ProjectedCurve`, kept for reading and writing 1.9.x files. Use `ProjectedCurve`.
+>
+>   A surface derived from `ISurfaceImpl` inherits all of them and is not affected, except as described for `DerivationAt` below. Implementations of `IView`, `IFrame` and the other interfaces are not affected.
+> - **Classes derived from a CADability surface that override `DerivationAt` or `Derivation2At`** must override `DerivativeAt` and `Derivative2At` instead. The old names are `[Obsolete]` and forward to the new ones (they will be removed in 2.0), but CADability no longer calls them, so such an override is silently ignored. Callers of the old names only get warning CS0618.
+>
+> Further members are `[Obsolete]` and still work as before (a build that treats warnings as errors fails on CS0618):
+>
+> - `Shell.GetOffset(double dist, bool allowOpenEdges = true, Dictionary<Edge, Edge> parallelEdges = null)`: use the extension method `ShellExtensions.GetOffset(this Shell, double)`, to which it forwards. `allowOpenEdges = false` still drops results with open edges; `parallelEdges` is no longer filled. Since the instance method takes precedence over the extension method, `shell.GetOffset(d)` keeps calling the obsolete method; write `ShellExtensions.GetOffset(shell, d)`.
+> - `ProjectedCurve(ICurve, ISurface, bool forward, BoundingRect domain, double precision = 0.0)`: the precision was used to snap the ends to a pole, which the curve now does by itself; use the constructor without it. The constructor `ProjectedCurve(ICurve, ISurface, double startParam, double endParam, BoundingRect domain)` is not obsolete.
+> - `GeneralCurve.MakeTetraederHull()` (protected): the hull is built on demand now; calling it only builds it early.
+> - `InterpolatedDualSurfaceCurve.ProjectedCurve` is now a thin subclass of `CADability.ProjectedCurve`, kept for reading and writing 1.9.x files. Use `ProjectedCurve`.
+>
+> `ISurface.SetBounds(BoundingRect)` stays, as the same as setting the new property `ISurface.Domain`.
 
 ## What's new
 
@@ -51,7 +53,7 @@ CADability 1.10.0 is on [nuget.org](https://www.nuget.org/packages/CADability/1.
 ### Other new API
 
 - `ImportSTL.Read(Stream)` reads ASCII or binary STL from a seekable stream.
-- `ISurface.Domain` / `HasDomain`: the parameter area a surface is used in, which replaces `SetBounds`; `SurfaceExtension` adds `SetBounds`, `SetDomainTo`, `ExtendDomainTo`, `AlignIfPole` and `ToNurbs`.
+- `ISurface.Domain` / `HasDomain`: the parameter area a surface is used in (`SetBounds` sets it as well); `SurfaceExtension` adds `SetDomainTo`, `ExtendDomainTo`, `AlignIfPole` and `ToNurbs`. `ISurfaceImpl.MayIntersectSegment(GeoPoint, GeoPoint)` is a fast conservative test whether a segment may hit the surface.
 - Surface intersection: `Surfaces.GetIntersectionCurves`, `GetIntersectionLoops`, `IntersectThreeSurfaces`, `TangentialContacts`, `ContactAt` (with `SurfaceContact`, `ContactType`), `SurfaceIntersectionSolvers`, `SurfaceIntersectionNewton`; `InterpolatedDualSurfaceCurve` can be tangential (`IsTangential`) and has new constructors.
 - `Shell`: `CheckConsistency`, `Distance(GeoPoint)`, `OrientConsistently`, `FindSimilarEdge`, `FindSimilarFace`, `GlueShells`, `TangentiallyConnectedEdges`, feature recognition (`FeatureOfFace`, `NamedFeature`) and `FeatureAxisVisible`; `Solid.FindFace(GeoPoint)` and `Solid.Clone` with maps of the cloned edges, vertices and faces; `Face.MakeFace` overloads and `Face.MakeNonPolarSphere`.
 - `Edge.Curve3D` and the `Label` of `IShowPropertyImpl` and `PropertyEntryImpl` got setters; `Edge` implements `IOctTreeInsertable`.
@@ -61,9 +63,9 @@ CADability 1.10.0 is on [nuget.org](https://www.nuget.org/packages/CADability/1.
 - `JsonSerialize.ApplicationName` and `ApplicationVersion`: when set, every saved file gets an "Application" block with them, which readers that do not know it, 1.9.x included, ignore. `FileApplicationName` and `FileApplicationVersion` return those of a file read.
 - UI building blocks from ShapeIt: `ConstructAction.ButtonInput`, `ConstructAction.FinishOnLastInput`, `CurrentMouseBeam`, `GeoPointProperty.CustomTextToValue` (`TextToValueEventArgs<T>`), `UndoRedoSystem.Suspend()`, `MenuResource.SetDynamicPopup`, `SvgIconRegistry` and `IIconPropertyEntry`.
 - Further helpers: `CurveExtensions` (`CurvatureAt`, `RadiusAt`, `CurvatureExtrema`), `Curves.FindCommonPoint`, `TangentialContact`, `MinDist(Axis, ICurve, ...)`, `Plane.Invalid`, `Plane.Explicit()`, `Axis.Normalized`, `Text.GlyphToWorld`, `BVH<T>`/`BVHTree`, `Axis2D`, `CompoundShape.RoundVertices`.
-- Some further public types came with the kernel and serve its own work, debugging or tests (for example `DebugBreak`, `SolverTrace`, `DomainDiagnostics`, `DualSurfaceCurveDiagnostics`, `CDTriangulation`, `ShellExtensions.RoundEdgesOld` and `RoundEdgesX`). They are not documented as API and may change.
+- Some further public types came with the kernel and serve its own work or diagnostics (for example `DomainDiagnostics`, `DualSurfaceCurveDiagnostics`, `CDTriangulation`). They are not documented as API and may change.
 
-In numbers, against 1.9.3: 58 new public types and 658 new public or protected members.
+In numbers, against 1.9.3: 56 new public types and 630 new public or protected members.
 
 ## Fixes
 

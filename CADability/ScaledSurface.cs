@@ -286,6 +286,10 @@ namespace CADability
         {
             get { throw new NotImplementedException(); }
         }
+        public void SetBounds(BoundingRect boundingRect)
+        {
+            throw new NotImplementedException();
+        }
         public GeoPoint2D[] PerpendicularFoot(GeoPoint fromHere)
         {
             throw new NotImplementedException();

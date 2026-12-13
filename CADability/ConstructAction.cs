@@ -2742,7 +2742,7 @@ namespace CADability.Actions
                 }
                 SnapPointFinder.DidSnapModes DidSnap;
                 GeoPoint p = constructAction.SnapPoint(e, vw, out DidSnap);
-                if (canOverrideDrawingPlane && DidSnap == SnapPointFinder.DidSnapModes.DidSnapToFaceSurface && vw.LastSnapPlane.IsValid()) constructAction.OverrideDrawingPlane = vw.LastSnapPlane;
+                if (canOverrideDrawingPlane && DidSnap == SnapPointFinder.DidSnapModes.DidSnapToFaceSurface && vw is ModelView snapView && snapView.LastSnapPlane.IsValid()) constructAction.OverrideDrawingPlane = snapView.LastSnapPlane;
                 // for inputs with drawing plane override capability, set the drawing plane according to the snapped face
                 // reset it only if the snap was not to a face surface and canOverrideDrawingPlane is true.
                 // for inputs with canOverrideDrawingPlane==false, the drawing plane is not changed.

@@ -160,6 +160,43 @@ namespace CADability
             this.MakeTriangulation();
 #endif
         }
+        /// <summary>
+        /// The same as <see cref="ProjectedCurve(ICurve, ISurface, bool, BoundingRect)"/>, kept for compatibility with version 1.9.
+        /// <paramref name="precision"/> was used to snap the ends of the curve to a pole of the surface; the curve finds its
+        /// poles by itself now.
+        /// </summary>
+        /// <param name="curve3D">the 3d curve, which is not cloned and must not be modified afterwards</param>
+        /// <param name="surface">the surface to project onto</param>
+        /// <param name="forward">true: the 2d curve runs in the direction of <paramref name="curve3D"/>, false: backwards</param>
+        /// <param name="domain">the periods the curve is placed in on a periodic surface</param>
+        /// <param name="precision">ignored</param>
+        [Obsolete("The precision is no longer needed, use ProjectedCurve(ICurve, ISurface, bool, BoundingRect).")]
+        public ProjectedCurve(ICurve curve3D, ISurface surface, bool forward, BoundingRect domain, double precision = 0.0)
+            : this(curve3D, surface, forward, domain)
+        {
+        }
+        /// <summary>
+        /// The projection of the part of <paramref name="curve3D"/> from <paramref name="startParam"/> to <paramref name="endParam"/>
+        /// (parameters of <paramref name="curve3D"/> from 0 to 1; the curve runs backwards when <paramref name="startParam"/> is the
+        /// greater one) onto <paramref name="surface"/>. <paramref name="domain"/> tells the periods on a periodic surface as in
+        /// <see cref="ProjectedCurve(ICurve, ISurface, bool, BoundingRect)"/>.
+        /// </summary>
+        /// <param name="curve3D">the 3d curve, which is not cloned and must not be modified afterwards</param>
+        /// <param name="surface">the surface to project onto</param>
+        /// <param name="startParam">the parameter on <paramref name="curve3D"/> where the 2d curve starts</param>
+        /// <param name="endParam">the parameter on <paramref name="curve3D"/> where the 2d curve ends</param>
+        /// <param name="domain">the periods the curve is placed in on a periodic surface</param>
+        public ProjectedCurve(ICurve curve3D, ISurface surface, double startParam, double endParam, BoundingRect domain)
+        {
+#if DEBUG
+            debugCount = debugCounter++;
+#endif
+            this.curve3D = curve3D;
+            this.surface = surface;
+            this.startParam = startParam;
+            this.endParam = endParam;
+            SetAnchor(domain);
+        }
         /// <summary>A copy or a part of another projected curve, with an anchor taken from it, so that both lie in the same periods.</summary>
         private ProjectedCurve(ICurve curve3D, ISurface surface, double startParam, double endParam, double anchor3d, GeoPoint2D anchorUv, ProjectedCurve kindOf)
         {

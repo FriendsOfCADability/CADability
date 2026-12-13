@@ -24,7 +24,7 @@ namespace CADability
     /// the stack on every call, which is expensive - this is a diagnostic, not something to leave running.
     /// </para>
     /// </summary>
-    public static class SolverTrace
+    internal static class SolverTrace
     {
         public static bool Enabled = Environment.GetEnvironmentVariable("CADABILITY_SOLVER_TRACE") == "1";
 

@@ -35,7 +35,7 @@ namespace CADability
     /// </summary>
     [Serializable()]
     [JsonVersion(1)]
-    public class InterpolatedDualSurfaceCurve : GeneralCurve, IDualSurfaceCurve, IJsonSerialize, IJsonSerializeDone, IOrientation
+    public class InterpolatedDualSurfaceCurve : GeneralCurve, IDualSurfaceCurve, IJsonSerialize, IJsonSerializeDone, IOrientation, IDeserializationCallback
     {
         ISurface surface1; // the two surfaces
         ISurface surface2;
@@ -2618,6 +2618,15 @@ namespace CADability
                 basePoints[i].psurface2 = uv2;
                 hashedPositions.Clear();
             }
+        }
+        /// <summary>
+        /// Kept so that the class implements <see cref="IDeserializationCallback"/> as in version 1.9. Version 1.9 set the used
+        /// area of a surface without one to the extent of the base points here; surfaces keep their
+        /// <see cref="ISurface.Domain"/> themselves now, and the uv values of the base points stay in the periods they were
+        /// written in, so nothing is left to do.
+        /// </summary>
+        void IDeserializationCallback.OnDeserialization(object sender)
+        {
         }
         void IJsonSerializeDone.SerializationDone(JsonSerialize jsonSerialize)
         {

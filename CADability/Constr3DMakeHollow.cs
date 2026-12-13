@@ -39,7 +39,7 @@ namespace CADability.Actions
         /// <param name="solid">the solid to hollow out</param>
         public Constr3DMakeHollow(Solid solid) : this()
         {
-            if (solid != null && solid.Shells.Length == 1) shell = solid.Shells[0];
+            if (solid != null && solid.Shells.Length > 0) shell = solid.Shells[0]; // cavities are kept, see Recalc
         }
         /// <summary>
         /// Creates the action with the given faces as openings, e.g. from the context menu of selected faces. Only faces of
@@ -133,7 +133,7 @@ namespace CADability.Actions
             Shell found = null;
             foreach (IGeoObject go in geoObjects)
             {
-                if (go is Solid sld && sld.Shells.Length == 1) found = sld.Shells[0];
+                if (go is Solid sld && sld.Shells.Length > 0) found = sld.Shells[0]; // the outer shell, cavities are kept
                 else if (go is Shell sh && sh.OpenEdgesExceptPoles.Length == 0) found = sh;
                 if (found != null) break;
             }
@@ -154,7 +154,7 @@ namespace CADability.Actions
         private bool OnMouseOverOpenFaces(GeoObjectInput sender, IGeoObject[] geoObjects, bool up)
         {
             Face face = geoObjects.OfType<Face>().FirstOrDefault(f => f.Owner is Shell sh && (shell == null || sh == shell));
-            if (face == null) face = geoObjects.OfType<Face>().FirstOrDefault(f => f.Owner is Shell sh && (!(sh.Owner is Solid sld) || sld.Shells.Length == 1));
+            if (face == null) face = geoObjects.OfType<Face>().FirstOrDefault(f => f.Owner is Shell sh && (!(sh.Owner is Solid sld) || sld.Shells[0] == sh));
             if (face == null) return false;
             if (up)
             {
@@ -175,6 +175,40 @@ namespace CADability.Actions
             return true;
         }
         /// <summary>
+        /// Hollows out <paramref name="copy"/> and keeps the cavities the solid already has: the hollow action applied to a
+        /// solid that has been hollowed out before, e.g. to open it now, must not lose the existing cavity or fail on it. The
+        /// cavities are the other shells of the solid (<paramref name="cavities"/>) or, for a solid hollowed out without openings
+        /// by earlier builds, the parts inside the hull of the shell itself. They are subtracted from the result; where an
+        /// existing cavity lies in the new pocket, this changes nothing.
+        /// </summary>
+        private static Shell[] HollowOut(Shell copy, List<Face> copiedFaces, List<Shell> cavities, double thickness)
+        {
+            (Shell hull, List<Shell> inner) = ModifyShellHelper.SplitHull(copy);
+            List<Shell> allCavities = new List<Shell>(cavities);
+            allCavities.AddRange(inner);
+            Shell[] result = hull.MakeHollow(copiedFaces, thickness);
+            foreach (Shell cavity in allCavities)
+            {
+                BoundingCube cavityExtent = cavity.GetExtent(0.0);
+                List<Shell> next = new List<Shell>();
+                foreach (Shell part in result)
+                {
+                    if (BoundingCube.Disjoint(part.GetExtent(0.0), cavityExtent))
+                    {
+                        next.Add(part);
+                        continue;
+                    }
+                    BooleanOperation bo = new BooleanOperation();
+                    bo.SetShells(part, cavity.Clone() as Shell, BooleanOperation.Operation.difference);
+                    Shell[] parts = bo.Execute();
+                    if (parts == null || parts.Length == 0) return null; // nothing would be left
+                    next.AddRange(parts);
+                }
+                result = next.ToArray();
+            }
+            return result;
+        }
+        /// <summary>
         /// Hollows out a copy of the shell with <see cref="ShellExtensions.MakeHollow"/> and shows the inner walls as a
         /// preview. Returns false when the shell cannot be hollowed out with the current thickness.
         /// </summary>
@@ -184,7 +218,8 @@ namespace CADability.Actions
             bool ok = true;
             if (shell != null && thickness > 0.0)
             {
-                Shell[] hollow = ModifyShellHelper.OnCopy(shell, openFaces, (copy, copiedFaces) => copy.MakeHollow(copiedFaces, thickness));
+                List<Shell> cavities = ModifyShellHelper.CavitiesOfSolid(shell);
+                Shell[] hollow = ModifyShellHelper.OnCopy(shell, openFaces, (copy, copiedFaces) => HollowOut(copy, copiedFaces, cavities, thickness));
                 if (hollow != null && hollow.Length > 0 && hollow.All(s => s.OpenEdgesExceptPoles.Length == 0)) results = hollow;
                 ok = results != null;
             }
@@ -200,7 +235,7 @@ namespace CADability.Actions
         {
             if (results == null) Recalc(); // e.g. when the values were set by code and no input changed
             preview.Clear();
-            if (results != null) ModifyShellHelper.Replace(Frame.Project, shell, results);
+            if (results != null) ModifyShellHelper.Replace(Frame.Project, shell, results, true);
             base.OnDone();
         }
         /// <inheritdoc/>

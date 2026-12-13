@@ -314,6 +314,85 @@ namespace CADability.Tests
             Assert.AreEqual(expected, TheSolid(model).Volume(1e-4), 1e-6 * expected);
         }
 
+        /// <summary>
+        /// A solid hollowed out without openings is a solid with a cavity (a second shell), as Solid.Subtract makes it, not a
+        /// single shell whose inner part is not connected to the hull.
+        /// </summary>
+        [TestMethod]
+        public void the_hollow_action_without_openings_makes_a_solid_with_a_cavity_shell()
+        {
+            (Project project, Model model, Solid box, IFrame frame) = Setup();
+            Constr3DMakeHollow action = new Constr3DMakeHollow(box);
+            Start(frame, action);
+            action.WallThickness = 1.0;
+            action.OnDone();
+
+            Solid hollow = TheSolid(model);
+            Assert.AreEqual(2, hollow.Shells.Length, "outer shell and cavity");
+            Assert.AreEqual(1, hollow.Shells[0].GetConnectedFaceSets().Count);
+            Assert.AreEqual(1000.0 - 512.0, hollow.Volume(1e-4), 1e-6 * 1000.0);
+            Assert.IsTrue(project.Undo.UndoLastStep(), "one undo step");
+            Assert.AreSame(box, TheSolid(model), "undo brings back the box");
+            Assert.AreEqual(1000.0, TheSolid(model).Volume(1e-4), 1e-6 * 1000.0);
+        }
+
+        /// <summary>
+        /// A solid that has been hollowed out without openings can be hollowed out again, e.g. to open it: the existing cavity
+        /// is kept (subtracted from the new result). With the same wall thickness the result is the open box; the cavity of a
+        /// thicker wall lies inside the new pocket, and the cavity of a thinner wall is opened by the pocket, which reaches into it.
+        /// </summary>
+        [TestMethod]
+        [DataRow(1.0, 1.0, 1000.0 - 8.0 * 8.0 * 9.0, DisplayName = "same thickness")]
+        [DataRow(2.0, 1.0, 1000.0 - 8.0 * 8.0 * 9.0, DisplayName = "the old cavity lies in the new pocket")]
+        [DataRow(1.0, 2.0, 1000.0 - 512.0 - 6.0 * 6.0 * 1.0, DisplayName = "the new pocket reaches into the larger old cavity")]
+        public void a_hollow_solid_can_be_opened_with_the_hollow_action(double first, double second, double expected)
+        {
+            (Project project, Model model, Solid box, IFrame frame) = Setup();
+            Constr3DMakeHollow closed = new Constr3DMakeHollow(box);
+            Start(frame, closed);
+            closed.WallThickness = first;
+            closed.OnDone();
+            Solid hollow = TheSolid(model);
+            Assert.AreEqual(2, hollow.Shells.Length);
+
+            Constr3DMakeHollow open = new Constr3DMakeHollow();
+            Start(frame, open);
+            Click(open, "OnMouseOverSolid", "solidInput", hollow);
+            Click(open, "OnMouseOverOpenFaces", "openFacesInput", TopFace(hollow));
+            open.WallThickness = second;
+            open.OnDone();
+
+            Solid opened = TheSolid(model);
+            Assert.AreEqual(expected, opened.Volume(1e-4), 1e-6 * 1000.0);
+            Assert.AreEqual(0, opened.Shells[0].OpenEdgesExceptPoles.Length, "closed");
+            Assert.AreEqual(1, opened.Shells.Length, "the pocket reaches into the old cavity, which is open now as well");
+        }
+
+        /// <summary>
+        /// Solids hollowed out without openings by earlier builds of the action consist of a single shell with a part inside the
+        /// hull. They can be opened as well, and their inner part counts as the cavity.
+        /// </summary>
+        [TestMethod]
+        public void a_hollow_solid_of_a_single_shell_can_be_opened()
+        {
+            (Project project, Model model, Solid box, IFrame frame) = Setup();
+            Shell[] hollowed = box.Shells[0].MakeHollow(new Face[0], 1.0);
+            Assert.AreEqual(1, hollowed.Length);
+            Assert.AreEqual(2, hollowed[0].GetConnectedFaceSets().Count, "a single shell with a part inside");
+            model.Remove(box);
+            Solid legacy = Solid.MakeSolid(hollowed[0]);
+            model.Add(legacy);
+
+            Constr3DMakeHollow open = new Constr3DMakeHollow();
+            Start(frame, open);
+            Click(open, "OnMouseOverSolid", "solidInput", legacy);
+            Click(open, "OnMouseOverOpenFaces", "openFacesInput", TopFace(legacy));
+            open.WallThickness = 1.0;
+            open.OnDone();
+
+            Assert.AreEqual(1000.0 - 8.0 * 8.0 * 9.0, TheSolid(model).Volume(1e-4), 1e-6 * 1000.0);
+        }
+
         [TestMethod]
         public void an_impossible_value_leaves_the_solid_unchanged()
         {

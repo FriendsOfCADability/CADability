@@ -48,7 +48,7 @@ namespace CADability.GeoObject
 
         }
         /// <inheritdoc/>
-        public override void Removed(IPropertyTreeView page)
+        public override void Removed(IPropertyPage page)
         {
             positionProp.OnGetValue = null;
             positionProp.OnSetValue = null;

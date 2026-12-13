@@ -2070,7 +2070,7 @@ namespace CADability
         /// <summary>
         /// Overrides <see cref="IShowPropertyImpl.Removed(IPropertyPage)"/>
         /// </summary>
-        /// <param name="page">the IPropertyTreeView from which it was removed</param>
+        /// <param name="page">the property page from which it was removed</param>
         public override void Removed(IPropertyPage page)
         {
             if (propertyPage != null) propertyPage.OnSelectionChanged -= OnSelectionChanged;

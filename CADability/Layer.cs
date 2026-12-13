@@ -699,7 +699,7 @@ namespace CADability.Attribute
         /// <summary>
         /// Overrides <see cref="IShowPropertyImpl.Removed(IPropertyPage)"/>
         /// </summary>
-        /// <param name="propertyPage">the IPropertyTreeView from which it was removed</param>
+        /// <param name="propertyPage">the property page from which it was removed</param>
         public override void Removed(IPropertyPage propertyPage)
         {
             base.Removed(propertyPage);

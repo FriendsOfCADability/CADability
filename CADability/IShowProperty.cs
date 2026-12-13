@@ -14,23 +14,6 @@ namespace CADability.UserInterface
     /// <param name="sender">the property entry whose value is modified</param>
     /// <param name="startModifying">true: the modification with the mouse starts, false: it is cancelled</param>
     public delegate void ModifyWithMouseDelegate(IPropertyEntry sender, bool startModifying);
-    /// <summary>
-    /// Handler for a key typed while the label or value of an entry is being edited: <paramref name="sender"/> is the
-    /// entry, <paramref name="keyPressed"/> the typed character. A remnant of the old control center; the current
-    /// property page raises no event of this type.
-    /// </summary>
-    /// <param name="sender">the entry being edited</param>
-    /// <param name="keyPressed">the character that was typed</param>
-    public delegate void EditingDelegate(IShowProperty sender, char keyPressed);
-    /// <summary>
-    /// Handler for <see cref="IPropertyTreeView.FocusChangedEvent"/>: the keyboard focus moved from <paramref name="oldFocus"/>
-    /// to <paramref name="newFocus"/> within the tree view <paramref name="sender"/>. Either entry may be null when the
-    /// focus came from or went to a control outside the tree view.
-    /// </summary>
-    /// <param name="sender">the tree view in which the focus changed</param>
-    /// <param name="newFocus">the entry that received the focus, or null</param>
-    /// <param name="oldFocus">the entry that lost the focus, or null</param>
-    public delegate void FocusChangedDelegate(IPropertyTreeView sender, IShowProperty newFocus, IShowProperty oldFocus);
 
     /// <summary>
     /// Handler for <see cref="IPropertyEntry.PropertyEntryChangedStateEvent"/>: the entry <paramref name="sender"/> was
@@ -236,23 +219,6 @@ namespace CADability.UserInterface
 
     public interface IShowProperty
     {
-        // TODO: IShowProperty erweitern:
-        // Es wäre schön, man könnte von einem IShowProperty direkt verlangen,
-        // dass seine SubEntries öffnet bzw. schließt oder dass es selektiert wird.
-        // z.Z. muss man sich immer ein IPropertyTreeView und dann dort die entsprechend
-        // Methode aufrufen. Also:
-        // void ShowOpen(bool open);
-        // vois ShowSelected(); // hier kein Parameter
-        // Die Methoden Opened bzw. Selected sind Notifikationen vom IPropertyTreeView 
-        // Der event StateChanged gibt diese Notifikationen nach außen weiter.
-        // Und dann bräuchte man noch IsOpen bzw. IsSelected um den Zustand abzufragen...
-
-        /// <summary>
-        /// Called when the entry was added to the control center or to a parent entry. The parameter
-        /// represents the tree view object to which the entry was added. Each Added is later matched by a call to <see cref="Removed"/>.
-        /// </summary>
-        /// <param name="propertyTreeView">the tree view</param>
-        void Added(IPropertyTreeView propertyTreeView);
         /// <summary>
         /// Called whent the entry was selected.
         /// </summary>
@@ -273,11 +239,6 @@ namespace CADability.UserInterface
         /// </summary>
         /// <param name="IsOpen">Treeview was opened or collpsed</param>
         void Opened(bool IsOpen);
-        /// <summary>
-        /// Matches the calls to <see cref="Added"/>. A good place to disconnect events and free resources.
-        /// </summary>
-        /// <param name="propertyTreeView"></param>
-        void Removed(IPropertyTreeView propertyTreeView);
         /// <summary>
         /// Event that is fired when the state of this entry changed, e.g. the entry was selected.
         /// </summary>
@@ -322,10 +283,6 @@ namespace CADability.UserInterface
         /// Returns the array of subentries to this entry.
         /// </summary>
         IShowProperty[] SubEntries { get; }
-        /// <summary>
-        /// Returns the height of this entry if it is ownerdrawn.
-        /// </summary>
-        int OwnerDrawHeight { get; }
         /// <summary>
         /// Do not use anymore.
         /// </summary>
@@ -415,10 +372,10 @@ namespace CADability.UserInterface
         {
             this.flagsToSuppress = flagsToSuppress;
         }
-        private IFrame frame; // Ersatz, falls noch nicht im propertyTreeView angezeigt
+        private IFrame frame; // fallback while the entry is not shown in a property page
         /// <summary>
-        /// Returns a IFrame when this IShowProperty has been added to a <see cref="IPropertyTreeView"/>,
-        /// returns null otherwise.
+        /// The frame of the property page this entry is shown in; while it is not shown, the frame passed to the
+        /// constructor, or the main frame (<see cref="FrameImpl.MainFrame"/>).
         /// </summary>
         public virtual IFrame Frame
         {
@@ -472,19 +429,6 @@ namespace CADability.UserInterface
         /* So ist die Lösung um interface methoden nicht public machen zu müssen
          * ist aber viel Schreibartbeit
          */
-        void IShowProperty.Added(IPropertyTreeView propertyTreeView)
-        {
-            Added(propertyTreeView);
-        }
-        /// <summary>
-        /// Implementation of <see cref="IShowProperty.Added"/>.
-        /// Momorizes the given <see cref="IPropertyTreeView"/>, raises the <see cref="IShowProperty.StateChangedEvent"/>
-        /// </summary>
-        /// <param name="propertyTreeView"></param>
-        public virtual void Added(IPropertyTreeView propertyTreeView)
-        {
-            PropertyEntryChangedState(new StateChangedArgs(StateChangedArgs.State.Added));
-        }
         /// <summary>
         /// Implementation of <see cref="IShowProperty.Selected"/>, 
         /// raises the <see cref="IShowProperty.StateChangedEvent"/>
@@ -539,25 +483,8 @@ namespace CADability.UserInterface
             }
         }
         /// <summary>
-        /// Implementation of <see cref="IShowProperty.Removed"/>, 
-        /// raises the <see cref="IShowProperty.StateChangedEvent"/>
-        /// </summary>
-        /// <param name="propertyTreeView">removed from this <see cref="IPropertyTreeView"/></param>
-        public virtual void Removed(IPropertyTreeView propertyTreeView)
-        {
-            if (StateChangedEvent != null)
-            {
-                StateChangedEvent(this, new StateChangedArgs(StateChangedArgs.State.Removed));
-            }
-            if (toolTipInhibited)
-            {   // fals es vergessen wurde
-                toolTipInhibited = false;
-            }
-            propertyPage = null;
-        }
-        /// <summary>
         /// Implementation of <see cref="IShowProperty.ShowOpen"/>, opens or closes this entry
-        /// if it is currently contained in a <see cref="IPropertyTreeView"/>
+        /// if it is currently shown in a property page
         /// </summary>
         /// <param name="open">true: open, false: close</param>
         public virtual void ShowOpen(bool open)
@@ -566,7 +493,7 @@ namespace CADability.UserInterface
         }
         /// <summary>
         /// Implementation of <see cref="IShowProperty.Select"/>, selects this entry
-        /// if it is currently contained in a <see cref="IPropertyTreeView"/>
+        /// if it is currently shown in a property page
         /// </summary>
         public virtual void Select()
         {
@@ -645,17 +572,6 @@ namespace CADability.UserInterface
         {
             get { return new IShowProperty[0]; }
         }
-        /// <summary>
-        /// Implementation of <see cref="IShowProperty.OwnerDrawHeight"/>.
-        /// Returns 0.
-        /// </summary>
-        public virtual int OwnerDrawHeight
-        {
-            get
-            {
-                return 0;
-            }
-        }
         void IShowProperty.SetTabIndex(ref int TabIndex) { }
         /// <inheritdoc/>
         public event StateChangedDelegate StateChangedEvent;
@@ -725,7 +641,6 @@ namespace CADability.UserInterface
                 }
             }
         }
-        private bool toolTipInhibited;
         #endregion
         #region Helper Methoden
         /// <summary>
@@ -790,23 +705,6 @@ namespace CADability.UserInterface
                 if (propertyTreeView != null)
                     return (this as IPropertyEntry).IsOpen;
                 return false;
-            }
-        }
-        internal void InhibitToolTipWhileFocus(bool focused)
-        {
-            if (focused)
-            {
-                if (!toolTipInhibited && Settings.GlobalSettings.GetBoolValue("ControlCenter.InhibitToolTipWhileFocused", false))
-                {
-                    toolTipInhibited = true;
-                }
-            }
-            else
-            {
-                if (toolTipInhibited)
-                {
-                    toolTipInhibited = false;
-                }
             }
         }
         #endregion
@@ -942,7 +840,7 @@ namespace CADability.UserInterface
         protected IPropertyPage propertyPage;
         /// <summary>
         /// Implementation of <see cref="IPropertyEntry.Added"/>: memorizes the property page in <see cref="propertyPage"/>.
-        /// Unlike <see cref="Added(IPropertyTreeView)"/> it does not raise the state changed event. Override it to
+        /// It does not raise the state changed event. Override it to
         /// subscribe to events while the entry is displayed, and call the base implementation.
         /// </summary>
         /// <param name="pp">the property page the entry was added to</param>
@@ -1041,7 +939,7 @@ namespace CADability.UserInterface
         public event PropertyEntryChangedStateDelegate PropertyEntryChangedStateEvent;
         /// <summary>
         /// Raises <see cref="PropertyEntryChangedStateEvent"/> with the given arguments. The standard implementations of
-        /// <see cref="Added(IPropertyTreeView)"/>, <see cref="Selected()"/>, <see cref="UnSelected()"/>, <see cref="ChildSelected"/>
+        /// <see cref="Selected()"/>, <see cref="UnSelected()"/>, <see cref="ChildSelected"/>
         /// and <see cref="Opened"/> use it; a derived class may report further changes.
         /// </summary>
         /// <param name="args">the change to report</param>
@@ -1130,181 +1028,6 @@ namespace CADability.UserInterface
             }
         }
 
-    }
-
-    /// <summary>
-    /// The interface a property display control provides to the entries (<see cref="IShowProperty"/>) it shows. CADability
-    /// implements it in its properties explorer; an application can replace that control by its own, which only has to
-    /// implement this interface.
-    /// </summary>
-    public interface IPropertyTreeView
-    {
-        /// <summary>
-        /// The active view, or null when there is none.
-        /// </summary>
-        IView ActiveView { get; set; }
-        /// <summary>
-        /// The standard height of a line of the display, in pixels.
-        /// </summary>
-        int DefaultLineHeight { get; }
-        /// <summary>
-        /// Adds the entry to the display, as a root entry.
-        /// </summary>
-        /// <param name="ToAdd">the entry to show</param>
-        /// <param name="TopMost">true: as the first entry, false: as the last entry</param>
-        void AddShowProperty(IShowProperty ToAdd, bool TopMost);
-        /// <summary>
-        /// Removes the entry from the display.
-        /// </summary>
-        /// <param name="ToRemove">the entry to remove</param>
-        void RemoveShowProperty(IShowProperty ToRemove);
-        /// <summary>
-        /// Replaces an entry of the display by another one, at the same position.
-        /// </summary>
-        /// <param name="ToReplace">the entry to replace</param>
-        /// <param name="ToInsert">the new entry</param>
-        void ReplaceShowProperty(IShowProperty ToReplace, IShowProperty ToInsert);
-        /// <summary>
-        /// Determins whether the given IShowProperty LookForThis is one of the root
-        /// ShowProperties.
-        /// </summary>
-        /// <param name="LookForThis">look for this IShowProperty object</param>
-        /// <returns>true, if LookForThis is a root ShowProperty, false otherwise</returns>
-        bool HasTopLevelShowProperty(IShowProperty LookForThis);
-        /// <summary>
-        /// Selects (highlights) the entry.
-        /// </summary>
-        /// <param name="NewSelection">the entry to select</param>
-        void SelectEntry(IShowProperty NewSelection);
-        /// <summary>
-        /// Redisplays the entry, e.g. after its value or its list of sub entries has changed.
-        /// </summary>
-        /// <param name="ToRefresh">the entry to redisplay</param>
-        void Refresh(IShowProperty ToRefresh);
-        /// <summary>
-        /// Scrolls the display so that the entry is visible, opening its parents if necessary.
-        /// </summary>
-        /// <param name="ToShow">the entry to show</param>
-        void MakeVisible(IShowProperty ToShow);
-        /// <summary>
-        /// Starts editing the label text of the entry.
-        /// </summary>
-        /// <param name="ToEdit">the entry whose label is edited</param>
-        void StartEditLabel(IShowProperty ToEdit);
-        /// <summary>
-        /// The sub entries of the object given in the parameter shall be (created and) visible.
-        /// </summary>
-        /// <param name="ToOpen">The object whose sub entries are to be opened or closed</param>
-        /// <param name="open">true to open (show) the sub entries, false to close them</param>
-        void OpenSubEntries(IShowProperty ToOpen, bool open);
-        /// <summary>
-        /// Moves the focus from the object given in the parameter to the next or previous object in the tab order.
-        /// </summary>
-        /// <param name="CurrentProperty">The currently focused object</param>
-        /// <param name="Forward">true sets the focus on the next object in the tab order, false on the previous one</param>
-        void SelectNext(IShowProperty CurrentProperty, bool Forward);
-        /// <summary>
-        /// Determins whether this IPropertyTreeView is on top of all IPropertyTreeView objects.
-        /// Several IPropertyTreeViews reside in the ControlCenter in different tab pages. Determins
-        /// whether this IPropertyTreeView is in the selected tab page.
-        /// </summary>
-        /// <returns>true if on top, false otherwise</returns>
-        bool IsOnTop();
-        /// <summary>
-        /// Tells whether the sub entries of the entry are currently shown.
-        /// </summary>
-        /// <param name="toTest">the entry to test</param>
-        /// <returns>true when the entry is open, false when it is closed or not displayed</returns>
-        bool IsOpen(IShowProperty toTest);
-        /// <summary>
-        /// Shows the context menu of the entry, as if the user had clicked its context menu button.
-        /// </summary>
-        /// <param name="entry">the entry whose context menu is shown</param>
-        void PopupContextMenu(IShowProperty entry);
-        /// <summary>
-        /// Finds the <see cref="IShowProperty"/> object with the given help link (<see cref="IShowProperty.HelpLink"/>).
-        /// The help link is used as a kind of unique id. It is usually the the resource id for the label text.
-        /// If the desired entry is not visible it will not be found. You will first have to open
-        /// the sub entries of the parent entry (<see cref="OpenSubEntries"/>).
-        /// </summary>
-        /// <param name="HelpLink">The help link for the desired entry</param>
-        /// <returns>The IShowProperty entry</returns>
-        IShowProperty FindFromHelpLink(string HelpLink);
-        /// <summary>
-        /// Returns the selected entry of the display.
-        /// </summary>
-        /// <returns>the selected entry, or null when no entry is selected</returns>
-        IShowProperty GetCurrentSelection();
-        /// <summary>
-        /// Returns the entry that contains <paramref name="child"/> among its sub entries.
-        /// </summary>
-        /// <param name="child">the entry whose parent is wanted</param>
-        /// <returns>the parent entry, or null for a root entry</returns>
-        IShowProperty GetParent(IShowProperty child);
-        /// <summary>
-        /// Notification from an entry that a control it owns received or lost the keyboard focus, so that the display
-        /// can update its selection and raise <see cref="FocusChangedEvent"/>.
-        /// </summary>
-        /// <param name="child">the entry whose control changed its focus</param>
-        /// <param name="gotFocus">true: the control received the focus, false: it lost the focus</param>
-        void ChildFocusChanged(IShowProperty child, bool gotFocus);
-        /// <summary>
-        /// Returns the <see cref="IFrame"/> object of the context of this IPropertyTreeView
-        /// </summary>
-        /// <returns></returns>
-        IFrame GetFrame();
-        /// <summary>
-        /// Raised when the keyboard focus moves from one entry of the display to another, or enters or leaves the
-        /// display (see <see cref="FocusChangedDelegate"/>).
-        /// </summary>
-        event FocusChangedDelegate FocusChangedEvent;
-        /// <summary>
-        /// Checks, whether a Focus change from oldFocus to newFocus implies a focus change from
-        /// "toTest" or one of its child entries to some entry outside of "toTest". If oldFocus
-        /// is not toTest or one of its children "false" is returned. If the focus changes
-        /// from one child of toTest to another or from a child of toTest to toTest itself or
-        /// from toTest to one of its children, false is returned.
-        /// </summary>
-        /// <param name="toTest">the entry beeing examined</param>
-        /// <param name="oldFocus">the entry that lost the focus</param>
-        /// <param name="newFocus">the entry that got the focus</param>
-        /// <returns>true if toTest lost the focus</returns>
-        bool FocusLeft(IShowProperty toTest, IShowProperty oldFocus, IShowProperty newFocus);
-        /// <summary>
-        /// Checks, whether a Focus change from oldFocus to newFocus implies a focus change to
-        /// "toTest" or one of its child entries from some entry outside of "toTest". If newFocus
-        /// is not toTest or one of its children "false" is returned. If the focus changes
-        /// from one child of toTest to another or from a child of toTest to toTest itself or
-        /// from toTest to one of its children, false is returned.
-        /// </summary>
-        /// <param name="toTest">the entry beeing examined</param>
-        /// <param name="oldFocus">the entry that lost the focus</param>
-        /// <param name="newFocus">the entry that got the focus</param>
-        /// <returns>true if toTest lost the focus</returns>
-        bool FocusEntered(IShowProperty toTest, IShowProperty oldFocus, IShowProperty newFocus);
-        /// <summary>
-        /// The help links (<see cref="IShowProperty.HelpLink"/>) of all entries the display currently contains.
-        /// </summary>
-        string[] AllIds { get; }
-        /// <summary>
-        /// Converts a rectangle given relative to the line of an entry into the client coordinates of the display, for
-        /// entries that place their own control (e.g. an edit box) over their line.
-        /// </summary>
-        /// <param name="position">the rectangle relative to the entry's line, in pixels</param>
-        /// <returns>the rectangle in the client coordinates of the display</returns>
-        Rectangle GetBoundsForControl(Rectangle position);
-        /// <summary>
-        /// Converts a point given relative to the line of an entry into the client coordinates of the display, the
-        /// counterpart of <see cref="GetBoundsForControl"/> for a single point.
-        /// </summary>
-        /// <param name="loc">the point relative to the entry's line, in pixels</param>
-        /// <returns>the point in the client coordinates of the display</returns>
-        Point GetPointForControl(Point loc);
-
-        /// <summary>
-        /// Releases the display; every displayed entry gets <see cref="IShowProperty.Removed"/> first.
-        /// </summary>
-        void Dispose();
     }
 
     /// <summary>

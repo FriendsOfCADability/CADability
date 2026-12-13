@@ -232,7 +232,7 @@ namespace CADability.UserInterface
         /// <summary>
         /// Overrides <see cref="PropertyEntryImpl.Removed"/>
         /// </summary>
-        /// <param name="propertyTreeView">the IPropertyTreeView from which it was removed</param>
+        /// <param name="propertyTreeView">the property page from which it was removed</param>
         public override void Removed(IPropertyPage propertyTreeView)
         {
             this.circle.DidChangeEvent -= OnGeoObjectDidChange;

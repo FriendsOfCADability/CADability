@@ -77,11 +77,10 @@ namespace CADability.UserInterface
             }
         }
         /// <inheritdoc/>
-        public override void Removed(IPropertyTreeView propertyTreeView)
+        public override void Removed(IPropertyPage propertyPage)
         {
-            base.Removed(propertyTreeView);
-            subEntries = null;
-            frame = null;
+            base.Removed(propertyPage);
+            subEntries = null; // collected again when the entry is shown the next time
         }
         #endregion
     }

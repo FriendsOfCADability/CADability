@@ -154,7 +154,6 @@ namespace CADability
         public override void Added(IPropertyPage propertyTreeView)
         {
             base.Added(propertyTreeView);
-            //propertyTreeView.FocusChangedEvent += new FocusChangedDelegate(OnFocusChanged);
             for (int i = 0; i < layout.Patches.Length; ++i)
             {
                 LayoutPatch lp = layout.Patches[i];
@@ -162,17 +161,16 @@ namespace CADability
             }
         }
         /// <summary>
-        /// Overrides <see cref="IShowPropertyImpl.Removed(IPropertyTreeView)"/>
+        /// Disconnects the patches of the layout, which <see cref="Added"/> connected.
         /// </summary>
-        /// <param name="propertyTreeView">the IPropertyTreeView from which it was removed</param>
-        public override void Removed(IPropertyTreeView propertyTreeView)
+        /// <param name="propertyTreeView">the property page from which it was removed</param>
+        public override void Removed(IPropertyPage propertyTreeView)
         {
             for (int i = 0; i < layout.Patches.Length; ++i)
             {
                 LayoutPatch lp = layout.Patches[i];
                 lp.Disconnect(project);
             }
-            //propertyTreeView.FocusChangedEvent -= new FocusChangedDelegate(OnFocusChanged);
             base.Removed(propertyTreeView);
         }
         /// <inheritdoc/>

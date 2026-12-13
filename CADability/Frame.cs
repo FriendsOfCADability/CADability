@@ -1069,16 +1069,6 @@ namespace CADability
             throw new NotImplementedException();
         }
 
-        /// <summary>
-        /// Not implemented, throws a <see cref="NotImplementedException"/>. Remnant of the focus handling of the old property tree view.
-        /// </summary>
-        /// <param name="inThisView">The property tree view in which the focus changed</param>
-        /// <param name="thisItem">The entry that got or lost the focus</param>
-        /// <param name="gotFocus">true if the entry got the focus, false if it lost it</param>
-        public void FocusChanged(IPropertyTreeView inThisView, IShowProperty thisItem, bool gotFocus)
-        {
-            throw new NotImplementedException();
-        }
 
         /// <summary>
         /// Returns the name of the currently selected property page of the control center. This implementation always returns "Action".
@@ -1289,38 +1279,7 @@ namespace CADability
         /// <returns>Always false</returns>
         public bool SetControlCenterFocus(string tabPageName, string resourceId, bool openEntry, bool popupCOntextMenu)
         {
-            if (controlCenter != null)
-            {
-                bool ok = controlCenter.ShowPropertyPage(tabPageName);
-                if (ok && resourceId != null)
-                {
-                    //foreach (Control ctrl in tp.Controls)
-                    //{
-                    //    if (ctrl is IPropertyTreeView)
-                    //    {
-                    //        IPropertyTreeView tv = ctrl as IPropertyTreeView;
-                    //        IShowProperty isp = tv.FindFromHelpLink(resourceId);
-                    //        if (isp != null)
-                    //        {
-                    //            tv.SelectEntry(isp);
-                    //            if (openEntry)
-                    //            {
-                    //                tv.OpenSubEntries(isp, true);
-                    //            }
-                    //            if (popupCOntextMenu)
-                    //            {
-                    //                tv.PopupContextMenu(isp);
-                    //            }
-                    //            return true;
-                    //        }
-                    //    }
-                    //}
-                }
-                else
-                {
-
-                }
-            }
+            controlCenter?.ShowPropertyPage(tabPageName);
             return false;
         }
 

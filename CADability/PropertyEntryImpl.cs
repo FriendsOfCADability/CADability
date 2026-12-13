@@ -448,13 +448,8 @@ namespace CADability.UserInterface
                 return res;
             }
         }
-        int IShowProperty.OwnerDrawHeight => ((IShowProperty)dumy).OwnerDrawHeight;
         bool IShowProperty.Hidden { get => ((IShowProperty)dumy).Hidden; set => ((IShowProperty)dumy).Hidden = value; }
         bool IShowProperty.IsSelected { get => ((IShowProperty)dumy).IsSelected; set => ((IShowProperty)dumy).IsSelected = value; }
-        void IShowProperty.Added(IPropertyTreeView propertyTreeView)
-        {
-            ((IShowProperty)dumy).Added(propertyTreeView);
-        }
         void IShowProperty.Selected()
         {
             ((IShowProperty)dumy).Selected();
@@ -483,10 +478,6 @@ namespace CADability.UserInterface
             return res;
         }
 
-        void IShowProperty.Removed(IPropertyTreeView propertyTreeView)
-        {
-            ((IShowProperty)dumy).Removed(propertyTreeView);
-        }
         void IShowProperty.ShowOpen(bool open)
         {
             ((IShowProperty)dumy).ShowOpen(open);

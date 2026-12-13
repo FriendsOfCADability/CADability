@@ -4,7 +4,7 @@ using CADability.UserInterface;
 namespace CADability.Tests
 {
     /// <summary>
-    /// Issue #544: entries that used to react to <see cref="IPropertyTreeView.FocusChangedEvent"/>, which is never raised,
+    /// Issue #544: entries that used to react to <c>IPropertyTreeView.FocusChangedEvent</c> (removed in 2.0), which is never raised,
     /// apply their deferred changes again: the grid when the edit of a distance ends, the drawing plane when the
     /// selection in the control center leaves a direction.
     /// </summary>

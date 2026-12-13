@@ -52,6 +52,7 @@ CADability 2.0.0 is on [nuget.org](https://www.nuget.org/packages/CADability/2.0
 | `DoubleProperty`, `LengthProperty`, `AngleProperty`, `GeoPointProperty`, `GeoVectorProperty`, `StringProperty`: `Set...Event`, `Get...Event`, `LabelChangedEvent`, `LockedChangedEvent`, `ModifyWithMouseEvent`, `CheckMouseButton`, the constructors with a resource id only, `DoubleProperty.DoubleValue`, `NotifyOnLostFocusOnly`, ... | the constructors with get and set delegates (`EditableProperty<T>.GetValueDelegate`, `SetValueDelegate`) or with an object and a property name, and the fields `LockedChanged`, `LabelTextChanged`, `ModifyWithMouse` |
 | constructors of these properties with `autoModifyWithMouse` | the same without the parameter; it was not evaluated |
 | `ModelView.GetContentsAsBitmap()` | removed; it returned null |
+| `IPropertyTreeView`, `FocusChangedDelegate`, `EditingDelegate`, `IShowProperty.Added(IPropertyTreeView)`, `Removed(IPropertyTreeView)`, `OwnerDrawHeight`, `FrameImpl.FocusChanged` | `IPropertyPage` and `IPropertyEntry.Added(IPropertyPage)`, `Removed(IPropertyPage)`; no control implemented `IPropertyTreeView` any more, so these were never called |
 | `IPropertyTreeView.SetFont`, `PaintEventArgs.Graphics`, `IShowPropertyImpl.SelectedBckgColor`, `SelectedTextColor`, `UnselectedBckgColor`, `UnselectedTextColor` | removed (remnants of the control centre of 1.x) |
 | `PaintTo3D.PointSymbol`, `PreparePointSymbol` | removed; they were not used |
 | `FinishDeserialization`, `IFinishDeserialization` | removed (deprecated since the BinaryFormatter); JSON objects use `IJsonSerializeDone` |
@@ -78,6 +79,7 @@ CADability 2.0.0 is on [nuget.org](https://www.nuget.org/packages/CADability/2.0
 - **Reading a JSON file with a type that no longer exists** threw an `ArgumentNullException` when the type was a CADability type without an assembly name. Such objects are now skipped like objects of other unknown types; this is how files with a `GDI2DView` are read.
 - `PaintToOpenGLException` no longer shows a message box from its constructor; the exception reaches the caller.
 - A new animated view whose default name was taken got the name pattern of the GDI views.
+- The property entries of a block reference, of a layout view and of the view group (`MultiViewProperty`) cleaned up in `Removed(IPropertyTreeView)`, which nothing called. They now clean up when they are removed from the property page: a block reference no longer keeps its handlers for added user data, which could throw a `NullReferenceException` after the entry was removed, and the patches of a layout no longer add a further set of model event handlers each time the layout view is shown.
 
 ## Behaviour changes
 

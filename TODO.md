@@ -902,6 +902,15 @@ marked "proposed" are candidates found on the way and still need a decision.
   master (ShapeIt excludes it as well) and was deleted with the dead files.
   ShapeIt does not use the old action either. "Shell to solid" keeps working
   through `MenuId.Solid.ShellToSolid` of `Shell`.
+- [x] Removed the dead `IPropertyTreeView` (the interface of the property
+  tree of 1.x, implemented by nothing since `PropertyPage`) with everything
+  that only existed for it: `FocusChangedDelegate`, `EditingDelegate`,
+  `IShowProperty.Added(IPropertyTreeView)` and `Removed(IPropertyTreeView)`,
+  `FrameImpl.FocusChanged`, `IShowProperty.OwnerDrawHeight` (never read) and
+  the internal tool tip inhibition of `IShowPropertyImpl`, which had no
+  effect. `BlockRef`, `LayoutView` and `MultiViewProperty` overrode
+  `Removed(IPropertyTreeView)` to unsubscribe their handlers, which therefore
+  never happened; they override `Removed(IPropertyPage)` now.
 - [ ] Proposed, not for 2.0: the parametric actions (`ParametricsDistanceAction`,
   `ParametricsAngleAction`, `ParametricsCenterAction`) are public API but no
   menu of CADability offers them. ShapeIt creates them from its own user

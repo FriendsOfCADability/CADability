@@ -1905,11 +1905,11 @@
 	</data>
 	<data name="ToolsCutOff.Angle">
 		<label>Winkel</label>
-		<info>Bitte geben Sie den Fasenwinkel gegen den Fasenabschnitt an</info>
+		<info>Bitte geben Sie den Winkel der Fase gegen das erste Objekt an, das Objekt, an dem entlang Sie die Ecke anfahren; bei der Methode Mittellinie die Neigung gegen die symmetrische Fase (0°).</info>
 	</data>
 	<data name="ToolsCutOff.Method">
 		<label>Methode</label>
-		<info>Bitte geben Sie die Methode an, mit der gefast werden soll.</info>
+		<info>Bitte geben Sie an, was die Länge bedeutet: Abschnitt auf dem ersten Objekt von der Ecke aus, Länge der Fase oder Abstand von der Ecke auf der Mittellinie.</info>
 	</data>
 	<data name="ToolsCutOff.Method.Values">
 		<label>|Objektabschnitt|Fasenlänge|Mittellinie</label>

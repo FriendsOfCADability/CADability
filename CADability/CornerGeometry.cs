@@ -20,6 +20,37 @@ namespace CADability
         }
 
         /// <summary>
+        /// How the size of a chamfer and its angle are understood. The values are in the order of the choices
+        /// "ToolsCutOff.Method.Values" (on object, chamfer length, center line) and of
+        /// <see cref="CADability.Actions.ConstrDefaults.DefaultCutOffMethod"/>.
+        /// </summary>
+        internal enum ChamferMethod
+        {
+            /// <summary>
+            /// The size is the distance from the corner to the point where the chamfer starts on the first curve; the
+            /// angle is the angle between the chamfer and the first curve.
+            /// </summary>
+            OnFirstCurve = 0,
+            /// <summary>
+            /// The size is the length of the chamfer line; the angle is the angle between the chamfer and the first curve.
+            /// </summary>
+            ChamferLength = 1,
+            /// <summary>
+            /// The size is the distance from the corner along the angle bisector to the chamfer line; the angle tilts the
+            /// chamfer away from the symmetric position (0: perpendicular to the bisector). A positive angle increases the
+            /// angle between the chamfer and the first curve.
+            /// </summary>
+            Bisector = 2
+        }
+
+        // the chamfer parameters of the methods with an angle; null means the symmetric chamfer with the given edge length
+        private sealed class ChamferSpec
+        {
+            public ChamferMethod method;
+            public double angle; // radians
+        }
+
+        /// <summary>
         /// Computes the tangential fillet arc of the given <paramref name="radius"/> in the corner where the two curves
         /// meet, near <paramref name="pick"/>. The centre is at distance radius from both curves on the inner side, found
         /// directly as the intersection of the two inner parallels; the tangent points are the perpendicular feet.
@@ -49,12 +80,35 @@ namespace CADability
         }
 
         /// <summary>
+        /// Computes the chamfer in the corner where the two curves meet, near <paramref name="pick"/>, with a size and an
+        /// angle whose meaning <paramref name="method"/> defines (see <see cref="ChamferMethod"/>). The first curve is
+        /// the one the size and the angle refer to. For <see cref="ChamferMethod.OnFirstCurve"/> and
+        /// <see cref="ChamferMethod.ChamferLength"/> the angle must be between 0 and 180° minus the inner angle of the
+        /// corner, for <see cref="ChamferMethod.Bisector"/> it may be 0 or negative (an angle above 180° counts as
+        /// negative). Returns false if the chamfer does not fit on the two curves.
+        /// </summary>
+        internal static bool TryComputeChamfer(ICurve curve1, ICurve curve2, GeoPoint pick, double size,
+            ChamferMethod method, Angle angle, Plane drawingPlane, out Line chamfer, out GeoPoint cornerPoint)
+        {
+            bool ok = TryComputeCornerCurve(curve1, curve2, pick, size, Operation.Chamfer,
+                new ChamferSpec { method = method, angle = angle.Radian }, out ICurve cornerCurve, out cornerPoint, drawingPlane);
+            chamfer = cornerCurve as Line;
+            return ok;
+        }
+
+        /// <summary>
         /// Computes the corner curve (a fillet arc or a chamfer line) that connects the two curves in their corner near
         /// <paramref name="pick"/>. <paramref name="size"/> is the fillet radius or the chamfer edge length. The two
         /// endpoints of the returned curve are the points where the two curves have to be shortened to.
         /// </summary>
         public static bool TryComputeCornerCurve(ICurve curve1, ICurve curve2, GeoPoint pick, double size,
             Operation operation, Plane drawingPlane, out ICurve cornerCurve, out GeoPoint cornerPoint)
+        {
+            return TryComputeCornerCurve(curve1, curve2, pick, size, operation, null, out cornerCurve, out cornerPoint, drawingPlane);
+        }
+
+        private static bool TryComputeCornerCurve(ICurve curve1, ICurve curve2, GeoPoint pick, double size,
+            Operation operation, ChamferSpec chamferSpec, out ICurve cornerCurve, out GeoPoint cornerPoint, Plane drawingPlane)
         {
             cornerCurve = null;
             cornerPoint = GeoPoint.Origin;
@@ -64,6 +118,8 @@ namespace CADability
             cornerPoint = pl.ToGlobal(corner);
             if (operation == Operation.Fillet)
                 return TryFillet(c1, c2, corner, cornerPar1, cornerPar2, bisector, size, pl, drawingPlane, out cornerCurve);
+            if (chamferSpec != null)
+                return TryChamferWithAngle(c1, c2, corner, cornerPar1, cornerPar2, bisector, size, chamferSpec, pl, out cornerCurve);
             return TryChamfer(c1, c2, corner, cornerPar1, cornerPar2, bisector, size, pl, out cornerCurve);
         }
 
@@ -186,6 +242,119 @@ namespace CADability
             return true;
         }
 
+        /// <summary>
+        /// The chamfer of <see cref="ChamferMethod"/>: the corner with the into-curve directions u1 and u2 is turned into
+        /// a triangle. For <see cref="ChamferMethod.Bisector"/> the chamfer line passes through the point at the given
+        /// distance on the bisector, perpendicular to it and tilted by the angle. For the other two methods the chamfer
+        /// starts on the first curve and leaves it at the given angle toward the inner side of the corner; for
+        /// <see cref="ChamferMethod.ChamferLength"/> the start is moved along the first curve until the chamfer has the
+        /// requested length (closed form for two lines, by bisection when a curved side is involved).
+        /// </summary>
+        private static bool TryChamferWithAngle(ICurve2D c1, ICurve2D c2, GeoPoint2D corner, double cornerPar1, double cornerPar2,
+            GeoVector2D bisector, double size, ChamferSpec spec, Plane pl, out ICurve chamfer)
+        {
+            chamfer = null;
+            GeoVector2D u1 = IntoDirection(c1, cornerPar1).Normalized;
+            GeoVector2D u2 = IntoDirection(c2, cornerPar2).Normalized;
+            // rotating by -sigma * angle turns a direction from the first curve toward the second curve
+            double cross = u1.x * u2.y - u1.y * u2.x;
+            if (Math.Abs(cross) < 1e-12) return false; // no real corner
+            double sigma = Math.Sign(cross);
+            double innerAngle = Math.Acos(Math.Max(-1.0, Math.Min(1.0, u1 * u2)));
+            double angle = spec.angle;
+            GeoPoint2D p1, p2;
+
+            if (spec.method == ChamferMethod.Bisector)
+            {
+                if (angle > Math.PI) angle -= 2.0 * Math.PI; // e.g. 350° is a tilt of -10°
+                if (Math.Abs(angle) >= (Math.PI - innerAngle) / 2.0) return false; // the chamfer would not cut both curves
+                GeoVector2D b = bisector.Normalized;
+                GeoPoint2D m = corner + size * b;
+                GeoVector2D dir = Rotate(b.ToLeft(), -sigma * angle);
+                Line2D cut = new Line2D(m - dir, m + dir);
+                if (!NearestWithin(c1, cut, m, cornerPar1, out p1)) return false;
+                if (!NearestWithin(c2, cut, m, cornerPar2, out p2)) return false;
+            }
+            else
+            {
+                // the chamfer leaves the first curve at 'angle' and has to meet the second curve in front of it
+                if (angle <= 1e-9 || angle + innerAngle >= Math.PI - 1e-9) return false;
+                bool cornerAtEnd1 = Math.Abs(cornerPar1 - 1.0) < Math.Abs(cornerPar1 - 0.0);
+
+                // the chamfer whose start on the first curve is at (straight) distance s from the corner
+                bool ChamferAt(double s, out GeoPoint2D start, out GeoPoint2D end)
+                {
+                    start = GeoPoint2D.Origin; end = GeoPoint2D.Origin;
+                    if (s <= 0.0) return false;
+                    if (!NearestWithin(c1, new Circle2D(corner, s), corner + s * u1, cornerPar1, out start)) return false;
+                    GeoVector2D tangent = c1.DirectionAt(c1.PositionOf(start));
+                    if (tangent.Length < 1e-12) return false;
+                    GeoVector2D towardCorner = cornerAtEnd1 ? tangent.Normalized : -tangent.Normalized;
+                    GeoVector2D dir = Rotate(towardCorner, -sigma * angle);
+                    return NearestAhead(c2, start, dir, cornerPar2, out end);
+                }
+
+                // for two lines the triangle gives the distance directly (law of sines)
+                double s0 = spec.method == ChamferMethod.OnFirstCurve
+                    ? size
+                    : size * Math.Sin(angle + innerAngle) / Math.Sin(innerAngle);
+                if (s0 <= 0.0) return false;
+                if (!ChamferAt(s0, out p1, out p2)) p1 = p2 = GeoPoint2D.Origin;
+                if (spec.method == ChamferMethod.ChamferLength
+                    && (Precision.IsEqual(p1, p2) || Math.Abs(Geometry.Dist(p1, p2) - size) > size * 1e-8))
+                {   // a curved side: the chamfer length grows with s, so solve s by bisection
+                    double lo = 0.0, hi = s0;
+                    for (int g = 0; g < 40; g++)
+                    {
+                        if (ChamferAt(hi, out GeoPoint2D a, out GeoPoint2D e) && Geometry.Dist(a, e) < size) { lo = hi; hi *= 2.0; }
+                        else break;
+                    }
+                    bool found = false;
+                    for (int it = 0; it < 60; it++)
+                    {
+                        double mid = 0.5 * (lo + hi);
+                        if (ChamferAt(mid, out GeoPoint2D a, out GeoPoint2D e))
+                        {
+                            p1 = a; p2 = e; found = true;
+                            double length = Geometry.Dist(a, e);
+                            if (Math.Abs(length - size) < size * 1e-8) break;
+                            if (length < size) lo = mid; else hi = mid;
+                        }
+                        else hi = mid; // the chamfer no longer meets the second curve: too far, shrink
+                    }
+                    // the chamfer may not fit with the requested length: then the search ends at a shorter one
+                    if (!found || Math.Abs(Geometry.Dist(p1, p2) - size) > size * 1e-6) return false;
+                }
+            }
+            if (Precision.IsEqual(p1, p2)) return false;
+            Line line = Line.Construct();
+            line.SetTwoPoints(pl.ToGlobal(p1), pl.ToGlobal(p2));
+            chamfer = line;
+            return true;
+        }
+
+        private static GeoVector2D Rotate(GeoVector2D v, double angle)
+        {
+            double cos = Math.Cos(angle), sin = Math.Sin(angle);
+            return new GeoVector2D(v.x * cos - v.y * sin, v.x * sin + v.y * cos);
+        }
+
+        // the intersection of 'curve' with the ray from 'start' in direction 'dir' that is within the curve and closest to 'start'
+        private static bool NearestAhead(ICurve2D curve, GeoPoint2D start, GeoVector2D dir, double cornerPar, out GeoPoint2D point)
+        {
+            point = GeoPoint2D.Origin;
+            double best = double.MaxValue;
+            bool found = false;
+            foreach (GeoPoint2DWithParameter ip in curve.Intersect(new Line2D(start, start + dir)))
+            {
+                if (!WithinCurve(ip.par1, cornerPar)) continue; // par1 is the parameter on 'curve'
+                double along = (ip.p - start) * dir;
+                if (along <= 1e-12) continue; // behind the start of the chamfer
+                if (along < best) { best = along; point = ip.p; found = true; }
+            }
+            return found;
+        }
+
         // the intersection of 'curve' with 'line' that is within the curve and closest to 'near'
         private static bool NearestWithin(ICurve2D curve, ICurve2D line, GeoPoint2D near, double cornerPar, out GeoPoint2D point)
         {
@@ -265,6 +434,25 @@ namespace CADability
         public static List<ICurve> AllCorners(IReadOnlyList<ICurve> segments, bool closed, double size,
             Operation operation, Plane drawingPlane)
         {
+            return AllCorners(segments, closed, size, operation, null, drawingPlane);
+        }
+
+        /// <summary>
+        /// Chamfers every corner of the ordered <paramref name="segments"/> like
+        /// <see cref="AllCorners(IReadOnlyList{ICurve}, bool, double, Operation, Plane)"/>, with a size and an angle whose
+        /// meaning <paramref name="method"/> defines (see <see cref="ChamferMethod"/>). At each corner the segment before
+        /// the corner is the first curve the size and the angle refer to.
+        /// </summary>
+        internal static List<ICurve> AllCorners(IReadOnlyList<ICurve> segments, bool closed, double size,
+            ChamferMethod method, Angle angle, Plane drawingPlane)
+        {
+            return AllCorners(segments, closed, size, Operation.Chamfer,
+                new ChamferSpec { method = method, angle = angle.Radian }, drawingPlane);
+        }
+
+        private static List<ICurve> AllCorners(IReadOnlyList<ICurve> segments, bool closed, double size,
+            Operation operation, ChamferSpec chamferSpec, Plane drawingPlane)
+        {
             int n = segments.Count;
             if (n < 2 || size <= 0.0) return null;
             int cornerCount = closed ? n : n - 1;
@@ -276,7 +464,7 @@ namespace CADability
             {
                 ICurve segA = segments[i];
                 ICurve segB = segments[(i + 1) % n];
-                if (TryComputeCornerCurve(segA, segB, segA.EndPoint, size, operation, drawingPlane, out ICurve cc, out _))
+                if (TryComputeCornerCurve(segA, segB, segA.EndPoint, size, operation, chamferSpec, out ICurve cc, out _, drawingPlane))
                 {
                     cornerCurves[i] = cc;
                     any = true;

@@ -710,11 +710,10 @@ marked "proposed" are candidates found on the way and still need a decision.
   `ErsaCAD.EDC_ProzessPunkt` and `ErsaCAD.EDC_PositionierBahn` of one
   customer onto a placeholder block; an application that needs this uses
   `BinaryProjectFormat.BindToType`.
-- [ ] Proposed: remove `ImportCondor4Exception` (`ImportCondor4.cs`), the
-  last public remainder of the CONDOR 4 import, used nowhere.
-- [ ] Proposed: remove `FinishDeserialization` and `IFinishDeserialization`,
-  marked "[Deprecated]" in their own documentation, from the era of the
-  BinaryFormatter (3 uses left).
+- [x] Removed `ImportCondor4Exception` (`ImportCondor4.cs`), the last public
+  remainder of the CONDOR 4 import, used nowhere, and `FinishDeserialization`
+  with `IFinishDeserialization`, "[Deprecated]" in their own documentation and
+  from the era of the BinaryFormatter; only comments still named them.
 - [ ] Proposed: remove the setting `DontUse.WindowsForms` (6 queries), a
   switch from the time the kernel used Windows Forms itself.
 - [ ] Proposed: remove the 92 `[Obsolete]` members.

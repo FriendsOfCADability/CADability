@@ -2535,7 +2535,6 @@ namespace CADability
                     return true;
                 case "MenuId.Import.Dxf2D":
                 case "MenuId.Import.Drw":
-                    //CommandState.Enabled = CADability.ImportCondor4.Condor4Installed;
                     break;
                 case "MenuId.Constr.Solid.ModifyMode.Unite":
                     CommandState.Checked = (solidModellingMode == Make3D.SolidModellingMode.unite);

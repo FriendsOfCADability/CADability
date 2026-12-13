@@ -458,7 +458,6 @@ namespace CADability.UserInterface
         #endregion
 
         #region IDeserializationCallback Members
-        // nicht FinishDeserialization wg. Debuggen
         void IDeserializationCallback.OnDeserialization(object sender)
         {
             this.Initialize(this, "IntegerValue", null);

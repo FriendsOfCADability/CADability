@@ -790,7 +790,6 @@ namespace CADability.GeoObject
                 refPoint = (GeoPoint)info.GetValue("RefPoint", typeof(GeoPoint));
                 containedObjects = (GeoObjectList)info.GetValue("ContainedObjects", typeof(GeoObjectList));
                 name = (string)info.GetValue("Name", typeof(string));
-                // FinishDeserialization.AddToContext(context,this);
             }
             catch (SerializationException)
             {

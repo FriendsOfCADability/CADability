@@ -295,14 +295,12 @@ namespace CADability
                     int lid = GlobalSettings.GetLanguageId();
                     StringTable.SetActiveLanguage(lid);
                 }
-                //finishDeserialization.DeserializationDone();
                 GlobalSettings.resourceIdInternal = "GlobalSettings";
                 GlobalSettings.modified = false;
                 // und nochmal einlesen, jetzt mit der richtigen SparchID
                 stream.Seek(0, SeekOrigin.Begin);
                 jsonSerialize = new JsonSerialize();
                 GlobalSettings = (Settings)jsonSerialize.FromStream(stream);
-                // FinishDeserialization kommt wohl nicht mehr dran...
                 GlobalSettings.resourceIdInternal = "GlobalSettings";
                 GlobalSettings.modified = false;
             }

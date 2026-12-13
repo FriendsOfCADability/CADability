@@ -813,43 +813,27 @@ namespace CADability.Attribute
         {
             Refresh();
         }
-        #region IShowProperty Members
-        /// <summary>
-        /// Overrides <see cref="IShowPropertyImpl.EntryType"/>, 
-        /// returns <see cref="ShowPropertyEntryType.GroupTitle"/>.
-        /// </summary>
-        public override ShowPropertyEntryType EntryType
+        #region IPropertyEntry Members
+        /// <inheritdoc/>
+        public override PropertyEntryType Flags
         {
             get
             {
-                return ShowPropertyEntryType.GroupTitle;
+                PropertyEntryType flags = PropertyEntryType.ContextMenu | PropertyEntryType.Selectable;
+                flags |= PropertyEntryType.GroupTitle;
+                if (SubItems.Length > 0) flags |= PropertyEntryType.HasSubEntries;
+                return flags;
             }
         }
+        IPropertyEntry[] subEntries;
         /// <inheritdoc/>
-        public override ShowPropertyLabelFlags LabelType
-        {
-            get
-            {
-                return ShowPropertyLabelFlags.ContextMenu | ShowPropertyLabelFlags.ContextMenu | ShowPropertyLabelFlags.Selectable;
-            }
-        }
-        /// <inheritdoc/>
-        public override int SubEntriesCount
-        {
-            get
-            {
-                return SubEntries.Length;
-            }
-        }
-        IShowProperty[] subEntries;
-        /// <inheritdoc/>
-        public override IShowProperty[] SubEntries
+        public override IPropertyEntry[] SubItems
         {
             get
             {
                 if (subEntries == null)
                 {
-                    subEntries = new IShowProperty[layerList.Count];
+                    subEntries = new IPropertyEntry[layerList.Count];
                     for (int i = 0; i < layerList.Count; ++i)
                     {
                         CheckState checkState;

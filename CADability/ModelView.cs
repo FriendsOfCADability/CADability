@@ -249,11 +249,11 @@ namespace CADability
 
         /// <summary>
         /// Returns the entry that represents this view in the property page (the control center), through which the user changes the settings of
-        /// the view (projection, visible layers, paper size etc.). The views implement <see cref="IShowProperty"/> themselves and return this.
+        /// the view (projection, visible layers, paper size etc.). The views implement <see cref="IPropertyEntry"/> themselves and return this.
         /// </summary>
         /// <param name="Frame">The frame that will display the properties</param>
         /// <returns>The property entry of the view</returns>
-        IShowProperty GetShowProperties(IFrame Frame);
+        IPropertyEntry GetShowProperties(IFrame Frame);
         /// <summary>
         /// The name of the view. It is shown as the label of the view in the property page and used by the frame and the project to identify
         /// the view (e.g. in the menu that switches between the views), so it should be unique among the views of a project.
@@ -433,43 +433,27 @@ namespace CADability
         void OnLayerAdded(LayerList sender, Layer added)
         {
         }
-        #region IShowProperty Members
-        /// <summary>
-        /// Overrides <see cref="IShowPropertyImpl.EntryType"/>, 
-        /// returns <see cref="ShowPropertyEntryType.GroupTitle"/>.
-        /// </summary>
-        public override ShowPropertyEntryType EntryType
+        #region IPropertyEntry Members
+        /// <inheritdoc/>
+        public override PropertyEntryType Flags
         {
             get
             {
-                return ShowPropertyEntryType.GroupTitle;
+                PropertyEntryType flags = PropertyEntryType.ContextMenu | PropertyEntryType.Selectable;
+                flags |= PropertyEntryType.GroupTitle;
+                if (SubItems.Length > 0) flags |= PropertyEntryType.HasSubEntries;
+                return flags;
             }
         }
+        IPropertyEntry[] subEntries;
         /// <inheritdoc/>
-        public override ShowPropertyLabelFlags LabelType
-        {
-            get
-            {
-                return ShowPropertyLabelFlags.ContextMenu | ShowPropertyLabelFlags.ContextMenu | ShowPropertyLabelFlags.Selectable;
-            }
-        }
-        /// <inheritdoc/>
-        public override int SubEntriesCount
-        {
-            get
-            {
-                return SubEntries.Length;
-            }
-        }
-        IShowProperty[] subEntries;
-        /// <inheritdoc/>
-        public override IShowProperty[] SubEntries
+        public override IPropertyEntry[] SubItems
         {
             get
             {
                 if (subEntries == null)
                 {
-                    subEntries = new IShowProperty[layerList.Count];
+                    subEntries = new IPropertyEntry[layerList.Count];
                     for (int i = 0; i < layerList.Count; ++i)
                     {
                         CheckState checkState;
@@ -1061,7 +1045,7 @@ namespace CADability
                     project.RemoveModelView(this);
                     if (propertyTreeView != null)
                     {
-                        propertyTreeView.Refresh(propertyTreeView.GetParent(this));
+                        propertyTreeView.Refresh((Parent as IPropertyEntry));
                     }
                     return true;
             }
@@ -1890,7 +1874,7 @@ namespace CADability
             Projection.PickArea pa = Projection.GetPickSpace(new Rectangle(MousePoint.X - 5, MousePoint.Y - 5, 10, 10));
             return Model.GetObjectsFromRect(pa, new HashSet<Layer>(projectedModel.GetVisibleLayers()), pickMode, null);
         }
-        IShowProperty IView.GetShowProperties(IFrame Frame)
+        IPropertyEntry IView.GetShowProperties(IFrame Frame)
         {
             return this;
         }
@@ -1915,7 +1899,7 @@ namespace CADability
         /// </summary>
         internal Plane LastSnapPlane => lastSnapPlane;
         #endregion
-        #region IShowProperty
+        #region IPropertyEntry
         private bool viewDirectionModified;
         private GeoVector viewDirection;
         private GeoVectorProperty projectionDirection;
@@ -1929,27 +1913,18 @@ namespace CADability
                 return projectedModel.Name;
             }
         }
-        /// <summary>
-        /// Overrides <see cref="IShowPropertyImpl.EntryType"/>, 
-        /// returns <see cref="ShowPropertyEntryType.GroupTitle"/>.
-        /// </summary>
-        public override ShowPropertyEntryType EntryType
-        {
-            get
-            {
-                return ShowPropertyEntryType.GroupTitle;
-            }
-        }
         /// <inheritdoc/>
-        public override ShowPropertyLabelFlags LabelType
+        public override PropertyEntryType Flags
         {
             get
             {
-                ShowPropertyLabelFlags res = ShowPropertyLabelFlags.Selectable | ShowPropertyLabelFlags.Editable | ShowPropertyLabelFlags.ContextMenu;
+                PropertyEntryType res = PropertyEntryType.Selectable | PropertyEntryType.LabelEditable | PropertyEntryType.ContextMenu;
                 if (Frame != null && Frame.ActiveView == this)
                 {
-                    res |= ShowPropertyLabelFlags.Bold;
+                    res |= PropertyEntryType.Bold;
                 }
+                res |= PropertyEntryType.GroupTitle;
+                if (SubItems.Length > 0) res |= PropertyEntryType.HasSubEntries;
                 return res;
             }
         }
@@ -1986,23 +1961,15 @@ namespace CADability
             }
         }
 
-        IShowProperty[] subEntries;
+        IPropertyEntry[] subEntries;
         /// <inheritdoc/>
-        public override int SubEntriesCount
-        {
-            get
-            {
-                return SubEntries.Length;
-            }
-        }
-        /// <inheritdoc/>
-        public override IShowProperty[] SubEntries
+        public override IPropertyEntry[] SubItems
         {
             get
             {
                 if (subEntries == null)
                 {   // man könnte auch die Events bei Added setzen und bei Removed wieder entfernen ...
-                    List<IShowProperty> se = new List<IShowProperty>();
+                    List<IPropertyEntry> se = new List<IPropertyEntry>();
                     string[] modelNames = new string[Frame.Project.GetModelCount()];
                     for (int i = 0; i < Frame.Project.GetModelCount(); ++i)
                     {
@@ -2116,7 +2083,7 @@ namespace CADability
                 {
                     for (int i = 0; i < subEntries.Length; ++i)
                     {
-                        if (subEntries[i].HelpLink == "ModelView.LineWidthMode")
+                        if (subEntries[i].ResourceId == "ModelView.LineWidthMode")
                         {
                             BooleanProperty lwprop = subEntries[i] as BooleanProperty;
                             if (lwprop != null) lwprop.Refresh();

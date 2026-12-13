@@ -156,7 +156,16 @@ namespace CADability
         }
         #region IShowPropertyImpl
         /// <inheritdoc/>
-        public override ShowPropertyLabelFlags LabelType => ShowPropertyLabelFlags.Selectable | ShowPropertyLabelFlags.Editable | ShowPropertyLabelFlags.ContextMenu;
+        public override PropertyEntryType Flags
+        {
+            get
+            {
+                PropertyEntryType flags = PropertyEntryType.Selectable | PropertyEntryType.LabelEditable | PropertyEntryType.ContextMenu;
+                flags |= PropertyEntryType.GroupTitle;
+                if (SubItems.Length > 0) flags |= PropertyEntryType.HasSubEntries;
+                return flags;
+            }
+        }
 
         public override void LabelChanged(string newText)
         {
@@ -178,11 +187,9 @@ namespace CADability
                 propertyTreeView.Refresh(this);
             }
         }
-        IShowProperty[] subEntries;
-        /// <inheritdoc/>
-        public override int SubEntriesCount => SubEntries.Length;
+        IPropertyEntry[] subEntries;
 
-        public override IShowProperty[] SubEntries
+        public override IPropertyEntry[] SubItems
         {
             get
             {
@@ -253,7 +260,7 @@ namespace CADability
                     showHiddenLines.BooleanValue = Projection.ShowFaces;
                     showHiddenLines.BooleanChangedEvent += OnShowHiddenLinesChanged;
 
-                    subEntries = new IShowProperty[] {visibleLayersSp,scalingProperty,modelSelection,projectionDirection,
+                    subEntries = new IPropertyEntry[] {visibleLayersSp,scalingProperty,modelSelection,projectionDirection,
                                                         showHiddenLines,horPos,verPos,left,bottom,width,height};
                 }
                 return subEntries;
@@ -352,17 +359,6 @@ namespace CADability
                     propertyTreeView.SelectEntry(projectionDirection);
                     projectionDirection.Refresh();
                 }
-            }
-        }
-        /// <summary>
-        /// Overrides <see cref="IShowPropertyImpl.EntryType"/>,
-        /// returns <see cref="ShowPropertyEntryType.GroupTitle"/>.
-        /// </summary>
-        public override ShowPropertyEntryType EntryType
-        {
-            get
-            {
-                return ShowPropertyEntryType.GroupTitle;
             }
         }
         internal void RefreshShowProperties()

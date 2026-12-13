@@ -2225,7 +2225,7 @@ namespace CADability.Actions
                     DoubleValue = val;
                 }
             }
-            private void OnModifyWithMouse(IShowProperty sender, bool StartModifying)
+            private void OnModifyWithMouse(IPropertyEntry sender, bool StartModifying)
             {
                 (this as IInputObject).SetFixed(false);
                 constructAction.SetCurrentInputIndex(this, true);
@@ -2863,7 +2863,7 @@ namespace CADability.Actions
                 }
                 else
                 {
-                    IShowProperty[] subentries = geoPointProperty.SubEntries;
+                    IPropertyEntry[] subentries = geoPointProperty.SubItems;
                     DoubleProperty ZProperty = subentries[subentries.Length - 1] as DoubleProperty;
                     if (sender == ZProperty)
                     {
@@ -3361,7 +3361,7 @@ namespace CADability.Actions
                 }
                 else
                 {
-                    IShowProperty[] subentries = geoVectorProperty.SubEntries;
+                    IPropertyEntry[] subentries = geoVectorProperty.SubItems;
                     DoubleProperty ZProperty = subentries[subentries.Length - 1] as DoubleProperty;
                     if (sender == ZProperty)
                     {
@@ -3481,7 +3481,7 @@ namespace CADability.Actions
                     this.val = val;
                 }
             }
-            private void OnModifyWithMouse(IShowProperty sender, bool StartModifying)
+            private void OnModifyWithMouse(IPropertyEntry sender, bool StartModifying)
             {
                 (this as IInputObject).SetFixed(false);
                 constructAction.SetCurrentInputIndex(this, true);
@@ -4638,7 +4638,7 @@ namespace CADability.Actions
             }
             internal IPropertyEntry GetActiveEntry()
             {
-                if (activeIndex >= 0 && activeIndex < multiGeoPointProperty.SubEntries.Length)
+                if (activeIndex >= 0 && activeIndex < multiGeoPointProperty.SubItems.Length)
                     return multiGeoPointProperty.SubItems[activeIndex];
                 else return null;
             }
@@ -6608,7 +6608,7 @@ namespace CADability.Actions
             }
             #endregion
 
-            //			private void OnStateChanged(IShowProperty sender, StateChangedArgs args)
+            //			private void OnStateChanged(IPropertyEntry sender, StateChangedArgs args)
             //			{
             //				if (constructAction.GetCurrentInputObject()==this) 
             //				{
@@ -6833,7 +6833,7 @@ namespace CADability.Actions
                     // neues aktives Objekt muss mit den Attributeingaben verbunden werden
                     if (SubProperties != null)
                     {
-                        foreach (IShowProperty sp in SubProperties)
+                        foreach (IPropertyEntry sp in SubProperties)
                         {
                             if (sp is StyleSelectionProperty)
                             {
@@ -7467,7 +7467,7 @@ namespace CADability.Actions
             return ci != currentInputIndex; // true (handled), if the input field changed to the next input
         }
 
-        #region Implementierung von IShowProperty
+        #region Implementierung von IPropertyEntry
         #endregion
         private IInputObject GetCurrentInputObject()
         {

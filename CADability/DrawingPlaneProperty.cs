@@ -14,7 +14,7 @@ namespace CADability.UserInterface
     {
         private Projection projection;
         private IFrame frame;
-        private IShowProperty[] subEntries;
+        private IPropertyEntry[] subEntries;
         GeoPointProperty planeOrigin;
         GeoVectorProperty planeDirectionX;
         GeoVectorProperty planeDirectionY;
@@ -31,7 +31,7 @@ namespace CADability.UserInterface
         {
             this.projection = projection;
             this.frame = frame;
-            subEntries = new IShowProperty[3];
+            subEntries = new IPropertyEntry[3];
             planeOrigin = new GeoPointProperty(this, "PlanePoint", "DrawingPlane.Location", frame);
             planeOrigin.ForceAbsolute = true; // Immer absolut darstellen, egal was der Anwender in den Formatierungen gewählt hat
             planeOrigin.ModifiedByActionEvent += new CADability.UserInterface.GeoPointProperty.ModifiedByActionDelegate(OnOriginModifiedByAction);
@@ -97,36 +97,20 @@ namespace CADability.UserInterface
                 dirYModified = true;
             }
         }
-        #region IShowProperty Members
+        #region IPropertyEntry Members
         /// <inheritdoc/>
-        public override ShowPropertyLabelFlags LabelType
+        public override PropertyEntryType Flags
         {
             get
             {
-                return ShowPropertyLabelFlags.ContextMenu | ShowPropertyLabelFlags.Selectable | ShowPropertyLabelFlags.ContextMenu;
-            }
-        }
-        /// <summary>
-        /// Overrides <see cref="IShowPropertyImpl.EntryType"/>,
-        /// returns <see cref="ShowPropertyEntryType.GroupTitle"/>.
-        /// </summary>
-        public override ShowPropertyEntryType EntryType
-        {
-            get
-            {
-                return ShowPropertyEntryType.GroupTitle;
+                PropertyEntryType flags = PropertyEntryType.ContextMenu | PropertyEntryType.Selectable;
+                flags |= PropertyEntryType.GroupTitle;
+                if (subEntries.Length > 0) flags |= PropertyEntryType.HasSubEntries;
+                return flags;
             }
         }
         /// <inheritdoc/>
-        public override int SubEntriesCount
-        {
-            get
-            {
-                return subEntries.Length;
-            }
-        }
-        /// <inheritdoc/>
-        public override IShowProperty[] SubEntries
+        public override IPropertyEntry[] SubItems
         {
             get
             {

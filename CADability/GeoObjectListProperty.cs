@@ -23,17 +23,19 @@ namespace CADability.UserInterface
             this.contextMenuId = contextMenuId;
             this.contextHandler = contextHandler;
         }
-        #region IShowProperty implementation
+        #region IPropertyEntry implementation
         /// <inheritdoc/>
-        public override ShowPropertyLabelFlags LabelType
+        public override PropertyEntryType Flags
         {
             get
             {
-                ShowPropertyLabelFlags res = ShowPropertyLabelFlags.Selectable | ShowPropertyLabelFlags.AllowDrag;
+                PropertyEntryType res = PropertyEntryType.Selectable | PropertyEntryType.AllowDrag;
                 if (contextHandler != null)
                 {
-                    res |= ShowPropertyLabelFlags.ContextMenu;
+                    res |= PropertyEntryType.ContextMenu;
                 }
+                res |= PropertyEntryType.GroupTitle;
+                if (SubItems.Length > 0) res |= PropertyEntryType.HasSubEntries;
                 return res;
             }
         }
@@ -49,34 +51,15 @@ namespace CADability.UserInterface
 
             }
         }
-        /// <summary>
-        /// Overrides <see cref="IShowPropertyImpl.EntryType"/>,
-        /// returns <see cref="ShowPropertyEntryType.GroupTitle"/>.
-        /// </summary>
-        public override ShowPropertyEntryType EntryType
-        {
-            get
-            {
-                return ShowPropertyEntryType.GroupTitle;
-            }
-        }
-        IShowProperty[] subEntries;
+        IPropertyEntry[] subEntries;
         /// <inheritdoc/>
-        public override int SubEntriesCount
-        {
-            get
-            {
-                return SubEntries.Length;
-            }
-        }
-        /// <inheritdoc/>
-        public override IShowProperty[] SubEntries
+        public override IPropertyEntry[] SubItems
         {
             get
             {
                 if (subEntries == null)
                 {
-                    List<IShowProperty> res = new List<IShowProperty>();
+                    List<IPropertyEntry> res = new List<IPropertyEntry>();
                     foreach (IGeoObject go in list)
                     {
                         SimpleNameProperty sp = new SimpleNameProperty(go.Description, go, base.resourceIdInternal, "MenuId.GeoObjectList");

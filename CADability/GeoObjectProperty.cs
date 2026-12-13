@@ -11,7 +11,7 @@ namespace CADability.UserInterface
         private IFrame frame;
         private object[] brepObjects; // vertex, edge or face
         private object selectedBrepObject;
-        private IShowProperty[] subEntries;
+        private IPropertyEntry[] subEntries;
         private bool highlight;
         public delegate void SelectionChangedDelegate(BRepObjectProperty cp, object selectedBrepObject);
         public event SelectionChangedDelegate SelectionChangedEvent;
@@ -59,39 +59,26 @@ namespace CADability.UserInterface
             }
         }
         #region IShowPropertyImpl Overrides
-        public override ShowPropertyEntryType EntryType
-        {
-            get
-            {
-                return ShowPropertyEntryType.GroupTitle;
-            }
-        }
         /// <inheritdoc/>
-        public override ShowPropertyLabelFlags LabelType
+        public override PropertyEntryType Flags
         {
             get
             {
-                ShowPropertyLabelFlags res = ShowPropertyLabelFlags.Selectable;
-                if (highlight) res |= ShowPropertyLabelFlags.Highlight;
+                PropertyEntryType res = PropertyEntryType.Selectable;
+                if (highlight) res |= PropertyEntryType.Highlight;
+                res |= PropertyEntryType.GroupTitle;
+                if (brepObjects.Length > 0) res |= PropertyEntryType.HasSubEntries;
                 return res;
             }
         }
         /// <inheritdoc/>
-        public override int SubEntriesCount
-        {
-            get
-            {
-                return brepObjects.Length;
-            }
-        }
-        /// <inheritdoc/>
-        public override IShowProperty[] SubEntries
+        public override IPropertyEntry[] SubItems
         {
             get
             {
                 if (subEntries == null)
                 {
-                    subEntries = new IShowProperty[brepObjects.Length];
+                    subEntries = new IPropertyEntry[brepObjects.Length];
                     for (int i = 0; i < brepObjects.Length; ++i)
                     {
                         string name = "";
@@ -116,7 +103,7 @@ namespace CADability.UserInterface
         {
             SimpleNameProperty subEntry = null;
 
-            foreach (IShowProperty sp in SubEntries)
+            foreach (IPropertyEntry sp in SubItems)
             {
                 if (sp is SimpleNameProperty snp)
                 {
@@ -139,7 +126,7 @@ namespace CADability.UserInterface
         private IFrame frame;
         private IGeoObject[] geoObjects;
         private IGeoObject selectedGeoObject;
-        private IShowProperty[] subEntries;
+        private IPropertyEntry[] subEntries;
         private bool highlight;
         public delegate void SelectionChangedDelegate(GeoObjectProperty cp, IGeoObject selectedGeoObject);
         public event SelectionChangedDelegate SelectionChangedEvent;
@@ -187,39 +174,26 @@ namespace CADability.UserInterface
             }
         }
         #region IShowPropertyImpl Overrides
-        public override ShowPropertyEntryType EntryType
-        {
-            get
-            {
-                return ShowPropertyEntryType.GroupTitle;
-            }
-        }
         /// <inheritdoc/>
-        public override ShowPropertyLabelFlags LabelType
+        public override PropertyEntryType Flags
         {
             get
             {
-                ShowPropertyLabelFlags res = ShowPropertyLabelFlags.Selectable;
-                if (highlight) res |= ShowPropertyLabelFlags.Highlight;
+                PropertyEntryType res = PropertyEntryType.Selectable;
+                if (highlight) res |= PropertyEntryType.Highlight;
+                res |= PropertyEntryType.GroupTitle;
+                if (geoObjects.Length > 0) res |= PropertyEntryType.HasSubEntries;
                 return res;
             }
         }
         /// <inheritdoc/>
-        public override int SubEntriesCount
-        {
-            get
-            {
-                return geoObjects.Length;
-            }
-        }
-        /// <inheritdoc/>
-        public override IShowProperty[] SubEntries
+        public override IPropertyEntry[] SubItems
         {
             get
             {
                 if (subEntries == null)
                 {
-                    subEntries = new IShowProperty[geoObjects.Length];
+                    subEntries = new IPropertyEntry[geoObjects.Length];
                     for (int i = 0; i < geoObjects.Length; ++i)
                     {
                         SimpleNameProperty cp = new SimpleNameProperty(geoObjects[i].Description, geoObjects[i], "GeoObject.Object");
@@ -239,7 +213,7 @@ namespace CADability.UserInterface
         {
             SimpleNameProperty subEntry = null;
 
-            foreach (IShowProperty sp in SubEntries)
+            foreach (IPropertyEntry sp in SubItems)
             {
                 if (sp is SimpleNameProperty snp)
                 {
@@ -285,31 +259,48 @@ namespace CADability.UserInterface
         #region IShowPropertyImpl Overrides
         public override MenuWithHandler[] ContextMenu => MenuResource.LoadMenuDefinition(contextMenuResourceId, false, this);
 
-        public override ShowPropertyLabelFlags LabelType
+        /// <inheritdoc/>
+        public override PropertyEntryType Flags
         {
             get
             {
-                ShowPropertyLabelFlags res;
-                if (IsSelected) res = ShowPropertyLabelFlags.Selectable | ShowPropertyLabelFlags.Selected;
-                else res = ShowPropertyLabelFlags.Selectable;
+                PropertyEntryType res;
+                if (IsSelected) res = PropertyEntryType.Selectable | PropertyEntryType.Selected;
+                else res = PropertyEntryType.Selectable;
                 if (contextMenuResourceId != null)
                 {
-                    res |= ShowPropertyLabelFlags.ContextMenu;
+                    res |= PropertyEntryType.ContextMenu;
                 }
+                res |= PropertyEntryType.GroupTitle;
                 return res;
             }
         }
-        public override ShowPropertyEntryType EntryType => ShowPropertyEntryType.GroupTitle;
 
         public override string LabelText
         {
             get => name;
             set => base.LabelText = value;
         }
-        /// <inheritdoc/>
-        public override void Selected()
+        /// <summary>
+        /// Whether this entry is the selected entry of the property page it is shown in. Setting it selects the entry,
+        /// or unselects it when it is the selected entry; while the entry is not shown, setting it has no effect.
+        /// </summary>
+        private bool IsSelected
         {
-            this.IsSelected = true;
+            get
+            {
+                return propertyPage != null && propertyPage.GetCurrentSelection() == this;
+            }
+            set
+            {
+                if (propertyPage == null) return;
+                if (value) propertyPage.SelectEntry(this);
+                else if (propertyPage.GetCurrentSelection() == this) propertyPage.SelectEntry(null);
+            }
+        }
+        /// <inheritdoc/>
+        public override void Selected(IPropertyEntry previousSelected)
+        {
             SelectionChangedEvent?.Invoke(this, AssociatedObject);
         }
         #endregion

@@ -374,7 +374,7 @@ namespace CADability.UserInterface
         {
             if (HotspotChangedEvent != null)
             {
-                if (args.EventState == StateChangedArgs.State.Selected || args.EventState == StateChangedArgs.State.SubEntrySelected)
+                if (args.EventState == StateChangedArgs.State.Selected)
                 {
                     if (sender == startPointProperty)
                     {

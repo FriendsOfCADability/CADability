@@ -53,6 +53,13 @@ CADability 2.0.0 is on [nuget.org](https://www.nuget.org/packages/CADability/2.0
 | constructors of these properties with `autoModifyWithMouse` | the same without the parameter; it was not evaluated |
 | `ModelView.GetContentsAsBitmap()` | removed; it returned null |
 | `IPropertyTreeView`, `FocusChangedDelegate`, `EditingDelegate`, `IShowProperty.Added(IPropertyTreeView)`, `Removed(IPropertyTreeView)`, `OwnerDrawHeight`, `FrameImpl.FocusChanged` | `IPropertyPage` and `IPropertyEntry.Added(IPropertyPage)`, `Removed(IPropertyPage)`; no control implemented `IPropertyTreeView` any more, so these were never called |
+| `IShowProperty`, `StateChangedDelegate`, `StateChangedEvent` (also that of `PropertyEntryImpl`) | `IPropertyEntry`, `PropertyEntryChangedStateDelegate`, `PropertyEntryChangedStateEvent`. `IShowPropertyImpl` stays as a base class under its old name, but implements only `IPropertyEntry` |
+| overrides of `IShowPropertyImpl.LabelType`, `EntryType`, `SubEntriesCount`, `SubEntries` | override `Flags` and `SubItems`. `PropertyEntryType` replaces `ShowPropertyLabelFlags` and `ShowPropertyEntryType`: the label flags have the same names (`Editable` is `LabelEditable`), an entry type `GroupTitle` or `Seperator` is the flag of that name, and an entry with sub entries adds `HasSubEntries` |
+| `SubEntries`, `SubEntriesCount` of the entries of CADability (e.g. `PropertyEntryImpl`, `Settings`, `DimensionStyleList`) | `SubItems`, `SubItems.Length` |
+| `IShowPropertyImpl.HelpLink`; `Selected()`, `UnSelected()`; `IsSelected` | `ResourceId`; `Selected(IPropertyEntry)`, `UnSelected(IPropertyEntry)`; `IPropertyPage.SelectEntry`, `GetCurrentSelection` |
+| `IShowPropertyImpl.InfoText`, `Hidden`, `SetFocus`, `OnEnterPressed`, `OnVisibilityChanged`, `ChildSelected`, `SuppressFlags`, `Concat`, `Update`; `StateChangedArgs.SelectedChild`, `StateChangedArgs.State.SubEntrySelected`; `MouseButtonMode` | removed; the property page did not use them, and nothing raised `SubEntrySelected` |
+| `IPropertyPage.GetParent`, `IsOpen(IShowProperty)`, `ActiveView`, `GetFrame` | `IPropertyEntry.Parent`, `IPropertyEntry.IsOpen`, `IPropertyPage.Frame.ActiveView`, `IPropertyPage.Frame` |
+| `IView.GetShowProperties`, `HatchStyle.GetShowProperty`, `SelectedObjectsProperty.ShowOpen`, `ShowSelected` with `IShowProperty` | the same with `IPropertyEntry` |
 | `IPropertyTreeView.SetFont`, `PaintEventArgs.Graphics`, `IShowPropertyImpl.SelectedBckgColor`, `SelectedTextColor`, `UnselectedBckgColor`, `UnselectedTextColor` | removed (remnants of the control centre of 1.x) |
 | `PaintTo3D.PointSymbol`, `PreparePointSymbol` | removed; they were not used |
 | `FinishDeserialization`, `IFinishDeserialization` | removed (deprecated since the BinaryFormatter); JSON objects use `IJsonSerializeDone` |
@@ -61,7 +68,7 @@ CADability 2.0.0 is on [nuget.org](https://www.nuget.org/packages/CADability/2.0
 | the action `Measure` | removed; it was a placeholder |
 | settings `DontUse.WindowsForms`, `DontSave.System.Drawing` | removed; see *Behaviour changes* |
 
-`CADability.Forms`, the Windows Forms user interface, is not a NuGet package: the classes moved there come with the source code of this repository. In numbers, against 1.10.1: 49 public types are removed, most of them the Win32 and OpenGL bindings and the delegates of the obsolete property events, and 123 public members of other types are removed or changed.
+`CADability.Forms`, the Windows Forms user interface, is not a NuGet package: the classes moved there come with the source code of this repository. In numbers, against 1.10.1: 57 public types are removed, most of them the Win32 and OpenGL bindings, the delegates of the obsolete property events and the interfaces of the property tree of 1.x, and 320 public members of other types are removed or changed, about 200 of them the overrides of the members of `IShowProperty` in the entries of CADability.
 
 ## What's new
 
@@ -79,6 +86,8 @@ CADability 2.0.0 is on [nuget.org](https://www.nuget.org/packages/CADability/2.0
 - **Reading a JSON file with a type that no longer exists** threw an `ArgumentNullException` when the type was a CADability type without an assembly name. Such objects are now skipped like objects of other unknown types; this is how files with a `GDI2DView` are read.
 - `PaintToOpenGLException` no longer shows a message box from its constructor; the exception reaches the caller.
 - A new animated view whose default name was taken got the name pattern of the GDI views.
+- **Renaming in the property page** had no effect for a model, a layout view, a patch of a layout and a schedule: the property page reports an edited label with `IPropertyEntry.EndEdit`, which `IShowPropertyImpl` ignored, so their `LabelChanged` was never called. `IShowPropertyImpl.EndEdit` now calls `LabelChanged` when an edit of the label ended with a changed text.
+- A handler added to `IPropertyEntry.PropertyEntryChangedStateEvent` of an entry derived from `IShowPropertyImpl` was never called, because the interface event was forwarded to the old `StateChangedEvent`, which those entries did not raise. Such handlers now get the selection, unselection and opening of the entry.
 - The property entries of a block reference, of a layout view and of the view group (`MultiViewProperty`) cleaned up in `Removed(IPropertyTreeView)`, which nothing called. They now clean up when they are removed from the property page: a block reference no longer keeps its handlers for added user data, which could throw a `NullReferenceException` after the entry was removed, and the patches of a layout no longer add a further set of model event handlers each time the layout view is shown.
 
 ## Behaviour changes

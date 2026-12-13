@@ -84,24 +84,16 @@ namespace CADability
         }
         public Hashtable Table { get { return namedValues; } }
         #region IShowPropertyImpl Overrides
-        private IShowProperty[] subEntries;
-        /// <summary>
-        /// Overrides <see cref="IShowPropertyImpl.EntryType"/>, 
-        /// returns <see cref="ShowPropertyEntryType.GroupTitle"/>.
-        /// </summary>
-        public override ShowPropertyEntryType EntryType
-        {
-            get
-            {
-                return ShowPropertyEntryType.GroupTitle;
-            }
-        }
+        private IPropertyEntry[] subEntries;
         /// <inheritdoc/>
-        public override ShowPropertyLabelFlags LabelType
+        public override PropertyEntryType Flags
         {
             get
             {
-                return ShowPropertyLabelFlags.Selectable | ShowPropertyLabelFlags.ContextMenu | ShowPropertyLabelFlags.ContextMenu;
+                PropertyEntryType flags = PropertyEntryType.Selectable | PropertyEntryType.ContextMenu;
+                flags |= PropertyEntryType.GroupTitle;
+                if (SubItems.Length > 0) flags |= PropertyEntryType.HasSubEntries;
+                return flags;
             }
         }
         public override MenuWithHandler[] ContextMenu
@@ -109,14 +101,6 @@ namespace CADability
             get
             {
                 return MenuResource.LoadMenuDefinition("MenuId.NamedValues", false, this);
-            }
-        }
-        /// <inheritdoc/>
-        public override int SubEntriesCount
-        {
-            get
-            {
-                return SubEntries.Length;
             }
         }
         private class LabelTextComparer : IComparer
@@ -133,7 +117,7 @@ namespace CADability
 
             #endregion
         }
-        public override IShowProperty[] SubEntries
+        public override IPropertyEntry[] SubItems
         {
             get
             {
@@ -181,7 +165,7 @@ namespace CADability
                         }
                     }
                     res.Sort(new LabelTextComparer());
-                    subEntries = res.ToArray(typeof(IShowProperty)) as IShowProperty[];
+                    subEntries = res.ToArray(typeof(IPropertyEntry)) as IPropertyEntry[];
                 }
                 return subEntries;
             }
@@ -191,7 +175,7 @@ namespace CADability
         #region ICommandHandler Members
         private IPropertyEntry FindEntry(string name)
         {
-            for (int i = 0; i < SubEntries.Length; ++i)
+            for (int i = 0; i < SubItems.Length; ++i)
             {
                 if ((subEntries[i] as IPropertyEntry).Label == name)
                     return subEntries[i] as IPropertyEntry;
@@ -258,9 +242,9 @@ namespace CADability
             {
                 propertyTreeView.Refresh(this);
                 propertyTreeView.OpenSubEntries(this, true); // damit extistiert auch subEntries
-                for (int i = 0; i < SubEntries.Length; ++i)
+                for (int i = 0; i < SubItems.Length; ++i)
                 {
-                    if (subEntries[i].LabelText == name)
+                    if (subEntries[i].Label == name)
                     {
                         propertyTreeView.SelectEntry(subEntries[i] as IPropertyEntry);
                         break;
@@ -314,9 +298,9 @@ namespace CADability
                 propertyTreeView.Refresh(this);
                 propertyTreeView.OpenSubEntries(this, false);
                 propertyTreeView.OpenSubEntries(this, true);
-                for (int i = 0; i < SubEntries.Length; ++i)
+                for (int i = 0; i < SubItems.Length; ++i)
                 {
-                    if (subEntries[i].LabelText == newName)
+                    if (subEntries[i].Label == newName)
                     {
                         propertyTreeView.SelectEntry(subEntries[i] as IPropertyEntry);
                         break;

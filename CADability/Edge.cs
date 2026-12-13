@@ -48,7 +48,7 @@ namespace CADability
             return new EdgeReference(referencedEdge);
         }
 
-        CADability.UserInterface.IShowProperty IManageUserData.GetShowProperty()
+        CADability.UserInterface.IPropertyEntry IManageUserData.GetShowProperty()
         {
             return null;
         }

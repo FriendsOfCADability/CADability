@@ -54,7 +54,7 @@ namespace CADability.UserInterface
         bool MayDelete(int index);
     }
     /// <summary>
-    /// A <see cref="IShowProperty"/> implementation that displays a list of <see cref="GeoPoint"/>s.
+    /// A <see cref="IPropertyEntry"/> implementation that displays a list of <see cref="GeoPoint"/>s.
     /// The communication with the object that owns that list is performed via a <see cref="IIndexedGeoPoint"/>
     /// interface, which must be provided in the constructor. This show property lets the user add
     /// and remove GeoPoints to or from the list or modify existing GeoPoints in the list.
@@ -140,7 +140,7 @@ namespace CADability.UserInterface
         {
             if (propertyPage == null) return;
             bool wasOpen = false;
-            if (subEntries != null && propertyPage.IsOpen(this))
+            if (subEntries != null && (this as IPropertyEntry).IsOpen)
             {
                 wasOpen = true;
                 propertyPage.OpenSubEntries(this, false);
@@ -152,7 +152,7 @@ namespace CADability.UserInterface
                     (subEntries[i] as IPropertyEntry).Removed(propertyPage);
                 }
                 subEntries = null;
-                IShowProperty[] se = SubEntries;
+                IPropertyEntry[] se = SubItems;
                 for (int i = 0; i < subEntries.Length; i++)
                 {
                     (subEntries[i] as IPropertyEntry).Added(propertyPage);
@@ -197,7 +197,7 @@ namespace CADability.UserInterface
         {
             if (propertyPage != null && subEntries != null && subEntries.Length > index)
             {
-                if (propertyPage.IsOpen(this))
+                if ((this as IPropertyEntry).IsOpen)
                 {
                     propertyPage.SelectEntry(subEntries[index] as IPropertyEntry);
                 }
@@ -209,7 +209,7 @@ namespace CADability.UserInterface
         public override void Added(IPropertyPage propertyPage)
         {
             base.Added(propertyPage);
-            IShowProperty[] sub = SubEntries;
+            IPropertyEntry[] sub = SubItems;
             for (int i = 0; i < sub.Length; ++i)
             {
                 GeoPointProperty gpp = sub[i] as GeoPointProperty;

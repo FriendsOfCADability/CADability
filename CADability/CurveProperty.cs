@@ -11,7 +11,7 @@ namespace CADability.UserInterface
     public class CurveProperty : IShowPropertyImpl
     {
         private ICurve curve;
-        private new bool IsSelected;
+        private bool IsSelected;
         private string contextMenuId; // MenueId für ContextMenu
         private ICommandHandler handleContextMenu;
         /// <summary>
@@ -26,7 +26,7 @@ namespace CADability.UserInterface
             base.resourceIdInternal = "Curve.Object"; // kommt nicht dran, oder?
         }
         /// <summary>
-        /// Sets whether the entry is displayed as selected (<see cref="ShowPropertyLabelFlags.Selected"/>) without raising
+        /// Sets whether the entry is displayed as selected (<see cref="PropertyEntryType.Selected"/>) without raising
         /// <see cref="SelectionChangedEvent"/>. <see cref="CurvesProperty"/> uses it to mark the current curve.
         /// </summary>
         /// <param name="IsSelected">true to display the entry as selected</param>
@@ -46,22 +46,15 @@ namespace CADability.UserInterface
         public event SelectionChangedDelegate SelectionChangedEvent;
         #region IShowPropertyImpl Overrides
         /// <inheritdoc/>
-        public override ShowPropertyLabelFlags LabelType
+        public override PropertyEntryType Flags
         {
             get
             {
-                ShowPropertyLabelFlags res = ShowPropertyLabelFlags.Selectable;
-                if (IsSelected) res |= ShowPropertyLabelFlags.Selected;
-                if (contextMenuId != null) res |= ShowPropertyLabelFlags.ContextMenu;
+                PropertyEntryType res = PropertyEntryType.Selectable;
+                if (IsSelected) res |= PropertyEntryType.Selected;
+                if (contextMenuId != null) res |= PropertyEntryType.ContextMenu;
+                res |= PropertyEntryType.GroupTitle;
                 return res;
-            }
-        }
-        /// <inheritdoc/>
-        public override ShowPropertyEntryType EntryType
-        {
-            get
-            {
-                return ShowPropertyEntryType.GroupTitle;
             }
         }
         /// <inheritdoc/>
@@ -78,7 +71,7 @@ namespace CADability.UserInterface
             }
         }
         /// <inheritdoc/>
-        public override void Selected()
+        public override void Selected(IPropertyEntry previousSelected)
         {
             this.IsSelected = true;
             if (SelectionChangedEvent != null)

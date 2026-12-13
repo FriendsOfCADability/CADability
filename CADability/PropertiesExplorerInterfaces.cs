@@ -531,30 +531,6 @@ namespace CADability.UserInterface
         /// </summary>
         /// <param name="ToEdit">the entry whose label is edited, it must be displayed on the page</param>
         void StartEditLabel(IPropertyEntry ToEdit);
-        #region IPropertyTreeView adapters, should later be removed
-        /// <summary>
-        /// The active view of the frame. Kept for the older entries, use <see cref="IFrame.ActiveView"/> instead.
-        /// </summary>
-        IView ActiveView { get; } // use Frame.ActiveView instead
-        /// <summary>
-        /// Returns the parent entry of the given entry. Kept for the older entries, use <see cref="IPropertyEntry.Parent"/> instead.
-        /// </summary>
-        /// <param name="child">the entry whose parent is wanted</param>
-        /// <returns>the parent entry, or null for a root entry (whose parent is the page)</returns>
-        IPropertyEntry GetParent(IShowProperty child); // use IPropertyEntry.Parent instead
-        /// <summary>
-        /// Returns the frame the page belongs to. Kept for the older entries, use <see cref="Frame"/> instead.
-        /// </summary>
-        /// <returns>the frame</returns>
-        IFrame GetFrame(); // use the Frame property instead
-        /// <summary>
-        /// Tells whether the sub entries of the entry are shown. Kept for the older entries, use
-        /// <see cref="IPropertyEntry.IsOpen"/> instead.
-        /// </summary>
-        /// <param name="toTest">the entry to test</param>
-        /// <returns>true when the entry is open</returns>
-        bool IsOpen(IShowProperty toTest); // use IPropertyEntry.IsOpen
-        #endregion
         /// <summary>
         /// Tells whether the entry is currently displayed on this page, as a root entry or as a sub entry of an open entry.
         /// </summary>

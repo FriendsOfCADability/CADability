@@ -139,10 +139,7 @@ namespace CADability.UserInterface
         /// </summary>
         public event CheckStateChangedDelegate CheckStateChangedEvent;
         #region IShowPropertyImpl overrides
-        /// <summary>
-        /// Overrides <see cref="IShowPropertyImpl.EntryType"/>, 
-        /// returns <see cref="ShowPropertyEntryType.Control"/>.
-        /// </summary>
+        /// <inheritdoc/>
         public override PropertyEntryType Flags => PropertyEntryType.Checkable;
         /// <inheritdoc/>
         public override string Value

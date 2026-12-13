@@ -1580,28 +1580,20 @@ namespace CADability
             return ReadFromFile(FileName, Format, true);
         }
         #region IShowPropertyImpl Overrides
-        private IShowProperty[] ShowProperties; // die Anzeige wird hier lokal gehalten, um die TabIndizes setzen zu können
-        /// <summary>
-        /// Overrides <see cref="IShowPropertyImpl.EntryType"/>, 
-        /// returns <see cref="ShowPropertyEntryType.GroupTitle"/>.
-        /// </summary>
-        public override ShowPropertyEntryType EntryType
+        private IPropertyEntry[] ShowProperties; // die Anzeige wird hier lokal gehalten, um die TabIndizes setzen zu können
+        /// <inheritdoc/>
+        public override PropertyEntryType Flags
         {
             get
             {
-                return ShowPropertyEntryType.GroupTitle;
+                PropertyEntryType flags = PropertyEntryType.Selectable;
+                flags |= PropertyEntryType.GroupTitle;
+                if (SubItems.Length > 0) flags |= PropertyEntryType.HasSubEntries;
+                return flags;
             }
         }
         /// <inheritdoc/>
-        public override int SubEntriesCount
-        {
-            get
-            {
-                return SubEntries.Length;
-            }
-        }
-        /// <inheritdoc/>
-        public override IShowProperty[] SubEntries
+        public override IPropertyEntry[] SubItems
         {
             get
             {
@@ -1640,14 +1632,14 @@ namespace CADability
                         for (int i = 0; i < entries.Length; ++i)
                         {
                             object data = UserData[entries[i]];
-                            if (data is IShowProperty)
+                            if (data is IPropertyEntry)
                             {
-                                res.Add(data as IShowProperty);
+                                res.Add(data as IPropertyEntry);
                             }
                         }
                     }
 
-                    ShowProperties = res.ToArray(typeof(IShowProperty)) as IShowProperty[];
+                    ShowProperties = res.ToArray(typeof(IPropertyEntry)) as IPropertyEntry[];
                 }
                 return ShowProperties;
             }

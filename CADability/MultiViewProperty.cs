@@ -11,7 +11,7 @@ namespace CADability.UserInterface
     {
         private IView[] condorViews;
         private IFrame frame;
-        private IShowProperty[] subEntries;
+        private IPropertyEntry[] subEntries;
         /// <summary>
         /// Creates the entry for the given views; their property entries (<see cref="IView.GetShowProperties(IFrame)"/>)
         /// become the sub entries.
@@ -24,13 +24,16 @@ namespace CADability.UserInterface
             this.frame = frame;
             base.resourceIdInternal = "MultiViewProperty";
         }
-        #region IShowProperty Members
+        #region IPropertyEntry Members
         /// <inheritdoc/>
-        public override ShowPropertyLabelFlags LabelType
+        public override PropertyEntryType Flags
         {
             get
             {
-                return ShowPropertyLabelFlags.Selectable | ShowPropertyLabelFlags.ContextMenu;
+                PropertyEntryType flags = PropertyEntryType.Selectable | PropertyEntryType.ContextMenu;
+                flags |= PropertyEntryType.GroupTitle;
+                if (condorViews.Length > 0) flags |= PropertyEntryType.HasSubEntries;
+                return flags;
             }
         }
         /// <inheritdoc/>
@@ -41,33 +44,14 @@ namespace CADability.UserInterface
                 return MenuResource.LoadMenuDefinition("MenuId.ViewProperty", false, frame.Project);
             }
         }
-        /// <summary>
-        /// Overrides <see cref="IShowPropertyImpl.EntryType"/>, 
-        /// returns <see cref="ShowPropertyEntryType.GroupTitle"/>.
-        /// </summary>
-        public override ShowPropertyEntryType EntryType
-        {
-            get
-            {
-                return ShowPropertyEntryType.GroupTitle;
-            }
-        }
         /// <inheritdoc/>
-        public override int SubEntriesCount
-        {
-            get
-            {
-                return condorViews.Length;
-            }
-        }
-        /// <inheritdoc/>
-        public override IShowProperty[] SubEntries
+        public override IPropertyEntry[] SubItems
         {
             get
             {
                 if (subEntries == null)
                 {
-                    subEntries = new IShowProperty[condorViews.Length];
+                    subEntries = new IPropertyEntry[condorViews.Length];
                     for (int i = 0; i < condorViews.Length; ++i)
                     {
                         subEntries[i] = condorViews[i].GetShowProperties(frame);

@@ -319,7 +319,7 @@ namespace CADability.GeoObject
         /// </summary>
         event ChangeDelegate DidChangeEvent;
         /// <summary>
-        /// Gets a <see cref="IShowProperty"/> object that represents the properties of
+        /// Gets a <see cref="IPropertyEntry"/> object that represents the properties of
         /// this geoobject. The result will be used to display the properties in the
         /// control center.
         /// </summary>
@@ -327,7 +327,7 @@ namespace CADability.GeoObject
         /// <returns>properties</returns>
         IPropertyEntry GetShowProperties(IFrame Frame);
         /// <summary>
-        /// Gets a list of <see cref="IShowProperty"/> objects that represent the non geometric
+        /// Gets a list of <see cref="IPropertyEntry"/> objects that represent the non geometric
         /// properties of this geoobject. This list will be used during construct actions (e.g.
         /// when interactively drawing that object) to display properties like color or layer.
         /// </summary>
@@ -2188,7 +2188,7 @@ namespace CADability.GeoObject
         /// is static, so one handler serves all objects.
         /// </summary>
         public static event GetAdditionalContextMenueDelegate GetAdditionalContextMenueEvent;
-        internal virtual void GetAdditionalContextMenue(IShowProperty sender, IFrame frame, List<MenuWithHandler> toManipulate)
+        internal virtual void GetAdditionalContextMenue(IPropertyEntry sender, IFrame frame, List<MenuWithHandler> toManipulate)
         {
             if (GetAdditionalContextMenueEvent != null)
             {

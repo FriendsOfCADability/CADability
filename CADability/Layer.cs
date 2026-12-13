@@ -23,14 +23,14 @@ namespace CADability.Attribute
     {
         private Layer layer;
         private LayerList layerList;
-        private IShowProperty[] showProperties;
+        private IPropertyEntry[] showProperties;
         private DisplayLayerCtrl control;
         public LayerListEntry(Layer l, LayerList ll)
         {
             layer = l;
             layerList = ll;
         }
-        #region IShowProperty Members
+        #region IPropertyEntry Members
         
         public override string LabelText
         {
@@ -40,34 +40,27 @@ namespace CADability.Attribute
             }
         }
 
-        public override ShowPropertyLabelFlags LabelType
+        /// <inheritdoc/>
+        public override PropertyEntryType Flags
         {
             get
             {
-                ShowPropertyLabelFlags flags = ShowPropertyLabelFlags.Editable|ShowPropertyLabelFlags.Selectable|ShowPropertyLabelFlags.ContextMenu|ShowPropertyLabelFlags.ContextMenu ;
+                PropertyEntryType flags = PropertyEntryType.LabelEditable|PropertyEntryType.Selectable|PropertyEntryType.ContextMenu|PropertyEntryType.ContextMenu ;
                 if( layerList.Current==layer )
-                    flags |= ShowPropertyLabelFlags.Bold;
+                    flags |= PropertyEntryType.Bold;
+                if (4 > 0) flags |= PropertyEntryType.HasSubEntries;
                 return flags;
             }
         }
         /// <inheritdoc/>
-        public override int SubEntriesCount
-        {
-            get
-            {
-                
-                return 4;
-            }
-        }
-        /// <inheritdoc/>
-        public override IShowProperty[] SubEntries
+        public override IPropertyEntry[] SubItems
         {
             get
             {
                 if (showProperties==null)
                 {
                     ImageList LayerImageList = BitmapTable.GetImageList("Layer.png",16,16);
-                    showProperties = new IShowProperty[4];
+                    showProperties = new IPropertyEntry[4];
                     BooleanProperty prop0 = new BooleanProperty(layer,"Visible",
                         "Layer.Visibility",
                         "Layer.Visibility.Values");
@@ -227,7 +220,7 @@ namespace CADability.Attribute
     /// In a <see cref="Filter"/> you can select which layers are be pickable
     /// The property <see cref="DisplayOrder"/> affects the order of display or printing
     /// if the according feature is enabled in a <see cref="ModelView"/> or <see cref="Layout"/>.
-    /// Layer implements the <see cref="IShowProperty"/> interface to present ist properties.
+    /// Layer implements the <see cref="IPropertyEntry"/> interface to present ist properties.
     /// </summary>
     [Serializable()]
     public class Layer : PropertyEntryImpl, ISerializable, INamedAttribute,

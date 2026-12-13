@@ -14,7 +14,7 @@ namespace CADability.UserInterface
         private ICurve[] curves;
         private ICurve selectedCurve;
         private bool highlight;
-        private IShowProperty[] subEntries;
+        private IPropertyEntry[] subEntries;
         public delegate void SelectionChangedDelegate(CurvesProperty cp, ICurve selectedCurve);
         public event SelectionChangedDelegate SelectionChangedEvent;
         private string contextMenuId; // MenueId für ContextMenu
@@ -61,39 +61,26 @@ namespace CADability.UserInterface
         }
         #region IShowPropertyImpl Overrides
         /// <inheritdoc/>
-        public override ShowPropertyLabelFlags LabelType
+        public override PropertyEntryType Flags
         {
             get
             {
-                ShowPropertyLabelFlags res = ShowPropertyLabelFlags.Selectable;
-                if (contextMenuId != null) res |= ShowPropertyLabelFlags.ContextMenu;
-                if (highlight) res |= ShowPropertyLabelFlags.Highlight;
+                PropertyEntryType res = PropertyEntryType.Selectable;
+                if (contextMenuId != null) res |= PropertyEntryType.ContextMenu;
+                if (highlight) res |= PropertyEntryType.Highlight;
+                res |= PropertyEntryType.GroupTitle;
+                if (curves.Length > 0) res |= PropertyEntryType.HasSubEntries;
                 return res;
             }
         }
-        public override ShowPropertyEntryType EntryType
-        {
-            get
-            {
-                return ShowPropertyEntryType.GroupTitle;
-            }
-        }
         /// <inheritdoc/>
-        public override int SubEntriesCount
-        {
-            get
-            {
-                return curves.Length;
-            }
-        }
-        /// <inheritdoc/>
-        public override IShowProperty[] SubEntries
+        public override IPropertyEntry[] SubItems
         {
             get
             {
                 if (subEntries == null)
                 {
-                    subEntries = new IShowProperty[curves.Length];
+                    subEntries = new IPropertyEntry[curves.Length];
                     for (int i = 0; i < curves.Length; ++i)
                     {
                         CurveProperty cp = new CurveProperty(curves[i]);

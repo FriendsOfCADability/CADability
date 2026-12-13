@@ -178,7 +178,7 @@ namespace CADability
     /// There is a static variable <see cref="Settings.GlobalSettings"/>. This is the only use of settings in CADability.
     /// This class behaves as a hierarchical dictionary. The keys are strings, which may have the form "mainkey.subkey"
     /// The values are objects, i.e. any kind of data.
-    /// If the objects implement the IShowProperty interface they are displayed in the global setting tab of the controlcenter.
+    /// If the objects implement the IPropertyEntry interface they are displayed in the global setting tab of the controlcenter.
     /// There are some classes like <see cref="ColorSetting"/>, <see cref="IntegerProperty"/>, <see cref="DoubleProperty"/>,
     /// <see cref="StringProperty"/> which can be used as a setting value. If you instead simply use a double or string value
     /// the setting will be only available to programming code but not to the user in the ControlCenter.
@@ -909,7 +909,7 @@ namespace CADability
         /// order in which they were added, which is the order of display in the control center.
         /// </summary>
         /// <param name="Name">The name (key) of the setting, dotted for sub settings</param>
-        /// <param name="Value">The value. An object implementing <see cref="IShowProperty"/> (e.g. <see cref="BooleanProperty"/>,
+        /// <param name="Value">The value. An object implementing <see cref="IPropertyEntry"/> (e.g. <see cref="BooleanProperty"/>,
         /// <see cref="IntegerProperty"/>, <see cref="DoubleProperty"/>, <see cref="ColorSetting"/>,
         /// <see cref="MultipleChoiceSetting"/>) is shown and can be edited in the control center; a plain value (bool, int,
         /// double, string) is only accessible by code</param>
@@ -1221,7 +1221,7 @@ namespace CADability
                     }
                     else
                     {	// der Key existiert, aber hat einen anderen Typ. Das sind die Fälle
-                        // in denen ein IShowProperty Typ existiert. Wenn der cast von NewValue
+                        // in denen ein IPropertyEntry Typ existiert. Wenn der cast von NewValue
                         // nicht klappt, dann gibt es halt eine exception, aber das ist explizit
                         // so gewollt
                         if (entries[name].GetType() == typeof(BooleanProperty))
@@ -1351,7 +1351,7 @@ namespace CADability
                 bool b = (this == GlobalSettings);
             }
         }
-        private IShowProperty[] ShowProperties; // die Anzeige wird hier lokal gehalten, um die TabIndizes setzen zu können
+        private IPropertyEntry[] ShowProperties; // die Anzeige wird hier lokal gehalten, um die TabIndizes setzen zu können
         /// <summary>
         /// Discards the cached property entries of this settings object and refreshes its display in the control center, if
         /// it is shown there. Call it after adding or removing settings while the settings are displayed.
@@ -1377,27 +1377,19 @@ namespace CADability
         //			}
         //		}
 
-        /// <summary>
-        /// Overrides <see cref="IShowPropertyImpl.EntryType"/>, 
-        /// returns <see cref="ShowPropertyEntryType.GroupTitle"/>.
-        /// </summary>
-        public override ShowPropertyEntryType EntryType
+        /// <inheritdoc/>
+        public override PropertyEntryType Flags
         {
             get
             {
-                return ShowPropertyEntryType.GroupTitle;
+                PropertyEntryType flags = PropertyEntryType.Selectable;
+                flags |= PropertyEntryType.GroupTitle;
+                if (SubItems.Length > 0) flags |= PropertyEntryType.HasSubEntries;
+                return flags;
             }
         }
         /// <inheritdoc/>
-        public override int SubEntriesCount
-        {
-            get
-            {
-                return SubEntries.Length;
-            }
-        }
-        /// <inheritdoc/>
-        public override IShowProperty[] SubEntries
+        public override IPropertyEntry[] SubItems
         {
             get
             {
@@ -1406,7 +1398,7 @@ namespace CADability
                     ArrayList al = new ArrayList();
                     foreach (Pair p in sortedEntries)
                     {
-                        if (p.Value is IShowProperty value)
+                        if (p.Value is IPropertyEntry value)
                         {
                             // the language is not offered to the user if the application determines it
                             if (p.Name == "Language" && this == globalSettings && !StringTable.LanguageFromGlobalSettings) continue;
@@ -1418,7 +1410,7 @@ namespace CADability
                             al.Add(value);
                         }
                     }
-                    ShowProperties = (IShowProperty[])al.ToArray(typeof(IShowProperty));
+                    ShowProperties = (IPropertyEntry[])al.ToArray(typeof(IPropertyEntry));
                 }
                 return ShowProperties;
             }
@@ -1477,15 +1469,6 @@ namespace CADability
                 GlobalSettings = null;
             }
         }
-        /// <inheritdoc/>
-        public override string HelpLink
-        {
-            get
-            {
-                return base.HelpLink;
-            }
-        }
-
         #endregion
         #region ISerializable Members
         /// <summary>

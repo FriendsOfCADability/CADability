@@ -735,7 +735,7 @@ namespace CADability
                 }
             }
         }
-        CADability.UserInterface.IShowProperty IView.GetShowProperties(IFrame Frame)
+        CADability.UserInterface.IPropertyEntry IView.GetShowProperties(IFrame Frame)
         {
             return this;
         }
@@ -1249,17 +1249,19 @@ namespace CADability
         {
         }
         #endregion
-        #region IShowProperty implementation
+        #region IPropertyEntry implementation
         /// <inheritdoc/>
-        public override ShowPropertyLabelFlags LabelType
+        public override PropertyEntryType Flags
         {
             get
             {
-                ShowPropertyLabelFlags res = ShowPropertyLabelFlags.Selectable | ShowPropertyLabelFlags.ContextMenu;
+                PropertyEntryType res = PropertyEntryType.Selectable | PropertyEntryType.ContextMenu;
                 if (Frame != null && Frame.ActiveView == this)
                 {
-                    res |= ShowPropertyLabelFlags.Bold;
+                    res |= PropertyEntryType.Bold;
                 }
+                res |= PropertyEntryType.GroupTitle;
+                if (SubItems.Length > 0) res |= PropertyEntryType.HasSubEntries;
                 return res;
             }
         }
@@ -1285,35 +1287,16 @@ namespace CADability
                 return MenuResource.LoadMenuDefinition("MenuId.AnimatedView", false, this);
             }
         }
-        /// <summary>
-        /// Overrides <see cref="IShowPropertyImpl.EntryType"/>, 
-        /// returns <see cref="ShowPropertyEntryType.GroupTitle"/>.
-        /// </summary>
-        public override ShowPropertyEntryType EntryType
-        {
-            get
-            {
-                return ShowPropertyEntryType.GroupTitle;
-            }
-        }
-        IShowProperty[] subEntries;
+        IPropertyEntry[] subEntries;
         /// <inheritdoc/>
-        public override int SubEntriesCount
-        {
-            get
-            {
-                return SubEntries.Length;
-            }
-        }
-        /// <inheritdoc/>
-        public override IShowProperty[] SubEntries
+        public override IPropertyEntry[] SubItems
         {
             get
             {
                 if (subEntries == null)
                 {	// man könnte auch die Events bei Added setzen und bei Removed wieder entfernen ...
                     schedulesProperty = new ShowPropertySchedules(model);
-                    subEntries = new IShowProperty[] { visibleLayers, new ShowPropertyDrives(model.AllDrives), schedulesProperty };
+                    subEntries = new IPropertyEntry[] { visibleLayers, new ShowPropertyDrives(model.AllDrives), schedulesProperty };
                 }
                 return subEntries;
             }

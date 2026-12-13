@@ -14,7 +14,7 @@ namespace CADability
 #endregion
 #region ICommandHandler Members
 #endregion
-#region IShowProperty Overrides
+#region IPropertyEntry Overrides
 #endregion
 #region ICommandHandler Members
 #endregion

@@ -68,7 +68,7 @@ namespace CADability.Tests
             grid.Added(page);
             int changed = 0;
             grid.GridChangedEvent += (Grid sender) => changed++;
-            DoubleProperty dx = (DoubleProperty)grid.SubEntries[0];
+            DoubleProperty dx = (DoubleProperty)grid.SubItems[0];
             dx.Added(page);
 
             dx.StartEdit(true);
@@ -94,7 +94,7 @@ namespace CADability.Tests
             DrawingPlaneProperty dpp = new DrawingPlaneProperty(projection, frame);
             dpp.Added(page);
             // the page makes an entry the parent of the sub entries it shows under it
-            IPropertyEntry directionX = (IPropertyEntry)dpp.SubEntries[1];
+            IPropertyEntry directionX = dpp.SubItems[1];
             directionX.Parent = dpp;
             IPropertyEntry componentOfX = directionX.SubItems[0];
             componentOfX.Parent = directionX;

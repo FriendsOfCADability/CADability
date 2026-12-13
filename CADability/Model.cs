@@ -1619,24 +1619,16 @@ namespace CADability
             }
         }
         #endregion
-        #region IShowProperty
-        /// <summary>
-        /// Overrides <see cref="IShowPropertyImpl.EntryType"/>,
-        /// returns <see cref="ShowPropertyEntryType.GroupTitle"/>.
-        /// </summary>
-        public override ShowPropertyEntryType EntryType
-        {
-            get
-            {
-                return ShowPropertyEntryType.GroupTitle;
-            }
-        }
+        #region IPropertyEntry
         /// <inheritdoc/>
-        public override ShowPropertyLabelFlags LabelType
+        public override PropertyEntryType Flags
         {
             get
             {
-                return ShowPropertyLabelFlags.Selectable | ShowPropertyLabelFlags.ContextMenu | ShowPropertyLabelFlags.Editable;
+                PropertyEntryType flags = PropertyEntryType.Selectable | PropertyEntryType.ContextMenu | PropertyEntryType.LabelEditable;
+                flags |= PropertyEntryType.GroupTitle;
+                if (SubItems.Length > 0) flags |= PropertyEntryType.HasSubEntries;
+                return flags;
             }
         }
         /// <inheritdoc/>
@@ -1684,24 +1676,16 @@ namespace CADability
         }
         private Project FindProject()
         {
-            ModelsProperty mp = propertyTreeView.GetParent(this) as ModelsProperty;
+            ModelsProperty mp = Parent as ModelsProperty;
             if (mp != null)
             {
                 return mp.Project;
             }
             return null;
         }
-        IShowProperty[] subEntries;
+        IPropertyEntry[] subEntries;
         /// <inheritdoc/>
-        public override int SubEntriesCount
-        {
-            get
-            {
-                return SubEntries.Length;
-            }
-        }
-        /// <inheritdoc/>
-        public override IShowProperty[] SubEntries
+        public override IPropertyEntry[] SubItems
         {
             get
             {
@@ -1717,7 +1701,7 @@ namespace CADability
                     DoubleProperty lineStyleScaleProp = new DoubleProperty(this.Frame, "Model.LineStyleScale");
                     lineStyleScaleProp.OnGetValue = () => lineStyleScale;
                     lineStyleScaleProp.OnSetValue = (l) => lineStyleScale = l;
-                    subEntries = new IShowProperty[] { unitProp, defaultScaleProp, lineStyleScaleProp };
+                    subEntries = new IPropertyEntry[] { unitProp, defaultScaleProp, lineStyleScaleProp };
                 }
                 return subEntries;
             }
@@ -1850,7 +1834,7 @@ namespace CADability
                         if (project != null)
                         {
                             project.RemoveModel(this);
-                            ModelsProperty mp = propertyTreeView.GetParent(this) as ModelsProperty;
+                            ModelsProperty mp = Parent as ModelsProperty;
                             if (mp != null)
                             {
                                 mp.Refresh();

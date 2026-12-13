@@ -52,7 +52,6 @@ namespace CADability.UserInterface
             {
                 showPropertyPolyline.polyline.InsertPoint(Index, ThePoint);
                 showPropertyPolyline.vertexProperty.Refresh();
-                showPropertyPolyline.vertexProperty.SubEntries[Index].SetFocus();
             }
             public void RemoveGeoPoint(int Index)
             {
@@ -345,7 +344,7 @@ namespace CADability.UserInterface
                 base.propertyPage.Refresh(this);
                 base.propertyPage.OpenSubEntries(vertexProperty, true);
             }
-            if (vertexProperty.SubEntries.Length != polyline.Vertices.Length) vertexProperty.Refresh();
+            if (vertexProperty.SubItems.Length != polyline.Vertices.Length) vertexProperty.Refresh();
             for (int i = 0; i < subEntries.Length; ++i)
             {
                 propertyPage.Refresh(subEntries[i] as IPropertyEntry);
@@ -601,16 +600,16 @@ namespace CADability.UserInterface
             {
                 if (args.EventState == StateChangedArgs.State.OpenSubEntries)
                 {
-                    for (int i = 0; i < vertexProperty.SubEntries.Length; ++i)
+                    for (int i = 0; i < vertexProperty.SubItems.Length; ++i)
                     {
-                        HotspotChangedEvent(vertexProperty.SubEntries[i] as IHotSpot, HotspotChangeMode.Visible);
+                        HotspotChangedEvent(vertexProperty.SubItems[i] as IHotSpot, HotspotChangeMode.Visible);
                     }
                 }
                 else if (args.EventState == StateChangedArgs.State.CollapseSubEntries)
                 {
-                    for (int i = 0; i < vertexProperty.SubEntries.Length; ++i)
+                    for (int i = 0; i < vertexProperty.SubItems.Length; ++i)
                     {
-                        HotspotChangedEvent(vertexProperty.SubEntries[i] as IHotSpot, HotspotChangeMode.Invisible);
+                        HotspotChangedEvent(vertexProperty.SubItems[i] as IHotSpot, HotspotChangeMode.Invisible);
                     }
                 }
             }

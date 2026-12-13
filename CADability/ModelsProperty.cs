@@ -1,7 +1,7 @@
 ﻿namespace CADability.UserInterface
 {
     /// <summary>
-    /// The <see cref="IShowProperty"/> implementation for the models contained in a <see cref="Project"/>.
+    /// The <see cref="IPropertyEntry"/> implementation for the models contained in a <see cref="Project"/>.
     /// </summary>
 
     public class ModelsProperty : IShowPropertyImpl, ICommandHandler
@@ -17,22 +17,14 @@
             base.resourceIdInternal = "Models";
         }
         /// <inheritdoc/>
-        public override ShowPropertyLabelFlags LabelType
+        public override PropertyEntryType Flags
         {
             get
             {
-                return ShowPropertyLabelFlags.Selectable | ShowPropertyLabelFlags.ContextMenu | ShowPropertyLabelFlags.ContextMenu;
-            }
-        }
-        /// <summary>
-        /// Overrides <see cref="IShowPropertyImpl.EntryType"/>, 
-        /// returns <see cref="ShowPropertyEntryType.GroupTitle"/>.
-        /// </summary>
-        public override ShowPropertyEntryType EntryType
-        {
-            get
-            {
-                return ShowPropertyEntryType.GroupTitle;
+                PropertyEntryType flags = PropertyEntryType.Selectable | PropertyEntryType.ContextMenu;
+                flags |= PropertyEntryType.GroupTitle;
+                if (SubItems.Length > 0) flags |= PropertyEntryType.HasSubEntries;
+                return flags;
             }
         }
         /// <inheritdoc/>
@@ -43,26 +35,18 @@
             return MenuResource.LoadMenuDefinition("MenuId.Models", false, this);
             }
         }
-        IShowProperty[] subEntries;
+        IPropertyEntry[] subEntries;
         /// <inheritdoc/>
-        public override int SubEntriesCount
-        {
-            get
-            {
-                return SubEntries.Length;
-            }
-        }
-        /// <inheritdoc/>
-        public override IShowProperty[] SubEntries
+        public override IPropertyEntry[] SubItems
         {
             get
             {
                 if (subEntries == null)
                 {
-                    subEntries = new IShowProperty[project.GetModelCount()];
+                    subEntries = new IPropertyEntry[project.GetModelCount()];
                     for (int i = 0; i < project.GetModelCount(); ++i)
                     {
-                        subEntries[i] = project.GetModel(i) as IShowProperty;
+                        subEntries[i] = project.GetModel(i) as IPropertyEntry;
                     }
                 }
                 return subEntries;

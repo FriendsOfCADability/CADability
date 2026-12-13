@@ -23,7 +23,7 @@ namespace CADability.UserInterface
             locationProperty.OnSetValue = (p) => point.Location = p;
             locationProperty.GeoPointChanged(); // Initialisierung
             locationProperty.ModifyWithMouse += ModifyLocationWithMouse;
-            locationProperty.StateChangedEvent += OnStateChanged;
+            locationProperty.PropertyEntryChangedStateEvent += OnStateChanged;
 
             attributeProperties = point.GetAttributeProperties(Frame);
 
@@ -156,11 +156,11 @@ namespace CADability.UserInterface
         {
             base.propertyPage.Refresh(this);
         }
-        private void OnStateChanged(IShowProperty sender, StateChangedArgs args)
+        private void OnStateChanged(IPropertyEntry sender, StateChangedArgs args)
         {
             if (HotspotChangedEvent != null)
             {
-                if (args.EventState == StateChangedArgs.State.Selected || args.EventState == StateChangedArgs.State.SubEntrySelected)
+                if (args.EventState == StateChangedArgs.State.Selected)
                 {
                     if (sender == locationProperty)
                     {

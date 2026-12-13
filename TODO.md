@@ -911,6 +911,25 @@ marked "proposed" are candidates found on the way and still need a decision.
   effect. `BlockRef`, `LayoutView` and `MultiViewProperty` overrode
   `Removed(IPropertyTreeView)` to unsubscribe their handlers, which therefore
   never happened; they override `Removed(IPropertyPage)` now.
+- [x] Removed the interface `IShowProperty` of 1.x. `IShowPropertyImpl`
+  stays as a base class under its old name, so that derived classes need few
+  changes, but implements only `IPropertyEntry`: the 38 classes derived from
+  it override `Flags` and `SubItems` instead of `LabelType`, `EntryType`,
+  `SubEntriesCount` and `SubEntries` (converted by script; the flags are the
+  same bit for bit, `ShowPropertyLabelFlags.Editable` is
+  `PropertyEntryType.LabelEditable`). Removed with it: `ShowPropertyLabelFlags`,
+  `ShowPropertyEntryType`, `StateChangedDelegate`, `MouseButtonMode`, the
+  dummy implementation in `PropertyEntryImpl` (with `SubEntries` and the
+  `StateChangedEvent` forwarder of #432), `StateChangedArgs.SelectedChild`
+  and `State.SubEntrySelected` (never raised), and the adapters
+  `IPropertyPage.GetParent`, `IsOpen`, `ActiveView` and `GetFrame`.
+  `IView.GetShowProperties`, `HatchStyle.GetShowProperty` and the other
+  methods that returned `IShowProperty` return `IPropertyEntry`. Fixed on
+  the way: renaming a model, a layout view, a layout patch or a schedule in
+  the property page did nothing (`IShowPropertyImpl` ignored `EndEdit`), and
+  handlers added through `IPropertyEntry.PropertyEntryChangedStateEvent` to
+  these entries were never called. Tests: `ShowPropertyImplTests`. Not tried
+  by hand: the Windows Forms property page (no Windows in the cloud).
 - [ ] Proposed, not for 2.0: the parametric actions (`ParametricsDistanceAction`,
   `ParametricsAngleAction`, `ParametricsCenterAction`) are public API but no
   menu of CADability offers them. ShapeIt creates them from its own user

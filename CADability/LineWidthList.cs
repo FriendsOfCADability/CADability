@@ -270,25 +270,17 @@ namespace CADability.Attribute
         /// forwarded to the owner of the list (the project) instead.
         /// </summary>
         public event CADability.DidModifyDelegate DidModifyEvent;
-        #region IShowProperty Members (IShowPropertyImpl)
-        private IShowProperty[] subEntries;
-        /// <summary>
-        /// Overrides <see cref="IShowPropertyImpl.EntryType"/>, 
-        /// returns <see cref="ShowPropertyEntryType.GroupTitle"/>.
-        /// </summary>
-        public override ShowPropertyEntryType EntryType
-        {
-            get
-            {
-                return ShowPropertyEntryType.GroupTitle;
-            }
-        }
+        #region IPropertyEntry Members (IShowPropertyImpl)
+        private IPropertyEntry[] subEntries;
         /// <inheritdoc/>
-        public override ShowPropertyLabelFlags LabelType
+        public override PropertyEntryType Flags
         {
             get
             {
-                return ShowPropertyLabelFlags.ContextMenu | ShowPropertyLabelFlags.ContextMenu | ShowPropertyLabelFlags.Selectable;
+                PropertyEntryType flags = PropertyEntryType.ContextMenu | PropertyEntryType.Selectable;
+                flags |= PropertyEntryType.GroupTitle;
+                if (SubItems.Length > 0) flags |= PropertyEntryType.HasSubEntries;
+                return flags;
             }
         }
         /// <summary>
@@ -307,29 +299,21 @@ namespace CADability.Attribute
             subEntries = null;
         }
         /// <inheritdoc/>
-        public override IShowProperty[] SubEntries
+        public override IPropertyEntry[] SubItems
         {
             get
             {
                 if (subEntries == null)
                 {
-                    subEntries = new IShowProperty[entries.Count];
+                    subEntries = new IPropertyEntry[entries.Count];
                     for (int i = 0; i < entries.Count; ++i)
                     {
-                        subEntries[i] = entries[i] as IShowProperty;
+                        subEntries[i] = entries[i] as IPropertyEntry;
                     }
                     if (showSorted)
                         Array.Sort(subEntries, new NamedAttributeComparer());
                 }
                 return subEntries;
-            }
-        }
-        /// <inheritdoc/>
-        public override int SubEntriesCount
-        {
-            get
-            {
-                return SubEntries.Length;
             }
         }
         /// <inheritdoc/>
@@ -640,7 +624,7 @@ namespace CADability.Attribute
                         subEntries = null;
                         propertyTreeView.Refresh(this);
                         propertyTreeView.OpenSubEntries(this, true);
-                        propertyTreeView.StartEditLabel(SubEntries[entries.Count - 1] as IPropertyEntry); // der letzte
+                        propertyTreeView.StartEditLabel(SubItems[entries.Count - 1] as IPropertyEntry); // der letzte
                         return true;
                     }
                 case "MenuId.LineWidthList.RemoveUnused":

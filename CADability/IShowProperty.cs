@@ -23,19 +23,10 @@ namespace CADability.UserInterface
     /// <param name="sender">the entry whose state changed</param>
     /// <param name="args">the kind of change</param>
     public delegate void PropertyEntryChangedStateDelegate(IPropertyEntry sender, StateChangedArgs args);
-    /// <summary>
-    /// Handler for <see cref="IShowProperty.StateChangedEvent"/>, the counterpart of <see cref="PropertyEntryChangedStateDelegate"/>
-    /// for the older <see cref="IShowProperty"/> entries: the state of <paramref name="sender"/> changed as described by
-    /// <paramref name="args"/>.
-    /// </summary>
-    /// <param name="sender">the entry whose state changed</param>
-    /// <param name="args">the kind of change</param>
-    public delegate void StateChangedDelegate(IShowProperty sender, StateChangedArgs args);
 
     /// <summary>
-    /// The argument of <see cref="IPropertyEntry.PropertyEntryChangedStateEvent"/> and <see cref="IShowProperty.StateChangedEvent"/>:
-    /// tells which change of state an entry of the property page reports (<see cref="EventState"/>). When a sub entry
-    /// was selected, <see cref="SelectedChild"/> names it. The entry creates the object when it raises the event, a
+    /// The argument of <see cref="IPropertyEntry.PropertyEntryChangedStateEvent"/>: tells which change of state an entry
+    /// of the property page reports (<see cref="EventState"/>). The entry creates the object when it raises the event, a
     /// handler only reads it.
     /// </summary>
     public class StateChangedArgs : EventArgs
@@ -53,8 +44,6 @@ namespace CADability.UserInterface
             Selected,
             /// <summary>The entry is no longer the selected entry of its property page.</summary>
             UnSelected,
-            /// <summary>One of the sub entries of the entry was selected, <see cref="StateChangedArgs.SelectedChild"/> tells which one. Only the older <see cref="IShowPropertyImpl"/> entries report it.</summary>
-            SubEntrySelected,
             /// <summary>The entry was added to a property page.</summary>
             Added,
             /// <summary>The entry was removed from its property page.</summary>
@@ -78,30 +67,12 @@ namespace CADability.UserInterface
         {
             get { return state; }
         }
-        /// <summary>
-        /// For <see cref="State.SubEntrySelected"/>: the sub entry that was selected. Null for the other states.
-        /// </summary>
-        public IShowProperty SelectedChild;
     }
 
     /// <summary>
-    /// The states of the mouse button that entries of the old control center showed next to a value which can be
-    /// modified with the mouse (e.g. a point). Not used by the current property page; it remains for compatibility only.
+    /// Implemented by the property entries of values that have a hotspot in the drawing and can be modified with the mouse
+    /// (points, lengths, radii, angles), so that an action can select them and start the modification.
     /// </summary>
-    public enum MouseButtonMode
-    {
-        /// <summary>The value is being modified with the mouse, the button is locked in its pressed state.</summary>
-        MouseLocked,
-        /// <summary>The button is shown but cannot be pressed.</summary>
-        MouseInactive,
-        /// <summary>The button can be pressed to start modifying the value with the mouse.</summary>
-        MouseActive
-    }
-
-    /// <summary>
-    /// Interface for IShowProperty objects, which implement MouseButton modification.
-    /// </summary>
-
     public interface IConstructProperty
     {
         /// <summary>
@@ -131,210 +102,13 @@ namespace CADability.UserInterface
     }
 
     /// <summary>
-    /// The kind of an entry in the property grid.
+    /// Base class of many property entries of CADability: the project, models, views, settings, lists of attributes and
+    /// others. It implements <see cref="IPropertyEntry"/> with virtual members, which derived classes override; most of
+    /// them override <see cref="Flags"/> and <see cref="SubItems"/>. The name comes from version 1.x, where the class
+    /// also implemented the interface IShowProperty, which version 2.0 removed. New entries usually derive from
+    /// <see cref="PropertyEntryImpl"/>.
     /// </summary>
-    public enum ShowPropertyEntryType
-    {
-        /// <summary>
-        /// A simple group title, no control to manipulate that entry
-        /// </summary>
-        GroupTitle,
-        /// <summary>
-        /// A simple entry with a control (e.g. edit box)
-        /// </summary>
-        SimpleEntry,
-        /// <summary>
-        /// An owner drawn entry
-        /// </summary>
-        OwnerDrawEntry,
-        /// <summary>
-        /// A separator
-        /// </summary>
-        Seperator,
-        /// <summary>
-        /// Do not use
-        /// </summary>
-        Command,
-        /// <summary>
-        /// A control that uses the whole space, not the split layout with a label on the left side.
-        /// </summary>
-        Control
-    };
-    /// <summary>
-    /// How the label of an entry in the property page behaves: whether it can be selected, whether its text can be
-    /// edited, whether it is printed bold and whether a right click shows a context menu. The flags can be combined.
-    /// </summary>
-    [Flags]
-    public enum ShowPropertyLabelFlags
-    {
-        /// <summary>
-        /// Entry may be selected (almost ever true)
-        /// </summary>
-        Selectable = 1,
-        /// <summary>
-        /// Label may be edited, good for named values
-        /// </summary>
-        Editable = 2,
-        /// <summary>
-        /// Label in bold letters
-        /// </summary>
-        Bold = 4,
-        /// <summary>
-        /// Label in Highlight color (red)
-        /// </summary>
-        Highlight = 8,
-        /// <summary>
-        /// Label is selected
-        /// </summary>
-        Selected = 16,
-        /// <summary>
-        /// Label is checked
-        /// </summary>
-        Checked = 32,
-        /// <summary>
-        /// Label is a link, currently not supported
-        /// </summary>
-        Link = 64,
-        /// <summary>
-        /// There is a context menu for this entry
-        /// </summary>
-        ContextMenu = 128,
-        /// <summary>
-        /// A OK Button should be displayed for this entry (usually in the context of an action)
-        /// </summary>
-        OKButton = 256,
-        /// <summary>
-        /// A cancel button should be displayed for this entry (usually in the context of an action)
-        /// </summary>
-        CancelButton = 512,
-        /// <summary>
-        /// Allows the label to be destination of dradrop operations
-        /// </summary>
-        AllowDrag = 1024
-    };
-
-    /// <summary>
-    /// Objects that implement this interface can be displayed
-    /// </summary>
-
-    public interface IShowProperty
-    {
-        /// <summary>
-        /// Called whent the entry was selected.
-        /// </summary>
-        void Selected();
-        /// <summary>
-        /// Called whent the entry was unselected.
-        /// </summary>
-        void UnSelected();
-        /// <summary>
-        /// Called when a child entry of this entry was selected.
-        /// </summary>
-        /// <param name="theSelectedChild"></param>
-        void ChildSelected(IShowProperty theSelectedChild);
-        /// <summary>
-        /// Notifies the item that its subitems will be shown (IsOpen==true) or that
-        /// the treeview collapses the subitems (IsOpen==false). The Item should fire the
-        /// <see cref="StateChangedEvent"/> event with the appropriate parameters.
-        /// </summary>
-        /// <param name="IsOpen">Treeview was opened or collpsed</param>
-        void Opened(bool IsOpen);
-        /// <summary>
-        /// Event that is fired when the state of this entry changed, e.g. the entry was selected.
-        /// </summary>
-        event StateChangedDelegate StateChangedEvent;
-
-        /// <summary>
-        /// Opens this item to show the subentries of this item in the treeview, that contains this IShowProperty object.
-        /// respectively closes or collapses this item to hide the subentries.
-        /// </summary>
-        /// <param name="open">true: open, false: collapse</param>
-        void ShowOpen(bool open);
-        /// <summary>
-        /// Forces this item to be selected in the treeview. The item must be visible.
-        /// </summary>
-        void Select();
-
-        /// <summary>
-        /// Returns the label text, which is usually displayed on the left side of the control.
-        /// </summary>
-        string LabelText { get; }
-        /// <summary>
-        /// Returns the help link for the help control.
-        /// </summary>
-        string HelpLink { get; }
-        /// <summary>
-        /// Returns the text for the tooltip to display when the mouse cursor rests on the label.
-        /// </summary>
-        string InfoText { get; }
-        /// <summary>
-        /// Returns the type of the label, see <see cref="ShowPropertyLabelFlags"/>.
-        /// </summary>
-        ShowPropertyLabelFlags LabelType { get; }
-        /// <summary>
-        /// Returns the type of the entry, see <see cref="ShowPropertyEntryType"/>.
-        /// </summary>
-        ShowPropertyEntryType EntryType { get; }
-        /// <summary>
-        /// Returns the number of subentries if any or 0 if none.
-        /// </summary>
-        int SubEntriesCount { get; }
-        /// <summary>
-        /// Returns the array of subentries to this entry.
-        /// </summary>
-        IShowProperty[] SubEntries { get; }
-        /// <summary>
-        /// Do not use anymore.
-        /// </summary>
-        /// <param name="TabIndex"></param>
-        void SetTabIndex(ref int TabIndex);
-        /// <summary>
-        /// Will be called when the text of a label changed because it was edited by the user.
-        /// Will only be used if <see cref="ShowPropertyLabelFlags.Editable"/>is specified in the <see cref="LabelType"/> property.
-        /// </summary>
-        /// <param name="NewText">the new text</param>
-        void LabelChanged(string NewText);
-        /// <summary>
-        /// Will be called when the entry got the focus.
-        /// </summary>
-        void SetFocus();
-        /// <summary>
-        /// If an IShowProperty object is hidden, it will not appear in the TreeView
-        /// of the control center. Most Properties are not hidden by default.
-        /// </summary>
-        bool Hidden { get; set; }
-        /// <summary>
-        /// If an IShowProperty object is read only, its value should be fixed. The subProperties should also be read only.
-        /// </summary>
-        bool ReadOnly { get; set; }
-        /// <summary>
-        /// Forces the entry to refresh its contents
-        /// </summary>
-        void Refresh();
-        /// <summary>
-        /// Alt+Enter was pressed in the controlcenter while this entry was selected
-        /// </summary>
-        void OnEnterPressed();
-        /// <summary>
-        /// Notification that the entry became visible or invisible in the control center, e.g. because its tab page was
-        /// brought to the front or hidden. The current property page does not send this notification.
-        /// </summary>
-        /// <param name="isVisible">true: the entry is now visible, false: it is now hidden</param>
-        void OnVisibilityChanged(bool isVisible);
-        /// <summary>
-        /// Whether this entry is the selected entry of its property page. Setting it to true selects the entry (it must
-        /// be visible), setting it to false unselects it when it is the selected entry. The hotspots of the editable
-        /// properties forward their selection state (<see cref="IHotSpot.IsSelected"/>) to this property.
-        /// </summary>
-        bool IsSelected { get; set; }
-    }
-    /// <summary>
-    /// Deprecated: for new objects use <see cref="IPropertyEntry"/> instead.
-    /// Deprecated standard implementation of <see cref="IShowProperty"/>. Implements many interface methods in a 
-    /// standard way as a virtual method to give derived classes the possibility to override
-    /// these implementations.
-    /// </summary>
-    public class IShowPropertyImpl : IShowProperty, IPropertyEntry
+    public class IShowPropertyImpl : IPropertyEntry
     {
         /// <summary>
         /// The property page this entry is currently shown in, or null. The older name of <see cref="propertyPage"/>,
@@ -346,7 +120,7 @@ namespace CADability.UserInterface
         /// with the <see cref="resourceIdInternal"/>
         /// </summary>
         protected string labelTextInternal;
-        
+
         /// <summary>
         /// The resourceId specifies both the label text and the tooltip text. The label text
         /// is loaded from the <see cref="StringTable"/> with the ID resourceId+".Label" the 
@@ -355,23 +129,8 @@ namespace CADability.UserInterface
         /// <see cref="StringTable.AddStrings(System.Xml.XmlDocument)"/>)
         /// </summary>
         protected string resourceIdInternal;
-        private bool hidden; // default: false!
         private bool readOnly; // default: false!
-        /// <summary>
-        /// The label flags passed to <see cref="SuppressFlags"/>. The base class only stores them; none of the entries
-        /// shipped with CADability evaluates them.
-        /// </summary>
-        protected ShowPropertyLabelFlags flagsToSuppress = (ShowPropertyLabelFlags)0;
-        /// <summary>
-        /// Asks the entry not to show the given label flags (e.g. no context menu). The flags are only stored in
-        /// <see cref="flagsToSuppress"/>; a derived class would have to remove them from its <see cref="LabelType"/>,
-        /// which none of the entries shipped with CADability does.
-        /// </summary>
-        /// <param name="flagsToSuppress">the flags that should not appear in <see cref="LabelType"/></param>
-        public void SuppressFlags(ShowPropertyLabelFlags flagsToSuppress)
-        {
-            this.flagsToSuppress = flagsToSuppress;
-        }
+        private bool editingLabel; // set by StartEdit: the label, not the value, is being edited
         private IFrame frame; // fallback while the entry is not shown in a property page
         /// <summary>
         /// The frame of the property page this entry is shown in; while it is not shown, the frame passed to the
@@ -407,58 +166,9 @@ namespace CADability.UserInterface
         {
             this.frame = null;
         }
-
-        event PropertyEntryChangedStateDelegate IPropertyEntry.PropertyEntryChangedStateEvent
-        {
-            add
-            {
-                this.StateChangedEvent += delegate (IShowProperty sender, StateChangedArgs args)
-                {
-                    value(this, args);
-                };
-            }
-            remove
-            {
-                this.StateChangedEvent -= delegate (IShowProperty sender, StateChangedArgs args)
-                {
-                    value(this, args);
-                };
-            }
-        }
-        #region IShowProperty Members
-        /* So ist die Lösung um interface methoden nicht public machen zu müssen
-         * ist aber viel Schreibartbeit
-         */
         /// <summary>
-        /// Implementation of <see cref="IShowProperty.Selected"/>, 
-        /// raises the <see cref="IShowProperty.StateChangedEvent"/>
-        /// </summary>
-        public virtual void Selected()
-        {
-            PropertyEntryChangedState(new StateChangedArgs(StateChangedArgs.State.Selected));
-        }
-        /// <summary>
-        /// Implementation of <see cref="IShowProperty.UnSelected"/>, 
-        /// raises the <see cref="IShowProperty.StateChangedEvent"/>
-        /// </summary>
-        public virtual void UnSelected()
-        {
-            PropertyEntryChangedState(new StateChangedArgs(StateChangedArgs.State.UnSelected));
-        }
-        /// <summary>
-        /// Implementation of <see cref="IShowProperty.ChildSelected"/>, 
-        /// raises the <see cref="IShowProperty.StateChangedEvent"/>
-        /// </summary>
-        /// <param name="theSelectedChild">the now selected child property</param>
-        public virtual void ChildSelected(IShowProperty theSelectedChild)
-        {
-            StateChangedArgs sca = new StateChangedArgs(StateChangedArgs.State.SubEntrySelected);
-            sca.SelectedChild = theSelectedChild;
-            PropertyEntryChangedState(sca);
-        }
-        /// <summary>
-        /// Implementation of <see cref="IShowProperty.Opened"/>, 
-        /// raises the <see cref="IShowProperty.StateChangedEvent"/>
+        /// Implementation of <see cref="IPropertyEntry.Opened"/>: raises <see cref="PropertyEntryChangedStateEvent"/>
+        /// and, when the entry is read only, makes the sub entries read only as well.
         /// </summary>
         /// <param name="IsOpen">true: now open, false: now closed</param>
         public virtual void Opened(bool IsOpen)
@@ -471,20 +181,19 @@ namespace CADability.UserInterface
             {
                 PropertyEntryChangedState(new StateChangedArgs(StateChangedArgs.State.CollapseSubEntries));
             }
-            if (IsOpen)
+            if (IsOpen && readOnly)
             {
-                foreach (IShowProperty sub in SubEntries)
+                // read only is inherited by all sub entries, but not reset: an entry that is not read only
+                // (e.g. that of a face) may have read only sub entries
+                IPropertyEntry[] subItems = SubItems;
+                if (subItems != null)
                 {
-                    // readOnly vererbt sich auf alle Untereinträge
-                    // aber ShowPropertyface ist z.B. nicht readonly, die Untereinträge aber wohl
-                    // deshalb darf hier readOnly nicht auf false gesetzt werden
-                    if (readOnly) sub.ReadOnly = true;
+                    foreach (IPropertyEntry sub in subItems) sub.ReadOnly = true;
                 }
             }
         }
         /// <summary>
-        /// Implementation of <see cref="IShowProperty.ShowOpen"/>, opens or closes this entry
-        /// if it is currently shown in a property page
+        /// Opens or closes this entry if it is currently shown in a property page
         /// </summary>
         /// <param name="open">true: open, false: close</param>
         public virtual void ShowOpen(bool open)
@@ -492,17 +201,16 @@ namespace CADability.UserInterface
             propertyPage?.OpenSubEntries(this, open);
         }
         /// <summary>
-        /// Implementation of <see cref="IShowProperty.Select"/>, selects this entry
-        /// if it is currently shown in a property page
+        /// Implementation of <see cref="IPropertyEntry.Select"/>: selects this entry if it is currently shown in a
+        /// property page
         /// </summary>
         public virtual void Select()
         {
             propertyPage?.SelectEntry(this);
         }
         /// <summary>
-        /// Implementation of <see cref="IShowProperty.LabelText"/>, returns either
-        /// <see cref="labelTextInternal"/> (if not null) or <see cref="StringTable.GetString(string)"/>(resourceId+".Label")
-        /// Whe set, <see cref="labelTextInternal"/> is set.
+        /// The label text: <see cref="labelTextInternal"/> if it is set, otherwise the string resourceId+".Label" of the
+        /// <see cref="StringTable"/>. Setting it sets <see cref="labelTextInternal"/>.
         /// </summary>
         public virtual string LabelText
         {
@@ -517,83 +225,11 @@ namespace CADability.UserInterface
             }
         }
         /// <summary>
-        /// Implementation of <see cref="IShowProperty.InfoText"/>, returns 
-        /// <see cref="StringTable.GetString(string)"/>(resourceId+".DetailedInfo") or 
-        /// <see cref="StringTable.GetString(string)"/>(resourceId+".ShortInfo")
-        /// </summary>
-        public virtual string InfoText
-        {
-            get
-            {
-                if (resourceIdInternal != null) return StringTable.GetString(resourceIdInternal + ".DetailedInfo");
-                return null;
-            }
-        }
-        /// <summary>
-        /// Implementation of <see cref="IShowProperty.HelpLink"/>, returns 
-        /// <see cref="resourceIdInternal"/>.
-        /// </summary>
-        public virtual string HelpLink { get { return resourceIdInternal; } }
-        /// <summary>
-        /// How the label of this entry behaves (see <see cref="ShowPropertyLabelFlags"/>): whether it can be selected or
-        /// edited, is bold or has a context menu. The default implementation returns <see cref="ShowPropertyLabelFlags.Selectable"/>.
-        /// </summary>
-        public virtual ShowPropertyLabelFlags LabelType
-        {
-            get { return ShowPropertyLabelFlags.Selectable; }
-        }
-        /// <summary>
-        /// The kind of entry (see <see cref="ShowPropertyEntryType"/>): a simple entry, a group title, an editable value...
-        /// It decides how the property page displays the entry. The default implementation returns
-        /// <see cref="ShowPropertyEntryType.SimpleEntry"/>.
-        /// </summary>
-        public virtual ShowPropertyEntryType EntryType
-        {
-            get
-            {
-                return ShowPropertyEntryType.SimpleEntry;
-            }
-        }
-        /// <summary>
-        /// The number of <see cref="SubEntries"/>, 0 for an entry that cannot be opened. The default implementation returns 0.
-        /// </summary>
-        public virtual int SubEntriesCount
-        {
-            get
-            {
-                return 0;
-            }
-        }
-        /// <summary>
-        /// The sub entries shown below this entry when it is opened in the property page. The default implementation has
-        /// none and returns an empty array.
-        /// </summary>
-        public virtual IShowProperty[] SubEntries
-        {
-            get { return new IShowProperty[0]; }
-        }
-        void IShowProperty.SetTabIndex(ref int TabIndex) { }
-        /// <inheritdoc/>
-        public event StateChangedDelegate StateChangedEvent;
-        /// <summary>
-        /// Implementation of <see cref="IShowProperty.LabelChanged"/>. Override if <see cref="LabelType"/>
-        /// is <see cref="ShowPropertyLabelFlags.Editable"/>.
+        /// Called when the user has edited the label (see <see cref="PropertyEntryType.LabelEditable"/>) and the edit
+        /// ended with a changed text. Override it to rename the object the entry stands for. Does nothing by default.
         /// </summary>
         /// <param name="NewText">the new text</param>
         public virtual void LabelChanged(string NewText) { }
-        /// <summary>
-        /// Implementation of <see cref="IShowProperty.SetFocus"/>. 
-        /// Does nothing, override when needed.
-        /// </summary>
-        public virtual void SetFocus()
-        {
-        }
-        /// <inheritdoc/>
-        public virtual bool Hidden
-        {
-            get { return hidden; }
-            set { hidden = value; } // TODO: hier noch PropertyTreeView benachrichtigen!
-        }
         /// <inheritdoc/>
         public virtual bool ReadOnly
         {
@@ -601,115 +237,25 @@ namespace CADability.UserInterface
             set
             {
                 readOnly = value;
-                // nur merken, die subentries gibts ggf noch garnicht
+                // only remember it, the sub entries may not exist yet (see Opened)
             }
         }
-        /// <inheritdoc/>
+        /// <summary>
+        /// Called when the contents of the entry may have changed. Does nothing by default; an entry that shows a value
+        /// overrides it to redisplay the value.
+        /// </summary>
         public virtual void Refresh()
         {
-        }
-        /// <inheritdoc/>
-        public virtual void OnEnterPressed()
-        {
-        }
-        /// <summary>
-        /// Implementation of <see cref="IShowProperty.OnVisibilityChanged"/>. Does nothing, override when needed.
-        /// </summary>
-        /// <param name="isVisible">true: the entry is now visible, false: it is now hidden</param>
-        public virtual void OnVisibilityChanged(bool isVisible)
-        {
-        }
-        /// <summary>
-        /// Implementation of <see cref="IShowProperty.IsSelected"/>: asks the property page for its current selection;
-        /// setting it selects or unselects this entry in the property page. May only be used while the entry is shown
-        /// in a property page.
-        /// </summary>
-        public virtual bool IsSelected
-        {
-            get
-            {
-                return (propertyTreeView.GetCurrentSelection() == this);
-            }
-            set
-            {
-                if (propertyTreeView == null) return;
-                if (value) propertyTreeView.SelectEntry(this);
-                else
-                {
-                    if (propertyTreeView.GetCurrentSelection() == this)
-                        propertyTreeView.SelectEntry(null);
-                }
-            }
-        }
-        #endregion
-        #region Helper Methoden
-        /// <summary>
-        /// Static helper method to concatenate two arrays of <see cref="IShowProperty"/>.
-        /// </summary>
-        /// <param name="left"></param>
-        /// <param name="right"></param>
-        /// <returns></returns>
-        public static IShowProperty[] Concat(IShowProperty[] left, IShowProperty[] right)
-        {
-            IShowProperty[] res = new IShowProperty[left.Length + right.Length];
-            Array.Copy(left, 0, res, 0, left.Length);
-            Array.Copy(right, 0, res, left.Length, right.Length);
-            return res;
-        }
-        /// <summary>
-        /// Calls the Refresh method of several standard implementations of <see cref="IShowProperty"/>.
-        /// </summary>
-        /// <param name="sp"></param>
-        public static void Update(IShowProperty sp)
-        {
-            // das würde besser in das IShowProperty interface gehören
-            if (sp is GeoPointProperty)
-            {
-                (sp as GeoPointProperty).Refresh();
-            }
-            else if (sp is GeoVectorProperty)
-            {
-                (sp as GeoVectorProperty).Refresh();
-            }
-            else if (sp is LengthProperty)
-            {
-                (sp as LengthProperty).Refresh();
-            }
-            else if (sp is AngleProperty)
-            {
-                (sp as AngleProperty).AngleChanged();
-            }
-            if (sp is IShowPropertyImpl)
-            {
-                IShowPropertyImpl sp1 = (sp as IShowPropertyImpl);
-                if (sp1.IsOpen)
-                {
-                    for (int j = 0; j < sp1.SubEntriesCount; ++j)
-                    {
-                        Update(sp1.SubEntries[j]);
-                    }
-                }
-            }
-            // wenn die nicht offen sind gibts hier Probleme
-            // und überprüfen geht hier nicht
-            //			for (int i=0; i<sp.SubEntriesCount; ++i)
-            //			{
-            //				Update(sp.SubEntries[i]);
-            //			}
         }
         internal bool IsOpen
         {
             get
             {
-
                 if (propertyTreeView != null)
                     return (this as IPropertyEntry).IsOpen;
                 return false;
             }
         }
-        #endregion
-        // a quick implementation of IPropertyEntry based on the old IShowProperty implementation. 
-        // should be disentangled in future
         private bool isOpen = false;
         bool IPropertyEntry.IsOpen
         {
@@ -726,34 +272,32 @@ namespace CADability.UserInterface
 
         /// <summary>
         /// Whether the entry offers a drop down list of choices for its value, which adds <see cref="PropertyEntryType.DropDown"/>
-        /// to <see cref="Flags"/>. The default is false, and no entry derived from this class returns true at present:
-        /// drop down lists are provided by <see cref="MultipleChoiceProperty"/>, which derives from <see cref="PropertyEntryImpl"/>.
+        /// to the default <see cref="Flags"/>. The default is false: drop down lists are provided by
+        /// <see cref="MultipleChoiceProperty"/>, which derives from <see cref="PropertyEntryImpl"/>.
         /// </summary>
-        protected virtual bool HasDropDownButton => false; // must be overridden in thos properties, which provide a drop down list (MultipleChoiceProperty)
+        protected virtual bool HasDropDownButton => false;
         /// <summary>
         /// Whether the value of the entry may be edited in the text box of the property page: by default true unless
         /// <see cref="ReadOnly"/> is set. Together with a non-null <see cref="Value"/> it yields
-        /// <see cref="PropertyEntryType.ValueEditable"/> in <see cref="Flags"/>.
+        /// <see cref="PropertyEntryType.ValueEditable"/> in the default <see cref="Flags"/>.
         /// </summary>
         protected virtual bool ValueIsEditable => !ReadOnly;
         /// <summary>
-        /// Implementation of <see cref="IPropertyEntry.Flags"/> for the current property page, derived from the older
-        /// properties of this class: the <see cref="LabelType"/> flags (which have the same values),
-        /// <see cref="PropertyEntryType.GroupTitle"/> or <see cref="PropertyEntryType.Seperator"/> from <see cref="EntryType"/>,
-        /// <see cref="PropertyEntryType.DropDown"/> from <see cref="HasDropDownButton"/>, <see cref="PropertyEntryType.ValueEditable"/>
-        /// from <see cref="ValueIsEditable"/> and <see cref="PropertyEntryType.HasSubEntries"/> when <see cref="SubEntriesCount"/>
-        /// is greater than 0.
+        /// Implementation of <see cref="IPropertyEntry.Flags"/>. The default is <see cref="PropertyEntryType.Selectable"/>,
+        /// with <see cref="PropertyEntryType.DropDown"/> when <see cref="HasDropDownButton"/> is true,
+        /// <see cref="PropertyEntryType.ValueEditable"/> when <see cref="ValueIsEditable"/> is true and there is a
+        /// <see cref="Value"/>, and <see cref="PropertyEntryType.HasSubEntries"/> when there are <see cref="SubItems"/>.
+        /// Most derived classes override it.
         /// </summary>
         public virtual PropertyEntryType Flags
         {
             get
             {
-                PropertyEntryType res = (PropertyEntryType)LabelType; // has the same flags
-                if (EntryType == ShowPropertyEntryType.GroupTitle) res |= PropertyEntryType.GroupTitle;
-                if (EntryType == ShowPropertyEntryType.Seperator) res |= PropertyEntryType.Seperator;
+                PropertyEntryType res = PropertyEntryType.Selectable;
                 if (HasDropDownButton) res |= PropertyEntryType.DropDown;
                 if (ValueIsEditable && Value != null) res |= PropertyEntryType.ValueEditable;
-                if (SubEntriesCount > 0) res |= PropertyEntryType.HasSubEntries;
+                IPropertyEntry[] subItems = SubItems;
+                if (subItems != null && subItems.Length > 0) res |= PropertyEntryType.HasSubEntries;
                 return res;
             }
         }
@@ -776,34 +320,19 @@ namespace CADability.UserInterface
         /// which means the entry has no value column; entries that show a value override it.
         /// </summary>
         public virtual string Value => null;
-        //public string ToolTip => StringTable.GetString(HelpLink, StringTable.Category.info);
         /// <summary>
-        /// Implementation of <see cref="IPropertyEntry.ResourceId"/>: returns <see cref="HelpLink"/>, i.e. the resource id
-        /// of the entry, which the property page uses for the tool tip and which <see cref="FindSubItem"/> and
+        /// Implementation of <see cref="IPropertyEntry.ResourceId"/>: the resource id of the entry (<see cref="resourceIdInternal"/>),
+        /// which the property page uses for the tool tip and which <see cref="FindSubItem"/> and
         /// <see cref="IPropertyPage.FindFromHelpLink"/> use to identify the entry.
         /// </summary>
-        public string ResourceId => HelpLink;
+        public virtual string ResourceId => resourceIdInternal;
         /// <inheritdoc/>
         public object Parent { get; set; }
         /// <summary>
-        /// Implementation of <see cref="IPropertyEntry.SubItems"/>: those of the <see cref="SubEntries"/> that implement
-        /// <see cref="IPropertyEntry"/>; entries that only implement <see cref="IShowProperty"/> are left out.
+        /// Implementation of <see cref="IPropertyEntry.SubItems"/>: the entries shown below this entry when it is opened.
+        /// The default has none and returns an empty array.
         /// </summary>
-        public virtual IPropertyEntry[] SubItems
-        {
-            get
-            {
-                List<IPropertyEntry> res = new List<IPropertyEntry>();
-                for (int i = 0; i < SubEntriesCount; i++)
-                {
-                    if (SubEntries[i] is IPropertyEntry)
-                    {
-                        res.Add(SubEntries[i] as IPropertyEntry);
-                    }
-                }
-                return res.ToArray();
-            }
-        }
+        public virtual IPropertyEntry[] SubItems => new IPropertyEntry[0];
         /// <summary>
         /// Implementation of <see cref="IPropertyEntry.ButtonClicked"/>. The base implementation throws a
         /// <see cref="NotImplementedException"/>; an entry whose <see cref="Flags"/> announce a button (OK, cancel, check
@@ -860,7 +389,7 @@ namespace CADability.UserInterface
         }
         /// <summary>
         /// Implementation of <see cref="IPropertyEntry.ContextMenu"/>: the default returns null. An entry whose
-        /// <see cref="LabelType"/> contains <see cref="ShowPropertyLabelFlags.ContextMenu"/> must override it.
+        /// <see cref="Flags"/> contain <see cref="PropertyEntryType.ContextMenu"/> must override it.
         /// </summary>
         public virtual MenuWithHandler[] ContextMenu
         {
@@ -879,19 +408,28 @@ namespace CADability.UserInterface
             throw new NotImplementedException();
         }
         /// <summary>
-        /// Implementation of <see cref="IPropertyEntry.StartEdit"/>: does nothing. Override it when the entry has to
-        /// prepare for an edit, e.g. remember the value before the edit.
+        /// Implementation of <see cref="IPropertyEntry.StartEdit"/>: remembers whether the label or the value is edited.
+        /// Override it when the entry has to prepare for an edit, e.g. remember the value before the edit, and call the
+        /// base implementation if <see cref="LabelChanged"/> is to be called for an edited label.
         /// </summary>
         /// <param name="editValue">true: the value is edited, false: the label is edited</param>
-        public virtual void StartEdit(bool editValue) { }
+        public virtual void StartEdit(bool editValue)
+        {
+            editingLabel = !editValue;
+        }
         /// <summary>
-        /// Implementation of <see cref="IPropertyEntry.EndEdit"/>: does nothing. An entry with an editable value or label
-        /// overrides it to take over (or, when aborted, discard) the text that was entered.
+        /// Implementation of <see cref="IPropertyEntry.EndEdit"/>: after an edit of the label that was not aborted and
+        /// changed the text, it calls <see cref="LabelChanged"/>. An entry with an editable value overrides it to take
+        /// over (or, when aborted, discard) the text that was entered.
         /// </summary>
         /// <param name="aborted">true: the edit was aborted (Escape), false: it ended normally</param>
         /// <param name="modified">true: the text was changed while editing</param>
         /// <param name="newValue">the text as it was when editing ended</param>
-        public virtual void EndEdit(bool aborted, bool modified, string newValue) { }
+        public virtual void EndEdit(bool aborted, bool modified, string newValue)
+        {
+            if (editingLabel && !aborted && modified) LabelChanged(newValue);
+            editingLabel = false;
+        }
         /// <summary>
         /// Implementation of <see cref="IPropertyEntry.EditTextChanged"/>: accepts every text and returns true. Override
         /// it to check the text while it is typed and to apply it immediately.
@@ -908,22 +446,22 @@ namespace CADability.UserInterface
         int IPropertyEntry.Index { get; set; }
         int IPropertyEntry.IndentLevel { get; set; }
         /// <summary>
-        /// Implementation of <see cref="IPropertyEntry.Selected"/>: forwards to the parameterless <see cref="Selected()"/>
-        /// of the older interface, which raises the state changed event.
+        /// Implementation of <see cref="IPropertyEntry.Selected"/>: raises <see cref="PropertyEntryChangedStateEvent"/>
+        /// with <see cref="StateChangedArgs.State.Selected"/>.
         /// </summary>
         /// <param name="previousSelected">the entry that was selected before, may be null</param>
         public virtual void Selected(IPropertyEntry previousSelected)
         {
-            Selected();
+            PropertyEntryChangedState(new StateChangedArgs(StateChangedArgs.State.Selected));
         }
         /// <summary>
-        /// Implementation of <see cref="IPropertyEntry.UnSelected"/>: forwards to the parameterless <see cref="UnSelected()"/>
-        /// of the older interface, which raises the state changed event.
+        /// Implementation of <see cref="IPropertyEntry.UnSelected"/>: raises <see cref="PropertyEntryChangedStateEvent"/>
+        /// with <see cref="StateChangedArgs.State.UnSelected"/>.
         /// </summary>
         /// <param name="nowSelected">the entry that is selected instead, may be null</param>
         public virtual void UnSelected(IPropertyEntry nowSelected)
         {
-            UnSelected();
+            PropertyEntryChangedState(new StateChangedArgs(StateChangedArgs.State.UnSelected));
         }
         /// <summary>
         /// Implementation of <see cref="IPropertyEntry.ListBoxSelected"/>: does nothing, since entries derived from this
@@ -933,14 +471,14 @@ namespace CADability.UserInterface
         public virtual void ListBoxSelected(int selectedIndex) { }
         /// <inheritdoc/>
         public bool DeferUpdate { get; set; } = false;
-        bool IPropertyEntry.IsLocked { get => throw new NotImplementedException(); set => throw new NotImplementedException(); }
+        bool IPropertyEntry.IsLocked { get => false; set => throw new NotImplementedException(); }
 
         /// <inheritdoc/>
         public event PropertyEntryChangedStateDelegate PropertyEntryChangedStateEvent;
         /// <summary>
         /// Raises <see cref="PropertyEntryChangedStateEvent"/> with the given arguments. The standard implementations of
-        /// <see cref="Selected()"/>, <see cref="UnSelected()"/>, <see cref="ChildSelected"/>
-        /// and <see cref="Opened"/> use it; a derived class may report further changes.
+        /// <see cref="Selected(IPropertyEntry)"/>, <see cref="UnSelected(IPropertyEntry)"/> and <see cref="Opened"/> use
+        /// it; a derived class may report further changes.
         /// </summary>
         /// <param name="args">the change to report</param>
         protected void PropertyEntryChangedState(StateChangedArgs args)
@@ -958,9 +496,11 @@ namespace CADability.UserInterface
         public virtual IPropertyEntry FindSubItem(string helpResourceID)
         {   // also check for LabeText, which would be the name of an item in the list
             if (ResourceId == helpResourceID || (string.IsNullOrEmpty(ResourceId) && labelTextInternal == helpResourceID)) return this;
-            for (int i = 0; i < SubItems.Length; i++)
+            IPropertyEntry[] subItems = SubItems;
+            if (subItems == null) return null;
+            for (int i = 0; i < subItems.Length; i++)
             {
-                IPropertyEntry found = SubItems[i].FindSubItem(helpResourceID);
+                IPropertyEntry found = subItems[i].FindSubItem(helpResourceID);
                 if (found != null) return found;
             }
             return null;

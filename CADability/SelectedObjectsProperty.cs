@@ -647,7 +647,7 @@ namespace CADability.UserInterface
         /// entry is displayed.
         /// </summary>
         /// <param name="toShow">The sub entry to expand</param>
-        public void ShowOpen(IShowProperty toShow)
+        public void ShowOpen(IPropertyEntry toShow)
         {
             if (propertyPage != null) propertyPage.OpenSubEntries(toShow as IPropertyEntry, true);
         }
@@ -664,7 +664,7 @@ namespace CADability.UserInterface
         /// Selects the given sub entry in the property page. The entry must be displayed on a property page.
         /// </summary>
         /// <param name="ToSelect">The sub entry to select</param>
-        public void ShowSelected(IShowProperty ToSelect)
+        public void ShowSelected(IPropertyEntry ToSelect)
         {
             propertyPage.SelectEntry(ToSelect as IPropertyEntry);
         }

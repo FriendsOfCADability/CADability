@@ -512,7 +512,6 @@ namespace CADability.UserInterface
             switch (args.EventState)
             {
                 case StateChangedArgs.State.Selected:
-                case StateChangedArgs.State.SubEntrySelected:
                 {
                     if (sender == startPointProperty)
                     {

@@ -7,7 +7,7 @@ namespace CADability
 {
     /// <summary>
     /// ColorSetting is intended for objects to be used in <see cref="Settings"/>. It provides a <see cref="Color"/>
-    /// with the <see cref="IShowProperty"/> interface.
+    /// with the <see cref="IPropertyEntry"/> interface.
     /// </summary>
     [Serializable()]
     public class ColorSetting : IShowPropertyImpl, ISerializable, ISettingChanged

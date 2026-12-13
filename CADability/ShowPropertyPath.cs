@@ -114,7 +114,7 @@ namespace CADability.UserInterface
                     vertexProperty = property;
                 }
                 if (vertexProperty == null) return;
-                if (args.EventState == StateChangedArgs.State.Selected || args.EventState == StateChangedArgs.State.SubEntrySelected)
+                if (args.EventState == StateChangedArgs.State.Selected)
                 {
                     HotspotChangedEvent(vertexProperty, HotspotChangeMode.Selected);
                 }

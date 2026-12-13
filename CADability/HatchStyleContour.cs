@@ -66,7 +66,7 @@ namespace CADability.Attribute
         private LineWidth lineWidth;
         private LinePattern linePattern;
         private ColorDef colorDef;
-        // für IShowProperty:
+        // für IPropertyEntry:
         private IPropertyEntry[] subItems;
         // für GenerateContent
         class BorderTree
@@ -848,7 +848,7 @@ namespace CADability.Attribute
             return res;
         }
         /// <inheritdoc/>
-        public override IShowProperty GetShowProperty()
+        public override IPropertyEntry GetShowProperty()
         {
             return null;
         }

@@ -149,7 +149,7 @@ namespace CADability
             Frame?.UIService?.Print(this, PageSetup);
         }
 
-#region IShowProperty
+#region IPropertyEntry
         /// <inheritdoc/>
         public override void Added(IPropertyPage propertyTreeView)
         {
@@ -174,15 +174,17 @@ namespace CADability
             base.Removed(propertyTreeView);
         }
         /// <inheritdoc/>
-        public override ShowPropertyLabelFlags LabelType
+        public override PropertyEntryType Flags
         {
             get
             {
-                ShowPropertyLabelFlags res = ShowPropertyLabelFlags.Selectable | ShowPropertyLabelFlags.Editable | ShowPropertyLabelFlags.ContextMenu;
+                PropertyEntryType res = PropertyEntryType.Selectable | PropertyEntryType.LabelEditable | PropertyEntryType.ContextMenu;
                 if (Frame != null && Frame.ActiveView == this)
                 {
-                    res |= ShowPropertyLabelFlags.Bold;
+                    res |= PropertyEntryType.Bold;
                 }
+                res |= PropertyEntryType.GroupTitle;
+                if (SubItems.Length > 0) res |= PropertyEntryType.HasSubEntries;
                 return res;
             }
         }
@@ -215,34 +217,15 @@ namespace CADability
                 base.LabelText = value; // wozu?
             }
         }
-        /// <summary>
-        /// Overrides <see cref="IShowPropertyImpl.EntryType"/>, 
-        /// returns <see cref="ShowPropertyEntryType.GroupTitle"/>.
-        /// </summary>
-        public override ShowPropertyEntryType EntryType
-        {
-            get
-            {
-                return ShowPropertyEntryType.GroupTitle;
-            }
-        }
-        IShowProperty[] subEntries;
+        IPropertyEntry[] subEntries;
         /// <inheritdoc/>
-        public override int SubEntriesCount
-        {
-            get
-            {
-                return SubEntries.Length;
-            }
-        }
-        /// <inheritdoc/>
-        public override IShowProperty[] SubEntries
+        public override IPropertyEntry[] SubItems
         {
             get
             {
                 if (subEntries == null)
                 {   // man könnte auch die Events bei Added setzen und bei Removed wieder entfernen ...
-                    subEntries = new IShowProperty[2 + layout.PatchCount];
+                    subEntries = new IPropertyEntry[2 + layout.PatchCount];
                     paperWidth = new DoubleProperty(base.Frame, "Layout.PaperWidth");
                     paperWidth.OnGetValue = () => layout.PaperWidth;
 					paperWidth.OnSetValue = val => layout.PaperWidth = val;
@@ -754,7 +737,7 @@ namespace CADability
             // TODO:  Add LayoutView.PickObjects implementation
             return null;
         }
-        IShowProperty IView.GetShowProperties(IFrame Frame)
+        IPropertyEntry IView.GetShowProperties(IFrame Frame)
         {
             // base.Frame = Frame;
             return this;
@@ -885,7 +868,7 @@ namespace CADability
             subEntries = null;
             if (propertyTreeView != null)
             {
-                bool isOpen = propertyTreeView.IsOpen(this);
+                bool isOpen = (this as IPropertyEntry).IsOpen;
                 propertyTreeView.OpenSubEntries(this, false);
                 propertyTreeView.Refresh(this);
                 if (isOpen) propertyTreeView.OpenSubEntries(this, true);

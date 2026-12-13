@@ -400,7 +400,7 @@ namespace CADability.UserInterface
                 if (handled) return true;
             }
             // maybe this property is a subproperty (e.g. Multipoint) then use the parent commandhandler first
-            ICommandHandler ch = propertyPage.GetParent(this) as ICommandHandler;
+            ICommandHandler ch = Parent as ICommandHandler;
             if (ch != null)
             {
                 if (ch.OnCommand(MenuId)) return true;
@@ -458,7 +458,7 @@ namespace CADability.UserInterface
                 if (handled) return true;
             }
             // maybe this property is a subproperty (e.g. Multipoint) then use the parent commandhandler first
-            ICommandHandler ch = propertyPage.GetParent(this) as ICommandHandler;
+            ICommandHandler ch = Parent as ICommandHandler;
             if (ch != null)
             {
                 if (ch.OnUpdateCommand(MenuId, CommandState)) return true;

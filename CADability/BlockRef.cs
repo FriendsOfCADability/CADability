@@ -74,10 +74,17 @@ namespace CADability.GeoObject
             }
         }
 
-        public override ShowPropertyEntryType EntryType => ShowPropertyEntryType.GroupTitle;
-
         /// <inheritdoc/>
-        public override ShowPropertyLabelFlags LabelType => ShowPropertyLabelFlags.ContextMenu | ShowPropertyLabelFlags.Selectable;
+        public override PropertyEntryType Flags
+        {
+            get
+            {
+                PropertyEntryType flags = PropertyEntryType.ContextMenu | PropertyEntryType.Selectable;
+                flags |= PropertyEntryType.GroupTitle;
+                return flags;
+            }
+        }
+
 
         public override MenuWithHandler[] ContextMenu
         {

@@ -99,7 +99,7 @@ namespace CADability.Tests
             StringTable.ActiveLanguage = "english";
             CloseAndReload();
             Assert.AreEqual("deutsch", StringTable.ActiveLanguage);
-            Assert.IsTrue(Settings.GlobalSettings.SubEntries.Contains(Settings.GlobalSettings.GetValue("Language") as IShowProperty));
+            Assert.IsTrue(Settings.GlobalSettings.SubItems.Contains(Settings.GlobalSettings.GetValue("Language") as IPropertyEntry));
 
             // choosing the language in the control center changes the active language
             (Settings.GlobalSettings.GetValue("Language") as MultipleChoiceSetting).ListBoxSelected(IndexOf("english"));
@@ -123,8 +123,8 @@ namespace CADability.Tests
             MultipleChoiceSetting language = Settings.GlobalSettings.GetValue("Language") as MultipleChoiceSetting;
             Assert.IsNotNull(language);
             Assert.AreEqual(IndexOf("deutsch"), language.CurrentSelection);
-            Assert.IsFalse(Settings.GlobalSettings.SubEntries.Contains(language));
-            Assert.IsTrue(Settings.GlobalSettings.SubEntries.Length > 0);
+            Assert.IsFalse(Settings.GlobalSettings.SubItems.Contains(language));
+            Assert.IsTrue(Settings.GlobalSettings.SubItems.Length > 0);
 
             // a change of the setting does not change the active language either
             StringTable.SetActiveLanguage(IndexOf("english")); // a host may call it, it registers for changes of the setting

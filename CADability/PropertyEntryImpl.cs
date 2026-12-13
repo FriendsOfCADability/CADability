@@ -13,10 +13,9 @@ namespace CADability.UserInterface
     /// <see cref="Value"/> and the edit methods for an editable value, <see cref="SubItems"/> for sub entries,
     /// <see cref="ContextMenu"/>, <see cref="GetDropDownList"/> and so on. The entries of CADability (e.g.
     /// <see cref="GeoPointProperty"/>, <see cref="MultipleChoiceProperty"/>, <see cref="ShowPropertyGroup"/>) derive
-    /// from it. It replaces the older <see cref="IShowPropertyImpl"/> and implements <see cref="IShowProperty"/> only
-    /// as far as the property page still needs it.
+    /// from it.
     /// </summary>
-    public abstract class PropertyEntryImpl : IPropertyEntry, IShowProperty
+    public abstract class PropertyEntryImpl : IPropertyEntry
     {
         /// <summary>
         /// The resource id of the entry: <see cref="Label"/> looks it up in the <see cref="StringTable"/> when no
@@ -26,7 +25,6 @@ namespace CADability.UserInterface
         protected string resourceIdInternal;
         private string labelText;
         private IFrame frame;
-        private readonly IShowPropertyImpl dumy = null; // will never be set. Dummy implementation of IShowProperty
 
         /// <summary>
         /// Creates the entry without a frame and without a resource id; the derived class sets
@@ -396,73 +394,6 @@ namespace CADability.UserInterface
 
         #endregion
 
-        #region dumy implementation of IShowProperty. Will be removed when IShowProperty is eliminated. dumy is always null
-        /// <summary>
-        /// Implementation of <see cref="IShowProperty.StateChangedEvent"/> for code that still uses the older interface:
-        /// a handler added here is called whenever <see cref="PropertyEntryChangedStateEvent"/> is raised, and removing
-        /// the handler removes the forwarder that was added for it.
-        /// </summary>
-        public event StateChangedDelegate StateChangedEvent
-        {
-            add
-            {
-                if (value == null) return;
-                PropertyEntryChangedStateDelegate forwarder = (sender, args) => value(this, args);
-                if (stateChangedForwarders == null) stateChangedForwarders = new List<KeyValuePair<StateChangedDelegate, PropertyEntryChangedStateDelegate>>();
-                stateChangedForwarders.Add(new KeyValuePair<StateChangedDelegate, PropertyEntryChangedStateDelegate>(value, forwarder));
-                this.PropertyEntryChangedStateEvent += forwarder;
-            }
-            remove
-            {
-                if (value == null || stateChangedForwarders == null) return;
-                int i = stateChangedForwarders.FindLastIndex(p => p.Key.Equals(value));
-                if (i < 0) return;
-                this.PropertyEntryChangedStateEvent -= stateChangedForwarders[i].Value;
-                stateChangedForwarders.RemoveAt(i);
-            }
-        }
-        private List<KeyValuePair<StateChangedDelegate, PropertyEntryChangedStateDelegate>> stateChangedForwarders; // handler -> forwarder, for the remove accessor
-        string IShowProperty.LabelText => Label;
-        string IShowProperty.HelpLink => ((IShowProperty)dumy).HelpLink;
-        string IShowProperty.InfoText => ((IShowProperty)dumy).InfoText;
-        ShowPropertyLabelFlags IShowProperty.LabelType => ((IShowProperty)dumy).LabelType;
-        ShowPropertyEntryType IShowProperty.EntryType => ((IShowProperty)dumy).EntryType;
-        /// <summary>
-        /// Implementation of <see cref="IShowProperty.SubEntriesCount"/>: the number of <see cref="SubItems"/>, which
-        /// must not be null.
-        /// </summary>
-        public int SubEntriesCount => SubEntries == null ? 0 : SubEntries.Length;
-        /// <summary>
-        /// Implementation of <see cref="IShowProperty.SubEntries"/>: the <see cref="SubItems"/> as <see cref="IShowProperty"/>
-        /// objects (null for an item that does not implement it). <see cref="SubItems"/> must not be null.
-        /// </summary>
-        public IShowProperty[] SubEntries
-        {
-            get
-            {
-                IShowProperty[] res = new IShowProperty[SubItems.Length];
-                for (int i = 0; i < res.Length; i++)
-                {
-                    res[i] = SubItems[i] as IShowProperty;
-                }
-                return res;
-            }
-        }
-        bool IShowProperty.Hidden { get => ((IShowProperty)dumy).Hidden; set => ((IShowProperty)dumy).Hidden = value; }
-        bool IShowProperty.IsSelected { get => ((IShowProperty)dumy).IsSelected; set => ((IShowProperty)dumy).IsSelected = value; }
-        void IShowProperty.Selected()
-        {
-            ((IShowProperty)dumy).Selected();
-        }
-        void IShowProperty.UnSelected()
-        {
-            ((IShowProperty)dumy).UnSelected();
-        }
-        void IShowProperty.ChildSelected(IShowProperty theSelectedChild)
-        {
-            ((IShowProperty)dumy).ChildSelected(theSelectedChild);
-        }
-
         /// <summary>
         /// Concatenates two arrays of entries, e.g. the geometric properties of an object and its attribute properties,
         /// into one array to return from <see cref="SubItems"/>.
@@ -477,35 +408,5 @@ namespace CADability.UserInterface
             Array.Copy(right, 0, res, left.Length, right.Length);
             return res;
         }
-
-        void IShowProperty.ShowOpen(bool open)
-        {
-            ((IShowProperty)dumy).ShowOpen(open);
-        }
-        void IShowProperty.SetTabIndex(ref int TabIndex)
-        {
-            ((IShowProperty)dumy).SetTabIndex(ref TabIndex);
-        }
-        void IShowProperty.LabelChanged(string NewText)
-        {
-            // ((IShowProperty)dumy).LabelChanged(NewText);
-        }
-        void IShowProperty.SetFocus()
-        {
-            // if (dumy is IPropertyEntry pe) pe.SetFocus();
-        }
-        void IShowProperty.Refresh()
-        {
-            ((IShowProperty)dumy).Refresh();
-        }
-        void IShowProperty.OnEnterPressed()
-        {
-            ((IShowProperty)dumy).OnEnterPressed();
-        }
-        void IShowProperty.OnVisibilityChanged(bool isVisible)
-        {
-            ((IShowProperty)dumy).OnVisibilityChanged(isVisible);
-        }
-        #endregion
     }
 }

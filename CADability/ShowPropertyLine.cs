@@ -207,7 +207,7 @@ namespace CADability.UserInterface
 
         // ModifyXxxWithMouse is reported by IShowProperties when "with the mouse"  
         // is selected in their context menu. Likewise, when dragging a hotspot via  
-        // IHotSpot.StartDrag, the corresponding IShowProperty is triggered for this event.  
+        // IHotSpot.StartDrag, the corresponding IPropertyEntry is triggered for this event.  
         // GeneralXxxActions are started, which communicate via IShowProperties.
         private void ModifyStartPointWithMouse(IPropertyEntry sender, bool startModifying)
         {
@@ -244,7 +244,7 @@ namespace CADability.UserInterface
         {
             if (HotspotChangedEvent != null)
             {
-                if (args.EventState == StateChangedArgs.State.Selected || args.EventState == StateChangedArgs.State.SubEntrySelected)
+                if (args.EventState == StateChangedArgs.State.Selected)
                 {
                     if (sender == startPointProperty)
                     {

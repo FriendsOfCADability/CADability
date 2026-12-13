@@ -44,10 +44,7 @@ namespace CADability.UserInterface
         }
 
         /// <inheritdoc/>
-        public override ShowPropertyLabelFlags LabelType
-        {
-            get { return ShowPropertyLabelFlags.Selectable | ShowPropertyLabelFlags.ContextMenu | ShowPropertyLabelFlags.ContextMenu; }
-        }
+        public override PropertyEntryType Flags => PropertyEntryType.Selectable | PropertyEntryType.ContextMenu;
 
         #region ICommandHandler Members
         bool ICommandHandler.OnCommand(string MenuId)

@@ -1598,11 +1598,11 @@ namespace CADability.Actions
                     List<MenuWithHandler> cm = new List<MenuWithHandler>(MenuResource.LoadMenuDefinition("MenuId.SelectedObjects", false, Frame.CommandHandler));
                     if (selectedObjects.Count == 1)
                     {
-                        for (int i = 0; i < selectedObjectsProperty.SubEntriesCount; i++)
+                        for (int i = 0; i < selectedObjectsProperty.SubItems.Length; i++)
                         {
-                            if (selectedObjectsProperty.SubEntries[i] is IGeoObjectShowProperty)
+                            if (selectedObjectsProperty.SubItems[i] is IGeoObjectShowProperty)
                             {
-                                IGeoObjectShowProperty gsp = selectedObjectsProperty.SubEntries[i] as IGeoObjectShowProperty;
+                                IGeoObjectShowProperty gsp = selectedObjectsProperty.SubItems[i] as IGeoObjectShowProperty;
                                 if (gsp.GetGeoObject() == selectedObjects[0])
                                 {
                                     MenuWithHandler[] sub = MenuResource.LoadMenuDefinition(gsp.GetContextMenuId(), false, gsp as ICommandHandler);
@@ -2314,8 +2314,8 @@ namespace CADability.Actions
                             Frame.ActiveView.Model.Add(block);
                             SetSelectedObjects(new GeoObjectList(block));
                             // den Fokus auf den Namen des Blockes setzen
-                            IShowProperty[] props = selectedObjectsProperty.SubEntries;
-                            for (int i = 0; i < selectedObjectsProperty.SubEntriesCount; i++)
+                            IPropertyEntry[] props = selectedObjectsProperty.SubItems;
+                            for (int i = 0; i < selectedObjectsProperty.SubItems.Length; i++)
                             {
                                 ShowPropertyBlock blProp = props[i] as ShowPropertyBlock;
                                 if (blProp != null)
@@ -2706,10 +2706,10 @@ namespace CADability.Actions
                 this.ClearSelectedObjects();
                 this.AddSelectedObject(h); // damit steht es im ControlCenter und die Schraffurart kann geändert werden
 
-                if (selectedObjectsProperty.SubEntriesCount == 1)
+                if (selectedObjectsProperty.SubItems.Length == 1)
                 {
                     IPropertyPage ipd = base.Frame.GetPropertyDisplay("Action");
-                    ShowPropertyHatch sph = selectedObjectsProperty.SubEntries[0] as ShowPropertyHatch;
+                    ShowPropertyHatch sph = selectedObjectsProperty.SubItems[0] as ShowPropertyHatch;
                     if (sph != null)
                     {
                         ipd.OpenSubEntries(sph, true);

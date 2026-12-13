@@ -256,7 +256,7 @@ namespace CADability.Attribute
                     {
                         int currentIndex = i;
                         string rid = i % 2 == 0 ? "LinePattern.Stroke" : "LinePattern.Gap";
-                        DoubleProperty dp = new DoubleProperty(propertyPage.ActiveView.Canvas.Frame, rid);
+                        DoubleProperty dp = new DoubleProperty(propertyPage.Frame.ActiveView.Canvas.Frame, rid);
                         dp.OnGetValue = () => pattern[currentIndex];
                         dp.OnSetValue = (d) => OnSetPattern(currentIndex, d);
                         dp.DoubleChanged();

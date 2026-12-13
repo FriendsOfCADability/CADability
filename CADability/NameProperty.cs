@@ -52,15 +52,6 @@ namespace CADability.UserInterface
             return (string)mi.Invoke(ObjectWithName, prm);
         }
 
-        #region IShowPropertyImpl Overrides
-
-
-        /// <inheritdoc/>
-        public override void UnSelected()
-        {
-            base.UnSelected();
-        }
-        #endregion
         /// <inheritdoc/>
         public override string Value
         {

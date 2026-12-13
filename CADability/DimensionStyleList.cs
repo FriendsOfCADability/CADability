@@ -8,7 +8,7 @@ namespace CADability.Attribute
 {
     /// <summary>
     /// The DimensionStyleList contains the list of available dimension styles (<see cref="DimensionStyle"/>). It is
-    /// owned by the project or the global settings. It implements IShowProperty to
+    /// owned by the project or the global settings. It implements IPropertyEntry to
     /// make it available in the tree voew of the control center.
     /// </summary>
     [Serializable]
@@ -20,7 +20,7 @@ namespace CADability.Attribute
         private DimensionStyle[] unsortedEntries; // zunächst mal nur zum Speichern/Restaurieren
         private DimensionStyle current;
         internal string menuResourceId;
-        private IShowProperty[] showProperties; // Anzeige der Liste
+        private IPropertyEntry[] showProperties; // Anzeige der Liste
         /// <summary>
         /// Creates an empty list that belongs to no project or settings (<see cref="Owner"/> is null). Applications normally do not create
         /// lists themselves but use <see cref="Project.DimensionStyleList"/> or <see cref="Settings.DimensionStyleList"/> of
@@ -205,7 +205,7 @@ namespace CADability.Attribute
             }
         }
         #endregion
-        #region IShowProperty Members
+        #region IPropertyEntry Members
         //public override string InfoText
         //{
         //    get
@@ -214,40 +214,24 @@ namespace CADability.Attribute
         //    }
         //}
         /// <inheritdoc/>
-        public override ShowPropertyLabelFlags LabelType
+        public override PropertyEntryType Flags
         {
             get
             {
-                return ShowPropertyLabelFlags.ContextMenu | ShowPropertyLabelFlags.Selectable | ShowPropertyLabelFlags.ContextMenu;
-            }
-        }
-        /// <summary>
-        /// Overrides <see cref="IShowPropertyImpl.EntryType"/>,
-        /// returns <see cref="ShowPropertyEntryType.GroupTitle"/>.
-        /// </summary>
-        public override ShowPropertyEntryType EntryType
-        {
-            get
-            {
-                return ShowPropertyEntryType.GroupTitle;
+                PropertyEntryType flags = PropertyEntryType.ContextMenu | PropertyEntryType.Selectable;
+                flags |= PropertyEntryType.GroupTitle;
+                if (entries.Count > 0) flags |= PropertyEntryType.HasSubEntries;
+                return flags;
             }
         }
         /// <inheritdoc/>
-        public override int SubEntriesCount
-        {
-            get
-            {
-                return entries.Count;
-            }
-        }
-        /// <inheritdoc/>
-        public override IShowProperty[] SubEntries
+        public override IPropertyEntry[] SubItems
         {
             get
             {
                 if (showProperties == null)
                 {
-                    showProperties = new IShowProperty[entries.Count];
+                    showProperties = new IPropertyEntry[entries.Count];
                     for (int i = 0; i < entries.Count; i++)
                     {
                         DimensionStyle l = entries.GetByIndex(i) as DimensionStyle;

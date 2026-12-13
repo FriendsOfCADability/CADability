@@ -4154,6 +4154,20 @@ namespace CADability
             return null;
         }
         /// <summary>
+        /// The intersection of two solids. Uses only the first shell of each solid.
+        /// </summary>
+        /// <returns>the common parts, an empty array when there are none</returns>
+        public static Solid[] Intersect(Solid sld1, Solid sld2)
+        {
+            BooleanOperation operation = new BooleanOperation();
+            operation.SetShells(sld1.Shells[0], sld2.Shells[0], BooleanOperation.Operation.intersection);
+            Shell[] res = operation.Execute();
+            if (res == null) return new Solid[0];
+            Solid[] sres = new Solid[res.Length];
+            for (int i = 0; i < res.Length; i++) sres[i] = Solid.MakeSolid(res[i]);
+            return sres;
+        }
+        /// <summary>
         /// The difference <paramref name="sld1"/> - <paramref name="sld2"/>. Uses only the first shell of each solid.
         /// </summary>
         /// <returns>the resulting solids, or null, if nothing remains</returns>

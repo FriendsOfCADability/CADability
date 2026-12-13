@@ -784,8 +784,16 @@ namespace CADability.GeoObject
         /// <param name="solid1">first solid</param>
         /// <param name="solid2">second solid</param>
         /// <returns>union or null</returns>
+        /// <summary>
+        /// Which engine the boolean operations of <see cref="Solid"/> use: false (the default) <see cref="BRepOperation"/>,
+        /// true ShapeIt's <see cref="BooleanOperation"/>, which fillets, chamfers and PushPull use already. Only for the
+        /// transition to a single engine: the tests and the boolean sweep run with both until BooleanOperation is at least
+        /// as good. Set by the environment variable CADABILITY_BOOLEAN_ENGINE=BooleanOperation.
+        /// </summary>
+        internal static bool UseBooleanOperation = System.Environment.GetEnvironmentVariable("CADABILITY_BOOLEAN_ENGINE") == "BooleanOperation";
         static public Solid Unite(Solid solid1, Solid solid2)
         {
+            if (UseBooleanOperation) return BooleanOperation.Unite(solid1, solid2);
             BRepOperation bro = new BRepOperation(solid1.shells[0], solid2.shells[0], BRepOperation.Operation.union);
             Shell[] res = bro.Result();
             if (res.Length == 1)
@@ -809,6 +817,7 @@ namespace CADability.GeoObject
         /// <returns>array of common parts, empty when there are none</returns>
         static public Solid[] Intersect(Solid solid1, Solid solid2)
         {
+            if (UseBooleanOperation) return BooleanOperation.Intersect(solid1, solid2);
             // hier fehlt noch der Löcherkäse: Solids mit mehreren Shells
             BRepOperation bro = new BRepOperation(solid1.shells[0], solid2.shells[0], BRepOperation.Operation.intersection);
             Shell[] res = bro.Result();
@@ -835,6 +844,7 @@ namespace CADability.GeoObject
         /// <returns>the difference, one or more solids, or an empty array</returns>
         static public Solid[] Subtract(Solid first, Solid second)
         {
+            if (UseBooleanOperation) return BooleanOperation.Subtract(first, second) ?? new Solid[0];
             // hier fehlt noch der Löcherkäse: Solids mit mehreren Shells
             BRepOperation bro = new BRepOperation(first.shells[0], second.shells[0], BRepOperation.Operation.difference);
             Shell[] res = bro.Result();

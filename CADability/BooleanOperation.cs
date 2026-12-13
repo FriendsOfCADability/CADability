@@ -2509,7 +2509,7 @@ namespace CADability
             set => dontReturnShell2 = value;
         }
         /// <summary>
-        /// Don't merge connected faces with the same surface in the result shells (<see cref="Shell.CombineConnectedFaces"/>).
+        /// Don't merge connected faces with the same surface in the result shells (<see cref="Shell.CombineConnectedFaces()"/>).
         /// </summary>
         public bool DontCombineConnectedFaces
         {

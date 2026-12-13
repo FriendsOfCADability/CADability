@@ -54,6 +54,12 @@ namespace CADability
         /// The common point of <paramref name="surface1"/>, <paramref name="surface2"/> and <paramref name="surface3"/>,
         /// starting from <paramref name="uv1"/>, <paramref name="uv2"/> and <paramref name="uv3"/>.
         /// </summary>
+        /// <param name="surface1">first of the three surfaces to intersect</param>
+        /// <param name="surface2">second of the three surfaces to intersect</param>
+        /// <param name="surface3">third of the three surfaces to intersect</param>
+        /// <param name="uv1">start value and result in the parameter space of <paramref name="surface1"/></param>
+        /// <param name="uv2">start value and result in the parameter space of <paramref name="surface2"/></param>
+        /// <param name="uv3">start value and result in the parameter space of <paramref name="surface3"/></param>
         /// <param name="ip">the intersection point, the center of the points of the three surfaces</param>
         /// <param name="maxIterations">the maximum number of Newton steps</param>
         /// <returns>true, when the point has been found; the uv values are unchanged otherwise</returns>
@@ -105,7 +111,13 @@ namespace CADability
         /// <paramref name="maxIterations"/>; <paramref name="uv"/> and <paramref name="position"/> are unchanged then.
         /// </para>
         /// </summary>
+        /// <param name="surface">the surface to intersect with <paramref name="curve"/></param>
+        /// <param name="curve">the curve to intersect with <paramref name="surface"/></param>
+        /// <param name="uv">start value and result in the parameter space of <paramref name="surface"/></param>
+        /// <param name="position">start value and result on <paramref name="curve"/>, in the normalized range 0..1 of
+        /// <see cref="ICurve.PointAt"/>; the result is not clamped to this range</param>
         /// <param name="ip">the middle of the curve point and the surface point</param>
+        /// <param name="maxIterations">the maximum number of iteration steps</param>
         public static bool CurveAndSurface(ISurface surface, ICurve curve, ref GeoPoint2D uv, ref double position, out GeoPoint ip,
             int maxIterations = 30)
         {

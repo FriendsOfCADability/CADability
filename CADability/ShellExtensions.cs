@@ -538,11 +538,16 @@ namespace CADability.GeoObject
         /// <summary>
         /// Make a fillet like face, which fills the gap between two offset faces at the provided <paramref name="axis"/>
         /// </summary>
-        /// <param name="axis"></param>
-        /// <param name="radius"></param>
-        /// <param name="forward"></param>
-        /// <param name="backward"></param>
-        /// <returns></returns>
+        /// <param name="axis">the edge of the original shell the fillet runs along (the spine of the pipe)</param>
+        /// <param name="radius">the offset, negative for an inner offset</param>
+        /// <param name="forward">the edge of the offset face of the primary face of <paramref name="axis"/> that runs
+        /// parallel to it and which the fillet connects</param>
+        /// <param name="backward">the corresponding edge of the offset face of the secondary face of <paramref name="axis"/></param>
+        /// <param name="dontUseForward">true when the offset face of <paramref name="forward"/> is reversed (e.g. a cylinder
+        /// whose radius became negative) and does not appear in the result: the fillet is then not connected to
+        /// <paramref name="forward"/>, and a toroidal fillet that runs over a pole of the torus is cut at that pole.</param>
+        /// <param name="dontUseBackward">the same as <paramref name="dontUseForward"/> for <paramref name="backward"/>.</param>
+        /// <returns>the faces of the fillet: more than one where the pipe folds over itself</returns>
         public static Face[] MakeOffsetFillet(Edge axis, double radius, Edge forward, Edge backward, bool dontUseForward, bool dontUseBackward)
         {
             return MakeOffsetFillet(new (Edge, Edge, Edge)[] { (axis, forward, backward) }, radius, dontUseForward, dontUseBackward);
@@ -559,6 +564,10 @@ namespace CADability.GeoObject
         /// <param name="chain">the edges to make the fillet for, in consecutive order, each one together with the
         /// two edges of the offset faces which the fillet has to connect</param>
         /// <param name="radius">the offset, negative for an inner offset</param>
+        /// <param name="dontUseForward">true when the offset face of the forward edges is reversed (e.g. a cylinder whose
+        /// radius became negative) and does not appear in the result: the fillet is then not connected to the forward
+        /// edges, and a toroidal fillet that runs over a pole of the torus is cut at that pole.</param>
+        /// <param name="dontUseBackward">the same as <paramref name="dontUseForward"/> for the backward edges.</param>
         /// <returns>the faces of the fillet: more than one where the pipe folds over itself</returns>
         public static Face[] MakeOffsetFillet(IReadOnlyList<(Edge axis, Edge forward, Edge backward)> chain, double radius,
             bool dontUseForward = false, bool dontUseBackward = false)
@@ -1290,6 +1299,7 @@ namespace CADability.GeoObject
         /// boolean operation afterwards. Exposed separately because it is the part of the offset which can be
         /// tested and looked at on its own.
         /// </summary>
+        /// <param name="shell">the shell to offset; its convexity decides which edges get a fillet</param>
         /// <param name="offset">the distance, positive to the outside</param>
         /// <param name="allEdgesAreConnected">true when every edge of the shell got a fillet or needs none, i.e.
         /// when the faces should already form a closed shell</param>

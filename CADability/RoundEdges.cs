@@ -493,7 +493,6 @@ namespace CADability.GeoObject
         /// Create a fillet as a single face, consisting of a ISurfaceOfExtrusion surface (cylinder, torus, sweptCircle) and four edges:
         /// two arcs at the ends and two tangential curves to the adjacent faces
         /// </summary>
-        /// <param name="edges"></param>
         /// <returns> a dictionary with
         /// - fillet: the face the bounds of the edge
         /// - frontEnd: the two arcs at the end of the fillet face

@@ -249,7 +249,7 @@ namespace CADability
         }
         /// <summary>
         /// Completes a curve read from a file. The uv values of the base points stay in the periods they were written in,
-        /// unlike in the constructors, which put them where <see cref="ISurface.PositionOf"/> puts them (<see cref="AnchorBasePoints"/>):
+        /// unlike in the constructors, which put them where <see cref="ISurface.PositionOf"/> puts them (<see cref="AnchorBasePoints()"/>):
         /// the 2d curves of this curve lie in the periods of these uv values (see <see cref="CADability.ProjectedCurve"/>, and
         /// the class of version 1.9.2 likewise), and the other edges of their faces were written to fit them. PositionOf
         /// depends on the domain of the surface, which the file does not keep, so after reading it may return other periods
@@ -1166,7 +1166,7 @@ namespace CADability
 
         /// <summary>
         /// The relative precision of the approximation of the curve of contact of a pipe, see <see cref="SweptContact"/>.
-        /// With the default precision of <see cref="BSpline.Approximate"/> (1e-6 of the size) the curve would be that far
+        /// With the default precision of <see cref="BSpline.Approximate(Func{double, GeoPoint}, double, double, double, int)"/> (1e-6 of the size) the curve would be that far
         /// off both surfaces between its exact points. A higher precision is affordable here, because the points of such
         /// a curve are cheap to calculate.
         /// </summary>

@@ -1766,6 +1766,9 @@ namespace CADability.GeoObject
         /// swallowtail point, the region is closed with a straight line: only the part of the hidden zone which
         /// belongs to this piece is described then.
         /// </summary>
+        /// <param name="ascending">the branch of the double curve with the bigger u, running with ascending v</param>
+        /// <param name="descending">the other branch, already reversed so that it continues where
+        /// <paramref name="ascending"/> ends</param>
         /// <param name="shift">periods to move the region in u by (the u period is 1, and only a closed spine is
         /// periodic at all)</param>
         private static SimpleShape HiddenRegion(ICurve2D ascending, ICurve2D descending, double shift)

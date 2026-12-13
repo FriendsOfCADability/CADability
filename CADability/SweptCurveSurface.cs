@@ -46,6 +46,8 @@ namespace CADability.GeoObject
         /// <param name="orientation">whether the profile follows the spine or keeps its orientation</param>
         /// <param name="reference">the direction the profile is kept aligned to, or the null vector to let
         /// <see cref="SweepFrame.Create"/> find one. It must not be parallel to the tangent of the spine.</param>
+        /// <param name="domain">the part of the (u, v) parameter space the surface is used in, or null when not known yet
+        /// (see <see cref="ISurfaceImpl.Domain"/>)</param>
         public SweptCurveSurface(ICurve toSweep, ICurve along,
                                  SweepOrientation orientation = SweepOrientation.Follow,
                                  GeoVector reference = default, BoundingRect? domain = null) : base(domain)

@@ -2963,7 +2963,7 @@ namespace CADability.GeoObject
         /// <inheritdoc/>
         public abstract GeoPoint PointAt(GeoPoint2D uv);
         /// <summary>
-        /// The curves along the natural bounds which the fallback of <see cref="PositionOf"/> projects the point onto, made once
+        /// The curves along the natural bounds which the fallback of <see cref="PositionOf(GeoPoint)"/> projects the point onto, made once
         /// for the hull they were made with. That fallback runs whenever the hull does not find a point: on some NURBS surfaces
         /// (cup.step of the FreeCAD library) for most of the points of a projected curve, and making the four curves and their
         /// tetrahedron hulls for every point took most of the time of the import. Every change of the geometry or of the

@@ -262,7 +262,7 @@ namespace CADability.GeoObject
         }
 
         /// <summary>
-        /// The spine parameters of the samples, see <see cref="PipeContactCurve.GetSavePositions"/>.
+        /// The spine parameters of the samples, see <see cref="PipeContactCurve.GetBasePoints"/>.
         /// </summary>
         public double[] SampleParameters
         {

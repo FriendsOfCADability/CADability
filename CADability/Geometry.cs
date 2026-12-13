@@ -3781,17 +3781,19 @@ namespace CADability
             else throw new GeometryException("no solution: linear dependant coordinate system");
         }
         /// <summary>
-        /// Computes the vector <paramref name="toRebase"/> in the base given by <paramref name="sysDirx"/>, <paramref name="sysDiry"/> and <paramref name="sysDirz"/>.
+        /// Decomposes <paramref name="d"/> into d = s*u + t*v + r*(u×v), i.e. finds the least-squares coefficients of the
+        /// part of <paramref name="d"/> in the plane spanned by <paramref name="u"/> and <paramref name="v"/>. Returns true
+        /// if u and v are linearly independent. If they are (nearly) collinear, d is projected onto the longer of the two
+        /// (1D least squares), the coefficient of the other one is 0, and false is returned.
         /// </summary>
-        /// <param name="toRebase"></param>
-        /// <param name="sysDirx"></param>
-        /// <param name="sysDiry"></param>
-        /// <param name="sysDirz"></param>
-        /// <returns></returns>
-        /// <summary>
-        /// Zerlegt d in d = s*u + t*v + r*(u×v). Gibt true, wenn {u,v} lin. unabhängig sind.
-        /// Bei nahezu kollinearen u,v wird auf die stärkere Richtung projiziert (Least-Squares in 1D) und false zurückgegeben.
-        /// </summary>
+        /// <param name="u">First direction spanning the plane; need not be normalized.</param>
+        /// <param name="v">Second direction spanning the plane; need not be normalized or perpendicular to <paramref name="u"/>.</param>
+        /// <param name="d">The vector to decompose.</param>
+        /// <param name="s">Receives the coefficient of <paramref name="u"/>.</param>
+        /// <param name="t">Receives the coefficient of <paramref name="v"/>.</param>
+        /// <param name="eps">Relative tolerance for the determinant of the Gram matrix (scaled by the squared lengths of
+        /// u and v), below which u and v are treated as collinear.</param>
+        /// <returns>true if u and v are linearly independent, false in the degenerate case.</returns>
         public static bool DecomposeInPlane(GeoVector u, GeoVector v, GeoVector d, out double s, out double t, double eps = 1e-12)
         {
             // Gram-Matrix G = [[a, b],[b, c]]
@@ -3834,6 +3836,16 @@ namespace CADability
                 return false;
             }
         }
+        /// <summary>
+        /// Computes the coordinates of the vector <paramref name="toRebase"/> in the base given by <paramref name="sysDirx"/>,
+        /// <paramref name="sysDiry"/> and <paramref name="sysDirz"/>. Each coordinate is the projection onto one axis, so
+        /// the result is only correct for a base of mutually perpendicular axes.
+        /// </summary>
+        /// <param name="toRebase">The vector to express in the new base.</param>
+        /// <param name="sysDirx">x-axis of the base; need not be normalized, must not be the null vector.</param>
+        /// <param name="sysDiry">y-axis of the base, perpendicular to the other axes, must not be the null vector.</param>
+        /// <param name="sysDirz">z-axis of the base, perpendicular to the other axes, must not be the null vector.</param>
+        /// <returns>The coordinates of <paramref name="toRebase"/> with respect to the three axes.</returns>
         public static GeoVector ReBase(GeoVector toRebase, GeoVector sysDirx, GeoVector sysDiry, GeoVector sysDirz)
         {
             return new GeoVector(toRebase * sysDirx / sysDirx.LengthSqared, toRebase * sysDiry / sysDiry.LengthSqared, toRebase * sysDirz / sysDirz.LengthSqared);

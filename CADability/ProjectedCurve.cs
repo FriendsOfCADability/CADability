@@ -650,7 +650,7 @@ namespace CADability
         /// The uv value at the start or at the end of a curve of an intersection which runs along the whole 3d curve: the value
         /// the 3d curve stores there, where the two surfaces meet exactly, moved by the periods of this curve. The end of the
         /// approximation is PositionOf of that point, which may differ a little, and the curves of the edges of a face must
-        /// meet at the uv values of their vertices. A value set from outside - <see cref="Border"/> closes small gaps this
+        /// meet at the uv values of their vertices. A value set from outside - <see cref="Shapes.Border"/> closes small gaps this
         /// way - is kept by this curve and does not change the 3d curve, which the other curves share. Null for the other
         /// projected curves and for a part of the 3d curve, whose ends are the ends of the approximation.
         /// </summary>

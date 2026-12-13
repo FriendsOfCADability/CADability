@@ -4182,21 +4182,32 @@ namespace CADability
         /// <param name="startWith"></param>
         internal static HashSet<Face> extractConnectedFaces(HashSet<Face> allFaces, Face startWith)
         {
-#if DEBUG
-            collectConnected.Add(startWith);
-#endif
+            // depth first search with an explicit stack: the recursion was as deep as the number of connected faces and overflowed
+            // the stack for shells of some thousand faces (as in BRepOperation, #486). The faces are visited in the same order as by
+            // the recursion.
             HashSet<Face> result = new HashSet<Face>();
             result.Add(startWith);
             allFaces.Remove(startWith);
-            foreach (Edge edge in startWith.Edges)
+#if DEBUG
+            collectConnected.Add(startWith);
+#endif
+            Stack<(Edge[] edges, int next)> stack = new Stack<(Edge[] edges, int next)>();
+            stack.Push((startWith.Edges.ToArray(), 0));
+            while (stack.Count > 0)
             {
-                if (allFaces.Contains(edge.SecondaryFace) && edge.IsOrientedConnection)
+                (Edge[] edges, int next) = stack.Pop();
+                if (next >= 2 * edges.Length) continue;
+                stack.Push((edges, next + 1));
+                Edge edge = edges[next / 2];
+                Face face = (next % 2 == 0) ? edge.SecondaryFace : edge.PrimaryFace;
+                if (face != null && allFaces.Contains(face) && edge.IsOrientedConnection)
                 {
-                    result.UnionWith(extractConnectedFaces(allFaces, edge.SecondaryFace));
-                }
-                if (allFaces.Contains(edge.PrimaryFace) && edge.IsOrientedConnection)
-                {
-                    result.UnionWith(extractConnectedFaces(allFaces, edge.PrimaryFace));
+                    result.Add(face);
+                    allFaces.Remove(face);
+#if DEBUG
+                    collectConnected.Add(face);
+#endif
+                    stack.Push((face.Edges.ToArray(), 0));
                 }
             }
             return result;

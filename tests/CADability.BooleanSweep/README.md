@@ -3,7 +3,7 @@
 A console tool that runs the boolean operations of pairs of solids in near-coincident positions and compares the volumes of
 the results with the exact ones (issue #400). It rebuilds the sweep made for #168, which was not part of the repository.
 
-It is not a test project: `dotnet test` does not run it, and it is not part of `CADability.sln`. A full run takes about two
+It is not a test project: `dotnet test` does not run it, and it is not part of `CADability.sln`. A full run takes about four
 minutes on four cores.
 
 ## Running it
@@ -30,7 +30,7 @@ Options:
 
 ## The cases
 
-17 variants of a pair of solids A and B, each at 11 offsets d and with 4 operations (A − B, B − A, A ∩ B, A ∪ B): 748 cases.
+18 variants of a pair of solids A and B, each at 11 offsets d and with 4 operations (A − B, B − A, A ∩ B, A ∪ B): 792 cases.
 d < 0 means that the solids reach into each other by |d|, d > 0 a gap, d = 0 contact. The offsets are ±2.5e-3, ±1e-5,
 ±1e-6, ±3e-7, ±1e-7 and 0. The precision of an operation is 1e-6 of the size of the smaller solid, about 1e-5 here, so the
 small offsets lie at and below it.
@@ -44,6 +44,7 @@ small offsets lie at and below it.
 - sphere/box: on the box and inside it on its bottom
 - a bar with a rounded edge and a box near the plane the rounding is tangent to (issue #168): covering the rounding,
   starting on it, and tilted by 3e-8
+- a solid of `Make3D.Rotate` with a BSpline profile (a `SurfaceOfRevolution`) and a box cutting it at the height 5 + d
 
 `Cases.cs` gives the exact volumes of A, B and A ∩ B as functions of d, partly by numeric integration.
 
@@ -68,7 +69,7 @@ shows a broken result, where some faces of it cannot be integrated and fall back
 
 ## baseline.csv
 
-The latest result, with `BooleanOperation`, the default engine of the `Solid` booleans: 726 OK, 22 LIMITATION, no failures,
+The latest result, with `BooleanOperation`, the default engine of the `Solid` booleans: 770 OK, 22 LIMITATION, no failures,
 exceptions, timeouts or crashes. The 22 are unions which are not one solid: the six unions of solids 2.5e-3 apart
 (`box-box/*`, `cylinder-box/lying-on-the-box`, `cylinder-box/standing-on-the-box` and `sphere-box/on-the-box` at 0.0025), and
 the unions of a cylinder lying and of a sphere standing on the box at the offsets from -1e-6 to 1e-5, where they touch in a
@@ -89,6 +90,9 @@ History:
   cylinders of equal radius fixed, none broken.
 - Crossing cylinders whose radii differ by less than the precision taken as cylinders of the same radius, and the points where
   their intersection curves meet made vertices on the edges they lie on (#458): 21 cases fixed, none broken.
+- The revolved BSpline solid added (1.9.3): before the fix 22 of its 44 cases failed (A − B empty, A ∩ B the whole solid),
+  because a `SurfaceOfRevolution` lost its used area when cloned and did not move it when reversed. With the fix all 44 are OK,
+  and the other 748 cases are unchanged.
 - `BooleanOperation` instead of `BRepOperation` as the engine of `Solid.Unite`, `Intersect` and `Subtract`: 9 cases
   fixed (a cylinder or a sphere within the precision of the bottom of the box it is subtracted from becomes a cavity), none
   broken, 722 OK and 26 LIMITATION.

@@ -1178,6 +1178,8 @@ namespace CADability.GeoObject
         /// <param name="context">the source of the deserialization</param>
         protected SurfaceOfRevolution(SerializationInfo info, StreamingContext context) : base()
         {
+            // NaN marks a range that the file does not contain (files of 1.9.2 and before in the 3d representation)
+            legacyStart = legacyEnd = double.NaN;
             SerializationInfoEnumerator e = info.GetEnumerator();
             while (e.MoveNext())
             {
@@ -1217,12 +1219,18 @@ namespace CADability.GeoObject
                 SetCurve(go as ICurve);
                 axisLocation = legacyToSurface * GeoPoint.Origin;
                 axisDirection = legacyToSurface * GeoVector.YAxis;
-                if (legacyEnd != legacyStart)
+                if (!double.IsNaN(legacyStart) && !double.IsNaN(legacyEnd) && legacyEnd != legacyStart)
                 {
                     vStart = legacyStart;
                     vEnd = legacyEnd;
                     rangeKnown = true;
                 }
+            }
+            else if (curveToRotate != null && !double.IsNaN(legacyStart) && !double.IsNaN(legacyEnd) && legacyEnd != legacyStart)
+            {   // the 3d representation with the v range (written since 1.9.3), which may differ from the range of the curve
+                vStart = legacyStart;
+                vEnd = legacyEnd;
+                rangeKnown = true;
             }
             legacyBasisCurve2D = null;
         }
@@ -1231,6 +1239,9 @@ namespace CADability.GeoObject
             info.AddValue("CurveToRotate", curveToRotate, typeof(ICurve));
             info.AddValue("AxisDirection", axisDirection, typeof(GeoVector));
             info.AddValue("AxisLocation", axisLocation, typeof(GeoPoint));
+            // the v range, which the 2d curves of the faces refer to (versions up to 1.9.2 did not write it)
+            info.AddValue("CurveStartParameter", VStart, typeof(double));
+            info.AddValue("CurveEndParameter", VEnd, typeof(double));
         }
 
         int IExportStep.Export(ExportStep export, bool topLevel)
@@ -1247,7 +1258,7 @@ namespace CADability.GeoObject
 
         }
         /// <summary>
-        /// Writes the curve to rotate, the axis location and the axis direction for the JSON serialization
+        /// Writes the curve to rotate, the axis location, the axis direction and the v range for the JSON serialization
         /// (<see cref="IJsonSerialize"/>).
         /// </summary>
         /// <param name="data">receives the properties</param>
@@ -1256,6 +1267,10 @@ namespace CADability.GeoObject
             data.AddProperty("CurveToRotate", curveToRotate);
             data.AddProperty("AxisDirection", axisDirection);
             data.AddProperty("AxisLocation", axisLocation);
+            // the v range, which the 2d curves of the faces refer to. Versions up to 1.9.2 did not write it and ignore it
+            // when reading; without it the range is taken from the curve (see VStart).
+            data.AddProperty("CurveStartParameter", VStart);
+            data.AddProperty("CurveEndParameter", VEnd);
         }
 
         /// <summary>
@@ -1268,6 +1283,12 @@ namespace CADability.GeoObject
             SetCurve(data.GetProperty<ICurve>("CurveToRotate"));
             axisDirection = data.GetProperty<GeoVector>("AxisDirection");
             axisLocation = data.GetProperty<GeoPoint>("AxisLocation");
+            if (data.HasProperty("CurveStartParameter") && data.HasProperty("CurveEndParameter"))
+            {   // written since 1.9.3; it may differ from the range of the curve (a surface converted from an old file)
+                vStart = data.GetProperty<double>("CurveStartParameter");
+                vEnd = data.GetProperty<double>("CurveEndParameter");
+                rangeKnown = vEnd != vStart;
+            }
             data.RegisterForSerializationDoneCallback(this);
         }
 

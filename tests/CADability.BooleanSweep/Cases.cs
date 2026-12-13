@@ -187,6 +187,58 @@ namespace CADability.BooleanSweep
                 },
                 VolumeA = d => barVolume, VolumeB = d => 21 * 80 * 10, Common = d => 30 * ProfileArea(-1, 20, d, d + 10),
             };
+
+            // the solid of Make3D.Rotate with a BSpline profile (a SurfaceOfRevolution) cut by a box at the height 5 + d. Up to
+            // 1.9.2 the solid as the first operand of a difference or an intersection gave no result or a wrong one.
+            double revolvedVolume = RevolvedSlice(0, 9);
+            yield return new Variant
+            {
+                Family = "revolved-bspline-box", Name = "cut-at-z-5+d",
+                A = d => RevolvedBSpline(), B = d => Box(-20, -20, 5 + d, 40, 40, 10),
+                VolumeA = d => revolvedVolume, VolumeB = d => 40 * 40 * 10, Common = d => RevolvedSlice(5 + d, 15 + d),
+            };
+        }
+
+        /// <summary>
+        /// The solid of <see cref="Make3D.Rotate"/> of the profile Line, BSpline through (10,0,0), (12,0,3), (11,0,6), (10,0,9), Line,
+        /// Line in the xz plane, a full turn about the z axis: its side is a <see cref="SurfaceOfRevolution"/>.
+        /// </summary>
+        static Solid RevolvedBSpline()
+        {
+            GeoObject.Path path = GeoObject.Path.Construct();
+            path.Set(new ICurve[] { Line.TwoPoints(new GeoPoint(0, 0, 0), new GeoPoint(10, 0, 0)), RevolvedProfile(),
+                Line.TwoPoints(new GeoPoint(10, 0, 9), new GeoPoint(0, 0, 9)), Line.TwoPoints(new GeoPoint(0, 0, 9), new GeoPoint(0, 0, 0)) });
+            Face face = Face.MakeFace(new GeoObjectList(path));
+            return (Solid)Make3D.Rotate(face, new Axis(GeoPoint.Origin, GeoVector.ZAxis), SweepAngle.Full, 0.0, null);
+        }
+
+        static ICurve RevolvedProfile()
+        {
+            BSpline bsp = BSpline.Construct();
+            bsp.ThroughPoints(new[] { new GeoPoint(10, 0, 0), new GeoPoint(12, 0, 3), new GeoPoint(11, 0, 6), new GeoPoint(10, 0, 9) }, 3, false);
+            return bsp;
+        }
+
+        /// <summary>The radius of <see cref="RevolvedBSpline"/> at the height <paramref name="z"/> (z rises along the BSpline).</summary>
+        static double RevolvedRadius(ICurve revolvedProfile, double z)
+        {
+            double lo = 0.0, hi = 1.0;
+            for (int i = 0; i < 60; i++)
+            {
+                double m = (lo + hi) / 2.0;
+                if (revolvedProfile.PointAt(m).z < z) lo = m; else hi = m;
+            }
+            return revolvedProfile.PointAt((lo + hi) / 2.0).x;
+        }
+
+        /// <summary>The volume of <see cref="RevolvedBSpline"/> between the heights <paramref name="z0"/> and <paramref name="z1"/>.</summary>
+        static double RevolvedSlice(double z0, double z1)
+        {
+            z0 = Math.Max(0, z0);
+            z1 = Math.Min(9, z1);
+            if (z1 <= z0) return 0;
+            ICurve profile = RevolvedProfile(); // one per call: the cases run in parallel
+            return Simpson(z => Math.PI * Math.Pow(RevolvedRadius(profile, z), 2), z0, z1, 2000);
         }
 
         /// <summary>A bar of 40 x 20 along y from 0 to <paramref name="length"/>, its edge along y at x == 0, z == 0 rounded with radius 3.</summary>

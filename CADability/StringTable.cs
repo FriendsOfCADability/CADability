@@ -44,10 +44,6 @@ namespace CADability.UserInterface
             allStrings = new Dictionary<string, Dictionary<string, Strings>>();
 
             Assembly ThisAssembly = Assembly.GetExecutingAssembly();
-            //System.IO.Stream str = ThisAssembly.GetManifestResourceStream("CADability.StringTable.xml");
-            //XmlDocument stringXmlDocument = new XmlDocument();
-            //stringXmlDocument.Load(str);
-
             string lan = System.Globalization.CultureInfo.CurrentUICulture.Name;
             if (lan.StartsWith("de"))
                 activeLanguage = "deutsch";
@@ -105,7 +101,9 @@ namespace CADability.UserInterface
         /// </summary>
         /// <param name="doc">xml document to parse</param>
         /// <remarks>
-        /// See file "StringTable.xml" for the required xml schema.
+        /// The document has the format of the embedded tables "StringTableEnglish.xml" and
+        /// "StringTableDeutsch.xml": a root element with one &lt;language id="..."/&gt; element and
+        /// one &lt;data name="..."&gt; element per string, holding &lt;label&gt;, &lt;tip&gt; and &lt;info&gt;.
         /// </remarks>
         public static void AddStrings(XmlDocument doc)
         {

@@ -348,7 +348,8 @@ namespace CADability.GeoObject
         }
         /// <summary>
         /// Creates a solid bounded by the outer shell <paramref name="outer"/> and the <paramref name="cavities"/>, closed
-        /// shells inside it, which neither touch each other nor the outer shell, with their faces pointing into the cavity.
+        /// shells inside it with their faces pointing into the cavity. They do not cross each other or the outer shell, but
+        /// a cavity may touch the outer shell in a line or a point (see <see cref="Subtract"/>).
         /// This is not checked. The solid becomes the owner of the shells.
         /// </summary>
         internal static Solid MakeSolid(Shell outer, Shell[] cavities)
@@ -833,8 +834,10 @@ namespace CADability.GeoObject
         /// Returns the difference of two solids as new solids: the second solid is removed from the first solid; the
         /// operands are not modified. If the solids are disjunct, a copy of the first solid is returned. If the second
         /// solid lies inside the first one without touching it, the result is the first solid with the second one as a
-        /// cavity (a second entry of <see cref="Shells"/>); if it touches the first one from inside, a copy of the first
-        /// solid is returned, because a cavity must not touch the hull. If the second solid contains the first solid, an
+        /// cavity (a second entry of <see cref="Shells"/>). It is a cavity as well, if it touches the first one from
+        /// inside only in a line or a point, like a cylinder lying or a sphere standing on the bottom of a box: such a
+        /// contact cannot be told from a gap below the precision. (The older engine <see cref="BRepOperation"/> returns
+        /// a copy of the first solid then.) If the second solid contains the first solid, an
         /// empty array is returned. Subtracting may split the first solid into
         /// several parts. Only the outer shell of each solid takes part in the operation, cavities (further entries of
         /// <see cref="Shells"/>) are ignored. The result has no layer or colour, use <see cref="Project.SetDefaults"/>

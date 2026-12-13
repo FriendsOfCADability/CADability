@@ -66,6 +66,58 @@ namespace CADability.Tests
             Assert.AreEqual(1, ip.Length, "BooleanOperation gets the pole as an end of the edge on the face");
         }
 
+        /// <summary>
+        /// A solid inside a box which touches the hull of the box from inside in a line or a point, or which is closer to it than
+        /// the precision of the operation (boolean sweep, cylinder-box/inside-on-the-bottom at 0, -1e-7 and -3e-7,
+        /// sphere-box/inside-on-the-bottom at 0). The box was returned unchanged there, although a gap of 1e-7 and an overlap of
+        /// 1e-6 both gave the box with a cavity: the volume of the subtracted solid was lost in a band of offsets far below the
+        /// precision. Such a contact is a cavity too.
+        /// </summary>
+        [TestMethod]
+        [DataRow("cylinder lying on the bottom", 0.0)]
+        [DataRow("cylinder lying on the bottom", -1e-7)]
+        [DataRow("cylinder lying on the bottom", -3e-7)]
+        [DataRow("cylinder lying on the bottom", 1e-7)]
+        [DataRow("cylinder lying under the top", 0.0)]
+        [DataRow("sphere on the bottom", 0.0)]
+        [DataRow("sphere on the bottom", -1e-7)]
+        [DataRow("sphere in an edge", 0.0)]
+        [DataRow("box standing on an edge", 0.0)]
+        [DataRow("cone standing on its tip", 0.0)]
+        public void a_solid_touching_the_hull_from_inside_in_a_line_or_a_point_becomes_a_cavity(string what, double d)
+        {
+            double s = Math.Sqrt(0.5);
+            (Solid inner, double volume) = what switch
+            {
+                "cylinder lying on the bottom" => (Make3D.MakeCylinder(new GeoPoint(2, 5, 3 + d), 3 * GeoVector.ZAxis, 6 * GeoVector.XAxis), 54.0 * Math.PI),
+                "cylinder lying under the top" => (Make3D.MakeCylinder(new GeoPoint(2, 5, 7 - d), 3 * GeoVector.ZAxis, 6 * GeoVector.XAxis), 54.0 * Math.PI),
+                "sphere on the bottom" => (Make3D.MakeSphere(new GeoPoint(5, 5, 4 + d), 4), 256.0 * Math.PI / 3.0),
+                "sphere in an edge" => (Make3D.MakeSphere(new GeoPoint(4, 5, 4), 4), 256.0 * Math.PI / 3.0),
+                "box standing on an edge" => (Make3D.MakeBox(new GeoPoint(2, 5, 0), 6 * GeoVector.XAxis, 4 * new GeoVector(0, s, s), 4 * new GeoVector(0, -s, s)), 96.0),
+                "cone standing on its tip" => (Make3D.MakeCone(new GeoPoint(5, 5, 6), GeoVector.XAxis, -6 * GeoVector.ZAxis, 3, 0), 18.0 * Math.PI),
+                _ => throw new ArgumentException(what),
+            };
+            Solid outer = Box(0, 0, 0, 10);
+            Solid[] res = Solid.Subtract(outer, inner);
+            Assert.AreEqual(1, res.Length);
+            AssertCavity(res[0], 1000.0 - volume, $"{what}, d = {d}");
+            Assert.AreEqual(0, res[0].Shells.Sum(sh => sh.OpenEdgesExceptPoles.Length), "no open edges");
+            Assert.AreEqual(1, outer.Shells.Length, "the first solid is not changed");
+        }
+
+        /// <summary>
+        /// A solid inside a box which touches the hull in a face is no cavity: the common face opens a pocket, and the result
+        /// has a single shell.
+        /// </summary>
+        [TestMethod]
+        public void a_solid_touching_the_hull_from_inside_in_a_face_opens_a_pocket()
+        {
+            Solid[] res = Solid.Subtract(Box(0, 0, 0, 10), Make3D.MakeCylinder(new GeoPoint(5, 5, 0), 3 * GeoVector.XAxis, 6 * GeoVector.ZAxis));
+            Assert.AreEqual(1, res.Length);
+            Assert.AreEqual(1, res[0].Shells.Length, "a pocket, not a cavity");
+            Assert.AreEqual(1000.0 - 54.0 * Math.PI, res[0].Volume(1e-3), 1e-2);
+        }
+
         [TestMethod]
         public void a_cavity_survives_a_step_round_trip()
         {

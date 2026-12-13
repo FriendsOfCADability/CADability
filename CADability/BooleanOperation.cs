@@ -109,7 +109,6 @@ namespace CADability
         private bool dontReturnShell2 = false; // see DontReturnShell2
         private bool dontCombineConnectedFaces = false; // see DontCombineConnectedFaces
         private bool shellsAreUnchanged; // see Unchanged
-        private bool shellsMeet; // the shells intersect or touch, set in Execute
         private List<Face> unusedFaces; // faces, which ware not used in the multipleFaces mode
 
         // spatial search structures, built in Execute: faces to find candidate pairs for intersection, vertices to find or
@@ -2536,9 +2535,6 @@ namespace CADability
             FaceEdgeIntersections = new Dictionary<(Edge, Face), (List<Vertex>, bool)>();
 
             CreateFaceIntersections();
-            // whether the shells meet: they intersect, touch in a vertex or have overlapping faces (see Subtract)
-            shellsMeet = faceToIntersectionEdges.Count > 0 || faceToOverlappingFaces.Count > 0 || faceToOppositeFaces.Count > 0
-                || edgesToSplit.Values.Any(v => v.Count > 0) || FaceEdgeIntersections.Values.Any(v => v.vertices != null && v.vertices.Count > 0);
 
 #if DEBUG
             int dbgNumVert = verticesOctTree.GetAllObjects().Length;
@@ -4752,13 +4748,11 @@ namespace CADability
                 {
                     sres[i] = MakeSolidWithCavities(res[i]);
                 }
-                if (sres.Length == 1 && sres[0].Shells.Length > 1 && operation.shellsMeet)
-                {   // sld2 lies inside sld1 and touches it from inside: a cavity must not touch the hull, so sld1 remains unchanged
-                    // (as with BRepOperation, see Solid.Subtract)
-                    sres[0] = Solid.MakeSolid(sld1.Shells[0].Clone() as Shell);
-                    sres[0].flags |= Solid.Flags.unchanged;
-                }
-                else if (sres.Length == 1 && operation.Unchanged && sres[0].Shells.Length == 1) sres[0].flags |= Solid.Flags.unchanged;
+                // A cavity is the whole of sld2 lying inside sld1. Where it touches the hull of sld1 from inside in a line or a point
+                // (a cylinder lying on the bottom of a box, a sphere standing on it), it stays a cavity: such a contact cannot be
+                // told from a gap or an overlap below the precision, which yield the cavity as well, and returning sld1 unchanged
+                // would lose the whole volume of sld2. Contact in a face is no cavity, it opens a pocket (overlapping faces).
+                if (sres.Length == 1 && operation.Unchanged && sres[0].Shells.Length == 1) sres[0].flags |= Solid.Flags.unchanged;
                 return sres;
             }
             return null;

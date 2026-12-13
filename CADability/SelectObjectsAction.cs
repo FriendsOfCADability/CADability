@@ -2279,6 +2279,40 @@ namespace CADability.Actions
                         }
                     }
                     return true;
+                case "MenuId.Constr.Solid.SelectedFillet":
+                    {
+                        List<Edge> edges = ModifyShellHelper.EdgesOf(selectedObjects);
+                        if (edges.Count == 0) return true;
+                        ClearSelectedObjects(); // the edges are replaced together with their shell
+                        Frame.SetAction(new Constr3DFillet(edges));
+                    }
+                    return true;
+                case "MenuId.Constr.Solid.SelectedChamfer":
+                    {
+                        List<Edge> edges = ModifyShellHelper.EdgesOf(selectedObjects);
+                        if (edges.Count == 0) return true;
+                        ClearSelectedObjects();
+                        Frame.SetAction(new Constr3DChamfer(edges));
+                    }
+                    return true;
+                case "MenuId.Constr.Solid.SelectedPushPull":
+                    {
+                        List<Face> faces = ModifyShellHelper.FacesOf(selectedObjects);
+                        if (faces.Count == 0) return true;
+                        ClearSelectedObjects();
+                        Frame.SetAction(new Constr3DPushPull(faces));
+                    }
+                    return true;
+                case "MenuId.Constr.Solid.SelectedMakeHollow":
+                    {
+                        List<Face> faces = ModifyShellHelper.FacesOf(selectedObjects);
+                        Solid solid = selectedObjects.Count == 1 ? selectedObjects[0] as Solid : null;
+                        if (faces.Count == 0 && solid == null) return true;
+                        ClearSelectedObjects();
+                        if (solid != null) Frame.SetAction(new Constr3DMakeHollow(solid));
+                        else Frame.SetAction(new Constr3DMakeHollow(faces));
+                    }
+                    return true;
                 case "MenuId.Object.Move":
                     OnMoveObjects();
                     return true;
@@ -2502,6 +2536,20 @@ namespace CADability.Actions
                         }
                         CommandState.Enabled = count == 2; // genau zwei
                     }
+                    return true;
+                case "MenuId.Constr.Solid.SelectedFillet":
+                case "MenuId.Constr.Solid.SelectedChamfer":
+                    // edges of solids or shells, picked in the selection mode "edges only"
+                    CommandState.Enabled = base.IsActive && ModifyShellHelper.EdgesOf(selectedObjects).Count > 0;
+                    return true;
+                case "MenuId.Constr.Solid.SelectedPushPull":
+                    // faces of solids or shells, picked in the selection mode "faces only"
+                    CommandState.Enabled = base.IsActive && ModifyShellHelper.FacesOf(selectedObjects).Count > 0;
+                    return true;
+                case "MenuId.Constr.Solid.SelectedMakeHollow":
+                    // faces to be opened, or a single solid
+                    CommandState.Enabled = base.IsActive && (ModifyShellHelper.FacesOf(selectedObjects).Count > 0
+                        || (selectedObjects.Count == 1 && selectedObjects[0] is Solid sld && sld.Shells.Length == 1));
                     return true;
                 case "MenuId.SelectedObjects.Decompose":
                     CommandState.Enabled = false;

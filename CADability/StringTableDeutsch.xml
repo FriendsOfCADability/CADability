@@ -4864,7 +4864,7 @@
 	</data>
 	<data name="Constr.Fillet">
 		<label>Kanten runden</label>
-		<info>Die Kanten einer Schale oder eines Körpers können abgerundet werden</info>
+		<info>Konvexe oder konkave Kanten einer Schale oder eines Körpers abrunden</info>
 	</data>
 	<data name="Constr.Fillet.Edges">
 		<label>Kanten</label>
@@ -4888,7 +4888,7 @@
 	</data>
 	<data name="Constr.Chamfer.Face">
 		<label>Ausgangsfläche</label>
-		<info>Alle oder einige Kanten dieser Ausgangsfläche anfasen</info>
+		<info>Alle oder einige Kanten dieser Ausgangsfläche anfasen; der erste Abstand wird auf dieser Fläche gemessen</info>
 	</data>
 	<data name="Constr.Chamfer.Edges">
 		<label>Kanten</label>
@@ -4901,6 +4901,58 @@
 	<data name="Constr.Chamfer.Dist2">
 		<label>Abstand 2</label>
 		<info>Fasenabschnitt auf der zweiten Fläche zur jetzigen Kante</info>
+	</data>
+	<data name="MenuId.PushPull">
+		<label>Flächen verschieben</label>
+		<info>Flächen eines Körpers oder einer Schale entlang ihrer Normalen verschieben; die angrenzenden Flächen werden verlängert oder gekürzt</info>
+	</data>
+	<data name="MenuId.MakeHollow">
+		<label>Körper aushöhlen</label>
+		<info>Einen Körper mit einer vorgegebenen Wandstärke aushöhlen, wahlweise mit Öffnungen</info>
+	</data>
+	<data name="MenuId.Constr.Solid.SelectedFillet">
+		<label>Kanten runden</label>
+		<info>Die markierten Kanten eines Körpers oder einer Schale abrunden (im Modus "Nur Kanten" markieren)</info>
+	</data>
+	<data name="MenuId.Constr.Solid.SelectedChamfer">
+		<label>Kanten fasen</label>
+		<info>Die markierten Kanten eines Körpers oder einer Schale fasen (im Modus "Nur Kanten" markieren)</info>
+	</data>
+	<data name="MenuId.Constr.Solid.SelectedPushPull">
+		<label>Flächen verschieben</label>
+		<info>Die markierten Flächen eines Körpers oder einer Schale entlang ihrer Normalen verschieben (im Modus "Nur Flächen" markieren)</info>
+	</data>
+	<data name="MenuId.Constr.Solid.SelectedMakeHollow">
+		<label>Aushöhlen</label>
+		<info>Den markierten Körper aushöhlen, oder den Körper der markierten Flächen, die zu Öffnungen werden</info>
+	</data>
+	<data name="Constr.PushPull">
+		<label>Flächen verschieben</label>
+		<info>Flächen eines Körpers oder einer Schale entlang ihrer Normalen verschieben; die angrenzenden Flächen werden verlängert oder gekürzt</info>
+	</data>
+	<data name="Constr.PushPull.Faces">
+		<label>Flächen</label>
+		<info>Die zu verschiebenden Flächen anklicken; ein erneuter Klick auf eine gewählte Fläche hebt die Auswahl auf</info>
+	</data>
+	<data name="Constr.PushPull.Distance">
+		<label>Abstand</label>
+		<info>Abstand entlang der Flächennormalen: positive Werte ziehen die Flächen nach außen, negative drücken sie nach innen</info>
+	</data>
+	<data name="Constr.MakeHollow">
+		<label>Körper aushöhlen</label>
+		<info>Einen Körper mit einer vorgegebenen Wandstärke aushöhlen; die Flächen des Körpers bleiben die Außenhaut</info>
+	</data>
+	<data name="Constr.MakeHollow.Solid">
+		<label>Körper</label>
+		<info>Den auszuhöhlenden Körper anklicken</info>
+	</data>
+	<data name="Constr.MakeHollow.OpenFaces">
+		<label>Öffnungen</label>
+		<info>Die zu entfernenden Flächen (Öffnungen) anklicken; ohne Öffnungen entsteht ein geschlossener Hohlraum im Körper</info>
+	</data>
+	<data name="Constr.MakeHollow.Thickness">
+		<label>Wandstärke</label>
+		<info>Stärke der Wände, von den Flächen des Körpers nach innen gemessen</info>
 	</data>
 	<data name="Error.FileNotFound">
 		<label>Datei "{0}" nicht gefunden</label>

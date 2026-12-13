@@ -70,6 +70,10 @@
         <MenuItem MenuId="MenuId.Constr.Solid.SelectedFaceRotate"  IconNr="160"/>
         <MenuItem MenuId="MenuId.Constr.Solid.SelectedRuledSolid"  IconNr="161"/>
         <MenuItem MenuId="MenuId.Constr.Solid.Fuse"/>
+        <MenuItem MenuId="MenuId.Constr.Solid.SelectedFillet"/>
+        <MenuItem MenuId="MenuId.Constr.Solid.SelectedChamfer"/>
+        <MenuItem MenuId="MenuId.Constr.Solid.SelectedPushPull"/>
+        <MenuItem MenuId="MenuId.Constr.Solid.SelectedMakeHollow"/>
       </Popup>
       <MenuItem MenuId="MenuId.Import" IconNr="194"/>
       <MenuItem MenuId="MenuId.Import.Edges" IconNr="194" Usage="3D"/>
@@ -250,6 +254,8 @@
         <MenuItem MenuId="MenuId.PlaneIntersection" IconNr="164" Usage="3D"/>
         <MenuItem MenuId="MenuId.Fillet" IconNr="170" Usage="3D"/>
         <MenuItem MenuId="MenuId.Chamfer" IconNr="171" Usage="3D"/>
+        <MenuItem MenuId="MenuId.PushPull" Usage="3D"/>
+        <MenuItem MenuId="MenuId.MakeHollow" Usage="3D"/>
         <!--				<MenuItem MenuId="MenuId.Change.Dim"  /> -->
       </Popup>
       <Popup MenuId="MenuId.Measure" IconNr="156" >
@@ -360,6 +366,10 @@
       <MenuItem MenuId="MenuId.Constr.Solid.Fuse"/>
       <MenuItem MenuId="MenuId.Constr.Solid.Intersect"/>
       <MenuItem MenuId="MenuId.Constr.Solid.Difference"/>
+      <MenuItem MenuId="MenuId.Constr.Solid.SelectedFillet"/>
+      <MenuItem MenuId="MenuId.Constr.Solid.SelectedChamfer"/>
+      <MenuItem MenuId="MenuId.Constr.Solid.SelectedPushPull"/>
+      <MenuItem MenuId="MenuId.Constr.Solid.SelectedMakeHollow"/>
     </Popup>
   </Popup>
   <Popup MenuId="MenuId.DrawingPlane" Shortcuts="true" Usage="3D">

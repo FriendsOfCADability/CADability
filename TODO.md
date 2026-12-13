@@ -736,7 +736,24 @@ marked "proposed" are candidates found on the way and still need a decision.
   from the era of the BinaryFormatter; only comments still named them.
 - [ ] Proposed: remove the setting `DontUse.WindowsForms` (6 queries), a
   switch from the time the kernel used Windows Forms itself.
-- [ ] Proposed: remove the 92 `[Obsolete]` members.
+- [x] Removed the 92 `[Obsolete]` members (2026-12-13): the old event and
+  delegate API of the property entries (`DoubleProperty`, `LengthProperty`,
+  `AngleProperty`, `GeoPointProperty`, `GeoVectorProperty`, `StringProperty`:
+  `Set...Event`/`Get...Event`, `LockedChangedEvent`, `LabelChangedEvent`,
+  `CheckMouseButton`, the constructors with `autoModifyWithMouse`, ...), the
+  unimplemented members of `Make3D` (`MakeOffset`, `Difference`,
+  `Intersection(Shell, Solid)`, `PlaneIntersection`, `GetShape(s)`,
+  `ImportDtk`, `Curtail`, `RemoveBoundaryOffset`, `MakePrismMiter` with a
+  point array), `ISurface.DerivationAt`/`Derivation2At` (use
+  `DerivativeAt`/`Derivative2At`), the GDI+ members of `Picture` and `Icon`
+  (`Bitmap`, `Set(Bitmap, ...)`, `SetBitmapNoUndo`), `Layout.pageSettings`,
+  `Face.Intersect(Face)` (use `GetInnerIntersection`),
+  `BoundingRect.InflateRelative`, `Shell.GetOffset` with `parallelEdges`, the
+  `ProjectedCurve` constructor with a precision,
+  `GeneralCurve.MakeTetraederHull`, the placeholder action `Measure`, and an
+  unused private method of `BRepOperation`.
+  `InterpolatedDualSurfaceCurve.ProjectedCurve` is internal now instead of
+  obsolete: it is the format in which files stay readable by 1.9.2.
 - [ ] Proposed: remove `BRepOperation` (`BRepIntersection.cs`, about 12,000
   lines) and `CADABILITY_BOOLEAN_ENGINE`, after `Solid.SplitByPlane` has moved
   to `BooleanOperation` (see the boolean engine entries above).

@@ -7039,16 +7039,6 @@ namespace CADability.GeoObject
             return res.ToArray();
         }
 
-        /// <summary>
-        /// Obsolete, use <see cref="GetInnerIntersection(Face)"/>.
-        /// </summary>
-        /// <param name="other">the other face</param>
-        /// <returns>the inner intersection curves</returns>
-        [Obsolete("Has been renamed to \"GetInnerIntersection\"")]
-        public ICurve[] Intersect(Face other)
-        {
-            return GetInnerIntersection(other);
-        }
 
         /// <summary>
         /// Computes a triangulation of this face without using or filling the cached triangulation (see

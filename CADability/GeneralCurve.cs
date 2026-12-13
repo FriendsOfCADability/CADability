@@ -273,16 +273,6 @@ namespace CADability.GeoObject
                 return tetraederHull;
             }
         }
-        /// <summary>
-        /// Builds the hull of tetrahedrons around the curve, which the hit tests, extents, approximations and positions use.
-        /// Kept for compatibility with version 1.9: the hull is now built on demand when it is first needed and dropped when
-        /// the curve changes (<see cref="InvalidateSecondaryData"/>), so derived classes need not call this any more.
-        /// </summary>
-        [Obsolete("The tetrahedron hull is built on demand, there is no need to call MakeTetraederHull.")]
-        protected void MakeTetraederHull()
-        {
-            _ = TetraederHull;
-        }
 #if DEBUG
         public ICurve DebugTetraeder()
         {

@@ -132,15 +132,14 @@ namespace CADability
         /// <summary>
         /// The 2d curve of an <see cref="InterpolatedDualSurfaceCurve"/> on one of its two surfaces, as version 1.9.2 had it. The 2d
         /// curves of an intersection are <see cref="CADability.ProjectedCurve"/> objects now (<see cref="CurveOnSurface1"/>,
-        /// <see cref="CurveOnSurface2"/>), which took over everything this class did. It remains for two reasons: programs built
-        /// against 1.9.2 may use it, and it is the format of the files. Version 1.9.2 reads the 2d curve of an intersection only
-        /// under this name, with the properties "Curve3d", "OnSurface1" and "Reversed", so a <see cref="CADability.ProjectedCurve"/>
-        /// of an intersection is written as an object of this class whenever that format can describe it (see
-        /// <see cref="CADability.ProjectedCurve.FitsFormatOfVersion192"/>), and the files of 1.9.2 make objects of this class.
+        /// <see cref="CurveOnSurface2"/>), which took over everything this class did. It remains, internal since version 2.0, as
+        /// the format of the files: version 1.9.2 reads the 2d curve of an intersection only under this name, with the properties
+        /// "Curve3d", "OnSurface1" and "Reversed", so a <see cref="CADability.ProjectedCurve"/> of an intersection is written as an
+        /// object of this class whenever that format can describe it (see <see cref="CADability.ProjectedCurve.FitsFormatOfVersion192"/>),
+        /// and the files of 1.9.2 make objects of this class.
         /// </summary>
         [Serializable()]
-        [Obsolete("The 2d curves of an InterpolatedDualSurfaceCurve are CADability.ProjectedCurve objects (CurveOnSurface1, CurveOnSurface2). This class remains for compatibility with version 1.9.2.")]
-        public class ProjectedCurve : CADability.ProjectedCurve, IJsonSerialize
+        internal class ProjectedCurve : CADability.ProjectedCurve, IJsonSerialize
         {
             /// <summary>The curve of <paramref name="curve3d"/> on its first or on its second surface, in the direction of <paramref name="curve3d"/>.</summary>
             public ProjectedCurve(InterpolatedDualSurfaceCurve curve3d, bool onSurface1)

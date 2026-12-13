@@ -351,19 +351,6 @@ namespace CADability
         }
         /// <summary>
         /// Inflates the rectangle by a factor relative to its <see cref="BoundingRect.Size"/>, which is
-        /// the sum of width and height. All four sides are moved out by the same amount, so the shorter
-        /// axis is enlarged much more than the longer one: a 1 x 0.001 rectangle inflated by 1.01 keeps
-        /// its width but becomes twenty times as high.
-        /// </summary>
-        /// <param name="factor">the relative amount to grow by, 1.0 leaves the rectangle unchanged</param>
-        [Obsolete("Ambiguous name. Use InflateRelativeToSize for exactly this behaviour, or " +
-            "InflateRelativeToWidthHeight to grow each axis in proportion to itself.")]
-        public void InflateRelative(double factor)
-        {
-            InflateRelativeToSize(factor);
-        }
-        /// <summary>
-        /// Inflates the rectangle by a factor relative to its <see cref="BoundingRect.Size"/>, which is
         /// the sum of width and height. All four sides are moved out by the same amount.
         /// <para>
         /// NOTE: the amount is applied to BOTH sides of an axis, so the extent grows by twice it - a

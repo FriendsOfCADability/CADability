@@ -81,25 +81,6 @@ namespace CADability.GeoObject
             }
         }
         /// <summary>
-        /// Sets the Data of the UnscaledIcon. The bitmap is encoded into <see cref="ImageData"/>: PNG, JPEG, GIF and BMP
-        /// images keep their format, any other image becomes PNG. Needs GDI+, i.e. Windows.
-        /// </summary>
-        /// <param name="bitmap">The icon to be displayed</param>
-        /// <param name="location">Position where the icon will be displayed</param>
-        /// <param name="offsetx">X-Position in the icon where location is applied</param>
-        /// <param name="offsety">Y-Position in the icon where location is applied. (0,0) is lower left of the icon</param>
-        [Obsolete("Use Set(byte[], GeoPoint, int, int) with the bytes of the image file. A GDI+ Bitmap only works on Windows (issue #412).")]
-        public void Set(Bitmap bitmap, GeoPoint location, int offsetx, int offsety)
-        {
-            using (new Changing(this))
-            {
-                SetImage(EncodedImage.FromGdiImage(bitmap), bitmap);
-                this.location = location;
-                this.offsetx = offsetx;
-                this.offsety = offsety;
-            }
-        }
-        /// <summary>
         /// The image of the icon as the bytes of a PNG, JPEG, GIF or BMP file, null if the icon has no image. The array must
         /// not be changed; use <see cref="Set(byte[], GeoPoint, int, int)"/> to replace it.
         /// </summary>

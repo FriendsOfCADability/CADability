@@ -121,8 +121,6 @@ namespace CADability.UserInterface
     public class GeoPointProperty : EditableProperty<GeoPoint>, IUserData, ICommandHandler, IHotSpot
     {
         private NumberFormatInfo numberFormatInfo;
-        private GeneralGeoPointAction generalGeoPointAction;
-        private bool autoModifyWithMouse;
 
 
         /// <summary>
@@ -412,11 +410,6 @@ namespace CADability.UserInterface
             {
                 case "MenuId.Point.ModifyWithMouse":
                     if (ModifyWithMouse != null) ModifyWithMouse(this, false);
-                    else if (autoModifyWithMouse)
-                    {
-                        generalGeoPointAction = new GeneralGeoPointAction(this);
-                        Frame.SetAction(generalGeoPointAction);
-                    }
                     return true;
                 case "MenuId.Point.IntermediatePoint":
                     Frame.SetAction(new ConstructMidPoint(this));
@@ -475,7 +468,7 @@ namespace CADability.UserInterface
             {
                 case "MenuId.Point.ModifyWithMouse":
                     //CommandState.Checked = isModifyingWithMouse;
-                    CommandState.Enabled = (!ReadOnly) && ((ModifyWithMouse != null) || autoModifyWithMouse);
+                    CommandState.Enabled = (!ReadOnly) && (ModifyWithMouse != null);
                     return true;
                 case "MenuId.Point.IntermediatePoint":
                 case "MenuId.Point.ObjectPoint":
@@ -493,139 +486,6 @@ namespace CADability.UserInterface
         #endregion
 
         #region deprecated adaption to old implementation of GeoPointProperty
-        /// <summary>
-        /// Obsolete: creates the entry like <see cref="GeoPointProperty(IFrame, string)"/>. When <paramref name="autoModifyWithMouse"/> is
-        /// true and no <see cref="EditableProperty{T}.ModifyWithMouse"/> delegate is set, the context menu command "modify with mouse"
-        /// starts a <see cref="GeneralGeoPointAction"/> on this entry.
-        /// </summary>
-        /// <param name="resourceId">Resource id of the label text and the tooltip</param>
-        /// <param name="frame">The frame whose formatting settings are used for the display</param>
-        /// <param name="autoModifyWithMouse">true to let the context menu start a <see cref="GeneralGeoPointAction"/> when no delegate is set</param>
-        [Obsolete("Parameter autoModifyWithMouse no longer supported, use GeoPointProperty(IFrame frame, string resourceId) instead")]
-        public GeoPointProperty(string resourceId, IFrame frame, bool autoModifyWithMouse) : this(frame, resourceId)
-        {
-            this.autoModifyWithMouse = autoModifyWithMouse;
-        }
-        /// <summary>
-        /// Obsolete handler signature of <see cref="SetGeoPointEvent"/>; use <see cref="EditableProperty{T}.SetValueDelegate"/> instead.
-        /// </summary>
-        /// <param name="sender">The property entry whose value is set</param>
-        /// <param name="p">The new point</param>
-        [Obsolete("use GeoPointProperty.SetValueDelegate instead")]
-        public delegate void SetGeoPointDelegate(GeoPointProperty sender, GeoPoint p);
-        /// <summary>
-        /// Obsolete handler signature of <see cref="GetGeoPointEvent"/>; use <see cref="EditableProperty{T}.GetValueDelegate"/> instead.
-        /// </summary>
-        /// <param name="sender">The property entry asking for the value</param>
-        /// <returns>The current point</returns>
-        [Obsolete("use GeoPointProperty.GetValueDelegate instead")]
-        public delegate GeoPoint GetGeoPointDelegate(GeoPointProperty sender);
-        /// <summary>
-        /// Obsolete: adding a handler installs it as <see cref="EditableProperty{T}.OnSetValue"/>, so it is called whenever a new value is
-        /// to be transferred to the owner. Only one handler is kept (adding replaces the previous one), removing clears the delegate.
-        /// </summary>
-        [Obsolete("use delegate GeoPointProperty.OnSetValue instead")]
-        public event SetGeoPointDelegate SetGeoPointEvent
-        {
-            add
-            {
-                base.OnSetValue = delegate (GeoPoint l) { value(this, l); };
-            }
-            remove
-            {
-                base.OnSetValue = null;
-            }
-        }
-        /// <summary>
-        /// Obsolete: adding a handler installs it as <see cref="EditableProperty{T}.OnGetValue"/>, so it is asked for the current value
-        /// whenever the entry needs it. Only one handler is kept (adding replaces the previous one), removing clears the delegate.
-        /// </summary>
-        [Obsolete("use delegate GeoPointProperty.OnGetValue instead")]
-        public event GetGeoPointDelegate GetGeoPointEvent
-        {
-            add
-            {
-                base.OnGetValue = delegate ()
-                {
-                    return value(this);
-                };
-            }
-            remove
-            {
-                base.OnGetValue = null;
-            }
-        }
-        /// <summary>
-        /// Obsolete: adding a handler installs it as <see cref="EditableProperty{T}.ModifyWithMouse"/>. The handler is called with true
-        /// when the user starts dragging the hotspot of this entry and with false when the "modify with mouse" command of the context menu
-        /// is selected. Only one handler is kept, removing clears the delegate.
-        /// </summary>
-        [Obsolete("use delegate GeoPointProperty.ModifyWithMouse instead")]
-        public event ModifyWithMouseDelegate ModifyWithMouseEvent
-        {
-            add
-            {
-                ModifyWithMouse = delegate (IPropertyEntry pe, bool start)
-                {
-                    value(this, start);
-                };
-            }
-            remove
-            {
-                ModifyWithMouse = null;
-            }
-        }
-        /// <summary>
-        /// Obsolete: adding a handler installs it as <see cref="EditableProperty{T}.LockedChanged"/>, which is called with the new state
-        /// whenever <see cref="EditableProperty{T}.Locked"/> changes. Only one handler is kept, removing clears the delegate.
-        /// </summary>
-        [Obsolete("use delegate GeoPointProperty.LockedChanged instead")]
-        public event LockedChangedDelegate LockedChangedEvent
-        {
-            add
-            {
-                LockedChanged = delegate (bool locked)
-                {
-                    value(locked);
-                };
-            }
-            remove
-            {
-                LockedChanged = null;
-            }
-        }
-        /// <summary>
-        /// Obsolete and without functionality; the call can be removed.
-        /// </summary>
-        /// <param name="Check">Ignored</param>
-        [Obsolete("method has no functionality, remove this call")]
-        public void CheckMouseButton(bool Check) { }
-        /// <summary>
-        /// Obsolete and without functionality.
-        /// </summary>
-        [Obsolete("has no funtionality")]
-        public bool TabIsSpecialKeyEvent { get; internal set; }
-        /// <summary>
-        /// Obsolete: adding a handler installs it as <see cref="EditableProperty{T}.LabelTextChanged"/>, which is called when the user has
-        /// edited the label text of the entry. Only one handler is kept, removing clears the delegate.
-        /// </summary>
-        [Obsolete("use delegate GeoPointProperty.LabelTextChanged instead")]
-        public event LabelChangedDelegate LabelChangedEvent
-        {
-            add
-            {
-                LabelTextChanged = value;
-            }
-            remove
-            {
-                LabelTextChanged = null;
-            }
-        }
-        /// <summary>
-        /// Obsolete and without functionality.
-        /// </summary>
-        [Obsolete("has no funtionality")]
-        public bool IsModifyingWithMouse { get; internal set; }
         #endregion
 
         #region IHotSpot implementation
@@ -677,7 +537,7 @@ namespace CADability.UserInterface
         public delegate void ModifiedByActionDelegate(GeoPointProperty sender);
         /// <summary>
         /// This <see cref="ModifiedByActionDelegate"/> event will be raised when the GeoPoint was modified by
-        /// some <see cref="Action"/>. ( The <see cref="SetGeoPointEvent"/> will also be raised or the property will be set)
+        /// some <see cref="Action"/>. (the property is set as well)
         /// </summary>
         public event ModifiedByActionDelegate ModifiedByActionEvent;
         internal void ModifiedByAction(Action action)

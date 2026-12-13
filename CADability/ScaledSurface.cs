@@ -55,10 +55,6 @@ namespace CADability
             return scale * original.PositionOf(p);
         }
 
-        [Obsolete("Use DerivativeAt.")]
-        public void DerivationAt(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv) => DerivativeAt(uv, out location, out du, out dv);
-        [Obsolete("Use Derivative2At.")]
-        public void Derivation2At(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv, out GeoVector duu, out GeoVector dvv, out GeoVector duv) => Derivative2At(uv, out location, out du, out dv, out duu, out dvv, out duv);
         public void DerivativeAt(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv)
         {
             original.DerivativeAt(unscale * uv, out location, out du, out dv); // du und dv noch skalieren?

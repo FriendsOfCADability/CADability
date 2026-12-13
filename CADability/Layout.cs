@@ -21,11 +21,6 @@ namespace CADability
         private double paperWidth;
         private double paperHeight;
         /// <summary>
-        /// The printer settings. Not used by CADability any more and not saved; see <see cref="PageSetup"/>.
-        /// </summary>
-        [Obsolete("Use PageSetup. The GDI+ PageSettings cannot be saved on .NET Core (issue #412).")]
-        public PageSettings pageSettings; // kommt vom PrintDocument, kann auch null sein
-        /// <summary>
         /// The page settings of this layout for printing, saved with the layout. Null if the layout has none: then the
         /// page settings of the project (<see cref="Project.DefaultPageSetup"/>) are used.
         /// </summary>

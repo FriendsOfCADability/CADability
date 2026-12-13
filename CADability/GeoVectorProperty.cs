@@ -775,136 +775,6 @@ namespace CADability.UserInterface
         #endregion
 
         #region deprecated adaption to old implementation of GeoVectorProperty
-        /// <summary>
-        /// Obsolete: creates the entry like <see cref="GeoVectorProperty(IFrame, string)"/>; <paramref name="autoModifyWithMouse"/> is ignored.
-        /// </summary>
-        /// <param name="resourceId">Resource id of the label text and the tooltip</param>
-        /// <param name="frame">The frame whose formatting settings are used for the display</param>
-        /// <param name="autoModifyWithMouse">Ignored</param>
-        [Obsolete("Parameter autoModifyWithMouse no longer supported, use GeoVectorProperty(IFrame frame, string resourceId) instead")]
-        public GeoVectorProperty(string resourceId, IFrame frame, bool autoModifyWithMouse) : this(frame, resourceId)
-        {
-        }
-        /// <summary>
-        /// Obsolete handler signature of <see cref="SetGeoVectorEvent"/>; use <see cref="EditableProperty{T}.SetValueDelegate"/> instead.
-        /// </summary>
-        /// <param name="sender">The property entry whose value is set</param>
-        /// <param name="p">The new vector</param>
-        [Obsolete("use GeoVectorProperty.SetValueDelegate instead")]
-        public delegate void SetGeoVectorDelegate(GeoVectorProperty sender, GeoVector p);
-        /// <summary>
-        /// Obsolete handler signature of <see cref="GetGeoVectorEvent"/>; use <see cref="EditableProperty{T}.GetValueDelegate"/> instead.
-        /// </summary>
-        /// <param name="sender">The property entry asking for the value</param>
-        /// <returns>The current vector</returns>
-        [Obsolete("use GeoVectorProperty.GetValueDelegate instead")]
-        public delegate GeoVector GetGeoVectorDelegate(GeoVectorProperty sender);
-        /// <summary>
-        /// Obsolete: adding a handler installs it as <see cref="EditableProperty{T}.OnSetValue"/>, so it is called whenever a new value is
-        /// to be transferred to the owner. Only one handler is kept (adding replaces the previous one), removing clears the delegate.
-        /// </summary>
-        [Obsolete("use delegate GeoVectorProperty.OnSetValue instead")]
-        public event SetGeoVectorDelegate SetGeoVectorEvent
-        {
-            add
-            {
-                base.OnSetValue = delegate (GeoVector l) { value(this, l); };
-            }
-            remove
-            {
-                base.OnSetValue = null;
-            }
-        }
-        /// <summary>
-        /// Obsolete: adding a handler installs it as <see cref="EditableProperty{T}.OnGetValue"/>, so it is asked for the current value
-        /// whenever the entry needs it. Only one handler is kept (adding replaces the previous one), removing clears the delegate.
-        /// </summary>
-        [Obsolete("use delegate GeoVectorProperty.OnGetValue instead")]
-        public event GetGeoVectorDelegate GetGeoVectorEvent
-        {
-            add
-            {
-                base.OnGetValue = delegate ()
-                {
-                    return value(this);
-                };
-            }
-            remove
-            {
-                base.OnGetValue = null;
-            }
-        }
-        /// <summary>
-        /// Obsolete: adding a handler installs it as <see cref="EditableProperty{T}.ModifyWithMouse"/>. The handler is called with true
-        /// when the user starts dragging the hotspot of this entry and with false when the "modify with mouse" command of the context menu
-        /// is selected. Only one handler is kept, removing clears the delegate.
-        /// </summary>
-        [Obsolete("use delegate GeoVectorProperty.ModifyWithMouse instead")]
-        public event ModifyWithMouseDelegate ModifyWithMouseEvent
-        {
-            add
-            {
-                ModifyWithMouse = delegate (IPropertyEntry pe, bool start)
-                {
-                    value(this, start);
-                };
-            }
-            remove
-            {
-                ModifyWithMouse = null;
-            }
-        }
-        /// <summary>
-        /// Obsolete: adding a handler installs it as <see cref="EditableProperty{T}.LockedChanged"/>, which is called with the new state
-        /// whenever <see cref="EditableProperty{T}.Locked"/> changes. Only one handler is kept, removing clears the delegate.
-        /// </summary>
-        [Obsolete("use delegate GeoVectorProperty.LockedChanged instead")]
-        public event LockedChangedDelegate LockedChangedEvent
-        {
-            add
-            {
-                LockedChanged = delegate (bool locked)
-                {
-                    value(locked);
-                };
-            }
-            remove
-            {
-                LockedChanged = null;
-            }
-        }
-        /// <summary>
-        /// Obsolete and without functionality; the call can be removed.
-        /// </summary>
-        /// <param name="Check">Ignored</param>
-        [Obsolete("method has no functionality, remove this call")]
-        public void CheckMouseButton(bool Check) { }
-        /// <summary>
-        /// Obsolete and without functionality.
-        /// </summary>
-        [Obsolete("has no funtionality")]
-        public bool TabIsSpecialKeyEvent { get; internal set; }
-        /// <summary>
-        /// Obsolete: adding a handler installs it as <see cref="EditableProperty{T}.LabelTextChanged"/>, which is called when the user has
-        /// edited the label text of the entry. Only one handler is kept, removing clears the delegate.
-        /// </summary>
-        [Obsolete("use delegate GeoVectorProperty.LabelTextChanged instead")]
-        public event LabelChangedDelegate LabelChangedEvent
-        {
-            add
-            {
-                LabelTextChanged = value;
-            }
-            remove
-            {
-                LabelTextChanged = null;
-            }
-        }
-        /// <summary>
-        /// Obsolete and without functionality.
-        /// </summary>
-        [Obsolete("has no funtionality")]
-        public bool IsModifyingWithMouse { get; internal set; }
         #endregion
 
         /// <summary>
@@ -938,7 +808,7 @@ namespace CADability.UserInterface
         public delegate void ModifiedByActionDelegate(GeoVectorProperty sender);
         /// <summary>
         /// This <see cref="ModifiedByActionDelegate"/> event will be raised when the GeoVector was modified by
-        /// some <see cref="Action"/>. ( The <see cref="SetGeoVectorEvent"/> will also be raised or the property will be set)
+        /// some <see cref="Action"/>. (the property is set as well)
         /// </summary>
         public event ModifiedByActionDelegate ModifiedByActionEvent;
         internal void ModifiedByAction(Action action)

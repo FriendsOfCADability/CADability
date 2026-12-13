@@ -105,11 +105,6 @@ namespace CADability.GeoObject
         /// <param name="dv">Resulting derivation in v</param>
         void DerivativeAt(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv);
         /// <summary>
-        /// Former name of <see cref="DerivativeAt"/> (a derivation is not a derivative), kept for compatibility.
-        /// </summary>
-        [Obsolete("Use DerivativeAt, the same method with the correct name. DerivationAt will be removed in version 2.0.")]
-        void DerivationAt(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv);
-        /// <summary>
         /// Returns the point, the two first derivations and the three second derivations of the surface at the provided parameter position.
         /// 
         /// </summary>
@@ -121,11 +116,6 @@ namespace CADability.GeoObject
         /// <param name="dvv"></param>
         /// <param name="duv"></param>
         void Derivative2At(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv, out GeoVector duu, out GeoVector dvv, out GeoVector duv);
-        /// <summary>
-        /// Former name of <see cref="Derivative2At"/>, kept for compatibility.
-        /// </summary>
-        [Obsolete("Use Derivative2At, the same method with the correct name. Derivation2At will be removed in version 2.0.")]
-        void Derivation2At(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv, out GeoVector duu, out GeoVector dvv, out GeoVector duv);
         /// <summary>
         /// Returns the intersection curve(s) of this surface with the given plane. An empty array is returned if there is no intersection.
         /// umin, umax, vmin, vmax define the Parameterspace of this surface (not of the PlaneSurface) for the intersection. It is also the periodic domain
@@ -3116,24 +3106,6 @@ namespace CADability.GeoObject
                 return res;
             }
             // return new GeoPoint2D(Helper.PositionOf(p.ToCndHlp()));
-        }
-        /// <summary>
-        /// Former name of <see cref="DerivativeAt"/>, forwards to it. Derived classes override <see cref="DerivativeAt"/>;
-        /// an override of this method is no longer called by CADability.
-        /// </summary>
-        [Obsolete("Use DerivativeAt, the same method with the correct name. DerivationAt will be removed in version 2.0.")]
-        public virtual void DerivationAt(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv)
-        {
-            DerivativeAt(uv, out location, out du, out dv);
-        }
-        /// <summary>
-        /// Former name of <see cref="Derivative2At"/>, forwards to it. Derived classes override <see cref="Derivative2At"/>;
-        /// an override of this method is no longer called by CADability.
-        /// </summary>
-        [Obsolete("Use Derivative2At, the same method with the correct name. Derivation2At will be removed in version 2.0.")]
-        public virtual void Derivation2At(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv, out GeoVector duu, out GeoVector dvv, out GeoVector duv)
-        {
-            Derivative2At(uv, out location, out du, out dv, out duu, out dvv, out duv);
         }
         /// <inheritdoc/>
         public virtual void DerivativeAt(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv)

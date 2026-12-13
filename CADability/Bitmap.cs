@@ -92,25 +92,6 @@ namespace CADability.GeoObject
             }
         }
         /// <summary>
-        /// Sets the Data of the Bitmap. The bitmap is encoded into <see cref="ImageData"/>: PNG, JPEG, GIF and BMP images keep
-        /// their format, any other image becomes PNG. Needs GDI+, i.e. Windows.
-        /// </summary>
-        /// <param name="bitmap">The bitmap to be displayed</param>
-        /// <param name="location">Position where the lower left point of the bitmap will be displayed</param>
-        /// <param name="directionWidth">Vector specifying the baseline of the bitmap</param>
-        /// <param name="directionHeight">Vector specifying the left side of the bitmap</param>
-        [Obsolete("Use Set(byte[], GeoPoint, GeoVector, GeoVector) with the bytes of the image file. A GDI+ Bitmap only works on Windows (issue #412).")]
-        public void Set(Bitmap bitmap, GeoPoint location, GeoVector directionWidth, GeoVector directionHeight)
-        {
-            using (new Changing(this))
-            {
-                SetImage(EncodedImage.FromGdiImage(bitmap), bitmap);
-                this.location = location;
-                this.directionWidth = directionWidth;
-                this.directionHeight = directionHeight;
-            }
-        }
-        /// <summary>
         /// The image of the picture as the bytes of a PNG, JPEG, GIF or BMP file, null if the picture has no image. This is
         /// what project files contain. The array must not be changed; set a new array instead. Setting it raises the change
         /// events and is undoable.
@@ -143,26 +124,6 @@ namespace CADability.GeoObject
         /// Width divided by height of the image in pixels, 1 without an image.
         /// </summary>
         private double AspectRatio => PixelWidth > 0 && PixelHeight > 0 ? PixelWidth / (double)PixelHeight : 1.0;
-        /// <summary>
-        /// The bitmap, the contents of the Picture, decoded from <see cref="ImageData"/> with GDI+. Setting it encodes the
-        /// bitmap into <see cref="ImageData"/>. Needs GDI+, i.e. Windows.
-        /// </summary>
-        [Obsolete("Use ImageData, the bytes of the image file. A GDI+ Bitmap only works on Windows (issue #412).")]
-        public Bitmap Bitmap
-        {
-            get
-            {
-                if (imageData != null && gdiBitmap == null) gdiBitmap = EncodedImage.ToGdiBitmap(imageData);
-                return gdiBitmap;
-            }
-            set
-            {
-                using (new Changing(this))
-                {
-                    SetImage(EncodedImage.FromGdiImage(value), value);
-                }
-            }
-        }
         private void SetImage(byte[] data, Bitmap decoded)
         {
             imageData = data;
@@ -321,16 +282,6 @@ namespace CADability.GeoObject
             }
         }
 
-        /// <summary>
-        /// Replaces the bitmap without raising the change events and without an undo step, in contrast to setting
-        /// <see cref="Bitmap"/>. For callers that record the undo themselves. Not used within CADability.
-        /// </summary>
-        /// <param name="bmp">the new bitmap</param>
-        [Obsolete("Use SetImageDataNoUndo with the bytes of the image file. A GDI+ Bitmap only works on Windows (issue #412).")]
-        public void SetBitmapNoUndo(Bitmap bmp)
-        {
-            SetImage(EncodedImage.FromGdiImage(bmp), bmp);
-        }
         /// <summary>
         /// Replaces the image without raising the change events and without an undo step, in contrast to setting
         /// <see cref="ImageData"/>. For callers that record the undo themselves.

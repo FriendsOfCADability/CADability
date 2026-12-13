@@ -254,7 +254,7 @@ namespace CADability
                     if (task.surface.IsCurveOnSurface(task.curve)) results[i] = (true, null, null, null);
                     else
                     {
-                        Face.RawEdgeIntersection(task.surface, task.uvBounds, task.domain, task.curve, prec,
+                        Face.RawEdgeIntersection(task.surface, task.uvBounds, task.domain, task.curve, prec, true,
                             out GeoPoint[] ips, out GeoPoint2D[] uvOnFaces, out double[] uOnCurve3Ds);
                         results[i] = (false, ips, uvOnFaces, uOnCurve3Ds);
                     }
@@ -1594,7 +1594,7 @@ namespace CADability
                 face.ClassifyEdgeIntersections(precalculated.ips, (GeoPoint2D[])precalculated.uvOnFaces.Clone(), precalculated.uOnCurve3Ds,
                     precision == 0.0 ? Precision.eps : precision, out ip, out uvOnFace, out uOnCurve3D, out position);
             }
-            else face.IntersectAndPosition(edge, out ip, out uvOnFace, out uOnCurve3D, out position, precision);
+            else face.IntersectAndPosition(edge, out ip, out uvOnFace, out uOnCurve3D, out position, precision, true);
             for (int i = 0; i < ip.Length; ++i)
             {
                 if (uOnCurve3D[i] < -prec || uOnCurve3D[i] > 1.0 + prec || position[i] == Border.Position.Outside)

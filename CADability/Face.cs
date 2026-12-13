@@ -9560,13 +9560,18 @@ namespace CADability.GeoObject
         {
             AssureTriangles(precision);
         }
-        internal void IntersectAndPosition(Edge edg, out GeoPoint[] ip, out GeoPoint2D[] uvOnFace, out double[] uOnCurve3D, out Border.Position[] position, double prec = 0.0)
+        /// <summary>
+        /// The intersection points of the curve of <paramref name="edg"/> with this face, and where they are on the face.
+        /// <paramref name="addCurveEnds"/>: also return the ends of the edge which lie on the surface within <paramref name="prec"/>
+        /// although the intersection did not find them (see <see cref="RawEdgeIntersection"/>).
+        /// </summary>
+        internal void IntersectAndPosition(Edge edg, out GeoPoint[] ip, out GeoPoint2D[] uvOnFace, out double[] uOnCurve3D, out Border.Position[] position, double prec = 0.0, bool addCurveEnds = false)
         {
             // DebugShowEdgeIntersection(edg) is a place for a breakpoint, not to be called always: it triangulates the
             // face (changing its state compared to a release build) and threw a PlaneException for the degenerate
             // triangles at the pole of a sphere
             if (prec == 0.0) prec = Precision.eps;
-            RawEdgeIntersection(surface, GetUVBounds(), Domain, edg.Curve3D, prec, out GeoPoint[] ips, out GeoPoint2D[] uvOnFaces, out double[] uOnCurve3Ds);
+            RawEdgeIntersection(surface, GetUVBounds(), Domain, edg.Curve3D, prec, addCurveEnds, out GeoPoint[] ips, out GeoPoint2D[] uvOnFaces, out double[] uOnCurve3Ds);
             ClassifyEdgeIntersections(ips, uvOnFaces, uOnCurve3Ds, prec, out ip, out uvOnFace, out uOnCurve3D, out position, edg.Curve3D.Length);
         }
 #if DEBUG
@@ -9604,8 +9609,15 @@ namespace CADability.GeoObject
         /// surface and the curve on another thread, see BooleanOperation.PrecalculateEdgeIntersections. It must stay that way:
         /// no access to a face, an edge or a vertex here.
         /// </para>
+        /// <para>
+        /// <paramref name="addCurveEnds"/>: also return the ends of the curve which lie on the surface within <paramref name="prec"/>,
+        /// although the intersection did not find them. ShapeIt's <see cref="BooleanOperation"/> needs them for tangential contacts.
+        /// Master's <see cref="BRepOperation"/> must not get them: it adds an end of an edge only where it is a tangential contact
+        /// with an overlapping face (BRepOperation.AddGrazingContacts). Taken unconditionally, the pole of a sphere 1e-6 above the
+        /// bottom of a box it lies in is a contact, and the box minus the sphere is returned unchanged as a touching subtraction.
+        /// </para>
         /// </summary>
-        internal static void RawEdgeIntersection(ISurface surface, BoundingRect uvBounds, BoundingRect domain, ICurve curve, double prec,
+        internal static void RawEdgeIntersection(ISurface surface, BoundingRect uvBounds, BoundingRect domain, ICurve curve, double prec, bool addCurveEnds,
             out GeoPoint[] ips, out GeoPoint2D[] uvOnFaces, out double[] uOnCurve3Ds)
         {
             surface.Intersect(curve, uvBounds, out ips, out uvOnFaces, out uOnCurve3Ds);
@@ -9657,7 +9669,7 @@ namespace CADability.GeoObject
             // An edge which ends on this surface within the precision is not always found by the intersection
             // above: when the edge meets the surface tangentially there, the curve may stay a hair outside the
             // surface, so there is no intersection at all within Precision.eps.
-            AddCurveEndsOnSurface(surface, curve, prec, ref ips, ref uvOnFaces, ref uOnCurve3Ds);
+            if (addCurveEnds) AddCurveEndsOnSurface(surface, curve, prec, ref ips, ref uvOnFaces, ref uOnCurve3Ds);
             // a tangential intersection may be found more than once, at slightly different positions
             MergeTangentialDuplicates(surface, curve, prec, ref ips, ref uvOnFaces, ref uOnCurve3Ds);
         }

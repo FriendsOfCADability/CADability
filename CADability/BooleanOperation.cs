@@ -131,6 +131,9 @@ namespace CADability
         HashSet<Face> totalyCoveredByOppositeFace = new HashSet<Face>(); // faces which are totally covered by an opposite oriented face
         Dictionary<(Face, Face), ModOp2D> sameGeometry; // the pairs of faces of CreateFaceIntersections with the same surface, see there
         Dictionary<Face, HashSet<Face>> coincidentFaces; // for each face the faces of the other shell with the same surface, either orientation
+        // grazing intersection points of an edge with a face, which are taken as a contact and not used, with their position on the edge,
+        // see DropGrazingIntersections
+        Dictionary<(Edge edge, Face face), List<double>> droppedGrazingIntersections;
         Dictionary<Edge, HashSet<Vertex>> edgesToSplit; // original edges and the vertices where they must be split, see AddEdgeSplitVertex and SplitEdges
         /// <summary>
         /// The deviation of intersection vertices on an edge from the surfaces of the edge (<see cref="DeviationOfEdge"/>), only where it matters
@@ -185,7 +188,9 @@ namespace CADability
                     set2.Add(f1);
                 }
             }
-            // 4. Iterate over all pairs and calculate the intersection edges. This creates vertices and combines those which are close
+            // 4. Grazing contacts within the precision, which must not become intersection points
+            DropGrazingIntersections();
+            // 5. Iterate over all pairs and calculate the intersection edges. This creates vertices and combines those which are close
             // to each other, so the result depends on the order: it must stay serial
             try
             {
@@ -1650,6 +1655,9 @@ namespace CADability
                     // But they must not be used to split the edge (see SplitEdges).
                     continue;
                 }
+                if (IsLooseCurveEnd(edge, face, ip, uOnCurve3D, i)) continue;
+                if (droppedGrazingIntersections != null && droppedGrazingIntersections.TryGetValue((edge, face), out List<double> dropped) &&
+                    dropped.Exists(du => Math.Abs(du - uOnCurve3D[i]) < 1e-12)) continue; // a grazing contact, see DropGrazingIntersections
                 SnapTangentialIntersection(edge, face, ref ip[i], ref uvOnFace[i], ref uOnCurve3D[i], ref position[i]);
                 // A tangential intersection (e.g. an edge lying in a surface which a fillet touches) is imprecise: the
                 // distance grows only with the square of the displacement. When a vertex of the face lies on the edge,
@@ -1699,6 +1707,161 @@ namespace CADability
             return res;
         }
 
+        /// <summary>
+        /// An edge, which reaches into the other shell by much less than the precision near a tangential contact, cuts its faces twice
+        /// in grazing intersection points, which are far apart along the edge: a box edge 1e-6 deep in a cylinder of radius 5 enters it
+        /// 3e-3 before the line where they touch and leaves it 3e-3 behind it. The intersection of the two surfaces is that contact line
+        /// (they are tangent within the precision), it passes through neither point, and no intersection edge can be made of them. When the
+        /// seam of the cylinder lies on the contact line, the two points even lie on two different faces (issue #457).
+        /// <para>
+        /// Within the precision, the edge only touches the other shell. Two grazing points of an edge, which follow each other along the
+        /// edge, between which the edge stays well within the precision of the surfaces of their faces (<see cref="MaxGrazingDepth"/>), and
+        /// which do not lie on the intersection of these surfaces with a surface of the edge (<see cref="MissesSurfaceIntersection"/>), are
+        /// dropped: the edge is taken as staying just outside of the other shell. Ported from BRepOperation, where it runs on all
+        /// intersection points of the edges with the faces. Here it runs on the precalculated intersections
+        /// (<see cref="PrecalculateEdgeIntersections"/>), classified as <see cref="GetFaceEdgeIntersection"/> classifies them, and
+        /// leaves out points which GetFaceEdgeIntersection moves onto a vertex, an edge or a border of the face anyway. The partners
+        /// across a vertex, which BRepOperation also drops (the circle at the end of a cylinder split at its seam), are not handled here.
+        /// </para>
+        /// </summary>
+        private void DropGrazingIntersections()
+        {
+            droppedGrazingIntersections = null;
+            if (multipleFaces != null || operation == Operation.testonly || precalculatedEdgeIntersections == null) return;
+            List<(Edge edge, Face face, GeoPoint point, GeoPoint2D uv, double u)> grazing = new List<(Edge, Face, GeoPoint, GeoPoint2D, double)>();
+            foreach (var kv in precalculatedEdgeIntersections)
+            {
+                (Edge edge, Face face) = kv.Key;
+                if (kv.Value.curveIsOnSurface || edge.Curve3D == null || kv.Value.ips == null) continue;
+                if (edge.PrimaryFace == face || edge.SecondaryFace == face) continue;
+                if (coincidentFaces.TryGetValue(face, out HashSet<Face> same) && (same.Contains(edge.PrimaryFace) || (edge.SecondaryFace != null && same.Contains(edge.SecondaryFace))))
+                    continue; // GetFaceEdgeIntersection takes this edge as lying in the surface of the face
+                face.ClassifyEdgeIntersections(kv.Value.ips, (GeoPoint2D[])kv.Value.uvOnFaces.Clone(), kv.Value.uOnCurve3Ds,
+                    precision == 0.0 ? Precision.eps : precision, out GeoPoint[] ip, out GeoPoint2D[] uvOnFace, out double[] uOnCurve3D, out Border.Position[] position);
+                double prec = precision / edge.Curve3D.Length;
+                for (int i = 0; i < ip.Length; i++)
+                {
+                    if (uOnCurve3D[i] < -prec || uOnCurve3D[i] > 1.0 + prec || position[i] == Border.Position.Outside) continue;
+                    if (IsLooseCurveEnd(edge, face, ip, uOnCurve3D, i)) continue;
+                    if (!IsGrazing(edge.Curve3D, face, uvOnFace[i], uOnCurve3D[i])) continue;
+                    // GetFaceEdgeIntersection moves these points, they are well defined there
+                    GeoPoint sip = ip[i];
+                    GeoPoint2D suv = uvOnFace[i];
+                    double su = uOnCurve3D[i];
+                    Border.Position spos = position[i];
+                    if (SnapTangentialIntersection(edge, face, ref sip, ref suv, ref su, ref spos)) continue;
+                    if (FaceVertexOnEdge(face, edge, ip[i]) != null) continue;
+                    if (FaceEdgeContact(face, edge, ip[i], uvOnFace[i], uOnCurve3D[i], out GeoPoint _)) continue;
+                    grazing.Add((edge, face, ip[i], uvOnFace[i], uOnCurve3D[i]));
+                }
+            }
+            if (grazing.Count < 2) return;
+            foreach (var onEdge in grazing.GroupBy(g => g.edge))
+            {
+                if (onEdge.Count() < 2) continue;
+                ICurve curve = onEdge.Key.Curve3D;
+                var sorted = onEdge.OrderBy(g => g.u).ToList();
+                for (int i = 0; i < sorted.Count - 1; i++)
+                {
+                    var a = sorted[i];
+                    var b = sorted[i + 1];
+                    if ((a.point | b.point) < precision) continue; // these are merged anyway
+                    bool within = true;
+                    for (int k = 1; k < 8 && within; k++)
+                    {
+                        GeoPoint p = curve.PointAt(a.u + (b.u - a.u) * k / 8.0);
+                        within = Math.Min(Math.Abs(a.face.Surface.GetDistance(p)), Math.Abs(b.face.Surface.GetDistance(p))) < MaxGrazingDepth * precision;
+                    }
+                    if (!within) continue;
+                    // where the surfaces really intersect in curves through the points (two cylinders of almost the same radius crossing
+                    // each other), the points are needed
+                    if (!MissesSurfaceIntersection(onEdge.Key, a.face, a.point) && !MissesSurfaceIntersection(onEdge.Key, b.face, b.point)) continue;
+                    if (droppedGrazingIntersections == null) droppedGrazingIntersections = new Dictionary<(Edge edge, Face face), List<double>>();
+                    foreach (var g in new[] { a, b })
+                    {
+                        if (!droppedGrazingIntersections.TryGetValue((g.edge, g.face), out List<double> us)) droppedGrazingIntersections[(g.edge, g.face)] = us = new List<double>();
+                        us.Add(g.u);
+                    }
+                    ++i; // b is used up
+                }
+            }
+        }
+        /// <summary>
+        /// Whether <paramref name="ip"/> is an end of the edge, which Face.AddCurveEndsOnSurface added because it lies within the
+        /// precision of the surface of <paramref name="face"/>, but which is no contact with the face: it is not practically on the
+        /// surface (closer than 1e-3 of the precision), and its vertex does not belong to a face with the same surface as
+        /// <paramref name="face"/>. E.g. the pole of a sphere 1e-6 above the bottom of a box it lies in: taken as a contact, the sphere
+        /// touched the inside of the box, and box - sphere was the unchanged box instead of a box with a cavity. BRepOperation only adds
+        /// ends with an overlapping face (BRepOperation.AddGrazingContacts); ShapeIt's tangential contacts lie on the surface. Only
+        /// an end where the edge does not cross the surface elsewhere (<paramref name="ips"/>) is left out.
+        /// </summary>
+        private bool IsLooseCurveEnd(Edge edge, Face face, GeoPoint[] ips, double[] us, int index)
+        {
+            if (multipleFaces != null || coincidentFaces == null) return false;
+            ICurve curve = edge.Curve3D;
+            GeoPoint ip = ips[index];
+            double u = us[index];
+            bool IsEnd(int k) => (us[k] == 0.0 && ips[k] == curve.StartPoint) || (us[k] == 1.0 && ips[k] == curve.EndPoint);
+            // when the edge also crosses the surface, it reaches through it near this end (a sphere whose pole is 1e-6 below the
+            // bottom of the box): the end stays, as it always did
+            for (int k = 0; k < ips.Length; k++) if (k != index && !IsEnd(k)) return false;
+            Vertex vertex;
+            if (u == 0.0 && ip == curve.StartPoint) vertex = (curve.StartPoint | edge.Vertex1.Position) <= (curve.StartPoint | edge.Vertex2.Position) ? edge.Vertex1 : edge.Vertex2;
+            else if (u == 1.0 && ip == curve.EndPoint) vertex = (curve.EndPoint | edge.Vertex1.Position) <= (curve.EndPoint | edge.Vertex2.Position) ? edge.Vertex1 : edge.Vertex2;
+            else return false; // not an end added by AddCurveEndsOnSurface
+            if (Math.Abs(face.Surface.GetDistance(ip)) < 1e-3 * precision) return false;
+            if (coincidentFaces.TryGetValue(face, out HashSet<Face> coincident) && vertex.InvolvedFaces.Overlaps(coincident)) return false;
+            return true;
+        }
+        /// <summary>
+        /// Whether the curve runs almost tangential to the surface of the face at the intersection point.
+        /// </summary>
+        private static bool IsGrazing(ICurve curve, Face face, GeoPoint2D uv, double u)
+        {
+            GeoVector dir = curve.DirectionAt(u);
+            GeoVector n = face.Surface.GetNormal(uv);
+            if (Precision.IsNullVector(dir) || Precision.IsNullVector(n)) return false;
+            return Math.Abs(dir.Normalized * n.Normalized) < GrazingCosine;
+        }
+        /// <summary>
+        /// The cosine of the angle between an edge and the normal of a surface below which an intersection point of the edge is grazing.
+        /// An edge which reaches d into a cylinder of radius r near a line of contact meets it with sqrt(2 d / r), 2e-3 for d = 1e-5, r = 5.
+        /// </summary>
+        private const double GrazingCosine = 0.05;
+        /// <summary>
+        /// How deep, relative to the precision, an edge may reach into the other shell between two grazing intersection points, which are
+        /// then taken as a contact, see <see cref="DropGrazingIntersections"/>. BRepOperation uses 0.25 of its precision, which comes from
+        /// the smaller shell only; the precision here comes from both shells together and is bigger. With 0.25 a sphere reaching 1e-5
+        /// into the top face of a box (precision 4e-5, so exactly 1e-5) was taken as touching it, while the surfaces intersect in a circle
+        /// of radius 1e-2, and sphere - box lost a piece at the pole. A cylinder lying 1e-6 deep in the box is still taken as touching it.
+        /// </summary>
+        private const double MaxGrazingDepth = 0.1;
+        /// <summary>
+        /// Whether the intersection of the surface of a face of <paramref name="edge"/> with the surface of <paramref name="face"/> does not
+        /// pass through the intersection point <paramref name="point"/>: the surfaces are tangent within the precision, and their
+        /// intersection is the line where they touch, e.g. the top of a box and a cylinder lying on it.
+        /// </summary>
+        private bool MissesSurfaceIntersection(Edge edge, Face face, GeoPoint point)
+        {
+            foreach (Face edgeFace in new[] { edge.PrimaryFace, edge.SecondaryFace })
+            {
+                if (edgeFace == null) continue;
+                List<GeoPoint> points = new List<GeoPoint> { point };
+                bool intersects;
+                double[,] params3d;
+                try
+                {
+                    intersects = Surfaces.Intersect(edgeFace.Surface, edgeFace.Area.GetExtent(), face.Surface, face.Area.GetExtent(), points,
+                        out _, out _, out _, out params3d, out _, out _, out _, out _, precision);
+                }
+                catch (Exception) { continue; }
+                bool onCurve = false;
+                if (intersects && params3d != null)
+                    for (int i = 0; i < params3d.GetLength(0); i++) onCurve |= params3d[i, 0] != double.MinValue;
+                if (!onCurve) return true;
+            }
+            return false;
+        }
         /// <summary>
         /// True, if one of the curves in <paramref name="params3d"/> (as returned by Surfaces.Intersect) passes through at least two of
         /// the points.

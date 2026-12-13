@@ -175,10 +175,9 @@ None left: all of them have been fixed.
   of the results still depends slightly on that point, see the entry on the
   meshes of neighbouring faces below). Solids touching only in
   an edge, a line or a point have no union (`Solid.Unite` returns null, the
-  result would not be a manifold), and a solid touching the inside of another
-  one, where the shells do not cross, cannot be subtracted (the result would
-  have a cavity touching the hull; the other solid is returned unchanged). A
-  solid inside another one without touching it becomes a cavity (#416), but
+  result would not be a manifold). A solid inside another one becomes a
+  cavity (#416), also where it touches the hull from inside in a line or a
+  point (with `BRepOperation` the other solid is returned unchanged then), but
   the boolean operations take only the outer shell of a solid into account.
   The unions of spheres with offset axes, which measured 0.03 to 0.05 % off,
   are exact since the sphere fixes of #525 to #528 (3.7e-6 for the
@@ -517,6 +516,108 @@ larger parts, both with ShapeIt 9036b1e against master d319e02:
   a concave edge, and the wrong volume when a convex and a concave edge are
   rounded together. All its chamfers return null. ShapeIt gets every one
   of these cases right, and `MakeHollow` too (box open at the top, wall 1).
+
+### Merge of the ShapeIt kernel (branch `claude/shapeit-fillets`, 2026-12-12)
+
+Decided on 2026-12-12 (option C): the geometric core of ShapeIt (develop 9036b1e) is merged three-way into master
+(common ancestor v1.0.22, 2b5bc19), limited to `CADability/` and its tests. Policy in `CLAUDE.md`. ShapeIt's renames of
+public names (`BoundingBox`, `DerivativeAt`, `Derivative2At`) were reverted before the merge, its removal of
+`System.Drawing` (82d54ba6) was not taken over, `Solid.Subtract`/`Intersect`/`Unite`/`SplitByPlane` stay on master's
+`BRepOperation`, display triangulation, STEP, DXF and serialization stay master's. After the merge the 755 lines master
+had added since the base and that were missing were audited one by one; lost fixes were restored.
+
+State: all 1398 tests of `CADability.Tests` run in parallel without a crash, 1382 pass, 16 skipped (master: 1063
+tests); `CADability.ImportTests` 113 pass. Boolean sweep: 711 OK, 37 LIMITATION in 85 s (master 713/35 in 83 s; the
+two new limitations are a sphere touching the bottom of a box from inside within 1e-6 and 1e-5, which ShapeIt's
+`Face.AddCurveEndsOnSurface` counts as touching). New: `Shell.RoundEdges` for cylinder and concave edges,
+`ChamferEdges`, `PushPull`, `MakeHollow` give the exact volumes in all cases measured (master returned null).
+
+- [ ] Before a release (1.10.0, first as a preview tested with an application): release notes. Breaking for
+  implementers of interfaces: `ISurface` got `Domain`, `HasDomain`, `IsCurveOnSurface`, `IDualSurfaceCurve` got
+  `Trim(GeoPoint, GeoPoint)` and `Reverse()`. `InterpolatedDualSurfaceCurve.ProjectedCurve` is kept as an
+  `[Obsolete]` subclass of the one `ProjectedCurve`. New API: `Shell.RoundEdges`/`ChamferEdges`/`PushPull`/
+  `MakeHollow`, `Make3D.MakeSphereWithoutPoles`, `ImportSTL.Read(Stream)`, the swept surfaces, ...
+- [x] UI for the new modelling functions (branch `claude/ui-modelling-functions`, 2026-12-13), in CADability's own
+  action framework, menus and string tables (German and English): "Fillet" (`Constr3DFillet`) and "Chamfer"
+  (`Constr3DChamfer`, now public) use `RoundEdges`/`ChamferEdges` per shell, all edges of a shell at once, with a
+  preview of the new faces; new "Push/pull faces" (`Constr3DPushPull`, `MenuId.PushPull`) and "Hollow out solid"
+  (`Constr3DMakeHollow`, `MenuId.MakeHollow`) in Construct > Tools next to fillet and chamfer; the context menu of a
+  selection (and Edit > Solid) offers all four for selected edges, faces or a solid
+  (`MenuId.Constr.Solid.Selected...`). The chamfer is symmetric unless the second distance is entered. New public
+  API: the two action classes, `Constr3DChamfer`, and the value properties `Radius`, `Length1`, `Length2`,
+  `ReferenceFace`, `Distance`, `WallThickness`. Tested headless in `ModifyShellActionTests`; the GUI was not tried.
+  The sphere construction keeps `Make3D.MakeSphere` (see the decision on `MakeSphereWithoutPoles` below).
+- [x] Decided 2026-12-12: files stay exchangeable with 1.9.x in both directions, ShapeIt's file format is not read.
+  Every type known to 1.9.2 is written in its format (BSpline, ProjectedCurve, NurbsSurface, RuledSurface,
+  OffsetSurface, ... are ISerializable-only again; intersection 2d curves are written as the nested class);
+  reading 1.9.2 files keeps the stored uv periods of intersection curves (they came back a period off). Test files
+  written by ShapeIt were converted once. `FileFormatCompatibilityTests` and `Files/Compat192` check both directions.
+- [ ] Found with it: CADability 1.9.2 misreads its own files with a surface of revolution from a BSpline profile
+  (942.35 instead of 3529.23) and hangs on such a solid minus a box. Needs a fix in 1.9.x if files are exchanged.
+- [x] Decided 2026-12-12: `Make3D.MakeSphere` stays (two half spheres with poles); `Make3D.MakeSphereWithoutPoles`
+  is ShapeIt's sphere, used by `RoundEdges`. `Plane.Intersect` throws for a parallel line as in 1.9. The STL surface
+  recognition of ShapeIt is internal and off by default (30 to 60 times slower).
+- [ ] Not taken over: ShapeIt's `System.Drawing` removal (needed for WebAssembly/Avalonia; for 2.0), the single
+  part STEP export and product structure of the import, `CDTriangulation` for display, the ShapeIt application and
+  its tests (RPC, BRep runner). ShapeIt's BRep regression cases (`tests/CADability.Tests/Files/BRep`) run in
+  `BRepRegressionTests` (kernel-only port of ShapeIt's runner, `tests/CADability.Tests/BRep`).
+- [ ] BRep cases (`BRepRegressionTests`, details in `Files/BRep/cases.json`). Fixed with the runner: `BooleanOperation`
+  got closed edges from `CombineConnectedFaces` again (master combines two halves of a circle into one edge, ShapeIt's
+  boolean operation cannot handle that; now only `BRepOperation` and the parametrics get them), and two 20-fold slowdowns
+  from master's exact arc lengths (`ProjectedCurve.Length`, `InterpolatedDualSurfaceCurve.ApproximateLength`). Open:
+  - [x] master's `BRepOperation` regressed by the merge on DifferenceBug2, DifferenceBug7, DifferenceTest4 and UniteBug10;
+    fixed 2026-12-12. ShapeIt's surfaces intersect coaxial surfaces in full circles (`Surfaces.IntersectOnCommonAxis`),
+    `Surfaces.Intersect` splits them at the intersection points, and `BRepOperation` made edges of both halves:
+    it now drops a trimmed part whose middle is outside of a face, as `BooleanOperation` does (also fixes DifferenceBug18,
+    which master never did). A line touching a torus in exactly one point (master found two) was dropped as a grazing
+    contact across a vertex, because the edge lies in a face overlapping the other shell all the way to the vertex:
+    `DropGrazingIntersections` no longer takes such an edge for a grazing contact. A clone of a `NurbsSurface` took over
+    the `ParallelepipedHull` of the original built for a provisional domain (a single point while a face without stored
+    domain is read): it now takes it over only when it covers the extent it needs (also a ShapeIt bug).
+  - [x] The six cases marked "MasterUnstable" (UniteBug8, 17, 20, 24, 25, 27) are not unstable: the same result alone,
+    repeated, after other cases and in repeated full runs, before and after the merge. They are master's limitations
+    ("MasterStatus": "KnownFail"), UniteBug17 and UniteBug20 give what master 3f59b15 gave again.
+  - ShapeIt's `BooleanOperation` no longer reproduces UniteBug1 (+5.2e-4 volume, euler 2 instead of 1, maybe better)
+    and ChamferBug2 (-0.12 % volume). DifferenceTest3 and DifferenceTest4 pass again since the `NurbsSurface` hull fix.
+- [x] One boolean engine (branch `claude/one-boolean-engine`): `Solid.Unite`, `Intersect` and `Subtract` use ShapeIt's
+  `BooleanOperation` by default (`Solid.UseBooleanOperation`). Measured at a0015a03 with both engines: test suite
+  1544 passed with each; boolean sweep 722 OK / 26 LIMITATION against 713 / 35 with `BRepOperation`, 9 cases fixed,
+  none broken, about 17 % longer run. `SplitByPlane` still uses `BRepOperation`.
+- [ ] `CADABILITY_BOOLEAN_ENGINE=BRepOperation` brings the old engine back for one release as a fallback; remove
+  `BRepOperation` (`BRepIntersection.cs`, about 12,000 lines) after that, together with `SplitByPlane` moved over.
+- [x] The 26 LIMITATION cases of the sweep with `BooleanOperation` (branch `claude/sweep-limitations`): 4 fixed, none
+  broken, 726 OK / 22 LIMITATION. None of the 26 was a wrong computation, all were results that are not one manifold
+  solid, in three groups:
+  - Fixed, 4 cases (`cylinder-box/inside-on-the-bottom` at 0, -1e-7 and -3e-7, `sphere-box/inside-on-the-bottom` at 0,
+    A - B): a solid touching the hull of the other one from inside in a line or a point. `BooleanOperation.Subtract`
+    threw the cavity away and returned the first solid unchanged (the rule of #449, "a cavity must not touch the hull"),
+    while a gap of 1e-7 and an overlap of 1e-6 already gave the cavity: a band of offsets far below the precision lost
+    the whole volume of the subtracted solid. The contact is a cavity now; contact in a face still opens a pocket.
+    `SubtractCavityTests` covers cylinder, sphere, box on an edge and cone on its tip.
+  - Remaining by design, 6 cases (all unions at the offset 2.5e-3: the three `box-box` variants,
+    `cylinder-box/lying-on-the-box`, `cylinder-box/standing-on-the-box`, `sphere-box/on-the-box`): the gap is 250 times
+    the precision, the solids are disjoint, and `Solid.Unite` returns one solid or null. null is the documented and
+    right answer; the sweep counts it as LIMITATION only because it compares with the volume of both solids.
+  - Remaining, 16 cases (unions of `cylinder-box/lying-on-the-box` and `sphere-box/on-the-box` at the offsets from
+    -1e-6 to 1e-5): contact in a line or a point. At 0 the union is no manifold, above 0 the solids are disjoint, and
+    an overlap of up to 1e-6 is below the precision (about 1e-5) and taken as contact on purpose
+    (`DropGrazingIntersections`; at -1e-5 the union is one solid). Nothing to fix in the engine; they would only go
+    away with a union that may return several solids, which is a change of the API of `Solid.Unite`.
+- [ ] Minor: an intersection 2d curve moved by a period or trimmed reaches 1.9.2 as a plain projection, a plane
+  projection with a non-isometric modification as a BSpline2D; the binary (BinaryFormatter) writer does not
+  substitute. `Shell.GetOffset` of ruled solids and solids of revolution returns nothing or takes minutes.
+
+- [ ] Seven menu ids of context menus have no text in the string tables, also in master and 1.9.x, and show
+  "missing string": `MenuId.GeoObjectList.Remove`, `MenuId.GeoObjectList.Show`, `MenuId.LayerEntry.Clone`,
+  `MenuId.LayerEntry.Current`, `MenuId.LayerEntry.Delete`, `MenuId.LayerEntry.Edit`, `MenuId.Navigate.Index`.
+  `StringTableResourceTests.EveryMenuIdHasATextInBothLanguages` lists them as known gaps; remove them there when they
+  get their texts.
+
+- [ ] `MakeHollow` of a sphere (radius 20, wall 2) takes about 8 s in Release (55 s in Debug); the action computes it on the
+  click and the window freezes meanwhile. Box and cylinder take well below a second. In a Debug build,
+  `BooleanOperation.Result` stops at `Debug.Assert(false, "loops.Count should never be 0")` for some hollows, and a wall
+  of exactly half the width of a box throws in the DEBUG consistency check (`Face.Area`); Release gives the correct
+  result or none.
 
 ## Documentation
 

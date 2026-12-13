@@ -1,4 +1,4 @@
-using CADability.Curve2D;
+﻿using CADability.Curve2D;
 using System;
 using System.Collections.Generic;
 
@@ -151,7 +151,7 @@ namespace CADability.GeoObject
             ICurve2D c2d2 = surface2.GetProjectedCurve(circle, 0.0);
             if (c2d1 != null && c2d2 != null && !IsClosed(c2d1) && !IsClosed(c2d2))
             {
-                res.Add(new DualSurfaceCurve(circle, surface1, c2d1, surface2, c2d2));
+                res.Add(new DualSurfaceCurve(circle, surface1, StartingAt(c2d1, surface1, circle), surface2, StartingAt(c2d2, surface2, circle)));
                 return;
             }
             for (int i = 0; i < 2; i++)
@@ -166,5 +166,29 @@ namespace CADability.GeoObject
         }
 
         private static bool IsClosed(ICurve2D curve) => (curve.StartPoint | curve.EndPoint) < Precision.eps;
+
+        /// <summary>
+        /// The 2d curve of a full circle must start where the circle starts: a surface projects a closed circle to the
+        /// line over a whole period starting at its seam (u = 0), while the circle starts at an arbitrary point. The 2d
+        /// curve and the 3d curve of a <see cref="DualSurfaceCurve"/> must run in step, the boolean operation splits
+        /// them at the same parameters, and a part crossing the seam got a 2d curve on the wrong side of the surface
+        /// (a cylinder through a sphere on a common axis). A line over a whole period is therefore moved along itself so
+        /// that it starts at the start point of the circle; other curves are returned unchanged.
+        /// </summary>
+        private static ICurve2D StartingAt(ICurve2D c2d, ISurface surface, Ellipse circle)
+        {
+            if (!(c2d is Line2D) || !circle.IsClosed) return c2d;
+            GeoVector2D delta = c2d.EndPoint - c2d.StartPoint;
+            GeoPoint2D sp = surface.PositionOf(circle.StartPoint);
+            if (!sp.IsValid) return c2d;
+            // move sp into the period of the line's start point
+            if (surface.IsUPeriodic && surface.UPeriod > 0.0) sp.x -= Math.Round((sp.x - c2d.StartPoint.x) / surface.UPeriod) * surface.UPeriod;
+            if (surface.IsVPeriodic && surface.VPeriod > 0.0) sp.y -= Math.Round((sp.y - c2d.StartPoint.y) / surface.VPeriod) * surface.VPeriod;
+            GeoVector2D offset = sp - c2d.StartPoint;
+            // sp has to lie on the line through the 2d curve: the offset must be parallel to it
+            if (Math.Abs(offset.x * delta.y - offset.y * delta.x) > Precision.eps * delta.Length) return c2d;
+            if (offset.Length < Precision.eps) return c2d;
+            return new Line2D(sp, sp + delta);
+        }
     }
 }

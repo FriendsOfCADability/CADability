@@ -622,7 +622,6 @@ namespace CADability.GeoObject
         private SortedList userAttributes;
         private bool visible;
         private IDrive actuator;
-
         /// <summary>
         /// Each call to <see cref="FireWillChange"/> increments this value, each call to
         /// <see cref="FireDidChange"/> decrements this value. If isChanging is 0

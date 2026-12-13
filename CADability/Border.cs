@@ -1,7 +1,8 @@
-// #undef DEBUG // zum Performancetest
+// #undef DEBUG // for performance tests
 
 using CADability.Curve2D;
 using CADability.GeoObject;
+using Color = System.Drawing.Color;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -75,14 +76,14 @@ namespace CADability.Shapes
             {
                 int next = i + 1;
                 if (next >= segment.Length) next = 0;
-                if (segment[i].EndPoint != segment[next].StartPoint)
+                if (!Precision.IsEqual(segment[i].EndPoint, segment[next].StartPoint)) // changed from != to !Precision.IsEqual 24.10.25 for performance
                 {
                     segment[next].StartPoint = segment[i].EndPoint;
                 }
             }
             if (close)
             {
-                if (segment[0].StartPoint != segment[segment.Length - 1].EndPoint)
+                if (!Precision.IsEqual(segment[0].StartPoint, segment[segment.Length - 1].EndPoint))
                 {
                     segment[0].StartPoint = segment[segment.Length - 1].EndPoint;
                 }
@@ -2083,6 +2084,9 @@ namespace CADability.Shapes
             for (int i = 0; i < segment.Count; i++)
             {
                 GeoPoint2D mp = new GeoPoint2D(segment[i].StartPoint, segment[i].EndPoint); // versuche mit diesem Punkt
+                // the point to test is the middle between the ends of this segment (e.g. it is the start of a closed segment):
+                // no direction, try the next segment
+                if ((mp - fromHere).Length == 0.0) continue;
                 GeoVector2D dir = (mp - fromHere).Normalized;
                 int forward = 0, backward = 0;
                 bool badPoint = false;
@@ -4366,7 +4370,7 @@ namespace CADability.Shapes
             }
             return new Path2D(path, true);
         }
-        internal GeoObjectList DebugList
+        public GeoObjectList DebugList
         {
             get
             {
@@ -4454,8 +4458,8 @@ namespace CADability.Shapes
         internal static Border[] ClosedBordersFromList(GeoObjectList l, Plane pln, double precision)
         {
             QuadTree<ICurve2D> qt = new QuadTree<ICurve2D>();
-            var forwardUsed = new HashSet<ICurve2D>(); // schon vorwärts verwendet
-            var backwardUsed = new HashSet<ICurve2D>(); // schon rückwärts verwendet
+            var forwardUsed = new HashSet<ICurve2D>(); // already used forward
+            var backwardUsed = new HashSet<ICurve2D>(); // already used backward
             for (int i = 0; i < l.Count; ++i)
             {
                 if (l[i] is ICurve)
@@ -4548,24 +4552,6 @@ namespace CADability.Shapes
                 }
             }
             return res.ToArray();
-        }
-
-        internal void CalcRanges(RangeCounter rcLength, RangeCounter rcAngle)
-        {
-            if (segment.Length == 1)
-            {
-                rcLength.Add(segment[0].Length);
-                return; // hier macht ein Winkel keinen Sinn
-            }
-            GeoVector2D lastDir = segment[segment.Length - 1].MiddleDirection;
-            for (int i = 0; i < segment.Length; ++i)
-            {
-                GeoVector2D dir = segment[i].MiddleDirection;
-                SweepAngle sw = new SweepAngle(lastDir, dir);
-                lastDir = dir;
-                rcAngle.Add(sw.Radian);
-                rcLength.Add(segment[i].Length);
-            }
         }
 
         internal double[] Code()
@@ -5053,6 +5039,23 @@ namespace CADability.Shapes
         //    return minDist;
 
         //}
+        internal void CalcRanges(RangeCounter rcLength, RangeCounter rcAngle)
+        {
+            if (segment.Length == 1)
+            {
+                rcLength.Add(segment[0].Length);
+                return; // hier macht ein Winkel keinen Sinn
+            }
+            GeoVector2D lastDir = segment[segment.Length - 1].MiddleDirection;
+            for (int i = 0; i < segment.Length; ++i)
+            {
+                GeoVector2D dir = segment[i].MiddleDirection;
+                SweepAngle sw = new SweepAngle(lastDir, dir);
+                lastDir = dir;
+                rcAngle.Add(sw.Radian);
+                rcLength.Add(segment[i].Length);
+            }
+        }
     }
 
     /// <summary>

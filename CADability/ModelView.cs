@@ -666,6 +666,7 @@ namespace CADability
         private Color? backgroundColor;
         private IGeoObject lastSnapObject;
         private SnapPointFinder.DidSnapModes lastSnapMode;
+        private Plane lastSnapPlane;
         private double displayPrecision;
         private BoundingCube additionalExtent;
 
@@ -1200,19 +1201,24 @@ namespace CADability
             if (newSize.Width > 0 && newSize.Height > 0)
             {
                 if (canvas.PaintTo3D != null) canvas.PaintTo3D.Resize(newSize.Width, newSize.Height);
-                Rectangle clr = canvas.ClientRectangle;
-                BoundingRect oldVisibleRect = this.Projection.BoundingRectWorld2d(oldRectangle.Left, oldRectangle.Right, oldRectangle.Bottom, oldRectangle.Top); // aus GetVisibleBoundingRect()
-                if (newSize.Height > 0 && oldVisibleRect.Height > 0.0)
+                // On the first sizing oldRectangle is empty (e.g. (0,0,0,0)): there is no previously visible area to keep.
+                // Without this guard BoundingRectWorld2d returns a degenerate rectangle (width/height 0) and SetPlacement
+                // divides by 0, the placement factor becomes infinity.
+                if (oldRectangle.Width > 0 && oldRectangle.Height > 0)
                 {
-                    if (oldVisibleRect.Width / oldVisibleRect.Height != newSize.Width / (double)newSize.Height)
+                    BoundingRect oldVisibleRect = this.Projection.BoundingRectWorld2d(oldRectangle.Left, oldRectangle.Right, oldRectangle.Bottom, oldRectangle.Top); // aus GetVisibleBoundingRect()
+                    if (newSize.Height > 0 && oldVisibleRect.Height > 0.0)
                     {
-                        double w = newSize.Width / (double)newSize.Height * oldVisibleRect.Height;
-                        double center = oldVisibleRect.GetCenter().x;
-                        oldVisibleRect.Left = center - w / 2.0;
-                        oldVisibleRect.Right = center + w / 2.0;
+                        if (oldVisibleRect.Width / oldVisibleRect.Height != newSize.Width / (double)newSize.Height)
+                        {
+                            double w = newSize.Width / (double)newSize.Height * oldVisibleRect.Height;
+                            double center = oldVisibleRect.GetCenter().x;
+                            oldVisibleRect.Left = center - w / 2.0;
+                            oldVisibleRect.Right = center + w / 2.0;
+                        }
                     }
+                    ZoomToRect(oldVisibleRect);
                 }
-                ZoomToRect(oldVisibleRect);
             }
 
         }
@@ -1855,6 +1861,8 @@ namespace CADability
             WorldPoint = spf.SnapPoint; // ist auch gesetzt, wenn nicht gefangen (gemäß DrawingPlane)
             lastSnapObject = spf.BestObject;
             lastSnapMode = spf.DidSnap;
+            if (spf.planeOnSurfaceValid) lastSnapPlane = spf.planeOnSurface;
+            else lastSnapPlane = Plane.Invalid;
             return spf.DidSnap;
         }
         SnapPointFinder.DidSnapModes IView.AdjustPoint(GeoPoint BasePoint, Point MousePoint, out GeoPoint WorldPoint, GeoObjectList ToIgnore)
@@ -1873,6 +1881,8 @@ namespace CADability
             WorldPoint = spf.SnapPoint;
             lastSnapObject = spf.BestObject;
             lastSnapMode = spf.DidSnap;
+            if (spf.planeOnSurfaceValid) lastSnapPlane = spf.planeOnSurface;
+            else lastSnapPlane = Plane.Invalid;
             return spf.DidSnap;
         }
         GeoObjectList IView.PickObjects(Point MousePoint, PickMode pickMode)
@@ -1898,6 +1908,12 @@ namespace CADability
                 return lastSnapMode;
             }
         }
+        /// <summary>
+        /// The plane of the face surface the last call to <see cref="IView.AdjustPoint(Point, out GeoPoint, GeoObjectList)"/>
+        /// snapped to, or an invalid plane (<see cref="Plane.IsValid"/>). Not part of <see cref="IView"/>, so that
+        /// implementations of that interface outside CADability need not provide it; other views never snap to a face surface.
+        /// </summary>
+        internal Plane LastSnapPlane => lastSnapPlane;
         #endregion
         #region IShowProperty
         private bool viewDirectionModified;

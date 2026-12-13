@@ -164,7 +164,7 @@ namespace CADability
         /// <returns>inverse</returns>
         public ModOp2D GetInverse()
         {
-
+            if (IsNull) return ModOp2D.Null;
             // nach http://mathworld.wolfram.com/MatrixInverse.html
             double d = Determinant;
             if (Math.Abs(d) < 1e-16) throw new ModOpException(ModOpException.tExceptionType.InversionFailed);
@@ -1853,7 +1853,14 @@ namespace CADability
         /// <returns>the resulting modification</returns>
         public static ModOp Fit(GeoPoint srcLoc, GeoVector[] src, GeoPoint dstLoc, GeoVector[] dst)
         {
-            return Translate(dstLoc - GeoPoint.Origin) * Fit(src, dst) * Translate(GeoPoint.Origin - srcLoc);
+            if (src.Length == 1 && dst.Length == 1)
+            {
+                return Translate(dstLoc - srcLoc) * Rotate(srcLoc, src[0], dst[0]);
+            }
+            else
+            {
+                return Translate(dstLoc - GeoPoint.Origin) * Fit(src, dst) * Translate(GeoPoint.Origin - srcLoc);
+            }
         }
         internal static ModOp Fit(FreeCoordSys src, FreeCoordSys dst)
         {
@@ -2173,6 +2180,19 @@ namespace CADability
             }
 
         }
+        public static Axis operator *(ModOp m, Axis v)
+        {
+            if (m.mode == ModificationMode.Identity) return v;
+            else if (m.mode == ModificationMode.Translation)
+            {
+                return new Axis(m * v.Location, v.Direction);
+            }
+            else
+            {
+                return new Axis(m * v.Location, m * v.Direction);
+            }
+
+        }
         /// <summary>
         /// Modifies the given 2d vector by this modification, The vector is assumed in the x/y plane
         /// </summary>
@@ -2218,6 +2238,8 @@ namespace CADability
             res.Modify(m);
             return res;
         }
+
+
         #region ISerializable Members
         /// <summary>
         /// Constructor required by deserialization

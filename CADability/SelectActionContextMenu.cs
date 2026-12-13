@@ -155,8 +155,7 @@ namespace CADability
                         if (fl[i].Owner is Edge edge) edges.Add(edge);
                         else if (fl[i].UserData.Contains("CADability.AxisOf"))
                         {
-                            Face faceWithAxis = (fl[i]).UserData.GetData("CADability.AxisOf") as Face;
-                            if (faceWithAxis != null) axis.Add(faceWithAxis);
+                            if ((fl[i]).UserData.GetData("CADability.AxisOf") is Face[] facesWithAxis) axis.AddRange(facesWithAxis);
                         }
                         else
                         {
@@ -425,9 +424,10 @@ namespace CADability
             for (int i = 0; i < curves.Count; i++)
             {   // No implementation for simple curves yet.
                 // We would need a logical connection structure as in vertex->edge->face->shell in 2d curves, which we currently do not have.
-                Face faceWithAxis = curves[i].UserData.GetData("CADability.AxisOf") as Face;
-                if (faceWithAxis != null)
+                Face[] facesWithAxis = curves[i].UserData.GetData("CADability.AxisOf") as Face[];
+                if (facesWithAxis != null && facesWithAxis.Length > 0)
                 {
+                    Face faceWithAxis = facesWithAxis[0]; // the menus of the first face represent the axis
                     MenuWithHandler mh = new MenuWithHandler("MenuId.Axis");
                     mh.SubMenus = GetFacesSubmenus(faceWithAxis).ToArray();
                     mh.Target = this;

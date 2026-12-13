@@ -51,7 +51,7 @@ namespace CADability.Actions
         {
             if (Settings.GlobalSettings.GetBoolValue("ActionFeedBack.UseZBuffer", true)) paintTo3D.UseZBuffer(true);
 
-            Color selectColor = frame.GetColorSetting("Select.SelectColor", Color.Yellow); // die Farbe für die selektierten Objekte
+            Color selectColor = frame.GetColorSetting("Select.SelectColor", Color.Yellow); // the color of the selected objects
             // Repaint is called once for each view with that view's paintTo3D, so the feedback is painted once here (issue #308:
             // a loop over all views painted it once per view into the same view).
             for (int i = 0; i < repaintObjects.Count; ++i)

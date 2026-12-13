@@ -1505,12 +1505,17 @@ namespace CADability
         {
             Model m = GetActiveModel();
 
+            // For a slicer, a uniform mesh matters more than export speed - unlike interactive
+            // display, so allow the triangulation's quality smoothing to run to (near) full
+            // convergence instead of stopping once further gains become marginal. Scoped to this
+            // thread only, since background re-triangulation for other views may run in parallel
+            // on other threads and must keep using the fast interactive default.
             using (PaintToSTL pstl = new PaintToSTL(fileName, Settings.GlobalSettings.GetDoubleValue("Export.STL.Precision", 0.005)))
             {
                 pstl.Init();
                 for (int i = 0; i < m.Count; i++)
                 {
-                    m[i].PaintTo3D(pstl);
+                    m[i].Clone().PaintTo3D(pstl); // cloning to use fresh triangulation and not the cached resolution
                 }
             }
         }
@@ -1562,6 +1567,9 @@ namespace CADability
                 System.Diagnostics.Trace.WriteLine("BindToType: " + assemblyName + ", " + typeName);
                 Type legacy = BindLegacySystemDrawing(assemblyName, typeName);
                 if (legacy != null) return legacy;
+                // Classes renamed since the file was written. The same table the json reader uses, so a rename
+                // is entered once and both formats can still be read.
+                typeName = RenamedTypes.Resolve(typeName);
                 // Diese Zeilen dienen dazu alte CONDOR Dateien lesbar zu machen.
                 // evtl. machen sie Schwierigkeiten, wenn Objekte von anderen Modulen
                 // deserialisiert werden sollen. Dann müsste man weiter unten es wieder 

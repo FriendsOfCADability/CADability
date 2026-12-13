@@ -1,5 +1,6 @@
 ﻿using CADability.Curve2D;
 using CADability.UserInterface;
+using MathNet.Numerics.Distributions;
 using System;
 using System.Collections.Generic;
 using System.Runtime.Serialization;
@@ -41,7 +42,7 @@ namespace CADability.GeoObject
             this.minorRadius = toUnit.Factor * minorRadius;
             // majorRadius is 1
         }
-        internal ToroidalSurface(ModOp toTorus, double minorRadius)
+        internal ToroidalSurface(ModOp toTorus, double minorRadius, BoundingRect? domain = null) : base(domain)
         {
             this.toTorus = toTorus;
             this.minorRadius = minorRadius;
@@ -144,11 +145,12 @@ namespace CADability.GeoObject
         /// <inheritdoc/>
         public override GeoPoint2D PositionOf(GeoPoint p)
         {
-            GeoPoint pu = toUnit * p;
-            return PositionOfInUnit(pu);
+            // PositionOfInUnit already adjusts to the domain, a second call here would be a no-op
+            return PositionOfInUnit(toUnit * p);
         }
         private GeoPoint2D PositionOfInUnit(GeoPoint pu)
         {
+            GeoPoint2D res;
             double a = Math.Sqrt(pu.x * pu.x + pu.y * pu.y) - 1.0; // Abstand des Fußpunkts vom Einheitskreis
             double u = Math.Atan2(pu.y, pu.x);
             double v = Math.Atan2(pu.z, a);
@@ -169,14 +171,16 @@ namespace CADability.GeoObject
 
                 }
 #endif
-                if (dd1 < dd2) return new GeoPoint2D(u, v);
-                else return new GeoPoint2D(u + Math.PI, v2);
+                if (dd1 < dd2) res = new GeoPoint2D(u, v);
+                else res = new GeoPoint2D(u + Math.PI, v2);
             }
             else
             {
                 if (minorRadius < 0) v += Math.PI;
-                return new GeoPoint2D(u, v);
+                res = new GeoPoint2D(u, v);
             }
+            if (!domain.IsEmpty()) SurfaceHelper.AdjustPeriodic(this, domain, ref res); // must be adjusted to domain
+            return res;
         }
         /// <inheritdoc/>
         public override void GetZMinMax(Projection p, double umin, double umax, double vmin, double vmax, ref double zMin, ref double zMax)
@@ -186,12 +190,12 @@ namespace CADability.GeoObject
         /// <inheritdoc/>
         public override ISurface Clone()
         {
-            return new ToroidalSurface(toTorus, minorRadius);
+            return new ToroidalSurface(toTorus, minorRadius, domain);
         }
         /// <inheritdoc/>
         public override void Modify(ModOp m)
         {
-            boxedSurfaceEx = null;
+            parallelepipedHull = null;
             toTorus = m * toTorus;
             toUnit = toTorus.GetInverse();
         }
@@ -200,7 +204,7 @@ namespace CADability.GeoObject
         {
             ISurface res = Clone();
             res.Modify(m);
-            (res as ISurfaceImpl).usedArea = usedArea;
+            (res as ISurfaceImpl).Domain = domain;
             return res;
         }
         /// <inheritdoc/>
@@ -257,7 +261,7 @@ namespace CADability.GeoObject
 
         }
         /// <inheritdoc/>
-        public override void Derivation2At(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv, out GeoVector duu, out GeoVector dvv, out GeoVector duv)
+        public override void Derivative2At(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv, out GeoVector duu, out GeoVector dvv, out GeoVector duv)
         {
             location = PointAt(uv);
             du = UDirection(uv);
@@ -1794,7 +1798,7 @@ namespace CADability.GeoObject
         }
 
         /// <inheritdoc/>
-        public override void Intersect(ICurve curve, BoundingRect uvExtent, out GeoPoint[] ips, out GeoPoint2D[] uvOnFaces, out double[] uOnCurve3Ds)
+        protected override void GetCurveIntersectionCandidates(ICurve curve, BoundingRect uvExtent, out GeoPoint[] ips, out GeoPoint2D[] uvOnFaces, out double[] uOnCurve3Ds)
         {
             GeoPoint tangentialFound = GeoPoint.Invalid;
             if (curve is Line line)
@@ -2034,7 +2038,7 @@ namespace CADability.GeoObject
             //    {   // Der Polynomschnitt ist oft nicht sehr genau, deshalb hier mit Newton nachbessern
             //        double uc;
             //        GeoPoint2D uv;
-            //        if (BoxedSurfaceEx.NewtonCurveIntersection(curve, this, uvExtent, ref ips[i], out uv, out uc))
+            //        if (ParallelepipedHull.NewtonCurveIntersection(curve, this, uvExtent, ref ips[i], out uv, out uc))
             //        {
             //            double d = PointAt(PositionOf(ips[i])) | ips[i];
             //            if (d < prec)
@@ -2064,7 +2068,7 @@ namespace CADability.GeoObject
             //    ips = lips.ToArray();
             //    return;
             //}
-            base.Intersect(curve, uvExtent, out ips, out uvOnFaces, out uOnCurve3Ds);
+            base.GetCurveIntersectionCandidates(curve, uvExtent, out ips, out uvOnFaces, out uOnCurve3Ds);
         }
         /// <inheritdoc/>
         public override ICurve[] Intersect(BoundingRect thisBounds, ISurface other, BoundingRect otherBounds)
@@ -2188,11 +2192,13 @@ namespace CADability.GeoObject
 #if DEBUG
                                 ICurve dbg = Make3dCurve(res);
 #endif
+                                if (!domain.IsEmpty()) SurfaceHelper.AdjustPeriodic(this, domain, res); // must be adjusted to domain
                                 return res;
                             }
                             else
                             {
                                 Line2D res = new Line2D(new GeoPoint2D(uv.x, uv.y), new GeoPoint2D(uv.x - Math.Abs(e.SweepParameter), uv.y));
+                                if (!domain.IsEmpty()) SurfaceHelper.AdjustPeriodic(this, domain, res); // must be adjusted to domain
                                 return res;
                             }
                         }
@@ -2207,6 +2213,7 @@ namespace CADability.GeoObject
                             {
                                 res = new Line2D(new GeoPoint2D(uv.x + Math.PI * 2.0, uv.y), new GeoPoint2D(uv.x, uv.y));
                             }
+                            if (!domain.IsEmpty()) SurfaceHelper.AdjustPeriodic(this, domain, res); // must be adjusted to domain
                             return res;
                         }
                     }
@@ -2227,6 +2234,8 @@ namespace CADability.GeoObject
                             {
                                 if (Math.Abs(uvp.y - vs[i]) < 1e-4) uv.x = PositionOf(e.PointAt(0.5372516273)).x; // we did hit a pole with the startpoint, lets take some other point (but not the endpoint, if e is full circle)
                                                                                                                   // 1e-4 is not critical, because "PositionOf(e.PointAt(..." should always return the same result, the odd value is to assure we don't hit the other pole
+                                if (!domain.IsEmpty()) SurfaceHelper.AdjustPeriodic(this, domain, ref uv); // must be adjusted back again
+
                             }
                         }
 
@@ -2239,11 +2248,21 @@ namespace CADability.GeoObject
                             {
                                 // beides gleiche Richtung
                                 Line2D res = new Line2D(new GeoPoint2D(uv.x, uv.y), new GeoPoint2D(uv.x, uv.y + Math.Abs(e.SweepParameter)));
+                                if (!domain.IsEmpty()) SurfaceHelper.AdjustPeriodic(this, domain, res); // must be adjusted to domain
+#if DEBUG
+                                //ICurve dbgr = Make3dCurve(res);
+                                //System.Diagnostics.Debug.Assert(Precision.SameNotOppositeDirection(dbgr.StartDirection, e.StartDirection) && Precision.IsEqual(dbgr.StartPoint, e.StartPoint));
+#endif
                                 return res;
                             }
                             else
                             {
                                 Line2D res = new Line2D(new GeoPoint2D(uv.x, uv.y), new GeoPoint2D(uv.x, uv.y - Math.Abs(e.SweepParameter)));
+                                if (!domain.IsEmpty()) SurfaceHelper.AdjustPeriodic(this, domain, res); // must be adjusted to domain
+#if DEBUG
+                                //ICurve dbgr = Make3dCurve(res);
+                                //System.Diagnostics.Debug.Assert(Precision.SameNotOppositeDirection(dbgr.StartDirection, e.StartDirection) && Precision.IsEqual(dbgr.StartPoint, e.StartPoint));
+#endif
                                 return res;
                             }
                         }
@@ -2258,6 +2277,7 @@ namespace CADability.GeoObject
                             {
                                 res = new Line2D(new GeoPoint2D(uv.x, uv.y + Math.PI * 2.0), new GeoPoint2D(uv.x, uv.y));
                             }
+                            if (!domain.IsEmpty()) SurfaceHelper.AdjustPeriodic(this, domain, res); // must be adjusted to domain
                             return res;
                         }
                     }
@@ -2320,10 +2340,11 @@ namespace CADability.GeoObject
         /// <inheritdoc/>
         public override ModOp2D ReverseOrientation()
         {
-            boxedSurfaceEx = null;
+            parallelepipedHull = null;
             toTorus = toTorus * new ModOp(1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 0); // umkehrung von y
             toUnit = toTorus.GetInverse();
-            return new ModOp2D(-1, 0, 2.0 * Math.PI, 0, 1, 0);
+            ModOp2D res = new ModOp2D(-1, 0, 2.0 * Math.PI, 0, 1, 0);
+            return res;
         }
 
         /// <summary>
@@ -2487,8 +2508,6 @@ namespace CADability.GeoObject
         public override double MaxDist(GeoPoint2D sp, GeoPoint2D ep, out GeoPoint2D mp)
         {
             mp = new GeoPoint2D(sp, ep);
-            // ACHTUNG: zyklisch wird hier nicht berücksichtigt, wird aber vom aufrufenden Kontext (Triangulierung) berücksichtigt
-            // ansonsten wäre ja auch nicht klar, welche 2d-Linie gemeint ist
             return Geometry.DistPL(PointAt(mp), PointAt(sp), PointAt(ep));
         }
         /// <inheritdoc/>
@@ -2496,7 +2515,15 @@ namespace CADability.GeoObject
         {
             double det = toUnit.Determinant;
             double f = Math.Sign(det) * Math.Pow(Math.Abs(det), 1.0 / 3.0);
-            double unitoffset = f * offset; // sowohl offset als auch f können negativ sein
+            double unitoffset = f * offset; // both offset and f may be negative
+            // The offset must follow GetNormal, which is minorRadius * (1 + minorRadius * cos(v)) * n with n pointing
+            // from the circular axis to the surface: moving a point by unitoffset along n changes the minor radius by
+            // unitoffset. Where the scalar factor is negative the normal points against n and the minor radius has to
+            // shrink instead. This is the case on the inner ("lemon") part of a spindle torus (minorRadius > 1), where
+            // 1 + minorRadius * cos(v) < 0. The offset surface is the same for the whole torus, so the part is taken
+            // from the domain; without a domain the outer part (v == 0) is assumed.
+            double v = HasDomain ? domain.GetCenter().y : 0.0;
+            if (minorRadius * (1 + minorRadius * Math.Cos(v)) < 0.0) unitoffset = -unitoffset;
             return new ToroidalSurface(toTorus, minorRadius + unitoffset);
         }
         /// <inheritdoc/>
@@ -2534,6 +2561,19 @@ namespace CADability.GeoObject
         /// <inheritdoc/>
         public override IDualSurfaceCurve[] GetDualSurfaceCurves(BoundingRect thisBounds, ISurface other, BoundingRect otherBounds, List<GeoPoint> seeds, List<Tuple<double, double, double, double>> extremePositions)
         {
+            // Two surfaces which are rotationally symmetric about the same axis intersect in circles, and those
+            // are found in one meridian section. This covers cylinder, cone, torus, surfaces of revolution and a
+            // sphere centered on the axis in one place; it returns null when there is no common axis.
+            if (other is SphericalSurface commonAxisSphere && commonAxisSphere.IsRealSphere && Surfaces.GetCommonAxis(this, other, out Axis _))
+            {   // a sphere whose center is on the axis: the sphere splits the circles at its seam, its bounds and the seeds
+                // (SphericalSurface.CircleIntersection). The full circles of IntersectOnCommonAxis were split later at the
+                // seeds only, and a part crossing the seam got the 2d curve of the other part (master).
+                IDualSurfaceCurve[] fromSphere = other.GetDualSurfaceCurves(otherBounds, this, thisBounds, seeds, null);
+                for (int i = 0; i < fromSphere.Length; i++) fromSphere[i].SwapSurfaces();
+                return fromSphere;
+            }
+            IDualSurfaceCurve[] onCommonAxis = Surfaces.IntersectOnCommonAxis(this, thisBounds, other, otherBounds);
+            if (onCommonAxis != null) return onCommonAxis;
             if (other is ToroidalSurface)
             {   // two toroidal surfaces with the same axis may return two circles
                 ToroidalSurface ot = (other as ToroidalSurface);
@@ -2779,8 +2819,8 @@ namespace CADability.GeoObject
             return true;
         }
         IOrientation ISurfaceOfExtrusion.Orientation => throw new NotImplementedException();
-        ICurve ISurfaceOfExtrusion.ExtrudedCurve => usedArea.IsEmpty() || usedArea.IsInfinite || usedArea.IsInvalid() ?
-            FixedU(0.0, 0.0, Math.PI) : FixedU(0.0, usedArea.Bottom, usedArea.Right);
+        ICurve ISurfaceOfExtrusion.ExtrudedCurve => !HasDomain ?
+            FixedU(0.0, 0.0, Math.PI) : FixedU(0.0, domain.Bottom, domain.Right);
         /// <summary>
         /// Setting the radius of a ISurfaceOfArcExtrusion means setting the radius of the extruded arc, which is the minor radius in this case
         /// </summary>
@@ -2819,9 +2859,9 @@ namespace CADability.GeoObject
         {
             get
             {
-                if (!usedArea.IsEmpty() && !usedArea.IsInfinite && !usedArea.IsInvalid())
+                if (HasDomain)
                 {
-                    return FixedU(0, usedArea.Bottom, usedArea.Top);
+                    return FixedU(0, domain.Bottom, domain.Top);
                 }
                 return FixedU(0, 0, 2 * Math.PI);
             }
@@ -2877,14 +2917,7 @@ namespace CADability.GeoObject
                 return res;
             }
         }
-        override public Face DebugAsFace
-        {
-            get
-            {
-                BoundingRect ext = new BoundingRect(0.0, 0.0, 6.0, 6.0);
-                return Face.MakeFace(this, new CADability.Shapes.SimpleShape(ext));
-            }
-        }
+
 #endif
     }
 }

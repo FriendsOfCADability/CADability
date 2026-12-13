@@ -113,6 +113,15 @@ END-ISO-10303-21;"; // %0: filename, %1: date, %2: version, %3: List of MANIFOLD
         /// </summary>
         public Dictionary<ColorDef, int> StyledItems;
         /// <summary>
+        /// The PRESENTATION_STYLE_ASSIGNMENT for curves of each color
+        /// </summary>
+        internal Dictionary<ColorDef, int> CurveStyles;
+        /// <summary>
+        /// The COLOUR_RGB of each color
+        /// </summary>
+        internal Dictionary<ColorDef, int> Colours;
+        private List<int> styledItemList; // the STYLED_ITEMs written by WriteStyledItem
+        /// <summary>
         /// Creates an export with the default <see cref="Precision"/>. Each instance writes one file or byte array.
         /// </summary>
         public ExportStep()
@@ -120,7 +129,33 @@ END-ISO-10303-21;"; // %0: filename, %1: date, %2: version, %3: List of MANIFOLD
             VertexToDefInd = new Dictionary<Vertex, int>();
             EdgeToDefInd = new Dictionary<Edge, int>();
             StyledItems = new Dictionary<ColorDef, int>();
+            CurveStyles = new Dictionary<ColorDef, int>();
+            Colours = new Dictionary<ColorDef, int>();
+            styledItemList = new List<int>();
             Precision = 1e-6;
+        }
+
+        /// <summary>
+        /// Writes a STYLED_ITEM, which is collected in the MECHANICAL_DESIGN_GEOMETRIC_PRESENTATION_REPRESENTATION
+        /// at the end of the file.
+        /// </summary>
+        internal int WriteStyledItem(int presentationStyleAssignment, int item)
+        {
+            int styledItem = WriteDefinition("STYLED_ITEM('',(#" + presentationStyleAssignment.ToString() + "),#" + item.ToString() + ")");
+            styledItemList.Add(styledItem);
+            return styledItem;
+        }
+
+        /// <summary>
+        /// Writes the MECHANICAL_DESIGN_GEOMETRIC_PRESENTATION_REPRESENTATION with the STYLED_ITEMs written by
+        /// <see cref="WriteStyledItem"/>, if there are any.
+        /// </summary>
+        private void WriteStyledItems()
+        {
+            if (styledItemList.Count > 0)
+            {
+                WriteDefinition("MECHANICAL_DESIGN_GEOMETRIC_PRESENTATION_REPRESENTATION('',(" + ToString(styledItemList.ToArray(), true) + "),#4)");
+            }
         }
 
         /// <summary>
@@ -169,6 +204,7 @@ END-ISO-10303-21;"; // %0: filename, %1: date, %2: version, %3: List of MANIFOLD
                 else ssi.Append(",#");
                 ssi.Append(item.ToString());
             }
+            WriteStyledItems();
             stream.WriteLine(footer); //.Replace("%3", lst.ToString()).Replace("%5", ssi.ToString()));
             stream.Close();
 
@@ -222,6 +258,7 @@ END-ISO-10303-21;"; // %0: filename, %1: date, %2: version, %3: List of MANIFOLD
                 else ssi.Append(",#");
                 ssi.Append(item.ToString());
             }
+            WriteStyledItems();
             stream.WriteLine(footer); //.Replace("%3", lst.ToString()).Replace("%5", ssi.ToString()));
             stream.Close();
         }

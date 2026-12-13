@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Runtime.Serialization;
+using CADability.GeoObject;
 
 namespace CADability
 {
@@ -198,7 +199,7 @@ namespace CADability
         /// </summary>
         /// <param name="p">Point to be included</param>
         public void MinMax(GeoPoint2D p)
-        {   // arbeitet auch gut mit Empty, da jede Abfrage zutrifft
+        {   // also works fine with empty BoundingRect
             if (p.x < Left) Left = p.x;
             if (p.x > Right) Right = p.x;
             if (p.y < Bottom) Bottom = p.y;
@@ -838,20 +839,20 @@ namespace CADability
             return true;
         }
         /// <summary>
-        /// Clips the infinite line, which is defined by <paramref name="location"/> and
-        /// <paramref name="direction"/>, to this rectangle and returns the two points where it enters and
-        /// leaves. If the line only touches a corner, both points are identical.
+        /// Clips the infinite line, which is defined by <paramref name="location"/> and <paramref name="direction"/>,
+        /// to this rectangle. The line is considered as the set of points location + t*direction, t being any real number.
+        /// Returns the two points where the line enters and leaves this rectangle. If the line only touches a corner of
+        /// the rectangle, both points are identical.
         /// </summary>
-        /// <param name="location">a point on the line</param>
-        /// <param name="direction">the direction of the line, must not be a null vector</param>
-        /// <param name="startPoint">the point where the line enters this rectangle</param>
-        /// <param name="endPoint">the point where the line leaves this rectangle</param>
-        /// <returns>true, if the line intersects this rectangle</returns>
+        /// <param name="location">A point on the line</param>
+        /// <param name="direction">The direction of the line, must not be a null vector</param>
+        /// <param name="startPoint">The point where the line enters this rectangle</param>
+        /// <param name="endPoint">The point where the line leaves this rectangle</param>
+        /// <returns>true, if the line intersects this rectangle, false otherwise</returns>
         public bool ClipLine(GeoPoint2D location, GeoVector2D direction, out GeoPoint2D startPoint, out GeoPoint2D endPoint)
         {
             startPoint = endPoint = GeoPoint2D.Origin;
-            double startParameter, endParameter;
-            if (!ClipLine(location, direction, out startParameter, out endParameter)) return false;
+            if (!ClipLine(location, direction, out double startParameter, out double endParameter)) return false;
             startPoint = location + startParameter * direction;
             endPoint = location + endParameter * direction;
             return true;
@@ -931,6 +932,7 @@ namespace CADability
             info.AddValue("Bottom", Bottom);
             info.AddValue("Top", Top);
         }
+        #region IJsonSerialize Members
         /// <summary>
         /// Constructor for the JSON deserialization of a BoundingRect that was written as a struct by
         /// <see cref="GetObjectData(IJsonWriteData)"/>.
@@ -960,6 +962,7 @@ namespace CADability
         public void SetObjectData(IJsonReadData data)
         {
         }
+        #endregion
 
         internal BoundingRect GetModified(ModOp2D m)
         {
@@ -1085,6 +1088,28 @@ namespace CADability
                 hashCode = (hashCode * 397) ^ Top.GetHashCode();
                 return hashCode;
             }
+        }
+        /// <summary>
+        /// Makes an infinite BoundingRect for nonperiodic surfaces. For periodic surfaces the period is chosen so that this
+        /// rectangle is in the middle.
+        /// </summary>
+        /// <param name="surface">the surface whose periodicity is used</param>
+        /// <returns>the infinite (or one period wide) rectangle</returns>
+        internal BoundingRect MakeInfinite(ISurface surface)
+        {
+            double l = System.Double.MinValue, r = System.Double.MaxValue;
+            double b = System.Double.MinValue, t = System.Double.MaxValue;
+            if (surface.IsUPeriodic)
+            {
+                l = (Left + Right) / 2.0 - surface.UPeriod / 2.0;
+                r = l + surface.UPeriod;
+            }
+            if (surface.IsVPeriodic)
+            {
+                b = (Bottom + Top) / 2.0 - surface.VPeriod / 2.0;
+                t = b + surface.VPeriod;
+            }
+            return new BoundingRect(l, b, r, t);
         }
     }
 

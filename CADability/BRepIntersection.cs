@@ -1152,41 +1152,6 @@ namespace CADability
         }
         #endregion
     }
-    internal class DoubleVertexKey : IComparable<DoubleVertexKey>
-    {
-        public Vertex vertex1, vertex2;
-        public DoubleVertexKey(Vertex f1, Vertex f2)
-        {
-            if (f1.GetHashCode() < f2.GetHashCode())
-            {
-                vertex1 = f1;
-                vertex2 = f2;
-            }
-            else
-            {
-                vertex1 = f2;
-                vertex2 = f1;
-            }
-        }
-        public override int GetHashCode()
-        {
-            return vertex1.GetHashCode() + vertex2.GetHashCode();
-        }
-        public override bool Equals(object obj)
-        {
-            DoubleVertexKey other = obj as DoubleVertexKey;
-            if (other == null) return false;
-            return this.vertex1.GetHashCode() == other.vertex1.GetHashCode() && this.vertex2.GetHashCode() == other.vertex2.GetHashCode();
-        }
-        #region IComparable<DoubleVertexKey> Members
-        int IComparable<DoubleVertexKey>.CompareTo(DoubleVertexKey other)
-        {
-            int res = vertex1.GetHashCode().CompareTo(other.vertex1.GetHashCode());
-            if (res == 0) res = vertex2.GetHashCode().CompareTo(other.vertex2.GetHashCode());
-            return res;
-        }
-        #endregion
-    }
     internal class OrderedDoubleVertexKey : IComparable<OrderedDoubleVertexKey>
     {
         public Vertex vertex1, vertex2;
@@ -1353,7 +1318,7 @@ namespace CADability
                 {
                     ICurve2D tmp = hole[i];
                     Edge edg = hole[i].UserData.GetData("edge") as Edge;
-                    edg.ReplaceFace(otherFace, thisFace, otherToThis);
+                    edg.ReplaceFace(otherFace, thisFace, otherToThis, thisFace.Domain);
                     hole[i] = edg.Curve2D(thisFace);
                     hole[i].UserData.CloneFrom(tmp.UserData); // nicht sicher, was davon gebraucht wird
                 }
@@ -1745,6 +1710,9 @@ namespace CADability
                     {
                         if (b == a || b.Edge == a.Edge || dropped.Contains(b)) continue;
                         if ((a.Point | b.Point) < precision) continue;
+                        // an edge in a face that overlaps the face of the other point lies on its surface for its whole length,
+                        // which says nothing about a grazing contact
+                        if (LiesInOverlappingFace(a.Edge, b.Face) || LiesInOverlappingFace(b.Edge, a.Face)) continue;
                         if (StaysOnSurfaces(a, vertex, a.Face, b.Face) && StaysOnSurfaces(b, vertex, a.Face, b.Face) &&
                             (MissesSurfaceIntersection(a.Edge, a) || MissesSurfaceIntersection(b.Edge, b)))
                         {
@@ -1840,6 +1808,15 @@ namespace CADability
                 if (done) break;
             }
             return s > 0.0 && s < 1.0 && t > 0.0 && t < 1.0;
+        }
+        /// <summary>
+        /// Whether one of the faces of <paramref name="edge"/> overlaps <paramref name="face"/> of the other shell: then the edge lies
+        /// on the surface of that face.
+        /// </summary>
+        private bool LiesInOverlappingFace(Edge edge, Face face)
+        {
+            if (!faceToOverlappingFaces.TryGetValue(face, out HashSet<Face> overlapping)) return false;
+            return overlapping.Contains(edge.PrimaryFace) || (edge.SecondaryFace != null && overlapping.Contains(edge.SecondaryFace));
         }
         /// <summary>
         /// Whether the edge of <paramref name="efi"/> stays well within the precision of the surface of <paramref name="face1"/> or
@@ -3574,7 +3551,7 @@ namespace CADability
                 BoundingRect ext1, ext2;
                 ext1 = df.face1.Area.GetExtent();
                 ext2 = df.face2.Area.GetExtent();
-                IDualSurfaceCurve[][] innerLoops = Surfaces.IntersectInner(df.face1.Surface, ext1, df.face2.Surface, ext2);
+                IDualSurfaceCurve[][] innerLoops = Surfaces.IntersectInnerLoops(df.face1.Surface, ext1, df.face2.Surface, ext2);
                 foreach (IDualSurfaceCurve[] loop in innerLoops)
                 {   // es handelt sich immer um geschlossene Kurven
                     // Da es sich um echte innere Kurven handeln muss, also keine Schnitte mit den Kanten, genügt es, auf einen inneren Punkt zu testen
@@ -5455,7 +5432,25 @@ namespace CADability
             while (a > 2.0 * Math.PI) a -= 2.0 * Math.PI;
             return a;
         }
+        private int findLoopDepth; // recursion depth of FindLoop, see there
         private List<Edge> FindLoop(Edge edg, Vertex startVertex, Face onThisFace, HashSet<Edge> intersectionEdges, HashSet<Edge> originalEdges)
+        {
+            // Every recursion starts with another edge at a branching vertex, so it can never be deeper than there are edges.
+            // When the intersection edges are inconsistent (an edge twice, on the wrong face) it can run in a circle and crash
+            // the process with a stack overflow, which no caller can catch; this throws like the other loop failures below.
+            if (findLoopDepth > intersectionEdges.Count + originalEdges.Count + 1)
+                throw new ApplicationException("BRepOperation: cannot find loop, the edges run in a circle");
+            ++findLoopDepth;
+            try
+            {
+                return FindLoopRecursive(edg, startVertex, onThisFace, intersectionEdges, originalEdges);
+            }
+            finally
+            {
+                --findLoopDepth;
+            }
+        }
+        private List<Edge> FindLoopRecursive(Edge edg, Vertex startVertex, Face onThisFace, HashSet<Edge> intersectionEdges, HashSet<Edge> originalEdges)
         {
             List<Edge> res = new List<Edge>();
             res.Add(edg);
@@ -6878,8 +6873,8 @@ namespace CADability
                         bool onSurface1 = false;
                         if ((clone.Curve3D as InterpolatedDualSurfaceCurve).Surface1 == face2.Surface) onSurface1 = true;
                         else if ((clone.Curve3D as InterpolatedDualSurfaceCurve).Surface2 == face2.Surface) onSurface1 = false;
-                        else if ((clone.Curve3D as InterpolatedDualSurfaceCurve).Surface1.SameGeometry(((clone.Curve3D as InterpolatedDualSurfaceCurve).Surface1 as ISurfaceImpl).usedArea, face2.Surface, (face2.Surface as ISurfaceImpl).usedArea, precision, out ModOp2D dumy)) onSurface1 = true;
-                        else if ((clone.Curve3D as InterpolatedDualSurfaceCurve).Surface2.SameGeometry(((clone.Curve3D as InterpolatedDualSurfaceCurve).Surface2 as ISurfaceImpl).usedArea, face2.Surface, (face2.Surface as ISurfaceImpl).usedArea, precision, out dumy)) onSurface1 = false;
+                        else if ((clone.Curve3D as InterpolatedDualSurfaceCurve).Surface1.SameGeometry(((clone.Curve3D as InterpolatedDualSurfaceCurve).Surface1 as ISurfaceImpl).Domain, face2.Surface, (face2.Surface as ISurfaceImpl).Domain, precision, out ModOp2D dumy)) onSurface1 = true;
+                        else if ((clone.Curve3D as InterpolatedDualSurfaceCurve).Surface2.SameGeometry(((clone.Curve3D as InterpolatedDualSurfaceCurve).Surface2 as ISurfaceImpl).Domain, face2.Surface, (face2.Surface as ISurfaceImpl).Domain, precision, out dumy)) onSurface1 = false;
                         (clone.Curve3D as InterpolatedDualSurfaceCurve).ReplaceSurface(face2.Surface, face1.Surface, secondToFirst);
                         if (onSurface1) c2d = (clone.Curve3D as InterpolatedDualSurfaceCurve).CurveOnSurface1;
                         else c2d = (clone.Curve3D as InterpolatedDualSurfaceCurve).CurveOnSurface2;
@@ -10138,17 +10133,18 @@ namespace CADability
                             // intersection points; where the curve is split, e.g. at the singular points of two crossing cylinders of the same
                             // radius, whose common edge on a miter cut is one of their intersection ellipses (#512), each part must be checked.
                             if (LiesOnEdgesOfBothFaces(item.Key.face1, item.Key.face2, tr)) continue;
+                            if (IsOutsideOfFace(item.Key.face1, tr) || IsOutsideOfFace(item.Key.face2, tr)) continue;
                             ICurve2D con1 = crvsOnSurface1[i].Trim(params2dFace1[i, j1], params2dFace1[i, j2]);
                             ICurve2D con2 = crvsOnSurface2[i].Trim(params2dFace2[i, j1], params2dFace2[i, j2]);
                             // hier am Besten aus InterpolatedDualSurfaceCurve BSplines machen, sowohl in 2d, als auch in 3d und ganz am Ende
                             // wieder zu InterpolatedDualSurfaceCurve machen. GGf mit Flag, damit das klar ist
                             // Problme wäre die Genauigkeit, wenn beim BRepOperation.generateCycles die Richtung genommen wird...
-                            if (con1 is InterpolatedDualSurfaceCurve.ProjectedCurve && con2 is InterpolatedDualSurfaceCurve.ProjectedCurve &&
-                                tr is InterpolatedDualSurfaceCurve)
-                            {   // con1 und con2 müssen auf tr verweisen, sonst kann man das Face später nicht mit "ReverseOrientation" umdrehen. Dort wird nämlich die 
-                                // surface verändert, und die muss bei allen Kurven die selbe sein
-                                (con1 as InterpolatedDualSurfaceCurve.ProjectedCurve).SetCurve3d(tr as InterpolatedDualSurfaceCurve);
-                                (con2 as InterpolatedDualSurfaceCurve.ProjectedCurve).SetCurve3d(tr as InterpolatedDualSurfaceCurve);
+                            if (con1 is ProjectedCurve pon1 && pon1.IsCurveOfIntersection && con2 is ProjectedCurve pon2 && pon2.IsCurveOfIntersection &&
+                                tr is InterpolatedDualSurfaceCurve idsc)
+                            {   // con1 and con2 must refer to tr, otherwise the face cannot be reversed later by ReverseOrientation: that modifies
+                                // the surface, and it must be the same surface for all curves
+                                pon1.SetCurve3D(idsc);
+                                pon2.SetCurve3D(idsc);
                             }
                             // das Kreuzprodukt im Start (oder End oder Mittel) -Punkt hat die selbe Reichung wie die 3d Kurve: con1 umdrehen
                             // andere Richtung: con2 umdrehen
@@ -10303,9 +10299,9 @@ namespace CADability
 #if DEBUG
                             tr.UserData.Add("DebugIntersectionBy1", item.Key.face1.GetHashCode());
                             tr.UserData.Add("DebugIntersectionBy2", item.Key.face2.GetHashCode());
-                            if (con2 is InterpolatedDualSurfaceCurve.ProjectedCurve)
+                            if (con2 is ProjectedCurve)
                             {
-                                BSpline2D dbgbsp2d = (con2 as InterpolatedDualSurfaceCurve.ProjectedCurve).ToBspline(0.0);
+                                BSpline2D dbgbsp2d = (con2 as ProjectedCurve).ToBSpline(0.0);
                             }
 #endif
                             if (dirs1) // the trimming of BSplines is sometimes not very exact
@@ -10451,6 +10447,22 @@ namespace CADability
                 }
 #endif
             }
+        }
+
+        /// <summary>
+        /// Returns true, when the middle of <paramref name="curve"/>, a trimmed part of an intersection curve, is clearly
+        /// outside of <paramref name="face"/>. The intersection of two surfaces on a common axis is a set of full circles
+        /// (<see cref="Surfaces.IntersectOnCommonAxis"/>), which Surfaces.Intersect
+        /// splits at the intersection points: with two points both halves of the circle run from one point to the other,
+        /// and only one of them lies on the faces. The other half would become a second edge between the same vertices.
+        /// BooleanOperation makes the same test after trimming.
+        /// </summary>
+        private static bool IsOutsideOfFace(Face face, ICurve curve)
+        {
+            GeoPoint2D uv = face.Surface.PositionOf(curve.PointAt(0.5));
+            if (face.Contains(ref uv, true)) return false;
+            // still too strong a condition: only exclude e.g. the wrong half of a circle
+            return face.Area.GetPosition(uv, face.Domain.Size * 1e-5) == Border.Position.Outside;
         }
 
         /// <summary>

@@ -1,0 +1,604 @@
+{
+  "Description": "feature.chamfer on one edge at a time: a horizontal (oneTop) and a vertical (oneVertical) convex edge of a 40x30x20 box with distance 4, the same top edge unsymmetric with 4 on the top face ('primaryFace') and 2 on the front face (asymmetric), the circular top rim of a cylinder (cylRim, a conical chamfer) and the concave vertical edge of an L shaped prism (lConcave, adds material). asymmetricFront chamfers the same edge with the roles of the faces swapped: 4 on the front face ('primaryFace'), 2 on the top face.",
+  "Expected": "Closed forms. oneTop: 24000 - 8*40 = 23680. oneVertical: 24000 - 8*20 = 23840. asymmetric: 24000 - 4*2/2*40 = 23840; the top face must end at y=4 and the front face at z=18, so the chamfer face runs from (y=0, z=18) to (y=4, z=20). Volume, area and extent are the same with swapped distances, so asymmetricSlice intersects the result with the slab y <= 3: right 2400 - 40 * integral_0^3 (2 - y/2) dy = 2400 - 150 = 2250, swapped 2400 - 40 * integral_0^2 (4 - 2y) dy = 2240. cylRim: R=10, h=20, d=2, the triangle 2*2/2 revolved at the radius 10 - 2/3: 2000 pi - 2 pi (28/3) 2 = 5888/3 pi = 6165.899181, surfaces 2 planes + cylinder + cone. lConcave: 12000 + 8*20 = 12160. asymmetricFront: same volume 23840, but the chamfer face runs from (y=0, z=16) to (y=2, z=20), so asymmetricFrontSlice = 2240. The two slices differ only if 'primaryFace' is honoured: with the distances bound to the edge's own PrimaryFace one of the two slices is wrong.",
+  "CaseStatus": "KnownFail",
+  "Status": "KNOWN FAIL (2026-09-30): oneTop, oneVertical, asymmetric, asymmetricSlice, cylRim and lConcave hit their closed forms exactly (lConcave threw a NullReferenceException until 2026-09-29). Still open: 'primaryFace' is ignored - FeatureChamferImpl (ShapeIt/MCPServer.cs) does not pass it on to ChamferEdges, so the first distance lands on the edge's own PrimaryFace. For this edge that is the top face: asymmetric is right by chance, asymmetricFront (4 on the front face) comes out identical to asymmetric, asymmetricFrontSlice = 2250 instead of 2240.",
+  "History": "2026-09-28: written as part of the feature.fillet / feature.chamfer corpus, from simple edges up to vertices where several rounded or chamfered edges meet.",
+  "Repeat": 2,
+  "Verify": [
+    "oneTop",
+    "oneVertical",
+    "asymmetric",
+    "asymmetricSlice",
+    "cylRim",
+    "lConcave",
+    "asymmetricFront",
+    "asymmetricFrontSlice"
+  ],
+  "ExpectError": [],
+  "Baseline": {
+    "asymmetric": {
+      "verified": "2026-09-28: exact 23840; the slice confirms 4 on the top face.",
+      "consistent": "true",
+      "faces": "7",
+      "edges": "15",
+      "poleVertices": "0",
+      "vertices": "10",
+      "holeLoops": "0",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "23840",
+      "area": "5130.8854382",
+      "edgeLength": "396.94427191",
+      "extent": "0, 0, 0, 40, 30, 20",
+      "surfaces": "PlaneSurface:7"
+    },
+    "asymmetricFront": {
+      "verified": "2026-09-28: WRONG: identical to asymmetric, primaryFace ignored. The volume 23840 is right either way.",
+      "consistent": "true",
+      "faces": "7",
+      "edges": "15",
+      "poleVertices": "0",
+      "vertices": "10",
+      "holeLoops": "0",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "23840",
+      "area": "5130.8854382",
+      "edgeLength": "396.94427191",
+      "extent": "0, 0, 0, 40, 30, 20",
+      "surfaces": "PlaneSurface:7"
+    },
+    "asymmetricFrontSlice": {
+      "verified": "2026-09-28: WRONG: 2250, expected 2240 (4 on the front face, 2 on the top face).",
+      "consistent": "true",
+      "faces": "6",
+      "edges": "12",
+      "poleVertices": "0",
+      "vertices": "8",
+      "holeLoops": "0",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "2250",
+      "area": "1866.66407865",
+      "edgeLength": "247.708203932",
+      "extent": "-5.55111512313E-17, 0, 0, 40, 3, 19.5",
+      "surfaces": "PlaneSurface:6"
+    },
+    "asymmetricSlice": {
+      "verified": "2026-09-28: exact 2250: 4 on the top face, 2 on the front face.",
+      "consistent": "true",
+      "faces": "6",
+      "edges": "12",
+      "poleVertices": "0",
+      "vertices": "8",
+      "holeLoops": "0",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "2250",
+      "area": "1866.66407865",
+      "edgeLength": "247.708203932",
+      "extent": "-5.55111512313E-17, 0, 0, 40, 3, 19.5",
+      "surfaces": "PlaneSurface:6"
+    },
+    "cylRim": {
+      "verified": "2026-09-28: exact to 1e-10, 5888/3 pi, conical chamfer.",
+      "consistent": "true",
+      "faces": "4",
+      "edges": "3",
+      "poleVertices": "0",
+      "vertices": "3",
+      "holeLoops": "2",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "6165.89918145",
+      "area": "1806.13833625",
+      "edgeLength": "175.929188601",
+      "extent": "-10, -10, 0, 10, 10, 20",
+      "surfaces": "ConicalSurface:1 CylindricalSurface:1 PlaneSurface:2"
+    },
+    "lConcave": {
+      "verified": "2026-09-30: exact against 12000 + 8*20 = 12160, 9 planes.",
+      "consistent": "true",
+      "faces": "9",
+      "edges": "21",
+      "poleVertices": "0",
+      "vertices": "14",
+      "holeLoops": "0",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "12160",
+      "area": "3969.13708499",
+      "edgeLength": "415.313708499",
+      "extent": "0, 0, 0, 40, 30, 20",
+      "surfaces": "PlaneSurface:9"
+    },
+    "oneTop": {
+      "verified": "2026-09-28: exact, 24000 - 8*40.",
+      "consistent": "true",
+      "faces": "7",
+      "edges": "15",
+      "poleVertices": "0",
+      "vertices": "10",
+      "holeLoops": "0",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "23680",
+      "area": "5090.27416998",
+      "edgeLength": "395.313708499",
+      "extent": "0, -3.5527136788E-15, 0, 40, 30, 20",
+      "surfaces": "PlaneSurface:7"
+    },
+    "oneVertical": {
+      "verified": "2026-09-28: exact, 24000 - 8*20.",
+      "consistent": "true",
+      "faces": "7",
+      "edges": "15",
+      "poleVertices": "0",
+      "vertices": "10",
+      "holeLoops": "0",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "23840",
+      "area": "5137.13708499",
+      "edgeLength": "375.313708499",
+      "extent": "-8.881784197E-16, 0, 0, 40, 30, 20",
+      "surfaces": "PlaneSurface:7"
+    }
+  },
+  "RPCCalls": [
+    {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "method": "solid.box",
+      "params": {
+        "name": "box1",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "sizeX": 40,
+        "sizeY": 30,
+        "sizeZ": 20
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "method": "workspace.select",
+      "params": {
+        "name": "e1",
+        "selector": {
+          "query": {
+            "target": "edges",
+            "from": "box1",
+            "filter": {
+              "inside": {
+                "xmin": -1,
+                "xmax": 41,
+                "ymin": -1,
+                "ymax": 1,
+                "zmin": 19,
+                "zmax": 21
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 3,
+      "method": "feature.chamfer",
+      "params": {
+        "solid": "box1",
+        "edges": "e1",
+        "distance": 4,
+        "name": "oneTop",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 4,
+      "method": "solid.box",
+      "params": {
+        "name": "box2",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "sizeX": 40,
+        "sizeY": 30,
+        "sizeZ": 20
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 5,
+      "method": "workspace.select",
+      "params": {
+        "name": "e2",
+        "selector": {
+          "query": {
+            "target": "edges",
+            "from": "box2",
+            "filter": {
+              "inside": {
+                "xmin": -1,
+                "xmax": 1,
+                "ymin": -1,
+                "ymax": 1,
+                "zmin": -1,
+                "zmax": 21
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 6,
+      "method": "feature.chamfer",
+      "params": {
+        "solid": "box2",
+        "edges": "e2",
+        "distance": 4,
+        "name": "oneVertical",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 7,
+      "method": "solid.box",
+      "params": {
+        "name": "box3",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "sizeX": 40,
+        "sizeY": 30,
+        "sizeZ": 20
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 8,
+      "method": "workspace.select",
+      "params": {
+        "name": "e3",
+        "selector": {
+          "query": {
+            "target": "edges",
+            "from": "box3",
+            "filter": {
+              "inside": {
+                "xmin": -1,
+                "xmax": 41,
+                "ymin": -1,
+                "ymax": 1,
+                "zmin": 19,
+                "zmax": 21
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 9,
+      "method": "workspace.select",
+      "params": {
+        "name": "top3",
+        "selector": {
+          "query": {
+            "target": "faces",
+            "from": "box3",
+            "filter": {
+              "surfaceType": "planar",
+              "boundingBox": {
+                "component": "bottom",
+                "minValue": 19
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 10,
+      "method": "feature.chamfer",
+      "params": {
+        "solid": "box3",
+        "edges": "e3",
+        "distance": 4,
+        "name": "asymmetric",
+        "rebind": false,
+        "primaryFace": "top3",
+        "secondaryDistance": 2
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 11,
+      "method": "solid.box",
+      "params": {
+        "name": "slab",
+        "origin": [
+          -1,
+          -1,
+          -1
+        ],
+        "sizeX": 42,
+        "sizeY": 4,
+        "sizeZ": 22
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 12,
+      "method": "solid.boolean",
+      "params": {
+        "op": "intersect",
+        "a": "asymmetric",
+        "b": "slab",
+        "name": "asymmetricSlice",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 13,
+      "method": "solid.cylinder",
+      "params": {
+        "name": "cyl",
+        "start": [
+          0,
+          0,
+          0
+        ],
+        "end": [
+          0,
+          0,
+          20
+        ],
+        "radius": 10
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 14,
+      "method": "workspace.select",
+      "params": {
+        "name": "rim",
+        "selector": {
+          "query": {
+            "target": "edges",
+            "from": "cyl",
+            "filter": {
+              "inside": {
+                "xmin": -11,
+                "xmax": 11,
+                "ymin": -11,
+                "ymax": 11,
+                "zmin": 19,
+                "zmax": 21
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 15,
+      "method": "feature.chamfer",
+      "params": {
+        "solid": "cyl",
+        "edges": "rim",
+        "distance": 2,
+        "name": "cylRim",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 16,
+      "method": "solid.box",
+      "params": {
+        "name": "lShapeFoot",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "sizeX": 40,
+        "sizeY": 10,
+        "sizeZ": 20
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 17,
+      "method": "solid.box",
+      "params": {
+        "name": "lShapeArm",
+        "origin": [
+          0,
+          10,
+          0
+        ],
+        "sizeX": 10,
+        "sizeY": 20,
+        "sizeZ": 20
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 18,
+      "method": "solid.boolean",
+      "params": {
+        "op": "union",
+        "a": "lShapeFoot",
+        "b": "lShapeArm",
+        "name": "lShape",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 19,
+      "method": "workspace.select",
+      "params": {
+        "name": "lConc",
+        "selector": {
+          "query": {
+            "target": "edges",
+            "from": "lShape",
+            "filter": {
+              "inside": {
+                "xmin": 9,
+                "xmax": 11,
+                "ymin": 9,
+                "ymax": 11,
+                "zmin": -1,
+                "zmax": 21
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 20,
+      "method": "feature.chamfer",
+      "params": {
+        "solid": "lShape",
+        "edges": "lConc",
+        "distance": 4,
+        "name": "lConcave",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 21,
+      "method": "solid.box",
+      "params": {
+        "name": "box4",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "sizeX": 40,
+        "sizeY": 30,
+        "sizeZ": 20
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 22,
+      "method": "workspace.select",
+      "params": {
+        "name": "e4",
+        "selector": {
+          "query": {
+            "target": "edges",
+            "from": "box4",
+            "filter": {
+              "inside": {
+                "xmin": -1,
+                "xmax": 41,
+                "ymin": -1,
+                "ymax": 1,
+                "zmin": 19,
+                "zmax": 21
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 23,
+      "method": "workspace.select",
+      "params": {
+        "name": "front4",
+        "selector": {
+          "query": {
+            "target": "faces",
+            "from": "box4",
+            "filter": {
+              "surfaceType": "planar",
+              "boundingBox": {
+                "component": "back",
+                "maxValue": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 24,
+      "method": "feature.chamfer",
+      "params": {
+        "solid": "box4",
+        "edges": "e4",
+        "distance": 4,
+        "name": "asymmetricFront",
+        "rebind": false,
+        "primaryFace": "front4",
+        "secondaryDistance": 2
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 25,
+      "method": "solid.box",
+      "params": {
+        "name": "slab4",
+        "origin": [
+          -1,
+          -1,
+          -1
+        ],
+        "sizeX": 42,
+        "sizeY": 4,
+        "sizeZ": 22
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 26,
+      "method": "solid.boolean",
+      "params": {
+        "op": "intersect",
+        "a": "asymmetricFront",
+        "b": "slab4",
+        "name": "asymmetricFrontSlice",
+        "rebind": false
+      }
+    }
+  ]
+}

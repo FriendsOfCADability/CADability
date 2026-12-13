@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Globalization;
+using System.Text.RegularExpressions;
 
 namespace CADability.UserInterface
 {
@@ -193,6 +194,15 @@ namespace CADability.UserInterface
             string trimmed = text;
             bool success = false;
             double l = 0.0;
+
+            Match m = Match.Empty;
+            if (numberFormatInfo.NumberDecimalSeparator == ".") m = Regex.Match(text, @"^\s*-?\d+(\.\d*)?\s*$");
+            // text = text.Replace(",", ".");
+
+            if (numberFormatInfo.NumberDecimalSeparator == ",") m = Regex.Match(text, @"^\s*-?\d+(,\d*)?\s*$");
+            // text = text.Replace(".", ",");
+            if (m.Success)
+            {
             try
             {
                 l = double.Parse(trimmed, numberFormatInfo);
@@ -203,20 +213,18 @@ namespace CADability.UserInterface
                 if (trimmed == "-") success = true; // allow to start with "-"
             }
             catch (OverflowException) { } // no valid input
-            if (!success)
+            }
+            else
             {
                 try
                 {
-                    //Scripting s = new Scripting();
-                    //if (Frame != null)
-                    //{
-                    //    l = s.GetDouble(Frame.Project.NamedValues, trimmed);
-                    //    success = true;
-                    //}
-                }
-                catch //(ScriptingException)
+                    object o = Evaluator.Evaluate(text, Frame.Project.NamedValues.Table);
+                    if (o is double dd)
                 {
+                        l = dd;
+                        success = true;
                 }
+                } catch { }
             }
             if (success)
             {

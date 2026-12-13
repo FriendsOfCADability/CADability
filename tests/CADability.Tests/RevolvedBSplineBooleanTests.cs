@@ -7,13 +7,11 @@ namespace CADability.Tests
     /// <see cref="SurfaceOfRevolution"/>) and a box. The exact volumes come from integrating the profile: every horizontal
     /// slice of the solid is a disk, intersected with the rectangle of the box.
     /// <para>
-    /// Up to 1.9.2 the solid as the first operand of <see cref="Solid.Subtract"/> or <see cref="Solid.Intersect"/> gave no
-    /// result or a wrong one. Its faces on the <see cref="SurfaceOfRevolution"/> lie at u from -2π to 0, because
-    /// <see cref="Make3D.Rotate"/> reverses them, and reversing maps u to -u. The surface kept the used area it had before the
-    /// reversal (0 to 2π), and a clone, as the boolean operation makes of both shells, lost it altogether, so the intersections
-    /// that are computed on the <see cref="ISurfaceImpl.BoxedSurfaceEx"/> of the used area or the natural bounds (0 to 2π) found
-    /// nothing on these faces. As the second operand of a difference, or in a union, the solid is reversed once more, back to
-    /// 0 to 2π, which is why those operations were right.
+    /// In master up to 1.9.2 the solid as the first operand of <see cref="Solid.Subtract"/> or <see cref="Solid.Intersect"/>
+    /// gave no result or a wrong one: <see cref="Make3D.Rotate"/> reverses the faces, which puts them at u from -2π to 0, and
+    /// the surface neither kept its used area in a clone nor moved it when reversed (fixed in 1.9.3). Here the
+    /// <see cref="ISurfaceImpl.Domain"/> is kept by <see cref="SurfaceOfRevolution.Clone"/> and moved by
+    /// <see cref="Face.ReverseOrientation"/>; the tests are taken over from master to keep it that way.
     /// </para>
     /// </summary>
     [TestClass]
@@ -131,7 +129,7 @@ namespace CADability.Tests
 
         private static void AssertUsedAreaContainsTheDomain(Face face)
         {
-            BoundingRect usedArea = (face.Surface as ISurfaceImpl).usedArea;
+            BoundingRect usedArea = (face.Surface as ISurfaceImpl).Domain;
             BoundingRect domain = face.Domain;
             Assert.IsFalse(usedArea.IsEmpty(), "the surface has a used area");
             Assert.IsTrue(usedArea.Left <= domain.Left + 1e-6 && usedArea.Right >= domain.Right - 1e-6, $"the used area {usedArea.Left}..{usedArea.Right} contains the domain {domain.Left}..{domain.Right} in u");

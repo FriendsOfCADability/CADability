@@ -1,0 +1,567 @@
+{
+  "Description": "The plainest of the NURBS quadric cases: a cone and a cylinder that share an axis and cut each other in\na single circle. Neither body is a primitive and neither surface is one of CADability's own quadrics -\nthe cone is a solid.ruled between two exact NURBS circles and comes out as RuledSurface, the cylinder is\na solid.extrude of a third one and comes out as SurfaceOfLinearExtrusion. All three circles are the\nclassical nine pole rational quadratic form with the corner weights sqrt(2)/2, so they are circles in\nthe exact sense and not approximations of one.\n\n  nurbsCone   r = 16 at z = 0 shrinking to r = 10 at z = 30, so its radius is 16 - 0.2*z\n  nurbsCyl    r = 12 about the z axis, from z = -5 to z = 35\n\nThe two mantles meet where 16 - 0.2*z = 12, that is in the single circle r = 12, z = 20, and they meet\nTRANSVERSALLY: the cone's surface normal there is tilted by its half angle against the cylinder's, so\nthe intersection curve is regular and there is NO point of tangential contact anywhere in the case.\nThat is what it is for. It is the companion of the tangential set (NurbsCylindersTangentAtSeam,\nNurbsTorusTangentInnerEquator, NurbsConesTangentAtMantlePoint) on the same kind of surfaces, so that a\nfailure here can be told apart from a failure of the contact handling - this one would be a failure of\nthe ordinary intersection path.\n\nThe five z levels -5, 0, 20, 30 and 35 are deliberately all different: no cap of one body lies in the\nplane of a cap of the other, and no cap meets the intersection circle. Nothing in this case is\ndegenerate on purpose.",
+  "Expected": "Two closed solids and four closed results, every volume exact - the bodies are an exact cone and an\nexact cylinder, so nothing here has to be measured.\n\n  nurbsCone   V = pi*30/3*(16^2+16*10+10^2) = 5160*pi = 16210.6180925233\n              slant sqrt(30^2+6^2) = sqrt(936) = 30.5941170816\n              A = pi*(16+10)*slant + pi*16^2 + pi*10^2 = 3617.3775748066\n              extent -16, -16, 0 .. 16, 16, 30\n  nurbsCyl    V = pi*12^2*40 = 5760*pi = 18095.5736846772\n              A = 2*pi*12*40 + 2*pi*12^2 = 3920.7076316801\n              extent -12, -12, -5 .. 12, 12, 35\n\nThe intersection is the cylinder below the crossing circle plus the cone above it:\n  coneCylInter  pi*12^2*20 + pi*10/3*(12^2+12*10+10^2) = 4093.3333*pi = 12859.5859286942\nand everything else follows from it exactly:\n  coneCylUnion  (5760 + 5160 - 4093.3333)*pi = 6826.6667*pi = 21446.6058485063\n  cylMinusCone  (5760 - 4093.3333)*pi        = 1666.6667*pi =  5235.9877559830\n  coneMinusCyl  (5160 - 4093.3333)*pi        = 1066.6667*pi =  3351.0321638291\n\nThe SHAPES are pinned as well and are not the same for the two differences:\n  cylMinusCone  TWO solids. For 0 <= z <= 20 the cone is wider than the cylinder, so the whole cylinder\n                is removed there and the rest falls apart into the disc below the cone,\n                pi*144*5 = 2261.9467105847, and the part above the crossing circle,\n                pi*144*15 - 1213.3333*pi = 2974.0410453983.\n  coneMinusCyl  ONE solid, and a RING: for 0 <= z <= 20 what is left of the cone is the annulus between\n                the cylinder and the cone, and the cylinder drills right through it. Euler 0 with a hole\n                loop, not Euler 2.\n  coneCylInter  one solid, Euler 2.\n  coneCylUnion  one solid, Euler 2.\n\nedgeLength carries the second documented measurement defect of NURBS circles: ICurve.Length of a\nrational BSpline is the chord polygon through its spans, so a circle measures 4*r*sqrt(2) instead of\n2*pi*r - r = 16 gives 90.5096679919, r = 12 gives 67.8822509939, r = 10 gives 56.5685424949. For the two\noperands that predicts\n  nurbsCone   90.5096679919 + 56.5685424949 + 2*30.5941170816 = 208.2664446500\n  nurbsCyl    2*67.8822509939 + 2*40 = 215.7645019878\n\nWHY THESE RADII AND NOT OTHERS - HISTORICAL, THE DEFECT IS FIXED. A planar face whose outline is a\nrational NURBS circle used to be measured through Border.Area -> BSpline2D.GetArea ->\nGeneralCurve2D.GetArea -> Approximate(false, 0.0), and for most radii that biarc approximation\ndegenerated into four straight lines, so the lid measured 2*r*r instead of pi*r*r. It was not even a\nthreshold: exact for r = 9.5, 10, 11, 12, 15, 16, 18, 19 and short by the factor 2/pi for r = 2.5, 4, 5,\n6, 8, 9, 13, 14, 17, 20, 22, 25. Every radius in this case was therefore taken from the first list, so\nthat its numbers would be the geometry and not a measurement artefact.\nSince 2026-09-21 BSpline2D integrates the swept area of a rational spline instead of approximating it\n(Gauss-Legendre with panel doubling), and every radius is exact. The radii here are left as they are -\nthey cost nothing and the case does not need rewriting - but a new case no longer has to avoid any.",
+  "Status": "Green from the day it was written, 2026-09-17. All four operations return, every volume meets its\ncalculated value to about 1e-8, and the shapes are the ones the Expected section predicts: coneMinusCyl\ncomes out as a ring with Euler 0 and one hole loop, cylMinusCone as two solids of 2974.04 and 2261.95.\nStable over 3 repeats.\n\nThe surfaces are what this case was written to see: RuledSurface for the ruled cone and\nSurfaceOfLinearExtrusion for the extruded cylinder, in the operands and in every result. Nothing is\nrecognized as a ConicalSurface or a CylindricalSurface, which is correct for the current code - Make3D\nbuilds a quadric only from a pair of Ellipse objects and there is no Ellipse anywhere in this case.\nShould a later version recognize the quadric behind two rational circles, the 'surfaces' line is where\nit shows up; that is a welcome improvement but one that has to be judged, not absorbed silently.\n\nThe companion tangential case on the same kind of surfaces is NurbsCylindersTangentAtSeam, which is\nKnownFail. That the transversal one is green and the tangential one is not is the whole point of having\nboth: the ordinary intersection path on these surfaces works.",
+  "History": "2026-10-31: edgeLength re-recorded for all four results. The rational circles now measure 2*pi*r (no longer the chord polygon), and every result meets the exact sum of its circles and seam lines to 1e-8: coneCylInter 274.024378 (2 pi 34 + 40 + 2 sqrt 104), coneCylUnion 482.916016, coneMinusCyl 332.119568, cylMinusCone#0 264.024378. The old values were 0.124 short each. Volumes, areas and shapes unchanged.",
+  "CaseStatus": "Ok",
+  "Repeat": 3,
+  "Verify": [
+    "nurbsCone",
+    "nurbsCyl",
+    "coneCylUnion",
+    "coneCylInter",
+    "coneMinusCyl",
+    "cylMinusCone"
+  ],
+  "Baseline": {
+    "coneCylInter": {
+      "verified": "2026-09-17 GH: volume 12859.5861243 against 12859.5859287, 1.5e-08. One solid of Euler 2, bounded by both mantles and both lids: the cylinder below the crossing circle z = 20 and the cone above it. 2026-10-31: edgeLength 274.024378 = 2 pi (12+12+10) + 2*20 + 2 sqrt(104), exact.",
+      "consistent": "true",
+      "faces": "6",
+      "edges": "10",
+      "poleVertices": "0",
+      "vertices": "6",
+      "holeLoops": "0",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "12859.5859134",
+      "area": "2979.35093612",
+      "edgeLength": "274.024378491",
+      "extent": "-12, -12, 0, 12, 12, 30",
+      "surfaces": "PlaneSurface:2 RuledSurface:2 SurfaceOfLinearExtrusion:2"
+    },
+    "coneCylUnion": {
+      "verified": "2026-09-17 GH: volume 21446.6058397 against 21446.6058485, 4.1e-10. One solid. 2026-10-31: edgeLength 482.916016 = 2 pi (12+12+16+12+12) + 2*5 + 2*15 + 2 sqrt(416), exact.",
+      "consistent": "true",
+      "faces": "9",
+      "edges": "16",
+      "poleVertices": "0",
+      "vertices": "10",
+      "holeLoops": "1",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "21446.6058332",
+      "area": "4558.7342627",
+      "edgeLength": "482.916015768",
+      "extent": "-16, -16, -5, 16, 16, 35",
+      "surfaces": "PlaneSurface:3 RuledSurface:2 SurfaceOfLinearExtrusion:4"
+    },
+    "coneMinusCyl": {
+      "verified": "2026-09-17 GH: volume 3351.03218086 against 3351.03216383, 5.1e-09. Euler 0 with one hole loop - the ring the Expected section predicts, with the cylinder drilled right through it. 2026-10-31: edgeLength 332.119568 = 2 pi (16+12+12) + 2*20 + 2 sqrt(416), exact.",
+      "consistent": "true",
+      "faces": "5",
+      "edges": "10",
+      "poleVertices": "0",
+      "vertices": "6",
+      "holeLoops": "1",
+      "euler": "0",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "3351.03217915",
+      "area": "3653.95557847",
+      "edgeLength": "332.119568388",
+      "extent": "-16, -16, 0, 16, 16, 20",
+      "surfaces": "PlaneSurface:1 RuledSurface:2 SurfaceOfLinearExtrusion:2"
+    },
+    "cylMinusCone": {
+      "solids": "2"
+    },
+    "cylMinusCone#0": {
+      "verified": "2026-09-17 GH: volume 2974.04082951 against 2974.0410454, 7.3e-08. the part above the crossing circle. 2026-10-31: edgeLength 264.024378 = 2 pi (12+12+10) + 2*15 + 2 sqrt(104), exact.",
+      "consistent": "true",
+      "faces": "6",
+      "edges": "10",
+      "poleVertices": "0",
+      "vertices": "6",
+      "holeLoops": "0",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "2974.04103391",
+      "area": "2602.35981865",
+      "edgeLength": "264.024378498",
+      "extent": "-12, -12, 20, 12, 12, 35",
+      "surfaces": "PlaneSurface:2 RuledSurface:2 SurfaceOfLinearExtrusion:2"
+    },
+    "cylMinusCone#1": {
+      "verified": "2026-09-17 GH: volume 2261.94670501 against 2261.94671058, 2.5e-09. the disc below the cone, extent -12,-12,-5 .. 12,12,0 exactly and no RuledSurface face in it.",
+      "consistent": "true",
+      "faces": "4",
+      "edges": "6",
+      "poleVertices": "0",
+      "vertices": "4",
+      "holeLoops": "0",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "2261.94670675",
+      "area": "1281.76980171",
+      "edgeLength": "160.796447372",
+      "extent": "-12, -12, -5, 12, 12, 0",
+      "surfaces": "PlaneSurface:2 SurfaceOfLinearExtrusion:2"
+    },
+    "nurbsCone": {
+      "verified": "2026-09-17 GH: volume 16210.6182802 against 16210.6180925, 1.2e-08. The area 3617.37761069 meets pi*26*sqrt(936) + pi*356 = 3617.3775748066 to 1.0e-8, and edgeLength 208.26644465 meets the predicted chord polygon 4*16*sqrt(2) + 4*10*sqrt(2) + 2*sqrt(936) exactly. Two RuledSurface faces and two planar lids, as expected.",
+      "consistent": "true",
+      "faces": "4",
+      "edges": "6",
+      "poleVertices": "0",
+      "vertices": "4",
+      "holeLoops": "0",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "16210.6180925",
+      "area": "3617.37757481",
+      "edgeLength": "224.55105215",
+      "extent": "-16, -16, 0, 16, 16, 30",
+      "surfaces": "PlaneSurface:2 RuledSurface:2"
+    },
+    "nurbsCyl": {
+      "verified": "2026-09-17 GH: volume 18095.5736401 against 18095.5736847, 2.5e-09. area and edgeLength meet their predictions to 1e-8 as well. Two SurfaceOfLinearExtrusion faces.",
+      "consistent": "true",
+      "faces": "4",
+      "edges": "6",
+      "poleVertices": "0",
+      "vertices": "4",
+      "holeLoops": "0",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "18095.573654",
+      "area": "3920.70762402",
+      "edgeLength": "230.796447372",
+      "extent": "-12, -12, -5, 12, 12, 35",
+      "surfaces": "PlaneSurface:2 SurfaceOfLinearExtrusion:2"
+    }
+  },
+  "RPCCalls": [
+    {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "method": "sketch.create",
+      "params": {
+        "name": "coneBase",
+        "plane": {
+          "origin": [
+            0,
+            0,
+            0
+          ],
+          "xAxis": [
+            1,
+            0,
+            0
+          ],
+          "yAxis": [
+            0,
+            1,
+            0
+          ]
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "method": "sketch.add_nurbs",
+      "params": {
+        "sketch": {
+          "name": "coneBase"
+        },
+        "degree": 2,
+        "controlPoints": [
+          [
+            16,
+            0
+          ],
+          [
+            16,
+            16
+          ],
+          [
+            0,
+            16
+          ],
+          [
+            -16,
+            16
+          ],
+          [
+            -16,
+            0
+          ],
+          [
+            -16,
+            -16
+          ],
+          [
+            0,
+            -16
+          ],
+          [
+            16,
+            -16
+          ],
+          [
+            16,
+            0
+          ]
+        ],
+        "knots": [
+          0,
+          0,
+          0,
+          1,
+          1,
+          2,
+          2,
+          3,
+          3,
+          4,
+          4,
+          4
+        ],
+        "weights": [
+          1,
+          0.7071067811865476,
+          1,
+          0.7071067811865476,
+          1,
+          0.7071067811865476,
+          1,
+          0.7071067811865476,
+          1
+        ],
+        "isPeriodic": false,
+        "name": "coneBaseCircle"
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 3,
+      "method": "sketch.create",
+      "params": {
+        "name": "coneTop",
+        "plane": {
+          "origin": [
+            0,
+            0,
+            30
+          ],
+          "xAxis": [
+            1,
+            0,
+            0
+          ],
+          "yAxis": [
+            0,
+            1,
+            0
+          ]
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 4,
+      "method": "sketch.add_nurbs",
+      "params": {
+        "sketch": {
+          "name": "coneTop"
+        },
+        "degree": 2,
+        "controlPoints": [
+          [
+            10,
+            0
+          ],
+          [
+            10,
+            10
+          ],
+          [
+            0,
+            10
+          ],
+          [
+            -10,
+            10
+          ],
+          [
+            -10,
+            0
+          ],
+          [
+            -10,
+            -10
+          ],
+          [
+            0,
+            -10
+          ],
+          [
+            10,
+            -10
+          ],
+          [
+            10,
+            0
+          ]
+        ],
+        "knots": [
+          0,
+          0,
+          0,
+          1,
+          1,
+          2,
+          2,
+          3,
+          3,
+          4,
+          4,
+          4
+        ],
+        "weights": [
+          1,
+          0.7071067811865476,
+          1,
+          0.7071067811865476,
+          1,
+          0.7071067811865476,
+          1,
+          0.7071067811865476,
+          1
+        ],
+        "isPeriodic": false,
+        "name": "coneTopCircle"
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 5,
+      "method": "solid.ruled",
+      "params": {
+        "name": "nurbsCone",
+        "profile1": {
+          "name": "coneBaseCircle"
+        },
+        "profile2": {
+          "name": "coneTopCircle"
+        },
+        "synchronization": "bySegments",
+        "alignment": "natural"
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 6,
+      "method": "sketch.create",
+      "params": {
+        "name": "cylBase",
+        "plane": {
+          "origin": [
+            0,
+            0,
+            -5
+          ],
+          "xAxis": [
+            1,
+            0,
+            0
+          ],
+          "yAxis": [
+            0,
+            1,
+            0
+          ]
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 7,
+      "method": "sketch.add_nurbs",
+      "params": {
+        "sketch": {
+          "name": "cylBase"
+        },
+        "degree": 2,
+        "controlPoints": [
+          [
+            12,
+            0
+          ],
+          [
+            12,
+            12
+          ],
+          [
+            0,
+            12
+          ],
+          [
+            -12,
+            12
+          ],
+          [
+            -12,
+            0
+          ],
+          [
+            -12,
+            -12
+          ],
+          [
+            0,
+            -12
+          ],
+          [
+            12,
+            -12
+          ],
+          [
+            12,
+            0
+          ]
+        ],
+        "knots": [
+          0,
+          0,
+          0,
+          1,
+          1,
+          2,
+          2,
+          3,
+          3,
+          4,
+          4,
+          4
+        ],
+        "weights": [
+          1,
+          0.7071067811865476,
+          1,
+          0.7071067811865476,
+          1,
+          0.7071067811865476,
+          1,
+          0.7071067811865476,
+          1
+        ],
+        "isPeriodic": false,
+        "name": "cylBaseCircle"
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 8,
+      "method": "solid.extrude",
+      "params": {
+        "profile": "cylBaseCircle",
+        "length": 40,
+        "name": "nurbsCyl"
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 9,
+      "method": "inspect.properties",
+      "params": {
+        "target": "nurbsCone",
+        "properties": [
+          "Volume"
+        ],
+        "precision": 0.001
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 10,
+      "method": "assert.check",
+      "params": {
+        "objects": "nurbsCone",
+        "minCount": 1,
+        "maxCount": 1,
+        "condition": "this.Volume > 16129.565002 && this.Volume < 16243.039329",
+        "message": "the ruled solid between exact circles r = 16 and r = 10 that are 30 apart is a truncated cone, V = pi*h/3*(R^2+R*r+r^2) = 5160*pi = 16210.6181"
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 11,
+      "method": "solid.boolean",
+      "params": {
+        "op": "union",
+        "a": "nurbsCone",
+        "b": "nurbsCyl",
+        "name": "coneCylUnion",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 12,
+      "method": "solid.boolean",
+      "params": {
+        "op": "intersect",
+        "a": "nurbsCone",
+        "b": "nurbsCyl",
+        "name": "coneCylInter",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 13,
+      "method": "solid.boolean",
+      "params": {
+        "op": "difference",
+        "a": "nurbsCone",
+        "b": "nurbsCyl",
+        "name": "coneMinusCyl",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 14,
+      "method": "solid.boolean",
+      "params": {
+        "op": "difference",
+        "a": "nurbsCyl",
+        "b": "nurbsCone",
+        "name": "cylMinusCone",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 15,
+      "method": "inspect.properties",
+      "params": {
+        "target": "coneCylInter",
+        "properties": [
+          "Volume"
+        ],
+        "precision": 0.001
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 16,
+      "method": "assert.check",
+      "params": {
+        "objects": "coneCylInter",
+        "minCount": 1,
+        "maxCount": 1,
+        "condition": "this.Volume > 12795.287999 && this.Volume < 12885.305101",
+        "message": "the intersection is the cylinder below z = 20 plus the cone above it, V = 4093.3333*pi = 12859.5859"
+      }
+    }
+  ]
+}

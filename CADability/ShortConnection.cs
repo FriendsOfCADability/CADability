@@ -1,5 +1,6 @@
 ﻿using CADability.Curve2D;
 using CADability.GeoObject;
+using Color = System.Drawing.Color;
 using System;
 using System.Collections.Generic;
 using System.Linq;

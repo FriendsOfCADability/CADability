@@ -1562,7 +1562,7 @@ namespace CADability.GeoObject
             }
             return res.ToArray();
         }
-        internal ModOp GlyphToWorld
+        public ModOp GlyphToWorld
         {
             get { return ModOp.Translate(location.x, location.y, location.z) * ModOp.Fit(new GeoVector[] { GeoVector.XAxis, GeoVector.YAxis, GeoVector.ZAxis }, new GeoVector[] { lineDirection, glyphDirection, lineDirection ^ glyphDirection }); }
         }
@@ -2638,7 +2638,11 @@ namespace CADability.GeoObject
                 }
                 else
                 {
+#if WEBASSEMBLY
+                    paintTo3D.PrepareText(fontName, textString, CADability.WebDrawing.FontStyle.Regular);
+#else
                     paintTo3D.PrepareText(fontName, textString, fontStyle);
+#endif
                 }
             }
         }

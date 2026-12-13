@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Globalization;
 using System.Runtime.Serialization;
+using System.Text.RegularExpressions;
 
 namespace CADability.UserInterface
 {
@@ -213,8 +214,18 @@ namespace CADability.UserInterface
         protected override bool TextToValue(string text, out double val)
         {
             bool success = false;
-            if (numberFormatInfo.NumberDecimalSeparator == ".") text = text.Replace(",", ".");
-            if (numberFormatInfo.NumberDecimalSeparator == ",") text = text.Replace(".", ",");
+
+            Match m = Match.Empty;
+            if (numberFormatInfo.NumberDecimalSeparator == ".") m = Regex.Match(text, @"^\s*-?\d+(\.\d*)?\s*$");
+            // text = text.Replace(",", ".");
+
+            if (numberFormatInfo.NumberDecimalSeparator == ",") m = Regex.Match(text, @"^\s*-?\d+(,\d*)?\s*$");
+            // text = text.Replace(".", ",");
+            if (m.Success)
+            {   // this seems to be a valid double literal
+                //Remove duplicate NumberDecimalSeparator from end to start.
+                text = StringHelper.RemoveExtraStrings(text, numberFormatInfo.NumberDecimalSeparator);
+
             val = 0.0;
             try
             {
@@ -228,27 +239,31 @@ namespace CADability.UserInterface
             catch (OverflowException)
             {
             }
-            //Locked = false;
-            if (!success)
+
+                return success;
+            }
+            else
             {
                 try
                 {
-                    //Scripting s = new Scripting();
-                    //IFrame Frame = propertyPage.Frame;
-                    //if (Frame != null)
-                    //{
-                    //    if (numberFormatInfo.NumberDecimalSeparator == ",") text = text.Replace(",", "."); // this is ambiguous: there might be function calls with commas, 
-                    //    // which are destroyed here, but I don't know what to do. When using formulas, the user should be forced to have "." as decimal separator
-                    //    val = s.GetDouble(Frame.Project.NamedValues, text);
-                    //    success = true;
-                    //}
-                }
-                catch //(ScriptingException)
+                    object o = Evaluator.Evaluate(text, Frame.Project.NamedValues.Table);
+                    if (o is double dd)
                 {
+                        val = dd;
+                        return true;
+                    }
+                    else
+                    {
+                        val = 0.0;
+                        return false;
+                    }
+                }
+                catch (Exception)
+                {
+                    val = 0.0;
+                    return false;
                 }
             }
-            return success;
-
         }
         /// <inheritdoc/>
         protected override string ValueToText(double val)

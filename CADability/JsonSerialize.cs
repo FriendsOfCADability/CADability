@@ -40,6 +40,20 @@ namespace CADability
         }
     }
     /// <summary>
+    /// An object which is written in a file as another object, see <see cref="JsonSubstitute"/>.
+    /// </summary>
+    internal interface IJsonWriteSubstitute
+    {
+        /// <summary>
+        /// The object which is written instead of this one, or null to write this one. It is written at the place of this
+        /// object, so the references to this object refer to it, and when the file is read, they get it. So it must be an
+        /// object which can stand in for this one: of a class derived from the class of this object, or of a class from
+        /// which this object is made again when it is read. Used to write the format older versions read, where this one
+        /// cannot express itself in it.
+        /// </summary>
+        object JsonSubstitute { get; }
+    }
+    /// <summary>
     /// Intended for types which provide their assembly name and format version by code instead of by the <see cref="JsonVersion"/>
     /// attribute. Not evaluated by <see cref="JsonSerialize"/>, currently unused.
     /// </summary>
@@ -174,6 +188,18 @@ namespace CADability
         /// Return null, if you don't handle this type name (but another event consumer does)
         /// </summary>
         public static event ResolveTypeDelegate ResolveType;
+        /// <summary>
+        /// Name of the application that uses CADability (e.g. "ShapeIt"). When set together with
+        /// <see cref="ApplicationVersion"/>, every saved file gets an "Application" block next to the
+        /// "CADability" block: {"CADability":{...},"Application":{"Name":"ShapeIt","Version":"0.8.9"},"Entities":...}.
+        /// The "CADability" block keeps the library version, which is the file format version that
+        /// deserialization code compares against (see <see cref="FileVersion"/>).
+        /// </summary>
+        public static string ApplicationName { get; set; }
+        /// <summary>
+        /// Version of the application that uses CADability, see <see cref="ApplicationName"/>.
+        /// </summary>
+        public static string ApplicationVersion { get; set; }
         /// <summary>
         /// Force the StreamWriter to write numbers with InvariantInfo
         /// </summary>
@@ -486,6 +512,105 @@ namespace CADability
         }
 
         /// <summary>
+        /// Calls every GetObjectData implementation of <see cref="IJsonSerialize"/> declared along the type chain of <paramref name="val"/>
+        /// (for types that implement the interface explicitly on several levels). Not used by CADability itself: its classes
+        /// override the virtual methods and call the base implementation, so calling every level would call the overrides
+        /// several times.
+        /// </summary>
+        public void CallGetObjectDataAllLevels(object val)
+        {
+            if (val is null) return;
+
+            var iface = typeof(IJsonSerialize);
+            var runtimeType = val.GetType();
+
+            // walk the inheritance chain from the derived type to the base type (the order does not matter)
+            foreach (var t in EnumerateTypeChain(runtimeType))
+            {
+                if (!iface.IsAssignableFrom(t))
+                    continue; // this level does not implement the interface (or not visibly)
+
+                // get the interface map of *this* type: the only reliable way to find an explicit implementation
+                InterfaceMapping map;
+                try
+                {
+                    map = t.GetInterfaceMap(iface);
+                }
+                catch (ArgumentException)
+                {
+                    // t is assignable, but GetInterfaceMap may still fail in rare cases
+                    continue;
+                }
+
+                // only the implementations declared *on this level* (not inherited ones)
+                for (int i = 0; i < map.TargetMethods.Length; i++)
+                {
+                    MethodInfo target = map.TargetMethods[i];
+
+                    // only the methods of this level
+                    if (target.DeclaringType != t)
+                        continue;
+
+                    // only the GetObjectData method of the interface (map.InterfaceMethods[i] is the interface method)
+                    if (map.InterfaceMethods[i].Name != nameof(IJsonSerialize.GetObjectData))
+                        continue;
+
+                    // target is either public (implicit) or private (explicit), Invoke works for both
+                    target.Invoke(val, new object[] { this as IJsonWriteData });
+                }
+            }
+        }
+
+        /// <summary>
+        /// Calls every SetObjectData implementation of <see cref="IJsonSerialize"/> declared along the type chain of <paramref name="val"/>
+        /// (for types that implement the interface explicitly on several levels). Not used by CADability itself: its classes
+        /// override the virtual methods and call the base implementation, so calling every level would call the overrides
+        /// several times.
+        /// </summary>
+        public void CallSetObjectDataAllLevels(object val, IJsonReadData data)
+        {
+            if (val is null) return;
+
+            var iface = typeof(IJsonSerialize);
+            var runtimeType = val.GetType();
+
+            foreach (var t in EnumerateTypeChain(runtimeType))
+            {
+                if (!iface.IsAssignableFrom(t))
+                    continue;
+
+                InterfaceMapping map;
+                try
+                {
+                    map = t.GetInterfaceMap(iface);
+                }
+                catch (ArgumentException)
+                {
+                    continue;
+                }
+
+                for (int i = 0; i < map.TargetMethods.Length; i++)
+                {
+                    MethodInfo target = map.TargetMethods[i];
+
+                    if (target.DeclaringType != t)
+                        continue;
+
+                    if (map.InterfaceMethods[i].Name != nameof(IJsonSerialize.SetObjectData))
+                        continue;
+
+                    target.Invoke(val, new object[] { data });
+                }
+            }
+        }
+
+        private IEnumerable<Type> EnumerateTypeChain(Type start)
+        {
+            for (Type? t = start; t != null && t != typeof(object); t = t.BaseType)
+                yield return t;
+        }
+
+        /// <summary>
         /// Converts a value as it comes from the json parser into an instance of <paramref name="type"/>.
         /// The parser yields doubles for numbers, strings, bools, already created objects for references and
         /// List&lt;object&gt; for every json array. Arrays and lists are converted element by element, so nested
@@ -593,6 +718,7 @@ namespace CADability
         internal static Type ResolveTypeName(string name)
         {
             if (string.IsNullOrEmpty(name)) return null;
+            name = RenamedTypes.Resolve(name);
             Type res = Type.GetType(name, false);
             if (res != null) return res;
             Assembly[] loaded = AppDomain.CurrentDomain.GetAssemblies();
@@ -674,6 +800,7 @@ namespace CADability
         internal List<SerializationException> ReadErrors { get; } = new List<SerializationException>();
         private bool verbose;
         private string fileVersion;
+        private string fileApplicationName, fileApplicationVersion;
 
         public JsonSerialize()
         {
@@ -851,7 +978,11 @@ namespace CADability
                 if (token != Tokenizer.etoken.colon) throw new ApplicationException("Syntax error in json file");
                 res[name] = GetValue(tk);
                 if (name == "$TypeIndex") typeindex = Convert.ToInt32(res[name]);
-                if (name == "$Type") typename = res[name] as string;
+                // Resolved here rather than in CreateDeserializer, because typeVersions is keyed with it
+                // two lines further down and FromStream looks that dictionary up by the name of the type it
+                // actually created. With the old name as the key that lookup misses and OnDeserialization
+                // silently stops being called for every renamed class.
+                if (name == "$Type") typename = RenamedTypes.Resolve(res[name] as string);
                 if (name == "$TypeVersion") typeversion = Convert.ToInt32(res[name]);
                 if (name == "$Assembly") assemblyName = res[name] as string;
                 // in the header: the file escapes backslashes, so they are unescaped from here on (the header comes first)
@@ -902,6 +1033,11 @@ namespace CADability
                 {
                     fileVersion = cdb["Version"] as string;
                 }
+                if (allObjects.TryGetValue("Application", out object app) && app is JsonDict appDict)
+                {
+                    fileApplicationName = appDict.TryGetValue("Name", out object n) ? n as string : null;
+                    fileApplicationVersion = appDict.TryGetValue("Version", out object v) ? v as string : null;
+                }
                 if (!allObjects.ContainsKey("Entities")) return null;
                 List<object> entities = allObjects["Entities"] as List<object>;
                 if (entities != null)
@@ -951,6 +1087,12 @@ namespace CADability
             get { return outStream != null; }
         }
         public Version FileVersion { get { return new Version(fileVersion); } }
+        /// <summary>
+        /// Name and version of the application that wrote the file being read (the "Application" block),
+        /// or null for files without that block.
+        /// </summary>
+        public string FileApplicationName => fileApplicationName;
+        public string FileApplicationVersion => fileApplicationVersion;
         private SerializationInfo SerializationInfoFromJsonData(JsonDict data, Type tp, List<object> entities, HashSet<ulong> underConstruction)
         {
             SerializationInfo si = new SerializationInfo(tp, new FormatterConverter());
@@ -1006,7 +1148,7 @@ namespace CADability
                     }
                     else
                     {
-                        Type tpe = Type.GetType(typename);
+                        Type tpe = Type.GetType(RenamedTypes.Resolve(typename));
                         if (tpe.IsEnum)
                         {
                             string[] names = Enum.GetNames(tpe);
@@ -1394,6 +1536,16 @@ namespace CADability
             WriteProperty(StringEscapingProperty); // strings escape backslashes, see WriteString
             outStream.Write("1");
             EndObject();
+            if (!string.IsNullOrEmpty(ApplicationName) && !string.IsNullOrEmpty(ApplicationVersion))
+            {   // readers that don't know this block simply ignore it
+                WriteProperty("Application");
+                BeginObject();
+                WriteProperty("Name");
+                WriteString(ApplicationName);
+                WriteProperty("Version");
+                WriteString(ApplicationVersion);
+                EndObject();
+            }
             queue = new Queue<object>();
             serializedTypes = new Dictionary<Type, int>();
             serializedProxyTypes = new Dictionary<string, int>();
@@ -1481,6 +1633,16 @@ namespace CADability
         {
             outStream.Write("\"#" + index.ToString() + "\"");
         }
+        static bool IsValueTupleObject(object val)
+        {
+            if (val is null) return false;
+            Type t = val.GetType();
+            return t.IsValueType
+                && t.IsGenericType
+                && t.Namespace == "System"
+                && t.Name.StartsWith("ValueTuple`", StringComparison.Ordinal);
+        }
+
         private void WriteObject(object val)
         {
             BeginObject();
@@ -1502,6 +1664,10 @@ namespace CADability
             else if (valType.IsValueType && valType.Namespace == "System" && valType.Name.StartsWith("ValueTuple"))
             {
                 val = new JSonSubstitute(val);
+            }
+            else if (val is IJsonWriteSubstitute ws && ws.JsonSubstitute is object substitute)
+            {   // the format older versions read, see IJsonWriteSubstitute
+                val = substitute;
             }
 
             int typeIndex;
@@ -1650,7 +1816,7 @@ namespace CADability
                 WriteProperty("$Type");
                 WriteString(value.GetType().FullName);
                 WriteProperty("$Value");
-                (value as IJsonSerialize).GetObjectData(this);
+                (value as IJsonSerialize).GetObjectData(this); // struct is only on a single level, no type hierarchy with multiple IJsonSerialize levels
                 EndObject();
             }
             //else if (value is Hashtable) // 
@@ -1818,7 +1984,7 @@ namespace CADability
             }
             else if (serializeAsStruct)
             {
-                (value as IJsonSerialize).GetObjectData(this);
+                (value as IJsonSerialize).GetObjectData(this); // struct is only on a single level, no type hierarchy with multiple IJsonSerialize levels
             }
             else if (value is IJsonSerialize || value is ISerializable)
             {
@@ -1830,6 +1996,44 @@ namespace CADability
                     objectToIndex[value] = index;
                 }
                 WriteRefIndex(index);
+            }
+            else if (value is Array ar)
+            {
+                int dimensions = ar.Rank;
+                if (dimensions == 1)
+                {
+                    BeginArray();
+                    bool first = true;
+                    foreach (object sub in value as IEnumerable)
+                    {
+                        if (first) first = false;
+                        else Seperator();
+                        WriteValue(sub);
+                    }
+                    EndArray();
+                }
+                else if (dimensions == 2)
+                {
+                    BeginArray();
+                    bool first = true;
+                    Array arr = value as Array;
+                    for (int i = 0; i < arr.GetLength(0); i++)
+                    {
+                        if (first) first = false;
+                        else Seperator();
+                        bool innerfirst = true;
+                        BeginArray();
+                        for (int j = 0; j < arr.GetLength(1); j++)
+                        {
+                            if (innerfirst) innerfirst = false;
+                            else Seperator();
+                            WriteValue(arr.GetValue(i, j));
+                        }
+                        EndArray();
+                    }
+                    EndArray();
+                }
+                else throw new ApplicationException("more than two dimensions for array serialisation is not supported");
             }
             else if (value is IEnumerable)
             {
@@ -2005,6 +2209,7 @@ namespace CADability
             }
             data.AddProperty("$Entries", asList.ToArray());
         }
+
         public void SetObjectData(IJsonReadData data)
         {
             Type keyType = null, valType = null;
@@ -2043,6 +2248,7 @@ namespace CADability
             return res;
         }
     }
+
     /// <summary>
     /// Holds the data of an object whose type is unknown when a file is read (e.g. a type from an assembly that is not loaded),
     /// so that the object is written again unchanged when the file is saved.

@@ -149,6 +149,7 @@ namespace CADability
         /// <returns></returns>
         public bool Solve(double[] startParameters, int maxIterations, double updateLengthTolerance, double errorTolerance, out double minError, out int numIterations, out double[] parameters)
         {
+            SolverTrace.Record("CADability.GaussNewton");
             double[] minLocation = startParameters.Clone() as double[];
             minError = double.MaxValue;
             numIterations = 0;
@@ -963,6 +964,7 @@ namespace CADability
                 MathNet.Numerics.Optimization.LevenbergMarquardtMinimizer minimizer = new MathNet.Numerics.Optimization.LevenbergMarquardtMinimizer(0.001, 1e-20, 1e-20, 1e-20, 20);
 
                 var obj = MathNet.Numerics.Optimization.ObjectiveFunction.NonlinearModel(oeFunc, ojfunc, MathNet.Numerics.LinearAlgebra.CreateVector.Dense<double>(points.Length), MathNet.Numerics.LinearAlgebra.CreateVector.Dense<double>(points.Length));
+                SolverTrace.Record("MathNet.LM");
                 var lmresult = minimizer.FindMinimum(obj, MathNet.Numerics.LinearAlgebra.CreateVector.Dense<double>(new double[] { 0, 0, 0, 0, 0, 1, 1 }));
 
 #endif
@@ -1206,10 +1208,14 @@ namespace CADability
                 cs = new CylindricalSurface(center, radius * dirx, radius * diry, axis);
 #if DEBUG
                 double dd = 0.0;
+                double maxError = 0.0;
                 for (int i = 0; i < points.Length; i++)
                 {
-                    dd += cs.GetDistance(points[i]);
+                    double d = cs.GetDistance(fromZAxis * points[i]);
+                    dd += d;
+                    maxError = Math.Max(maxError, d);
                 }
+                dd /= points.Length;
 #endif
                 return Math.Sqrt(minError);
             }
@@ -1566,8 +1572,8 @@ namespace CADability
                 derivs = DenseMatrix.Create(4, 4, 0);
                 GeoPoint2D uvs1 = new GeoPoint2D(parameters[0], parameters[1]);
                 GeoPoint2D uvs2 = new GeoPoint2D(parameters[2], parameters[3]);
-                surface1.Derivation2At(uvs1, out GeoPoint s, out GeoVector sdu, out GeoVector sdv, out GeoVector sduu, out GeoVector sdvv, out GeoVector sdudv);
-                surface2.Derivation2At(uvs2, out GeoPoint r, out GeoVector rds, out GeoVector rdt, out GeoVector rdss, out GeoVector rdtt, out GeoVector rdsdt);
+                surface1.Derivative2At(uvs1, out GeoPoint s, out GeoVector sdu, out GeoVector sdv, out GeoVector sduu, out GeoVector sdvv, out GeoVector sdudv);
+                surface2.Derivative2At(uvs2, out GeoPoint r, out GeoVector rds, out GeoVector rdt, out GeoVector rdss, out GeoVector rdtt, out GeoVector rdsdt);
 
                 // some regex: 
                 // \([su],[tv]\) -> 
@@ -1642,7 +1648,7 @@ namespace CADability
         }
         /// <summary>
         /// Tries to find a maximum or minimum point in the direction <paramref name="dir"/> of <paramref name="surface"/> within the patch <paramref name="bounds"/>.
-        /// Requires the surface to implement <see cref="ISurface.Derivation2At(GeoPoint2D, out GeoPoint, out GeoVector, out GeoVector, out GeoVector, out GeoVector, out GeoVector)"/>.
+        /// Requires the surface to implement <see cref="ISurface.Derivative2At(GeoPoint2D, out GeoPoint, out GeoVector, out GeoVector, out GeoVector, out GeoVector, out GeoVector)"/>.
         /// </summary>
         /// <param name="surface">The surface</param>
         /// <param name="bounds">The patch of the surface to be examined</param>
@@ -1678,7 +1684,7 @@ namespace CADability
             {
                 derivs = DenseMatrix.Create(2, 2, 0);
                 GeoPoint2D suv = new GeoPoint2D(parameters[0], parameters[1]);
-                surface.Derivation2At(suv, out GeoPoint s, out GeoVector sdu, out GeoVector sdv, out GeoVector sduu, out GeoVector sdvv, out GeoVector sdudv);
+                surface.Derivative2At(suv, out GeoPoint s, out GeoVector sdu, out GeoVector sdv, out GeoVector sduu, out GeoVector sdvv, out GeoVector sdudv);
 
                 derivs[0, 0] = dir.z * sduu.z + dir.y * sduu.y + dir.x * sduu.x;
                 derivs[0, 1] = dir.z * sdudv.z + dir.y * sdudv.y + dir.x * sdudv.x;
@@ -1730,7 +1736,7 @@ namespace CADability
                 derivs = DenseMatrix.Create(3, 3, 0);
                 GeoPoint2D uvs1 = new GeoPoint2D(parameters[0], parameters[1]);
                 double us2 = parameters[2];
-                surface1.Derivation2At(uvs1, out GeoPoint s, out GeoVector sdu, out GeoVector sdv, out GeoVector sduu, out GeoVector sdvv, out GeoVector sdudv);
+                surface1.Derivative2At(uvs1, out GeoPoint s, out GeoVector sdu, out GeoVector sdv, out GeoVector sduu, out GeoVector sdvv, out GeoVector sdudv);
                 if (!curve2.TryPointDeriv2At(us2, out GeoPoint r, out GeoVector rds, out GeoVector rdss))
                 {
                     r = curve2.PointAt(us2);
@@ -1905,6 +1911,7 @@ namespace CADability
             MathNet.Numerics.Optimization.LevenbergMarquardtMinimizer minimizer = new MathNet.Numerics.Optimization.LevenbergMarquardtMinimizer(0.001, 1e-20, 1e-20, 1e-20, 20);
 
             var obj = MathNet.Numerics.Optimization.ObjectiveFunction.NonlinearModel(oeFunc, ojfunc, MathNet.Numerics.LinearAlgebra.CreateVector.Dense<double>(pnts.Length), MathNet.Numerics.LinearAlgebra.CreateVector.Dense<double>(pnts.Length));
+            SolverTrace.Record("MathNet.LM");
             var lmresult = minimizer.FindMinimum(obj, MathNet.Numerics.LinearAlgebra.CreateVector.Dense<double>(new double[] { 0, 0, 0, 0, 0, 1, 1 }));
 
 #endif
@@ -1959,6 +1966,7 @@ namespace CADability
             GeoPoint pl2 = bsp.Poles[2];
             GeoPoint pl3 = bsp.Poles[3];
 
+            SolverTrace.Record("MathNet.LM");
             var lmresult = minimizer.FindMinimum(obj, MathNet.Numerics.LinearAlgebra.CreateVector.Dense<double>(new double[] { pl1.x, pl1.y, pl1.z, 1.0, pl2.x, pl2.y, pl2.z, 1.0, pl3.x, pl3.y, pl3.z, 1.0 }));
 
             poles[1] = new GeoPoint(lmresult.MinimizingPoint[0], lmresult.MinimizingPoint[1], lmresult.MinimizingPoint[2]);
@@ -2040,6 +2048,7 @@ namespace CADability
                 initialGuess[3 * i + 1] = bsp.Poles[i + 1].y;
                 initialGuess[3 * i + 2] = 1.0; //weight
             }
+            SolverTrace.Record("MathNet.LM");
             var lmresult = minimizer.FindMinimum(obj, initialGuess);
 
             for (int i = 0; i < deg - 1; i++)

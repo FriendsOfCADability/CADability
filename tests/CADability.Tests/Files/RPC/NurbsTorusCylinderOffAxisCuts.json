@@ -1,0 +1,541 @@
+{
+  "Description": "A torus drilled through by a cylinder that runs parallel to the torus axis but through the TUBE, not\nthrough the hole. Both bodies are built from exact NURBS circles and neither surface is a quadric of\nCADability's own: the torus is a solid.sweep of a circle r = 8 along a circle R = 30 and comes out as\nSweptCurveSurface, the rod is a solid.extrude of a circle r = 10 and comes out as\nSurfaceOfLinearExtrusion.\n\n  nurbsTorus  R = 30, r = 8 about the z axis\n  nurbsRod    r = 10 about the vertical line through (30, 0, 0), from z = -20 to z = 40 - 20 = 20,\n              so it reaches well beyond the tube, whose z never leaves [-8, 8]\n\nThe rod's axis pierces the CENTRE CIRCLE of the tube at (30, 0, 0), which is the deliberate part: the\ncut is as deep as it can be without being symmetric in any useful way, and the intersection curve wraps\naround the tube twice over instead of being a plane section. It is still entirely transversal - the\ncontact condition for these two canal surfaces asks for a common normal perpendicular to BOTH spines,\nwhich forces the rod's spine parameter to 0 and then the two inscribed spheres are concentric with radii\n8 and 10 and cannot touch. There is no tangential contact in this case.\n\nThe rod being LONGER than the tube is what makes the numbers below simple: the intersection is exactly\nthe part of the torus that lies inside the infinite cylinder, and neither rod cap takes part in it.",
+  "Expected": "Two closed solids and four closed results.\n\n  nurbsTorus  V = 2*pi^2*R*r^2 = 2*pi^2*30*64 = 37899.2809001831\n              A = 4*pi^2*R*r = 4*pi^2*240 = 9474.8202250458\n              extent -38, -38, -8 .. 38, 38, 8, and no cap at all - the path closes\n  nurbsRod    V = pi*10^2*40 = 12566.3706143592\n              A = 2*pi*10*40 + 2*pi*10^2 = 3141.5926535898\n              extent 20, -10, -20 .. 40, 10, 20\n\nThe one value that is not elementary is the intersection, and it was computed independently of the code\nunder test, as the integral of the tube's thickness over the rod's cross section:\n\n  V = 2 * integral over theta of  integral over rho of  2*sqrt(64 - (rho-30)^2) * rho  d rho d theta\n\nwith rho between the two roots of rho^2 - 60*rho*cos(theta) + 800 = 0 clipped to [22, 38]. The inner\nintegral is elementary, the outer one was taken with the substitution that removes both square root\nendpoints and evaluated by composite Simpson; it is stationary to twelve digits over a sixteenfold\nrefinement:\n\n  torusRodInter   3673.793333506\n\nA Monte Carlo over the rod's bounding box with 4e6 samples gives 3674.811 +- 1.582, which is 0.6 sigma\naway - the two methods share nothing but the geometry.\n\nFrom it everything else follows exactly:\n  torusRodUnion   37899.2809001831 + 12566.3706143592 - 3673.7933335 = 46791.8581810\n  torusMinusRod   37899.2809001831 - 3673.7933335 = 34225.4875667\n  rodMinusTorus   12566.3706143592 - 3673.7933335 =  8892.5772809\n\nThe SHAPE of torusMinusRod is worth stating because it is the counter-intuitive one: at theta = 0 the\nrod covers rho from 20 to 40 and therefore the whole cross section of the tube, so the ring is CUT\nTHROUGH. What is left is one open arc - a single solid of Euler 2, not a ring of Euler 0 and not two\npieces. rodMinusTorus is one solid as well: the tube only reaches |z| <= 8 while the rod runs to\n|z| = 20, so material is left above and below in any case.\nThe remaining topology - how many faces the results are partitioned into and whether any quadric is\nrecognized behind the NURBS surfaces - is the implementation's choice and is pinned by the recorded\nfingerprint, not by this prose.\n\nWHY THESE RADII AND NOT OTHERS - HISTORICAL, THE DEFECT IS FIXED. A planar face whose outline is a\nrational NURBS circle used to be measured through Border.Area -> BSpline2D.GetArea ->\nGeneralCurve2D.GetArea -> Approximate(false, 0.0), and for most radii that biarc approximation\ndegenerated into four straight lines, so the lid measured 2*r*r instead of pi*r*r. It was not even a\nthreshold: exact for r = 9.5, 10, 11, 12, 15, 16, 18, 19 and short by the factor 2/pi for r = 2.5, 4, 5,\n6, 8, 9, 13, 14, 17, 20, 22, 25. Every radius in this case was therefore taken from the first list, so\nthat its numbers would be the geometry and not a measurement artefact.\nSince 2026-09-21 BSpline2D integrates the swept area of a rational spline instead of approximating it\n(Gauss-Legendre with panel doubling), and every radius is exact. The radii here are left as they are -\nthey cost nothing and the case does not need rewriting - but a new case no longer has to avoid any.",
+  "Status": "Green from the day it was written, 2026-09-17. All four operations return and every volume meets its\nreference within 1.1e-4, which for the three results is the accuracy of the measurement rather than of\nthe operation: volume on a curved face is summed over its triangulation, and the deviations have both\nsigns (the intersection and rodMinusTorus measure high, torusMinusRod low). Stable over 3 repeats.\n\nThe operand nurbsTorus matches the TorusFromNurbsSweep baseline field for field - same volume, area,\nedgeLength and surface histogram - although the two cases build it through independent calls. That is\nthe strongest check there is that the sweep itself has not moved.\n\nThe shapes are the ones the Expected section predicts, including the one that is easy to get wrong:\ntorusMinusRod is ONE solid of Euler 2, because the rod covers the whole cross section of the tube at\ntheta = 0 and cuts the ring through, and rodMinusTorus has Euler 0, because the tube leaves a tunnel\nthrough the rod.",
+  "CaseStatus": "Ok",
+  "Repeat": 3,
+  "Verify": [
+    "nurbsTorus",
+    "nurbsRod",
+    "torusRodUnion",
+    "torusRodInter",
+    "torusMinusRod",
+    "rodMinusTorus"
+  ],
+  "Baseline": {
+    "nurbsRod": {
+      "verified": "2026-09-17 GH: volume 12566.3705834 against 12566.3706144, 2.5e-09. two SurfaceOfLinearExtrusion faces and two lids.",
+      "consistent": "true",
+      "faces": "4",
+      "edges": "6",
+      "poleVertices": "0",
+      "vertices": "4",
+      "holeLoops": "0",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "12566.3705931",
+      "area": "3141.59264721",
+      "edgeLength": "205.663706144",
+      "extent": "20, -10, -20, 40, 10, 20",
+      "surfaces": "PlaneSurface:2 SurfaceOfLinearExtrusion:2"
+    },
+    "nurbsTorus": {
+      "verified": "2026-09-17 GH: volume 37899.2808124 against 37899.2809002, 2.3e-09. identical to the TorusFromNurbsSweep baseline in every field. Four SweptCurveSurface faces and no lid - the path closes.",
+      "consistent": "true",
+      "faces": "4",
+      "edges": "8",
+      "poleVertices": "0",
+      "vertices": "4",
+      "holeLoops": "0",
+      "euler": "0",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "37899.2809002",
+      "area": "9474.82022505",
+      "edgeLength": "477.996701588",
+      "extent": "-38, -38, -8, 38, 38, 8",
+      "surfaces": "SweptCurveSurface:4"
+    },
+    "rodMinusTorus": {
+      "verified": "2026-09-17 GH: volume 8893.5594237 against 8892.5772809, 1.1e-04. Euler 0 - the tube leaves a tunnel through the rod.",
+      "consistent": "true",
+      "faces": "8",
+      "edges": "16",
+      "poleVertices": "0",
+      "vertices": "10",
+      "holeLoops": "2",
+      "euler": "0",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "8892.5777117",
+      "area": "3507.45963638",
+      "edgeLength": "386.892820846",
+      "extent": "20, -10, -20, 40, 10, 20",
+      "surfaces": "PlaneSurface:2 SurfaceOfLinearExtrusion:2 SweptCurveSurface:4"
+    },
+    "torusMinusRod": {
+      "verified": "2026-09-17 GH: volume 34224.501511 against 34225.4875667, 2.9e-05. One solid of Euler 2: the ring IS cut through at theta = 0, which is what makes this the interesting one of the two differences.",
+      "consistent": "true",
+      "faces": "6",
+      "edges": "10",
+      "poleVertices": "0",
+      "vertices": "6",
+      "holeLoops": "0",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "34225.4906862",
+      "area": "9108.9532411",
+      "edgeLength": "510.915828318",
+      "extent": "-38, -37.8545208875, -8, 37.4, 37.8545208875, 8",
+      "surfaces": "SurfaceOfLinearExtrusion:2 SweptCurveSurface:4"
+    },
+    "torusRodInter": {
+      "verified": "2026-09-17 GH: volume 3674.16015003 against 3673.79333351, 1.0e-04. against the quadrature value given in Expected, which a Monte Carlo of 4e6 samples confirms independently at 3674.811 +- 1.582.",
+      "consistent": "true",
+      "faces": "6",
+      "edges": "10",
+      "poleVertices": "0",
+      "vertices": "6",
+      "holeLoops": "0",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "3673.79293402",
+      "area": "1266.92662048",
+      "edgeLength": "181.229114702",
+      "extent": "21.4, -9.99097803634, -8, 38, 9.99097803634, 8",
+      "surfaces": "SurfaceOfLinearExtrusion:2 SweptCurveSurface:4"
+    },
+    "torusRodUnion": {
+      "verified": "2026-09-17 GH: volume 46793.7132348 against 46791.858181, 4.0e-05. One solid, Euler 0.",
+      "consistent": "true",
+      "faces": "8",
+      "edges": "16",
+      "poleVertices": "0",
+      "vertices": "10",
+      "holeLoops": "2",
+      "euler": "0",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "46791.862049",
+      "area": "11349.4867441",
+      "edgeLength": "716.579534462",
+      "extent": "-38, -37.8545208875, -20, 40, 37.8545208875, 20",
+      "surfaces": "PlaneSurface:2 SurfaceOfLinearExtrusion:2 SweptCurveSurface:4"
+    }
+  },
+  "RPCCalls": [
+    {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "method": "sketch.create",
+      "params": {
+        "name": "torusPath",
+        "plane": {
+          "origin": [
+            0,
+            0,
+            0
+          ],
+          "xAxis": [
+            1,
+            0,
+            0
+          ],
+          "yAxis": [
+            0,
+            1,
+            0
+          ]
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "method": "sketch.add_nurbs",
+      "params": {
+        "sketch": {
+          "name": "torusPath"
+        },
+        "degree": 2,
+        "controlPoints": [
+          [
+            30,
+            0
+          ],
+          [
+            30,
+            30
+          ],
+          [
+            0,
+            30
+          ],
+          [
+            -30,
+            30
+          ],
+          [
+            -30,
+            0
+          ],
+          [
+            -30,
+            -30
+          ],
+          [
+            0,
+            -30
+          ],
+          [
+            30,
+            -30
+          ],
+          [
+            30,
+            0
+          ]
+        ],
+        "knots": [
+          0,
+          0,
+          0,
+          1,
+          1,
+          2,
+          2,
+          3,
+          3,
+          4,
+          4,
+          4
+        ],
+        "weights": [
+          1,
+          0.7071067811865476,
+          1,
+          0.7071067811865476,
+          1,
+          0.7071067811865476,
+          1,
+          0.7071067811865476,
+          1
+        ],
+        "isPeriodic": false,
+        "name": "torusMajorCircle"
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 3,
+      "method": "sketch.create",
+      "params": {
+        "name": "torusProfile",
+        "plane": {
+          "origin": [
+            30,
+            0,
+            0
+          ],
+          "xAxis": [
+            1,
+            0,
+            0
+          ],
+          "yAxis": [
+            0,
+            0,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 4,
+      "method": "sketch.add_nurbs",
+      "params": {
+        "sketch": {
+          "name": "torusProfile"
+        },
+        "degree": 2,
+        "controlPoints": [
+          [
+            8,
+            0
+          ],
+          [
+            8,
+            8
+          ],
+          [
+            0,
+            8
+          ],
+          [
+            -8,
+            8
+          ],
+          [
+            -8,
+            0
+          ],
+          [
+            -8,
+            -8
+          ],
+          [
+            0,
+            -8
+          ],
+          [
+            8,
+            -8
+          ],
+          [
+            8,
+            0
+          ]
+        ],
+        "knots": [
+          0,
+          0,
+          0,
+          1,
+          1,
+          2,
+          2,
+          3,
+          3,
+          4,
+          4,
+          4
+        ],
+        "weights": [
+          1,
+          0.7071067811865476,
+          1,
+          0.7071067811865476,
+          1,
+          0.7071067811865476,
+          1,
+          0.7071067811865476,
+          1
+        ],
+        "isPeriodic": false,
+        "name": "torusMinorCircle"
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 5,
+      "method": "solid.sweep",
+      "params": {
+        "name": "nurbsTorus",
+        "profile": "torusMinorCircle",
+        "path": "torusMajorCircle",
+        "orientation": "follow"
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 6,
+      "method": "sketch.create",
+      "params": {
+        "name": "rodBase",
+        "plane": {
+          "origin": [
+            30,
+            0,
+            -20
+          ],
+          "xAxis": [
+            1,
+            0,
+            0
+          ],
+          "yAxis": [
+            0,
+            1,
+            0
+          ]
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 7,
+      "method": "sketch.add_nurbs",
+      "params": {
+        "sketch": {
+          "name": "rodBase"
+        },
+        "degree": 2,
+        "controlPoints": [
+          [
+            10,
+            0
+          ],
+          [
+            10,
+            10
+          ],
+          [
+            0,
+            10
+          ],
+          [
+            -10,
+            10
+          ],
+          [
+            -10,
+            0
+          ],
+          [
+            -10,
+            -10
+          ],
+          [
+            0,
+            -10
+          ],
+          [
+            10,
+            -10
+          ],
+          [
+            10,
+            0
+          ]
+        ],
+        "knots": [
+          0,
+          0,
+          0,
+          1,
+          1,
+          2,
+          2,
+          3,
+          3,
+          4,
+          4,
+          4
+        ],
+        "weights": [
+          1,
+          0.7071067811865476,
+          1,
+          0.7071067811865476,
+          1,
+          0.7071067811865476,
+          1,
+          0.7071067811865476,
+          1
+        ],
+        "isPeriodic": false,
+        "name": "rodCircle"
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 8,
+      "method": "solid.extrude",
+      "params": {
+        "profile": "rodCircle",
+        "length": 40,
+        "name": "nurbsRod"
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 9,
+      "method": "inspect.properties",
+      "params": {
+        "target": "nurbsTorus",
+        "properties": [
+          "Volume"
+        ],
+        "precision": 0.001
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 10,
+      "method": "assert.check",
+      "params": {
+        "objects": "nurbsTorus",
+        "minCount": 1,
+        "maxCount": 1,
+        "condition": "this.Volume > 37709.784496 && this.Volume < 37975.079462",
+        "message": "the sweep of an exact circle r = 8 along an exact circle R = 30 is a torus, V = 2*pi^2*R*r^2 = 37899.2809"
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 11,
+      "method": "solid.boolean",
+      "params": {
+        "op": "union",
+        "a": "nurbsTorus",
+        "b": "nurbsRod",
+        "name": "torusRodUnion",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 12,
+      "method": "solid.boolean",
+      "params": {
+        "op": "intersect",
+        "a": "nurbsTorus",
+        "b": "nurbsRod",
+        "name": "torusRodInter",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 13,
+      "method": "solid.boolean",
+      "params": {
+        "op": "difference",
+        "a": "nurbsTorus",
+        "b": "nurbsRod",
+        "name": "torusMinusRod",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 14,
+      "method": "solid.boolean",
+      "params": {
+        "op": "difference",
+        "a": "nurbsRod",
+        "b": "nurbsTorus",
+        "name": "rodMinusTorus",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 15,
+      "method": "inspect.properties",
+      "params": {
+        "target": "torusRodInter",
+        "properties": [
+          "Volume"
+        ],
+        "precision": 0.001
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 16,
+      "method": "assert.check",
+      "params": {
+        "objects": "torusRodInter",
+        "minCount": 1,
+        "maxCount": 1,
+        "condition": "this.Volume > 3637.055400 && this.Volume < 3710.531267",
+        "message": "the part of the tube inside the rod, computed independently by quadrature as 3673.7933"
+      }
+    }
+  ]
+}

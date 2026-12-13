@@ -1395,7 +1395,7 @@ namespace CADability.Shapes
         }
 
         #region IComparable<SimpleShape> Members
-        // wird halt gebraucht für OrderedMultiDictionary, obwohl es dort egal ist
+        // needed for sorted collections, the order itself has no meaning (kept from master, public API)
         int IComparable<SimpleShape>.CompareTo(SimpleShape other)
         {
             return (GetExtent() as IComparable<BoundingRect>).CompareTo(other.GetExtent());
@@ -3401,13 +3401,13 @@ namespace CADability.Shapes
             }
             return res;
         }
-        /// <summary>
-        /// Implementation of <see cref="IQuadTreeInsertable.HitTest"/>: the same as <see cref="HitTest(ref BoundingRect)"/>,
-        /// a shape has no control points.
-        /// </summary>
-        /// <param name="Rect">The rectangle to test</param>
-        /// <param name="IncludeControlPoints">Not used</param>
-        /// <returns>true if the rectangle and the shape overlap</returns>
+        public BoundingRect bounds
+        {
+            get
+            {
+                return GetExtent(); // for expression evaluator
+            }
+        }
         public bool HitTest(ref BoundingRect Rect, bool IncludeControlPoints)
         {
             return HitTest(ref Rect);
@@ -3498,6 +3498,11 @@ namespace CADability.Shapes
             }
         }
 
+        public CompoundShape RoundVertices(double r)
+        {
+            // use Path2D.RoundVertices
+            throw new NotImplementedException();
+        }
     }
 
 }

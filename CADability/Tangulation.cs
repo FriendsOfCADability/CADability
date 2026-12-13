@@ -107,7 +107,7 @@ namespace CADability
                     GeoPoint2D uvMiddle = new GeoPoint2D(points[i][j], nextUVPoint);
                     GeoPoint loc;
                     GeoVector diru, dirv;
-                    surface.DerivationAt(uvMiddle, out loc, out diru, out dirv);
+                    surface.DerivativeAt(uvMiddle, out loc, out diru, out dirv);
                     PlanePolygon pp = new PlanePolygon(uvMiddle, loc, diru, dirv, lastPoint, nextPoint, this);
                 }
             }

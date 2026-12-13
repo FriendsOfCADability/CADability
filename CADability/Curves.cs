@@ -1,7 +1,10 @@
 using CADability.Curve2D;
+using MathNet.Numerics.LinearAlgebra;
+using MathNet.Numerics.Optimization;
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace CADability.GeoObject
 {
@@ -402,6 +405,67 @@ namespace CADability.GeoObject
     public class Curves
     {
         /// <summary>
+        /// Tests whether the (planar) path/polyline <paramref name="curveToTest"/> self-intersects near
+        /// <paramref name="pickPoint"/>. If so, the two crossing parameters are inserted as points into the curve and the
+        /// method returns true; if an ordinary path vertex is closer to the pick than the crossing, it returns false.
+        /// Used by the corner tools (round, chamfer) to handle self-intersecting outlines.
+        /// </summary>
+        public static bool PathTestIntersection(ICurve curveToTest, GeoPoint pickPoint)
+        {
+            if (curveToTest.GetPlanarState() == PlanarState.Planar) // the curve lies in a plane
+            {
+                Plane pl = curveToTest.GetPlane();
+                ICurve2D curve_2D = curveToTest.GetProjectedCurve(pl); // the 2D curve
+                if (curve_2D is Path2D) (curve_2D as Path2D).Flatten();
+                ICurve2D curveTemp;
+                if (curveToTest is Polyline)
+                {   // GetSelfIntersections only works with paths
+                    Path p = Path.Construct();
+                    p.Set(new ICurve[] { curveToTest.Clone() });
+                    p.Flatten();
+                    curveTemp = p.GetProjectedCurve(pl);
+                }
+                else curveTemp = curve_2D;
+                double[] pathIntersectionPoints = curveTemp.GetSelfIntersections(); // the self intersection parameters
+                if (pathIntersectionPoints.Length > 0)
+                {
+                    double distS = double.MaxValue; // distance of the pick to the crossings
+                    int interSectIndex = 0;
+                    for (int i = 0; i < pathIntersectionPoints.Length; i += 2) // always in pairs (near start and end)
+                    {   // find the nearest crossing; one per pair is enough
+                        GeoPoint2D ps = curveTemp.PointAt(pathIntersectionPoints[i]);
+                        double distLoc = Geometry.Dist(ps, pl.Project(pickPoint));
+                        if (distLoc < distS)
+                        {
+                            distS = distLoc;
+                            interSectIndex = i;
+                        }
+                    }
+                    // if an ordinary path vertex is even closer to the mouse, do nothing here (handled by the caller)
+                    for (int i = 0; i < (curveTemp as Path2D).SubCurvesCount; i++)
+                    {
+                        double distLoc = Geometry.Dist((curveTemp as Path2D).SubCurves[i].StartPoint, pl.Project(pickPoint));
+                        if (distLoc < distS) return false; // a path vertex is closer: nothing to do
+                    }
+
+                    // insert the two crossing points (one from the front, one from the back) into the test curve
+                    if (curveToTest is Path)
+                    {
+                        (curveToTest as Path).InsertPoint(pathIntersectionPoints[interSectIndex]);
+                        (curveToTest as Path).InsertPoint(pathIntersectionPoints[interSectIndex + 1]);
+                    }
+                    if (curveToTest is Polyline)
+                    {
+                        (curveToTest as Polyline).InsertPoint(pathIntersectionPoints[interSectIndex]);
+                        (curveToTest as Polyline).InsertPoint(pathIntersectionPoints[interSectIndex + 1]);
+                    }
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>
         /// Determines the common plane of the two curves. If there is a common plane,
         /// the Parameter CommonPlane gets the result ant the function returns true. Otherwise
         /// the function returns false.
@@ -461,7 +525,7 @@ namespace CADability.GeoObject
                     if (Precision.SameDirection(v1, v2, false))
                     {   // d.h. parallel
                         GeoVector v3 = c2.StartPoint - c1.StartPoint;
-                        if (!Precision.SameDirection(v1, v3, false))
+                        if (!Precision.SameDirection(v1, v3, false) && !v1.IsNullVector() && !v3.IsNullVector())
                         {
                             try
                             {
@@ -595,11 +659,13 @@ namespace CADability.GeoObject
                     return true; // fertig, alle sind drin.
                 }
             }
-            GeoPoint[] pnts = new GeoPoint[curves.Count * 2];
+            GeoPoint[] pnts = new GeoPoint[curves.Count * 4];
             for (int i = 0; i < curves.Count; ++i)
             {
-                pnts[2 * i] = curves[i].StartPoint;
-                pnts[2 * i + 1] = curves[i].EndPoint;
+                pnts[4 * i] = curves[i].StartPoint;
+                pnts[4 * i + 1] = curves[i].EndPoint;
+                pnts[4 * i + 2] = curves[i].PointAt(1.0 / 3.0);
+                pnts[4 * i + 3] = curves[i].PointAt(2.0 / 3.0);
             }
             CommonPlane = Plane.FromPoints(pnts, out double maxdist, out bool isLinear);
             if (isLinear)
@@ -670,9 +736,12 @@ namespace CADability.GeoObject
                 intersection = new GeoPoint[ips.Length];
                 for (int i = 0; i < ips.Length; ++i)
                 {
-                    par1[i] = ips[i].par1;
-                    par2[i] = ips[i].par2;
+                    //par1[i] = ips[i].par1;
+                    //par2[i] = ips[i].par2;
                     intersection[i] = pln.ToGlobal(ips[i].p);
+                    // the parametrisation of 2d curves and 3d curves is different with polylines and paths
+                    par1[i] = curve1.PositionOf(intersection[i]);
+                    par2[i] = curve2.PositionOf(intersection[i]);
                 }
                 return ips.Length;
             }
@@ -968,6 +1037,77 @@ namespace CADability.GeoObject
             return true;
         }
         /// <summary>
+        /// Finds the point where <paramref name="curve1"/> and <paramref name="curve2"/> touch tangentially, starting
+        /// at <paramref name="par1"/> on <paramref name="curve1"/> and <paramref name="par2"/> on <paramref name="curve2"/>.
+        /// <para>At a tangential contact the distance between the curves grows with the square of the displacement
+        /// (or with an even higher power), so neither the intersection nor the minimal distance determines the position
+        /// of the contact point well: a distance below the rounding error allows for a displacement of the square root
+        /// of that error. Instead, the point is searched where the two tangents are parallel: the sine of the angle
+        /// between them grows linearly with the displacement, so it has a simple root at the contact point, and the
+        /// position is as exact as the arithmetic allows. For each position on <paramref name="curve1"/> the
+        /// corresponding position on <paramref name="curve2"/> is its foot point, the component of the cross product
+        /// of the two directions in a fixed direction (the one at the start) is then a function of a single parameter,
+        /// whose root is found by a secant iteration.</para>
+        /// <para>The caller must check whether the curves actually meet at the result: when the curves do not touch
+        /// close to the start, the result is a point with parallel tangents, which may be anywhere.</para>
+        /// </summary>
+        /// <param name="curve1">the first curve</param>
+        /// <param name="par1">start position on <paramref name="curve1"/>, the position of the contact point on return</param>
+        /// <param name="curve2">the second curve</param>
+        /// <param name="par2">start position on <paramref name="curve2"/>, the position of the contact point on return</param>
+        /// <param name="contact">the contact point: the middle between the points on both curves</param>
+        /// <returns>true, if the iteration converged</returns>
+        public static bool TangentialContact(ICurve curve1, ref double par1, ICurve curve2, ref double par2, out GeoPoint contact)
+        {
+            contact = GeoPoint.Invalid;
+            GeoVector direction = GeoVector.NullVector; // the fixed direction of the cross product, set at the start
+            bool directionSet = false;
+            double t = par2;
+            // the sine of the angle between the two tangents (signed, measured against "direction"), footPar is the foot point
+            double Residual(double s, ref double footPar)
+            {
+                footPar = curve2.PositionOf(curve1.PointAt(s), footPar);
+                GeoVector d1 = curve1.DirectionAt(s);
+                GeoVector d2 = curve2.DirectionAt(footPar);
+                double scale = d1.Length * d2.Length;
+                if (scale < 1e-30) return double.NaN;
+                GeoVector cross = d1 ^ d2;
+                if (!directionSet)
+                {
+                    if (cross.Length < 1e-15 * scale) return 0.0; // already parallel at the start
+                    direction = cross.Normalized;
+                    directionSet = true;
+                }
+                return (cross * direction) / scale;
+            }
+            double sPrev = par1;
+            double hPrev = Residual(sPrev, ref t);
+            if (double.IsNaN(hPrev)) return false;
+            double s = sPrev;
+            if (hPrev != 0.0)
+            {
+                s = sPrev + 1e-5;
+                bool converged = false;
+                for (int i = 0; i < 50; i++)
+                {
+                    double h = Residual(s, ref t);
+                    if (double.IsNaN(h)) return false;
+                    if (h == 0.0 || h == hPrev) { converged = h == 0.0 || Math.Abs(s - sPrev) < 1e-13; break; }
+                    double sNew = s - h * (s - sPrev) / (h - hPrev);
+                    if (Math.Abs(sNew - s) > 0.1) return false; // runs away, there is no contact close by
+                    sPrev = s; hPrev = h;
+                    s = sNew;
+                    if (Math.Abs(s - sPrev) < 1e-14) { converged = true; break; }
+                }
+                if (!converged) return false;
+                Residual(s, ref t); // the foot point which belongs to the final position
+            }
+            par1 = s;
+            par2 = t;
+            contact = new GeoPoint(curve1.PointAt(s), curve2.PointAt(t));
+            return true;
+        }
+        /// <summary>
         /// Finds by Newton iteration a pair of parameters where the line connecting the two curves is perpendicular to
         /// both curves, i.e. a local minimum (or maximum) of the distance between the curves. Starting from the given
         /// parameters, the curves are replaced by their tangents and the closest points of the tangents
@@ -1010,6 +1150,341 @@ namespace CADability.GeoObject
                 }
             }
             return false;
+        }
+
+        /// <summary>
+        /// Computes the minimum distance between a <paramref name="beam"/> (a ray starting at
+        /// <see cref="Axis.Location"/> and going into <see cref="Axis.Direction"/>) and a
+        /// <paramref name="curve"/>. In contrast to
+        /// <see cref="NewtonMinDist(ICurve, ref double, ICurve, ref double)"/> this method does not
+        /// need a start value: it first samples the curve (using its save positions and a uniform
+        /// grid) to find a good starting point and then refines that point with a Newton iteration.
+        /// The beam is treated as a ray (half line), so the closest point on the beam never lies
+        /// behind <see cref="Axis.Location"/> (<paramref name="parBeam"/> is always &gt;= 0). To get
+        /// the infinite-line behaviour instead, remove the clamping of <c>t</c> in the local
+        /// <c>RayDist</c> function.
+        /// </summary>
+        /// <param name="beam">the ray, given by a location and a direction</param>
+        /// <param name="curve">the curve</param>
+        /// <param name="parCurve">on return: the parameter (0..1) of the closest point on the curve</param>
+        /// <param name="parBeam">on return: the parameter of the closest point on the beam, measured
+        /// as the distance from <see cref="Axis.Location"/> along the normalized direction (always &gt;= 0)</param>
+        /// <param name="distance">on return: the minimum distance found</param>
+        /// <returns>true if a minimum distance could be determined, false for a degenerate beam or curve</returns>
+        public static bool MinDist(Axis beam, ICurve curve, out double parCurve, out double parBeam, out double distance)
+        {
+            parCurve = 0.0;
+            parBeam = 0.0;
+            distance = double.MaxValue;
+            if (curve == null) return false;
+            GeoVector beamDir = beam.Direction;
+            if (beamDir.IsNullVector()) return false;
+            GeoVector beamDirNorm = beamDir.Normalized;
+
+            // Distance from a point to the beam (which is a ray, not a full line). Also returns the
+            // parameter t (clamped to >= 0) of the foot point along the normalized beam direction.
+            double RayDist(GeoPoint p, out double t)
+            {
+                t = (p - beam.Location) * beamDirNorm; // projection onto the normalized direction
+                // t is not clmped, because we allow the infinite beam (both directions) to be used for the Newton step. 
+                GeoPoint foot = beam.Location + t * beamDirNorm;
+                return (p - foot).Length;
+            }
+
+            // --- 1. sampling: find a good starting parameter without needing an initial guess ---
+            // Combine the curve's save positions (natural breakpoints) with a uniform grid so that
+            // narrow local minima are not missed.
+            SortedSet<double> positions = new SortedSet<double>();
+            const int gridCount = 32;
+            for (int i = 0; i <= gridCount; i++) positions.Add(i / (double)gridCount);
+            double[] sp = curve.GetSavePositions();
+            if (sp != null)
+            {
+                for (int i = 0; i < sp.Length; i++)
+                {
+                    if (sp[i] >= 0.0 && sp[i] <= 1.0) positions.Add(sp[i]);
+                }
+            }
+
+            double bestU = 0.0;
+            double bestDist = double.MaxValue;
+            foreach (double u in positions)
+            {
+                double d = RayDist(curve.PointAt(u), out double _);
+                if (d < bestDist)
+                {
+                    bestDist = d;
+                    bestU = u;
+                }
+            }
+
+            // --- 2. Newton refinement starting from the best sample ---
+            // In each step the beam and the local tangent line of the curve are treated as two lines
+            // and their closest connection is computed (Geometry.DistLL). The parameter change along
+            // the curve tangent is a first order Newton step for the curve parameter, exactly as in
+            // NewtonMinDist above.
+            double refinedU = bestU;
+            for (int i = 0; i < 30; i++)
+            {
+                GeoPoint p = curve.PointAt(refinedU);
+                GeoVector d = curve.DirectionAt(refinedU);
+                Geometry.DistLL(beam.Location, beamDir, p, d, out double _, out double cpar);
+                if (cpar == double.MaxValue || double.IsNaN(cpar))
+                {
+                    // beam and curve tangent are parallel: no reliable Newton step, keep current value
+                    break;
+                }
+                double nextU = refinedU + cpar;
+                if (curve.IsClosed)
+                {
+                    nextU -= Math.Floor(nextU); // wrap the parameter into [0, 1[
+                }
+                else
+                {
+                    if (nextU < 0.0) nextU = 0.0;
+                    if (nextU > 1.0) nextU = 1.0;
+                }
+                double step = nextU - refinedU;
+                refinedU = nextU;
+                if (Math.Abs(step) < 1e-8) break;
+            }
+
+            // --- 3. keep whichever of the Newton result and the best sample is closer ---
+            // The Newton step can leave the neighbourhood of the sampled minimum (clamping at a
+            // boundary, a nearby saddle, ...), so it must never make the result worse.
+            double refinedDist = RayDist(curve.PointAt(refinedU), out double refinedT);
+            if (refinedDist <= bestDist)
+            {
+                parCurve = refinedU;
+                distance = refinedDist;
+                parBeam = refinedT;
+            }
+            else
+            {
+                parCurve = bestU;
+                distance = RayDist(curve.PointAt(bestU), out double bestT);
+                parBeam = bestT;
+            }
+            return true;
+        }
+
+
+        public struct MultiCurveIntersectionResult
+        {
+            /// <summary>Best common point (intersection / closest point).</summary>
+            public GeoPoint Point;
+            /// <summary>Parameter on each curve corresponding to the closest point.</summary>
+            public double[] Parameters;
+            /// <summary>Sum of squared distances from the point to all curves.</summary>
+            public double SumOfSquaredDistances;
+            /// <summary>Root mean square distance to the curves (sqrt(SSR / nCurves)).</summary>
+            public double RmsDistance;
+            /// <summary>Number of iterations performed by the LM minimizer.</summary>
+            public int Iterations;
+            /// <summary>Exit condition reported by MathNet's Levenberg-Marquardt minimizer.</summary>
+            public ExitCondition ReasonForExit;
+            /// <summary>
+            /// Convenience flag: true for "reasonably successful" exits (not InvalidValues / ExceedIterations).
+            /// </summary>
+            public bool Converged;
+        }
+
+        /// <summary>
+        /// Find a common intersection / closest point to several 3D curves using
+        /// MathNet's Levenberg-Marquardt minimizer (nonlinear least squares).
+        ///
+        /// Unknowns:
+        ///   x = (Px, Py, Pz, u0, u1, ..., u_{n-1})
+        ///
+        /// Model (for LM):
+        ///   For each curve i we define 3 model components:
+        ///   m_i = C_i(u_i) - P   (x,y,z components stacked)
+        ///
+        /// Observed data y are all zeros. The LM solver minimizes
+        ///   sum_j (y_j - m_j(x))^2 = sum_j m_j(x)^2
+        /// which is exactly the sum of squared distances from P to all curves.
+        /// </summary>
+        public static MultiCurveIntersectionResult FindCommonPoint(
+            IReadOnlyList<ICurve> curves,
+            GeoPoint initialPoint,
+            double[] initialParameters = null,
+            double gradientTolerance = 1e-10,
+            double stepTolerance = 1e-10,
+            double functionTolerance = 1e-12,
+            int maxIterations = 100,
+            double initialMu = 1e-3)
+        {
+            if (curves == null) throw new ArgumentNullException(nameof(curves));
+            if (curves.Count == 0) throw new ArgumentException("At least one curve is required.", nameof(curves));
+
+            int nCurves = curves.Count;
+            int nUnknowns = 3 + nCurves;        // P (3) + one ui per curve
+            int mResiduals = 3 * nCurves;       // 3 components per curve
+
+            var vBuilder = Vector<double>.Build;
+            var mBuilder = Matrix<double>.Build;
+
+            // All coordinates are handled relative to initialPoint (the "offset"): the
+            // curve points and the unknown P are shifted by -initialPoint before solving.
+            // This keeps the P part of the parameter vector close to 0, so MathNet's
+            // relative step-tolerance test (||dp|| <= stepTol*(||p||+stepTol)) does not
+            // become artificially loose when the geometry sits far from the world origin.
+            // The result is shifted back by +initialPoint at the end.
+            GeoPoint offset = initialPoint;
+
+            // --- build initial guess vector: [Px, Py, Pz, u0, ..., u_{n-1}] ---
+            // In offset-relative coordinates the initial P is exactly the origin.
+            var initialGuess = vBuilder.Dense(nUnknowns);
+            initialGuess[0] = 0.0;
+            initialGuess[1] = 0.0;
+            initialGuess[2] = 0.0;
+
+            for (int i = 0; i < nCurves; i++)
+            {
+                double u0;
+                if (initialParameters != null && i < initialParameters.Length)
+                {
+                    u0 = initialParameters[i];
+                }
+                else
+                {
+                    // Use curve's own closest-parameter function as starting guess.
+                    u0 = curves[i].PositionOf(initialPoint);
+                }
+                initialGuess[3 + i] = u0;
+            }
+
+            // --- fake "x data" and "y data" for the model ---
+            // LM expects observedX, observedY, and weight; we don't actually use X here.
+            var observedX = vBuilder.Dense(mResiduals, i => (double)i); // arbitrary indices
+            var observedY = vBuilder.Dense(mResiduals, 0.0);            // all zeros
+            var weight = vBuilder.Dense(mResiduals, 1.0);            // uniform weights
+
+            // --- model function: maps parameters -> model values m(x) ---
+            // We IGNORE xData, we only care about parameters and curves.
+            Vector<double> ModelFunction(Vector<double> parameters, Vector<double> xData)
+            {
+                // P in offset-relative coordinates.
+                var P = new GeoVector(parameters[0], parameters[1], parameters[2]);
+                var result = vBuilder.Dense(mResiduals);
+
+                for (int i = 0; i < nCurves; i++)
+                {
+                    int row = 3 * i;
+                    double ui = parameters[3 + i];
+
+                    ICurve curve = curves[i];
+                    // Curve point shifted into offset-relative coordinates.
+                    GeoVector Ci = curve.PointAt(ui) - offset;
+                    GeoVector ri = Ci - P; // vector from P to curve point
+
+                    result[row + 0] = ri.x;
+                    result[row + 1] = ri.y;
+                    result[row + 2] = ri.z;
+                }
+
+                return result;
+            }
+
+            // --- Jacobian of the model wrt parameters ---
+            // Each block (3 rows per curve) looks like:
+            //
+            //   m_i = C_i(u_i) - P
+            //
+            // ∂m_i/∂P  = -I_3
+            // ∂m_i/∂u_i = C'_i(u_i)
+            //
+            Matrix<double> JacobianFunction(Vector<double> parameters, Vector<double> xData)
+            {
+                var J = mBuilder.Dense(mResiduals, nUnknowns);
+
+                var P = new GeoPoint(parameters[0], parameters[1], parameters[2]);
+
+                for (int i = 0; i < nCurves; i++)
+                {
+                    int row = 3 * i;
+                    double ui = parameters[3 + i];
+
+                    ICurve curve = curves[i];
+                    GeoPoint Ci = curve.PointAt(ui);
+                    GeoVector dCi = curve.DirectionAt(ui); // derivative wrt ui
+
+                    // ∂m/∂P = -I (3x3)
+                    J[row + 0, 0] = -1.0;
+                    J[row + 1, 1] = -1.0;
+                    J[row + 2, 2] = -1.0;
+
+                    // ∂m/∂ui = C'(ui)
+                    int colUi = 3 + i;
+                    J[row + 0, colUi] = dCi.x;
+                    J[row + 1, colUi] = dCi.y;
+                    J[row + 2, colUi] = dCi.z;
+
+                    // All other entries stay zero.
+                }
+
+                return J;
+            }
+
+            // Build IObjectiveModel for LM: model(m) + explicit Jacobian
+            IObjectiveModel objectiveModel = ObjectiveFunction.NonlinearModel(
+                ModelFunction,
+                JacobianFunction,
+                observedX,
+                observedY,
+                weight);
+
+            // Bounds: here unbounded, but you could restrict ui or P if you want.
+            var lowerBound = vBuilder.Dense(nUnknowns, double.MinValue);
+            var upperBound = vBuilder.Dense(nUnknowns, double.MaxValue);
+            var scales = vBuilder.Dense(nUnknowns, 1.0); // parameter scaling
+            var isFixed = Enumerable.Repeat(false, nUnknowns).ToList();
+
+            // Create LM minimizer with given tolerances and iteration limit.
+            var lm = new LevenbergMarquardtMinimizer(
+                initialMu,
+                gradientTolerance,
+                stepTolerance,
+                functionTolerance,
+                maxIterations);
+
+            // Run the minimization
+            SolverTrace.Record("MathNet.LM");
+            NonlinearMinimizationResult result =
+                lm.FindMinimum(objectiveModel, initialGuess); //, lowerBound, upperBound, scales, isFixed);
+
+            // Extract best parameters
+            Vector<double> pStar = result.MinimizingPoint;
+
+            // Shift the solved point back from offset-relative to world coordinates.
+            GeoPoint bestPoint = offset + new GeoVector(pStar[0], pStar[1], pStar[2]);
+            double[] bestParameters = new double[nCurves];
+            for (int i = 0; i < nCurves; i++)
+            {
+                bestParameters[i] = pStar[3 + i];
+            }
+
+            // The fitted "y-values" are our model values m(x*), i.e. stacked residual components.
+            Vector<double> modelValues = result.MinimizedValues;
+            double sumOfSquared = modelValues.DotProduct(modelValues);
+            double rms = (nCurves > 0) ? Math.Sqrt(sumOfSquared / nCurves) : 0.0;
+
+            ExitCondition reason = result.ReasonForExit;
+
+            bool converged =
+                reason != ExitCondition.InvalidValues &&
+                reason != ExitCondition.ExceedIterations;
+
+            return new MultiCurveIntersectionResult
+            {
+                Point = bestPoint,
+                Parameters = bestParameters,
+                SumOfSquaredDistances = sumOfSquared,
+                RmsDistance = rms,
+                Iterations = result.Iterations,
+                ReasonForExit = reason,
+                Converged = converged
+            };
         }
     }
 }

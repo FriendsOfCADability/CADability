@@ -163,6 +163,14 @@ namespace CADability.GeoObject
         /// </summary>
         public bool BasePointValid;
         /// <summary>
+        /// The tangent plane of the face surface at the snap point, valid when <see cref="planeOnSurfaceValid"/> is true.
+        /// </summary>
+        public Plane planeOnSurface;
+        /// <summary>
+        /// True, if <see cref="planeOnSurface"/> has been set by the last snap.
+        /// </summary>
+        public bool planeOnSurfaceValid;
+        /// <summary>
         /// The combination of <see cref="SnapModes"/> to apply; the <c>SnapToXxx</c> properties test its individual flags.
         /// </summary>
         public SnapModes SnapMode;
@@ -256,6 +264,7 @@ namespace CADability.GeoObject
             this.MaxDist = Math.Max(Math.Max(p1 | this.SourcePoint, p2 | this.SourcePoint), Math.Max(p3 | this.SourcePoint, p4 | this.SourcePoint));
             pickArea = projection.GetPickSpace(new Rectangle(SourcePoint.X - MaxDist, SourcePoint.Y - MaxDist, 2 * MaxDist, 2 * MaxDist));
             this.BasePointValid = false;
+            planeOnSurfaceValid = false;
             this.SnapMode = SnapMode;
             this.DidSnap = DidSnapModes.DidNotSnap;
             faceDist = double.MaxValue;
@@ -416,12 +425,14 @@ namespace CADability.GeoObject
             double d = Projection.WorldToProjectionPlane(p) | Projection.WorldToProjectionPlane(p2);
             // d ist der Abstand bezogen auf die projectionplane
             bool DoIt = false;
+            planeOnSurfaceValid = true;
             if (SnapHierarchy(mode) <= SnapHierarchy(DidSnap))
             {
                 if (mode == DidSnapModes.DidSnapToFaceSurface)
                 {   // hier zählt die sichtbare Fläche, die das
                     // kleinste faceDist hat. Das wird in Face gecheckt
                     DoIt = true;
+                    planeOnSurfaceValid = true;
                 }
                 else if (SnapHierarchy(mode) == SnapHierarchy(DidSnap))
                     DoIt = (d < BestDist && d < MaxDist);

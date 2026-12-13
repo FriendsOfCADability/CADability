@@ -1,0 +1,177 @@
+{
+  "Description": "A hollow ball with a pinhole: a ball of radius 20 with a concentric spherical cavity of radius 12, and a bore of radius 2 from the cavity out through the wall along +z. The cavity is therefore not a cavity yet - the body has one single connected boundary. Growing by 3 has to close the bore, because the wall grows 3 from every side while the bore is only 2 wide, so the cavity becomes a real one and the result must be a hollow ball again. Shrinking by 3 is the counter-test: the wall thins from 8 to 2 and the bore widens, so the body stays a single open surface.",
+  "Expected": "hollowBall is exact: V = 4/3*pi*(20^3-12^3) = 26272.0922, A = 4*pi*(400+144) = 6836.1056, two spherical faces and euler 4 - two closed components, the hull and the cavity. pinholed joins the two spheres through the bore, so it is ONE component: euler 2, with a cylindrical face for the bore. The point of the case is pinholeGrown: closed, consistent, and euler 4 again, the cavity back as a component of its own. Its volume is a little below 4/3*pi*(23^3-9^3) = 47911.3824, because the cavity keeps a small bulge along the bore axis: the nearest material to an axis point is the rim of the hole in the cavity wall, at sqrt(2^2+(12-t)^2) instead of 12-t, so the cavity reaches to t = 12-sqrt(3^2-2^2) = 9.7639 rather than 9. pinholeShrunk must stay one component (euler 2), outer radius 17, cavity radius 15, and therefore clearly below 4/3*pi*(17^3-15^3) = 6442.3593, since the bore, now 5 wide, takes a bite out of the 2 mm wall that is left.",
+  "CaseStatus": "Ok",
+  "Repeat": 4,
+  "Verify": [
+    "hollowBall",
+    "pinholed",
+    "pinholeGrown",
+    "pinholeShrunk"
+  ],
+  "Status": "PASSES (2026-09-11). Keep as a regression guard for the topology change an offset can cause: growing turns a body with one single boundary into one with a real cavity. Written while that did not work at all - see Actual for the three stages it went through.",
+  "Actual": "THIRD MEASUREMENT (2026-09-11, after the DualSurfaceCurve and Face changes; four repeats, identical every time). All 7 calls succeed and pinholeGrown is right: euler 4, closed, consistent, hull and cavity as two spheres plus the two toroidal patches that the dilation of the hole rims produces, extent -23..22.8997. The details are in the verified notes of the baseline.\nSECOND MEASUREMENT (2026-09-11, commit b18bae66): call 6 came back EMPTY, reported as [9999] 'Offsetting the solid failed'. The NURBS error of the first measurement was gone by then, closing the pinhole simply produced no shell.\nFIRST MEASUREMENT (2026-09-09): call 6 failed with [-32603] 'lenth of knots and poles not compatible with degree', a NURBS construction error inside GetOffset.",
+  "Baseline": {
+    "hollowBall": {
+      "verified": "2026-09-11: the input body, exact: V = 4/3*pi*(20^3-12^3) = 26272.0922, A = 4*pi*(400+144) = 6836.1056, recorded 8e-5 resp. 9e-5 above (mesh bias of the two spherical faces). euler 4 and two spherical faces: hull and cavity are two closed components.",
+      "consistent": "true",
+      "faces": "2",
+      "edges": "0",
+      "poleVertices": "0",
+      "vertices": "0",
+      "holeLoops": "0",
+      "euler": "4",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "26272.0937061",
+      "area": "6836.10621381",
+      "edgeLength": "0",
+      "extent": "-20, -20, -20, 20, 20, 20",
+      "surfaces": "SphericalSurface:2"
+    },
+    "pinholeGrown": {
+      "verified": "2026-09-11 THE POINT OF THIS CASE: growing by 3 closes the 2 mm bore, so the cavity becomes a cavity again - euler 4, closed and consistent, against euler 2 of the input. The four faces say exactly how: two spheres (hull 23, cavity 9) and two TORI. A torus is what the dilation of a circle is, and the two hole rims are circles of radius 2 - one on the outer sphere, one on the cavity sphere - so each grows into a torus of tube radius 3. The extent confirms it: max z = 19.8997+3 = 22.8997 instead of 23, the hull is not a full sphere but carries the toroidal cap where the bore used to be. The volume 47913.5936 sits 4.6e-5 above the plain sphere difference 4/3*pi*(23^3-9^3) = 47911.3824; the two geometric corrections (the cavity keeps a bulge along the bore axis, the hull is flattened at the cap) both point down by a few units, the mesh bias of the spherical faces points up by about as much, so the volume cannot separate them at this precision - the topology is the decisive check here.",
+      "consistent": "true",
+      "faces": "4",
+      "edges": "2",
+      "poleVertices": "2",
+      "vertices": "2",
+      "holeLoops": "0",
+      "euler": "4",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "47908.6571585",
+      "area": "7666.48610466",
+      "edgeLength": "23.8764647634",
+      "extent": "-23, -23, -23, 23, 23, 22.8997487421",
+      "surfaces": "SphericalSurface:2 ToroidalSurface:2"
+    },
+    "pinholeShrunk": {
+      "verified": "2026-09-11: the counter-test - shrinking by 3 thins the wall from 8 to 2 and widens the bore, so the body stays ONE component (euler 2) with the bore still a cylindrical face. Outer radius 17, cavity 15, and max z = sqrt(17^2-5^2) = 16.2481 for the rim of the widened bore. V = 6281.7555 is clearly below the 4/3*pi*(17^3-15^3) = 6442.3593 of an unbored shell, as it must be.",
+      "consistent": "true",
+      "faces": "3",
+      "edges": "2",
+      "poleVertices": "0",
+      "vertices": "2",
+      "holeLoops": "1",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "6281.24412859",
+      "area": "6364.12442795",
+      "edgeLength": "62.8318530718",
+      "extent": "-17, -17, -17, 17, 17, 16.2480768093",
+      "surfaces": "CylindricalSurface:1 SphericalSurface:2"
+    },
+    "pinholed": {
+      "verified": "2026-09-11: the bore joins hull and cavity into ONE component, euler 2, with the bore as a cylindrical face. The extent proves where the bore mouth sits: max z = sqrt(20^2-2^2) = 19.8997, the rim of the hole in the outer sphere.",
+      "consistent": "true",
+      "faces": "3",
+      "edges": "2",
+      "poleVertices": "0",
+      "vertices": "2",
+      "holeLoops": "1",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "26171.1404612",
+      "area": "6912.23346885",
+      "edgeLength": "25.1327412287",
+      "extent": "-20, -20, -20, 20, 20, 19.8997487421",
+      "surfaces": "CylindricalSurface:1 SphericalSurface:2"
+    }
+  },
+  "RPCCalls": [
+    {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "method": "solid.sphere",
+      "params": {
+        "name": "ball",
+        "center": [
+          0,
+          0,
+          0
+        ],
+        "radius": 20
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "method": "solid.sphere",
+      "params": {
+        "name": "core",
+        "center": [
+          0,
+          0,
+          0
+        ],
+        "radius": 12
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 3,
+      "method": "solid.boolean",
+      "params": {
+        "op": "difference",
+        "a": "ball",
+        "b": "core",
+        "name": "hollowBall",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 4,
+      "method": "solid.cylinder",
+      "params": {
+        "name": "pinhole",
+        "start": [
+          0,
+          0,
+          10
+        ],
+        "end": [
+          0,
+          0,
+          25
+        ],
+        "radius": 2
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 5,
+      "method": "solid.boolean",
+      "params": {
+        "op": "difference",
+        "a": "hollowBall",
+        "b": "pinhole",
+        "name": "pinholed",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 6,
+      "method": "solid.offset",
+      "params": {
+        "solid": "pinholed",
+        "distance": 3,
+        "name": "pinholeGrown"
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 7,
+      "method": "solid.offset",
+      "params": {
+        "solid": "pinholed",
+        "distance": -3,
+        "name": "pinholeShrunk"
+      }
+    }
+  ]
+}

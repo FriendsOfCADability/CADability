@@ -135,6 +135,10 @@ namespace CADability.UserInterface
                 if (resourceIdInternal != null) return StringTable.GetString(resourceIdInternal);
                 throw new NotImplementedException("A label text must be provided");
             }
+            set
+            {
+                LabelText = value;
+            }
         }
         /// <summary>
         /// An explicit label text. When set (not null) it is shown instead of the text from the <see cref="StringTable"/>;
@@ -212,7 +216,6 @@ namespace CADability.UserInterface
         /// <param name="button"></param>
         public virtual void ButtonClicked(PropertyEntryButton button)
         {
-            throw new NotImplementedException();
         }
 
         /// <summary>

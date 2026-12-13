@@ -1,0 +1,261 @@
+{
+  "Description": "Coil spring (circular wire, mean radius 10, wire radius 2, z from -2 to 26) and a sphere of radius 11 around (0,0,12). The sphere clearly overlaps the wire: the wire occupies the radial band 8..12 and the sphere reaches radius 11 in the plane z=12.",
+  "Expected": "V(union) + V(intersect) = V(coil) + V(sphere) = 2368.705 + 5575.280 = 7943.985, with 0 < V(intersect) < 2368.705.",
+  "Status": "FIXED (re-checked 2026-08-10). V(union)=7208.1880, V(intersect)=735.7382, V(coil minus ball)=1632.9238 against V(coil)=2368.6613 and V(ball)=5575.2798: both identities hold to about 2e-6 relative. Keep as a regression guard.",
+  "Actual (before the fix)": "Failed, with a symptom that depended on the orientation the helical extrusion happened to produce (see HelicalExtrudeOrientationUnstable.json). With a POSITIVE coil no overlap was detected at all and every operation returned one of the operands unchanged; with a NEGATIVE coil the union threw 'Sequence contains no elements'. A coaxial cylinder of radius 9 showed the same signature and additionally needed about 340 s.",
+  "CaseStatus": "Ok",
+  "Verify": [
+    "coil",
+    "ball",
+    "coilUnionBall",
+    "coilIntersectBall",
+    "coilMinusBall"
+  ],
+  "Baseline": {
+    "ball": {
+      "verified": "2026-08-14: confirmed by Gerhard as producing the expected result; recorded as the baseline from that run. Checked by the identity in the file: V(union)+V(intersect) = V(coil)+V(ball), 7208.1880 + 735.7382 against 2368.6613 + 5575.2798, and V(coil minus ball) = 1632.9238.",
+      "consistent": "true",
+      "faces": "1",
+      "edges": "0",
+      "poleVertices": "0",
+      "vertices": "0",
+      "holeLoops": "0",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "5575.28018913",
+      "area": "1520.53098222",
+      "edgeLength": "0",
+      "extent": "-11, -11, 1, 11, 11, 23",
+      "surfaces": "SphericalSurface:1"
+    },
+    "coil": {
+      "verified": "2026-08-14: confirmed by Gerhard as producing the expected result; recorded as the baseline from that run. Checked by the identity in the file: V(union)+V(intersect) = V(coil)+V(ball), 7208.1880 + 735.7382 against 2368.6613 + 5575.2798, and V(coil minus ball) = 1632.9238.",
+      "consistent": "true",
+      "faces": "4",
+      "edges": "6",
+      "poleVertices": "0",
+      "vertices": "4",
+      "holeLoops": "0",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "2368.70505626",
+      "area": "2403.50558451",
+      "edgeLength": "405.291451516",
+      "extent": "-12, -12, -2, 12, 12, 26",
+      "surfaces": "HelicalSweepSurface:2 PlaneSurface:2"
+    },
+    "coilIntersectBall": {
+      "verified": "2026-08-14: confirmed by Gerhard as producing the expected result; recorded as the baseline from that run. Checked by the identity in the file: V(union)+V(intersect) = V(coil)+V(ball), 7208.1880 + 735.7382 against 2368.6613 + 5575.2798, and V(coil minus ball) = 1632.9238.",
+      "consistent": "true",
+      "faces": "3",
+      "edges": "3",
+      "poleVertices": "0",
+      "vertices": "2",
+      "holeLoops": "0",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "735.743407163",
+      "area": "1134.92085029",
+      "edgeLength": "356.794540712",
+      "extent": "-11, -10.9967852089, 4.45016556473, 10.7863361413, 10.996793698, 19.5498344353",
+      "surfaces": "HelicalSweepSurface:2 SphericalSurface:1"
+    },
+    "coilMinusBall": {
+      "verified": "2026-08-14: confirmed by Gerhard as producing the expected result; recorded as the baseline from that run. Checked by the identity in the file: V(union)+V(intersect) = V(coil)+V(ball), 7208.1880 + 735.7382 against 2368.6613 + 5575.2798, and V(coil minus ball) = 1632.9238.",
+      "consistent": "true",
+      "faces": "5",
+      "edges": "9",
+      "poleVertices": "0",
+      "vertices": "6",
+      "holeLoops": "0",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "1632.96164898",
+      "area": "2195.09917666",
+      "edgeLength": "569.949798722",
+      "extent": "-12, -12, -2, 12, 12, 26",
+      "surfaces": "HelicalSweepSurface:2 PlaneSurface:2 SphericalSurface:1"
+    },
+    "coilUnionBall": {
+      "verified": "2026-08-14: confirmed by Gerhard as producing the expected result; recorded as the baseline from that run. Checked by the identity in the file: V(union)+V(intersect) = V(coil)+V(ball), 7208.1880 + 735.7382 against 2368.6613 + 5575.2798, and V(coil minus ball) = 1632.9238.",
+      "consistent": "true",
+      "faces": "5",
+      "edges": "9",
+      "poleVertices": "0",
+      "vertices": "6",
+      "holeLoops": "0",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "7208.24246815",
+      "area": "2789.11575336",
+      "edgeLength": "569.949798718",
+      "extent": "-12, -12, -2, 12, 12, 26",
+      "surfaces": "HelicalSweepSurface:2 PlaneSurface:2 SphericalSurface:1"
+    }
+  },
+  "RPCCalls": [
+    {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "method": "sketch.create",
+      "params": {
+        "name": "wireProfile",
+        "plane": {
+          "origin": [
+            0,
+            0,
+            0
+          ],
+          "xAxis": [
+            1,
+            0,
+            0
+          ],
+          "yAxis": [
+            0,
+            0,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "method": "sketch.add_circle",
+      "params": {
+        "sketch": {
+          "name": "wireProfile"
+        },
+        "center": [
+          10,
+          0
+        ],
+        "radius": 2
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 3,
+      "method": "solid.helical_extrude",
+      "params": {
+        "name": "coil",
+        "profile": "wireProfile",
+        "axis": {
+          "origin": [
+            0,
+            0,
+            0
+          ],
+          "direction": [
+            0,
+            0,
+            1
+          ]
+        },
+        "angle": 1080,
+        "pitch": 8
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 4,
+      "method": "solid.sphere",
+      "params": {
+        "name": "ball",
+        "center": [
+          0,
+          0,
+          12
+        ],
+        "radius": 11
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 5,
+      "method": "solid.boolean",
+      "params": {
+        "op": "union",
+        "a": "coil",
+        "b": "ball",
+        "name": "coilUnionBall",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 6,
+      "method": "solid.boolean",
+      "params": {
+        "op": "intersect",
+        "a": "coil",
+        "b": "ball",
+        "name": "coilIntersectBall",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 7,
+      "method": "solid.boolean",
+      "params": {
+        "op": "difference",
+        "a": "coil",
+        "b": "ball",
+        "name": "coilMinusBall",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 8,
+      "method": "inspect.properties",
+      "params": {
+        "target": "coilUnionBall",
+        "properties": [
+          "Volume"
+        ]
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 9,
+      "method": "inspect.properties",
+      "params": {
+        "target": "coilIntersectBall",
+        "properties": [
+          "Volume"
+        ]
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 10,
+      "method": "inspect.properties",
+      "params": {
+        "target": "coilMinusBall",
+        "properties": [
+          "Volume"
+        ]
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 11,
+      "method": "document.commit_objects",
+      "params": {
+        "objects": [
+          "coilUnionBall",
+          "coilIntersectBall",
+          "coilMinusBall"
+        ]
+      }
+    }
+  ]
+}

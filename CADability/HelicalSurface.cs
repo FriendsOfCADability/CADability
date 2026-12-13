@@ -243,7 +243,7 @@ namespace CADability.GeoObject
             }
         }
         /// <inheritdoc/>
-        public override void Derivation2At(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv, out GeoVector duu, out GeoVector dvv, out GeoVector duv)
+        public override void Derivative2At(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv, out GeoVector duu, out GeoVector dvv, out GeoVector duv)
         {
             double pos = GetPos(uv.y);
             if (!basisCurve2D.TryPointDeriv2At(pos, out GeoPoint2D p2d, out GeoVector2D deriv1, out GeoVector2D deriv2))
@@ -287,13 +287,13 @@ namespace CADability.GeoObject
         public override ISurface Clone()
         {
             HelicalSurface res = new HelicalSurface(basisCurve2D.Clone(), pitch, toSurface, curveStartParameter, curveEndParameter, curveParameterOffset);
-            res.usedArea = usedArea;
+            res.domain = domain;
             return res;
         }
         /// <inheritdoc/>
         public override void Modify(ModOp m)
         {
-            boxedSurfaceEx = null;
+            parallelepipedHull = null;
             toSurface = m * toSurface;
             fromSurface = toSurface.GetInverse();
         }
@@ -302,7 +302,7 @@ namespace CADability.GeoObject
         {
             ISurface res = Clone();
             res.Modify(m);
-            (res as ISurfaceImpl).usedArea = usedArea;
+            (res as ISurfaceImpl).Domain = domain;
             return res;
         }
         /// <inheritdoc/>
@@ -464,7 +464,7 @@ namespace CADability.GeoObject
         /// <inheritdoc/>
         public override ModOp2D ReverseOrientation()
         {   // umkehrung der Y-Richtung
-            boxedSurfaceEx = null;
+            parallelepipedHull = null;
             //double tmp = curveStartParameter;
             //curveStartParameter = curveEndParameter;
             //curveEndParameter = tmp;

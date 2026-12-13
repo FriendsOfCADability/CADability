@@ -57,7 +57,7 @@ small offsets lie at and below it.
 | `EMPTY` | no result, although the exact one is not empty |
 | `OPEN` | the result has open edges |
 | `EXCEPTION`, `TIMEOUT`, `CRASH` | the operation threw, did not finish, or ended the process |
-| `LIMITATION` | a documented limitation, not a failure: `Solid.Unite` returns null for disjoint solids and for solids touching only in a line or a point, and a solid touching the inside of another one cannot be subtracted (the first one is returned unchanged). Offsets up to 1e-5 count as touching here too. |
+| `LIMITATION` | a documented limitation, not a failure: `Solid.Unite` returns one solid, so it returns null for disjoint solids and for solids touching only in a line or a point, whose union is no manifold. Offsets up to 1e-5 count as touching here too. With the old engine (`CADABILITY_BOOLEAN_ENGINE=BRepOperation`) also a solid touching the inside of another one, which that engine does not subtract (the first one is returned unchanged). |
 
 The tolerance is 1e-7 of the larger operand plus 1e-6 of the result. For offsets up to 1e-5 the result at d = 0 is accepted as
 well, i.e. solids that are that close may be taken as touching.
@@ -69,7 +69,11 @@ shows a broken result, where some faces of it cannot be integrated and fall back
 
 ## baseline.csv
 
-The latest result: 757 OK, 35 LIMITATION, no failures, exceptions, timeouts or crashes.
+The latest result, with `BooleanOperation`, the default engine of the `Solid` booleans: 770 OK, 22 LIMITATION, no failures,
+exceptions, timeouts or crashes. The 22 are unions which are not one solid: the six unions of solids 2.5e-3 apart
+(`box-box/*`, `cylinder-box/lying-on-the-box`, `cylinder-box/standing-on-the-box` and `sphere-box/on-the-box` at 0.0025), and
+the unions of a cylinder lying and of a sphere standing on the box at the offsets from -1e-6 to 1e-5, where they touch in a
+line or a point within the precision.
 
 History:
 - `master` at a96f42bd (14 October 2026): 594 OK, 58 VOLUME, 63 EMPTY, 33 LIMITATION.
@@ -89,6 +93,11 @@ History:
 - The revolved BSpline solid added (1.9.3): before the fix 22 of its 44 cases failed (A − B empty, A ∩ B the whole solid),
   because a `SurfaceOfRevolution` lost its used area when cloned and did not move it when reversed. With the fix all 44 are OK,
   and the other 748 cases are unchanged.
+- `BooleanOperation` instead of `BRepOperation` as the engine of `Solid.Unite`, `Intersect` and `Subtract`: 9 cases
+  fixed (a cylinder or a sphere within the precision of the bottom of the box it is subtracted from becomes a cavity), none
+  broken, 722 OK and 26 LIMITATION.
+- A solid touching the hull of another one from inside in a line or a point is a cavity of the difference as well, instead
+  of the first solid being returned unchanged: the last 4 cases of `*/inside-on-the-bottom/*/AMinusB` fixed, none broken.
 
 Replace it with the `sweep.csv` of a newer run when a change fixes cases, so the next comparison starts from there.
 

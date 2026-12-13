@@ -1,0 +1,467 @@
+{
+  "Description": "Four independent bodies, each offset with solid.offset in both directions - the first regression case for that tool. Ids 1-3: a plain 40x30x20 block, grown by 3 and shrunk by 3; every edge is convex, nothing splits, and both results can be computed exactly. Ids 4-7: a cylinder r=20, h=60 with a transverse bore r=15 through its middle at z=30. Beside the bore only two crescent shaped webs of 5 mm thickness connect the upper half to the lower one, so shrinking by 4 has to consume them and break the body into TWO separate solids. Ids 8-14: a staircase built from three overlapping boxes - a prism over an 8-corner profile with 22 convex and 2 concave (reflex) vertical edges - offset in both directions, so one shape exercises both: growing rounds the 22 convex edges and trims at the 2 reflex ones, shrinking does exactly the opposite. Ids 15-19: a 40 mm cube with a 20 mm corner octant cut out, offset in both directions. Its vertices are the point of the case: at (40,20,20), (20,40,20) and (20,20,40) one concave and two convex edges meet, while (20,20,20) joins three concave edges - the vertex where GetOffset has to decide whether a spherical patch belongs there (it needs three arcs) or not.",
+  "Expected": "SIMPLE BLOCK (ids 2, 3), both exact. blockGrown is the Minkowski sum of the block with a ball of radius 3: V = a*b*c + A*r + pi*(a+b+c)*r^2 + 4/3*pi*r^3 = 24000 + 15600 + 810*pi + 36*pi = 42257.787385, A = 5200 + 576*pi = 7009.557368, extent -3,-3,-3 .. 43,33,23, surfaces PlaneSurface:6 CylindricalSurface:12 SphericalSurface:8 - one quarter cylinder per edge, one octant sphere per corner. blockShrunk is simply the block 34x24x14 at (3,3,3): V = 11424, A = 3256, extent 3,3,3 .. 37,27,17, surfaces PlaneSurface:6 and nothing else, because shrinking rounds concave edges and this body has none.\nPIERCED CYLINDER (id 7). The webs beside the bore are 5 mm thick, so their largest inscribed sphere has radius 2.5: an offset of -4 removes them completely and the result must be TWO solids ('solids': '2'). The two parts are mirror images of each other in the plane z=30, so their volumes and areas must be equal to each other - that is the strongest check here, since the volume of the pierced cylinder itself (two perpendicular cylinders of different radii) is not elementary. Each part is bounded by its flat end at z=56 resp. z=4, by the outer cylinder shrunk to r=16 and by the bore grown to r=19; the offset bore therefore reaches OUTSIDE the offset outer surface (19 > 16), which is why nothing is left near z=30. Extents follow from that: the upper part runs from z = 30 + sqrt(19^2-16^2) = 30 + sqrt(105) = 40.246951 to 56, the lower one from 4 to 19.753049, both within x,y = -16..16. Both parts closed and consistent.\nSTAIRCASE (ids 13, 14). The profile in the x-z plane is (0,0) (30,0) (30,10) (20,10) (20,20) (10,20) (10,30) (0,30), area 600, perimeter 120, extruded 20 in y: stairs has V = 12000 and A = 3600. stairsShrunk is exact, because a prism shrinks to the eroded profile times the shortened height. The eroded profile is the staircase moved in by 2 with its two reflex corners rounded to quarter circles of radius 2 - and the rounding ADDS material there rather than removing it: the sharp inner corner of the moved-in profile lies at distance 2*sqrt(2) from the original corner, so it survives the erosion, and what the arc cuts away is only the square minus the quarter disc. Area 376 + 2*(4-pi) = 384 - 2*pi = 377.716815, perimeter 104 - 2*(4-pi) = 102.283185, height 20-4 = 16. So V = 6144 - 32*pi = 6043.469035 and A = 2304 + 28*pi = 2391.964594, surfaces PlaneSurface:10 CylindricalSurface:2 - one quarter cylinder along each reflex edge and no sphere anywhere, since no vertex joins three concave edges. stairsGrown has no comparably simple volume (the reflex edges spoil the Steiner formula), but its topology is fixed: PlaneSurface:10 CylindricalSurface:22 SphericalSurface:12 - a fillet on each of the 22 convex edges, and a spherical patch only at the 12 vertices where three convex edges meet. The four vertices at the ends of the two reflex edges carry just two convex arcs and must NOT get a sphere; their two fillets have to meet each other.\nCORNER NOTCH (ids 18, 19). notched = 40^3 - 20^3 = 56000, A = 9600, 9 planar faces, 18 convex and 3 concave edges. notchShrunk is exact as well - the erosion of the 7/8 cube by a ball of radius 2 is the cube [2,38]^3 minus the corner octant dilated by 2: V = 46656 - (7776 + 166*pi/3) = 38880 - 166*pi/3 = 38706.165207, A = 7560 + 53*pi = 7726.504376, surfaces PlaneSurface:9 CylindricalSurface:3 SphericalSurface:1 - one fillet along each concave edge and exactly one spherical octant at (20,20,20), where three concave edges meet. notchGrown has no closed form here. The obvious estimate - the grown 40 cube 83200 + 1472*pi/3 minus the part of the notch that stays further than 2 from the body, taken as {x,y,z > 22}, which gives 75424 + 1306*pi/3 = 76791.64 - is about 95 too high: outside the cube the dilation does not follow those flat planes, it curves around the notch edge, so the excluded set is larger than {x,y,z > 22} there. It must read PlaneSurface:9 CylindricalSurface:18 SphericalSurface:10: the seven surviving cube corners plus (40,40,20), (40,20,40) and (20,40,40) have three convex edges each and get a sphere, while (40,20,20), (20,40,20) and (20,20,40) have only two convex edges next to their concave one and must not get one.\nAll ten verified results must be closed and consistent; a false in either field is a defect regardless of the measured values.",
+  "Status": "PASSES (2026-09-09, commit a3f5c3ee 'Fixed some bugs with Shell.GetOffset'). Keep as a regression guard for solid.offset. The case was written before the tool worked and found two defects on its first run: growing a body with concave edges either threw or produced nothing at all. Both are fixed - the first by reversing the face orientation for a positive offset (BooleanOperation.SetFaces(faces, reverseOrientation) plus the new Operation.connectMultipleReversed), the second by guarding the null vector cases in Geometry.DistLL and Curves, which the parallel edges of the staircase ran into.",
+  "Actual": "All 19 calls succeed, the fingerprint is identical over four repeats, and every result is closed and consistent. Where a closed form exists the recorded numbers match it: exactly for the bodies without curved faces (blockShrunk, stairs, notched, and stairsShrunk to 1e-9), and 5e-5 to 1e-4 above it for the bodies with fillets and spherical corners. That residue is the triangulation, not the geometry: measured at meshes from size/1000 down to size/100000, blockGrown moves -9.2e-4, +5.3e-5, +2.0e-5, +5.7e-6, +2.5e-6 and stairsGrown -1.0e-3, +1.0e-4, +3.9e-5, +1.1e-5, +5.9e-6 - a monotone walk onto the exact value, while the bodies made of planes and cylinders alone do not move at all. The metric meshes at size/4000, which is where the recorded values sit.",
+  "CaseStatus": "Ok",
+  "Repeat": 4,
+  "Verify": [
+    "blockGrown",
+    "blockShrunk",
+    "pierced",
+    "piercedShrunk",
+    "stairs",
+    "stairsGrown",
+    "stairsShrunk",
+    "notched",
+    "notchGrown",
+    "notchShrunk"
+  ],
+  "Baseline": {
+    "blockGrown": {
+      "verified": "2026-09-09: Minkowski sum of the block with a ball of radius 3, V = 39600+846*pi = 42257.787385, A = 5200+576*pi = 7009.557368. The recorded numbers are 5.3e-5 resp. 2.5e-5 above that because the metric meshes at size/4000; refining the mesh walks them onto the exact values (dV/V = 2.5e-6 at size/100000). Topology exact: 6 planes, 12 quarter cylinders, 8 octant spheres.",
+      "consistent": "true",
+      "faces": "26",
+      "edges": "48",
+      "poleVertices": "0",
+      "vertices": "24",
+      "holeLoops": "0",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "42257.7873158",
+      "area": "7009.55735773",
+      "edgeLength": "833.097335529",
+      "extent": "-3, -3, -3, 43, 33, 23",
+      "surfaces": "CylindricalSurface:12 PlaneSurface:6 SphericalSurface:8"
+    },
+    "blockShrunk": {
+      "verified": "2026-09-09: exact and mesh independent - the shrunk block is simply 34x24x14 at (3,3,3), V = 11424, A = 3256, no curved face involved.",
+      "consistent": "true",
+      "faces": "6",
+      "edges": "12",
+      "poleVertices": "0",
+      "vertices": "8",
+      "holeLoops": "0",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "11424",
+      "area": "3256",
+      "edgeLength": "288",
+      "extent": "3, 3, 3, 37, 27, 17",
+      "surfaces": "PlaneSurface:6"
+    },
+    "notchGrown": {
+      "verified": "2026-09-09: topology exact and the point of this case - 18 fillets, and a sphere at the 10 vertices with three convex edges, while (40,20,20), (20,40,20), (20,20,40), where a concave edge ends between two convex ones, correctly get none. No closed form pinned: the naive dilation estimate 75424+1306*pi/3 = 76791.64 sits 1.3e-3 above the recorded value because it treats the strip just outside the cube next to the notch as flat, where the true dilation curves around the notch edge; integrating that strip properly removes about 95, which lands on the recorded value. Mesh independent (same deviation from size/1000 down to size/100000), so it is a modelling error of the estimate, not a mesh artefact.",
+      "consistent": "true",
+      "faces": "37",
+      "edges": "72",
+      "poleVertices": "0",
+      "vertices": "37",
+      "holeLoops": "0",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "76690.3478678",
+      "area": "11107.29188",
+      "edgeLength": "1227.70781978",
+      "extent": "-2, -2, -2, 42, 42, 42",
+      "surfaces": "CylindricalSurface:18 PlaneSurface:9 SphericalSurface:10"
+    },
+    "notchShrunk": {
+      "verified": "2026-09-09: exact erosion of the 7/8 cube by a ball of radius 2, V = 46656-(7776+166*pi/3) = 38706.165207, A = 7560+53*pi = 7726.504376. Recorded 6.0e-6 above, converging onto it with a finer mesh (2.9e-7 at size/100000). One fillet along each of the three concave edges and exactly one spherical octant at (20,20,20).",
+      "consistent": "true",
+      "faces": "13",
+      "edges": "30",
+      "poleVertices": "0",
+      "vertices": "19",
+      "holeLoops": "0",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "38706.1652069",
+      "area": "7726.50441004",
+      "edgeLength": "606.849555922",
+      "extent": "2, 2, 2, 38, 38, 38",
+      "surfaces": "CylindricalSurface:3 PlaneSurface:9 SphericalSurface:1"
+    },
+    "notched": {
+      "verified": "2026-09-09: the input body, exact: 40^3 - 20^3 = 56000, A = 9600, 9 planar faces.",
+      "consistent": "true",
+      "faces": "9",
+      "edges": "21",
+      "poleVertices": "0",
+      "vertices": "14",
+      "holeLoops": "0",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "56000",
+      "area": "9600",
+      "edgeLength": "600",
+      "extent": "0, 0, 0, 40, 40, 40",
+      "surfaces": "PlaneSurface:9"
+    },
+    "pierced": {
+      "verified": "2026-09-09: the input body. Two perpendicular cylinders of different radii, so its volume is not elementary; recorded as a guard that the setup of the split case does not drift.",
+      "consistent": "true",
+      "faces": "4",
+      "edges": "4",
+      "poleVertices": "0",
+      "vertices": "4",
+      "holeLoops": "4",
+      "euler": "0",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "49285.0562996",
+      "area": "11673.7041942",
+      "edgeLength": "449.086882033",
+      "extent": "-20, -20, 0, 20, 20, 60",
+      "surfaces": "CylindricalSurface:2 PlaneSurface:2"
+    },
+    "piercedShrunk": {
+      "verified": "2026-09-09: must be TWO solids - the two 5 mm webs beside the bore cannot survive an offset of -4. The parts are mirror images in z=30: their areas agree to 1e-11, their volumes differ by 1.9e-4, which is the size of the volume metric's own mesh error at size/4000, not a difference in shape.",
+      "solids": "2"
+    },
+    "piercedShrunk#0": {
+      "verified": "2026-09-09: one of the two mirror-image parts, see the note on piercedShrunk. The lower part runs from z=4 to 30-sqrt(19^2-16^2)=19.75, the upper one mirrored; the recorded z of 19.63 resp. 40.37 is the bounding box of the mesh, which does not hit the extreme point of the intersection curve exactly.",
+      "consistent": "true",
+      "faces": "3",
+      "edges": "2",
+      "poleVertices": "0",
+      "vertices": "2",
+      "holeLoops": "1",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "7144.70933526",
+      "area": "2822.50051787",
+      "edgeLength": "208.206945496",
+      "extent": "-16, -16, 4, 16, 16, 19.6325909775",
+      "surfaces": "CylindricalSurface:2 PlaneSurface:1"
+    },
+    "piercedShrunk#1": {
+      "verified": "2026-09-09: one of the two mirror-image parts, see the note on piercedShrunk. The lower part runs from z=4 to 30-sqrt(19^2-16^2)=19.75, the upper one mirrored; the recorded z of 19.63 resp. 40.37 is the bounding box of the mesh, which does not hit the extreme point of the intersection curve exactly.",
+      "consistent": "true",
+      "faces": "3",
+      "edges": "2",
+      "poleVertices": "0",
+      "vertices": "2",
+      "holeLoops": "1",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "7144.70933526",
+      "area": "2822.50051787",
+      "edgeLength": "208.206945496",
+      "extent": "-16, -16, 40.3674090225, 16, 16, 56",
+      "surfaces": "CylindricalSurface:2 PlaneSurface:1"
+    },
+    "stairs": {
+      "verified": "2026-09-09: the input body, exact: profile area 600, perimeter 120, extruded 20, so V = 12000, A = 3600.",
+      "consistent": "true",
+      "faces": "10",
+      "edges": "24",
+      "poleVertices": "0",
+      "vertices": "16",
+      "holeLoops": "0",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "12000",
+      "area": "3600",
+      "edgeLength": "400",
+      "extent": "0, 0, 0, 30, 20, 30",
+      "surfaces": "PlaneSurface:10"
+    },
+    "stairsGrown": {
+      "verified": "2026-09-09: dilation of the prism, V = 20*A(2) + 2*int_0^2 A(sqrt(4-t^2))dt with A(r) = 600+120r+(1.5*pi-2)r^2 (the two reflex corners contribute -r^2 each, not -(pi/4)r^2) = 20199.91, A = 4614.39. Recorded 1.0e-4 resp. 2.1e-5 above, converging onto it as the mesh is refined (5.9e-6 at size/100000). Topology exact: a fillet on each of the 22 convex edges, a sphere only at the 12 vertices with three convex edges.",
+      "consistent": "true",
+      "faces": "44",
+      "edges": "86",
+      "poleVertices": "0",
+      "vertices": "44",
+      "holeLoops": "0",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "20199.9054579",
+      "area": "4614.37157187",
+      "edgeLength": "872.377389095",
+      "extent": "-2, -2, -2, 32, 22, 32",
+      "surfaces": "CylindricalSurface:22 PlaneSurface:10 SphericalSurface:12"
+    },
+    "stairsShrunk": {
+      "verified": "2026-09-09: exact and mesh independent to 1e-9 - the eroded profile times the shortened height, V = 6144-32*pi = 6043.469035, A = 2304+28*pi = 2391.964594. Note the sign: eroding a reflex corner ADDS the corner piece (the sharp inner corner sits 2*sqrt(2) from the original corner and survives).",
+      "consistent": "true",
+      "faces": "12",
+      "edges": "30",
+      "poleVertices": "0",
+      "vertices": "20",
+      "holeLoops": "0",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "6043.46903509",
+      "area": "2391.9645943",
+      "edgeLength": "364.566370614",
+      "extent": "2, 2, 2, 28, 18, 28",
+      "surfaces": "CylindricalSurface:2 PlaneSurface:10"
+    }
+  },
+  "RPCCalls": [
+    {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "method": "solid.box",
+      "params": {
+        "name": "block",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "sizeX": 40,
+        "sizeY": 30,
+        "sizeZ": 20
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "method": "solid.offset",
+      "params": {
+        "solid": "block",
+        "distance": 3,
+        "name": "blockGrown"
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 3,
+      "method": "solid.offset",
+      "params": {
+        "solid": "block",
+        "distance": -3,
+        "name": "blockShrunk"
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 4,
+      "method": "solid.cylinder",
+      "params": {
+        "name": "rod",
+        "start": [
+          0,
+          0,
+          0
+        ],
+        "end": [
+          0,
+          0,
+          60
+        ],
+        "radius": 20
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 5,
+      "method": "solid.cylinder",
+      "params": {
+        "name": "bore",
+        "start": [
+          -30,
+          0,
+          30
+        ],
+        "end": [
+          30,
+          0,
+          30
+        ],
+        "radius": 15
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 6,
+      "method": "solid.boolean",
+      "params": {
+        "op": "difference",
+        "a": "rod",
+        "b": "bore",
+        "name": "pierced",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 7,
+      "method": "solid.offset",
+      "params": {
+        "solid": "pierced",
+        "distance": -4,
+        "name": "piercedShrunk"
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 8,
+      "method": "solid.box",
+      "params": {
+        "name": "stepA",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "sizeX": 30,
+        "sizeY": 20,
+        "sizeZ": 10
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 9,
+      "method": "solid.box",
+      "params": {
+        "name": "stepB",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "sizeX": 20,
+        "sizeY": 20,
+        "sizeZ": 20
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 10,
+      "method": "solid.box",
+      "params": {
+        "name": "stepC",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "sizeX": 10,
+        "sizeY": 20,
+        "sizeZ": 30
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 11,
+      "method": "solid.boolean",
+      "params": {
+        "op": "union",
+        "a": "stepA",
+        "b": "stepB",
+        "name": "stairsAB",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 12,
+      "method": "solid.boolean",
+      "params": {
+        "op": "union",
+        "a": "stairsAB",
+        "b": "stepC",
+        "name": "stairs",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 13,
+      "method": "solid.offset",
+      "params": {
+        "solid": "stairs",
+        "distance": 2,
+        "name": "stairsGrown"
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 14,
+      "method": "solid.offset",
+      "params": {
+        "solid": "stairs",
+        "distance": -2,
+        "name": "stairsShrunk"
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 15,
+      "method": "solid.box",
+      "params": {
+        "name": "cube",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "sizeX": 40,
+        "sizeY": 40,
+        "sizeZ": 40
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 16,
+      "method": "solid.box",
+      "params": {
+        "name": "cornerTool",
+        "origin": [
+          20,
+          20,
+          20
+        ],
+        "sizeX": 30,
+        "sizeY": 30,
+        "sizeZ": 30
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 17,
+      "method": "solid.boolean",
+      "params": {
+        "op": "difference",
+        "a": "cube",
+        "b": "cornerTool",
+        "name": "notched",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 18,
+      "method": "solid.offset",
+      "params": {
+        "solid": "notched",
+        "distance": 2,
+        "name": "notchGrown"
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 19,
+      "method": "solid.offset",
+      "params": {
+        "solid": "notched",
+        "distance": -2,
+        "name": "notchShrunk"
+      }
+    }
+  ]
+}

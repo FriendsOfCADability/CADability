@@ -12,6 +12,8 @@
     <RollForward>Major</RollForward>
     <ImplicitUsings>enable</ImplicitUsings>
     <!--<Nullable>enable</Nullable>-->
+    <!-- the annotations of the tests taken over from ShapeIt (string?, Solid?) are allowed, without the nullable warnings (CS8632) -->
+    <Nullable>annotations</Nullable>
 
     <IsPackable>false</IsPackable>
 
@@ -24,6 +26,15 @@
 
   <ItemGroup>
     <None Remove="Files\**\*.*" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- These tests target Face.GetSimpleTriangulationCDT / ...RecursiveSplit and
+         TriangulationDebugCounters, which only exist in the CDTriangulation prototype
+         worktree, not (yet) in this tree. Re-include them once that work is merged. -->
+    <Compile Remove="CDTriangulationTests.cs" />
+    <Compile Remove="RecursiveSplitDiagnosticTests.cs" />
+    <Compile Remove="TriangulationQualityTests.cs" />
   </ItemGroup>
 
   <ItemGroup>

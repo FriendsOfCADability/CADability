@@ -1,0 +1,368 @@
+{
+  "Description": "The quadric surfaces, which the first solid.offset case never reached: a ball of radius 20, a torus with major radius 30 and minor radius 8, and a truncated cone from radius 20 at z=0 to radius 8 at z=30. Each is grown and shrunk, and each result is known in closed form, because the offset of a quadric is the same quadric with a changed radius. The fourth body combines all three with a plane: the cone, a torus laid around its base circle and a ball set on its top, so the offset has to deal with the intersection curves between cone, sphere and torus, not just with the isolated surfaces.",
+  "Expected": "BALL: +5 is a ball of radius 25, V = 4/3*pi*25^3 = 65449.8469, A = 4*pi*625 = 7853.9816; -5 is radius 15, V = 14137.1669, A = 2827.4334. TORUS: only the minor radius changes, so +3 gives 30/11 with V = 2*pi^2*30*121 = 71653.3280 and A = 4*pi^2*30*11 = 13027.8778, and -3 gives 30/5 with V = 14804.4066 and A = 5921.7626. CONE: with tan(beta) = 12/30, shrinking by 4 gives the same half angle with radii 20-4/cos(beta)-4*tan(beta) = 14.0919 and 8+4*tan(beta)-4/cos(beta) = 5.2919 over a height of 22, so V = pi*22/3*(R1^2+R1*R2+R2^2) = 6938.1575 and A = pi*(R1+R2)*s+pi*R1^2+pi*R2^2 with s = 23.6947 = 2154.7459. Growing by 4 is the Steiner formula of the convex cone: V0 = 19603.5382, A0 = 4299.9220, mean curvature integral M = pi*h + pi*R1*(pi/2+beta) + pi*R2*(pi/2-beta) = 246.7670, so V = V0+A0*4+M*16+4*pi/3*64 = 41019.5807 and A = A0+2*M*4+4*pi*16 = 6475.1199. The grown cone must show a toroidal face at each of the two circular edges and no sphere, since no vertex exists. COMBINED: no closed form; the invariants are that both offsets come out as one closed, consistent solid and that the surface histogram still carries all four kinds - ConicalSurface, SphericalSurface, ToroidalSurface and PlaneSurface - with the rounded convex edges adding further toroidal faces.",
+  "CaseStatus": "Ok",
+  "Repeat": 2,
+  "Verify": [
+    "ballGrown",
+    "ballShrunk",
+    "torusGrown",
+    "torusShrunk",
+    "coneGrown",
+    "coneShrunk",
+    "combined",
+    "combinedGrown",
+    "combinedShrunk"
+  ],
+  "Status": "PASSES (2026-09-11, commit b18bae66 'Implemented IntersectOnCommonAxis and more improvements concerning Shell.GetOffset'). Keep as a regression guard for the offsets of the quadric surfaces. The case was written while three of its six offsets were broken; the last two of them - both offsets of the combined body - now work, and the case also got about ten times faster (14 s per run against the 123 s that made Repeat 2 necessary in the first place).",
+  "Actual": "All 15 calls succeed, the fingerprint is identical over both repeats, every result closed and consistent. Torus and cone offsets hit their closed forms to 1e-9 resp. 1e-8, the ball offsets sit 6e-5 (shrunk) and 1.09e-4 (grown) above theirs - mesh bias of the spherical face, with volume and area off by the same relative amount. The combined body behaves exactly as its edge structure demands: grown it keeps four faces (all edges are concave, and growing does not fillet those), shrunk it has seven (one toroidal fillet per concave edge), and both extents are the extent of the input body plus resp. minus 3 on every side.\nHISTORY. 2026-09-09, when the case was written: coneGrown threw a NullReferenceException, coneShrunk silently returned nothing, combinedGrown gave 'Error in the application' and combinedShrunk failed with 'lenth of knots and poles not compatible with degree'. 2026-09-10, after the cone offset fix (ConicalSurface.GetOffsetSurface took the direction from the used nappe, ShellExtensions used the uv mapping instead of a projection): both cone offsets correct, the combined body still failing in both directions.",
+  "Baseline": {
+    "ballGrown": {
+      "verified": "2026-09-11: a ball of radius 25, V = 4/3*pi*25^3 = 65449.8470, A = 4*pi*625 = 7853.9816, extent -25..25 exactly. Recorded 1.09e-4 above both - the mesh bias of the spherical face, and the largest deviation in this case; volume and area are off by the same relative amount, which rules out a wrong radius (that would show up as 3:2).",
+      "consistent": "true",
+      "faces": "1",
+      "edges": "0",
+      "poleVertices": "0",
+      "vertices": "0",
+      "holeLoops": "0",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "65450.0223197",
+      "area": "7854.00274677",
+      "edgeLength": "0",
+      "extent": "-25, -25, -25, 25, 25, 25",
+      "surfaces": "SphericalSurface:1"
+    },
+    "ballShrunk": {
+      "verified": "2026-09-11: a ball of radius 15, V = 14137.1669, A = 2827.4334, extent -15..15 exactly; recorded 6.3e-5 above, the usual mesh bias of a spherical face.",
+      "consistent": "true",
+      "faces": "1",
+      "edges": "0",
+      "poleVertices": "0",
+      "vertices": "0",
+      "holeLoops": "0",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "14137.2048211",
+      "area": "2827.44098884",
+      "edgeLength": "0",
+      "extent": "-15, -15, -15, 15, 15, 15",
+      "surfaces": "SphericalSurface:1"
+    },
+    "combined": {
+      "verified": "2026-09-11: the input body - a cone with a torus laid around its base circle and a ball on its top. No closed form; what is pinned is that the union carries exactly the four surface kinds ConicalSurface, PlaneSurface, SphericalSurface and ToroidalSurface on four faces, closed and consistent.",
+      "consistent": "true",
+      "faces": "4",
+      "edges": "3",
+      "poleVertices": "0",
+      "vertices": "3",
+      "holeLoops": "2",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "36046.2140634",
+      "area": "7779.54454468",
+      "edgeLength": "264.95253053",
+      "extent": "-26, -26, -6, 26, 26, 42",
+      "surfaces": "ConicalSurface:1 PlaneSurface:1 SphericalSurface:1 ToroidalSurface:1"
+    },
+    "combinedGrown": {
+      "verified": "2026-09-11: THE POINT OF THIS CASE. The extent is the one of 'combined' grown by 3 in every direction (-26,-26,-6..26,26,42 becomes -29,-29,-9..29,29,45), and the face count stays at four: every edge of the combined body is concave - ball and torus bulge out of the cone - and growing does not fillet concave edges. The volume 62248.22 fits the first order estimate V+A*d = 36040+7780*3 = 59380 plus the curvature terms of a body with a mean curvature integral of about 300.",
+      "consistent": "true",
+      "faces": "4",
+      "edges": "3",
+      "poleVertices": "0",
+      "vertices": "3",
+      "holeLoops": "2",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "62255.3977677",
+      "area": "9754.57536688",
+      "edgeLength": "281.708300273",
+      "extent": "-29, -29, -9, 29, 29, 45",
+      "surfaces": "ConicalSurface:1 PlaneSurface:1 SphericalSurface:1 ToroidalSurface:1"
+    },
+    "combinedShrunk": {
+      "verified": "2026-09-11: the counterpart, and it confirms the reading above: shrinking DOES fillet the concave edges, so the four faces become seven - ToroidalSurface:4 is the original torus plus one fillet per concave edge (cone/ball, cone/torus, plane/torus). The extent is 'combined' shrunk by 3 on every side.",
+      "consistent": "true",
+      "faces": "7",
+      "edges": "6",
+      "poleVertices": "0",
+      "vertices": "6",
+      "holeLoops": "5",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "15651.5658947",
+      "area": "5854.58924451",
+      "edgeLength": "504.421150675",
+      "extent": "-23, -23, -3, 23, 23, 39",
+      "surfaces": "ConicalSurface:1 PlaneSurface:1 SphericalSurface:1 ToroidalSurface:4"
+    },
+    "coneGrown": {
+      "verified": "2026-09-11: exact to 1e-9 against the Steiner formula of the convex cone, V = V0+A0*4+M*16+4*pi/3*64 = 41019.5807 and A = A0+2*M*4+4*pi*16 = 6475.1199 with V0 = 19603.5382, A0 = 4299.9220, M = 246.7670. One toroidal fillet at each of the two circular edges and no sphere, since the cone has no vertex.",
+      "consistent": "true",
+      "faces": "5",
+      "edges": "4",
+      "poleVertices": "0",
+      "vertices": "4",
+      "holeLoops": "3",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "41019.5806956",
+      "area": "6475.11989563",
+      "edgeLength": "398.52870602",
+      "extent": "-24, -24, -4, 24, 24, 34",
+      "surfaces": "ConicalSurface:1 PlaneSurface:2 ToroidalSurface:2"
+    },
+    "coneShrunk": {
+      "verified": "2026-09-11: exact to 1e-8. Same half angle, radii 20-4/cos(beta)-4*tan(beta) = 14.0919 (the extent confirms it) and 8+4*tan(beta)-4/cos(beta) = 5.2919 over the height 22, so V = 6938.1575 and A = 2154.7459 on one conical and two planar faces.",
+      "consistent": "true",
+      "faces": "3",
+      "edges": "2",
+      "poleVertices": "0",
+      "vertices": "2",
+      "holeLoops": "1",
+      "euler": "2",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "6938.15747558",
+      "area": "2154.7458959",
+      "edgeLength": "121.791607172",
+      "extent": "-14.0918681543, -14.0918681543, 4, 14.0918681543, 14.0918681543, 26",
+      "surfaces": "ConicalSurface:1 PlaneSurface:2"
+    },
+    "torusGrown": {
+      "verified": "2026-09-11: exact to 1e-9. An offset changes only the minor radius, so 30/11 gives V = 2*pi^2*30*121 = 71653.3280 and A = 4*pi^2*30*11 = 13027.8778, euler 0.",
+      "consistent": "true",
+      "faces": "1",
+      "edges": "0",
+      "poleVertices": "0",
+      "vertices": "0",
+      "holeLoops": "0",
+      "euler": "0",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "71653.3279519",
+      "area": "13027.8778094",
+      "edgeLength": "0",
+      "extent": "-41, -41, -11, 41, 41, 11",
+      "surfaces": "ToroidalSurface:1"
+    },
+    "torusShrunk": {
+      "verified": "2026-09-11: exact to 1e-9, the same way: 30/5 gives V = 2*pi^2*30*25 = 14804.4066 and A = 4*pi^2*30*5 = 5921.7626.",
+      "consistent": "true",
+      "faces": "1",
+      "edges": "0",
+      "poleVertices": "0",
+      "vertices": "0",
+      "holeLoops": "0",
+      "euler": "0",
+      "closed": "true",
+      "openEdges": "0",
+      "volume": "14804.4066016",
+      "area": "5921.76264065",
+      "edgeLength": "0",
+      "extent": "-35, -35, -5, 35, 35, 5",
+      "surfaces": "ToroidalSurface:1"
+    }
+  },
+  "RPCCalls": [
+    {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "method": "solid.sphere",
+      "params": {
+        "name": "ball",
+        "center": [
+          0,
+          0,
+          0
+        ],
+        "radius": 20
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "method": "solid.offset",
+      "params": {
+        "solid": "ball",
+        "distance": 5,
+        "name": "ballGrown"
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 3,
+      "method": "solid.offset",
+      "params": {
+        "solid": "ball",
+        "distance": -5,
+        "name": "ballShrunk"
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 4,
+      "method": "solid.torus",
+      "params": {
+        "name": "ring",
+        "center": [
+          0,
+          0,
+          0
+        ],
+        "axis": [
+          0,
+          0,
+          1
+        ],
+        "majorRadius": 30,
+        "minorRadius": 8
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 5,
+      "method": "solid.offset",
+      "params": {
+        "solid": "ring",
+        "distance": 3,
+        "name": "torusGrown"
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 6,
+      "method": "solid.offset",
+      "params": {
+        "solid": "ring",
+        "distance": -3,
+        "name": "torusShrunk"
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 7,
+      "method": "solid.cone",
+      "params": {
+        "name": "cone",
+        "start": [
+          0,
+          0,
+          0
+        ],
+        "end": [
+          0,
+          0,
+          30
+        ],
+        "radiusStart": 20,
+        "radiusEnd": 8
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 8,
+      "method": "solid.offset",
+      "params": {
+        "solid": "cone",
+        "distance": 4,
+        "name": "coneGrown"
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 9,
+      "method": "solid.offset",
+      "params": {
+        "solid": "cone",
+        "distance": -4,
+        "name": "coneShrunk"
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 10,
+      "method": "solid.torus",
+      "params": {
+        "name": "collar",
+        "center": [
+          0,
+          0,
+          0
+        ],
+        "axis": [
+          0,
+          0,
+          1
+        ],
+        "majorRadius": 20,
+        "minorRadius": 6
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 11,
+      "method": "solid.sphere",
+      "params": {
+        "name": "knob",
+        "center": [
+          0,
+          0,
+          30
+        ],
+        "radius": 12
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 12,
+      "method": "solid.boolean",
+      "params": {
+        "op": "union",
+        "a": "cone",
+        "b": "collar",
+        "name": "coneCollar",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 13,
+      "method": "solid.boolean",
+      "params": {
+        "op": "union",
+        "a": "coneCollar",
+        "b": "knob",
+        "name": "combined",
+        "rebind": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 14,
+      "method": "solid.offset",
+      "params": {
+        "solid": "combined",
+        "distance": 3,
+        "name": "combinedGrown"
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 15,
+      "method": "solid.offset",
+      "params": {
+        "solid": "combined",
+        "distance": -3,
+        "name": "combinedShrunk"
+      }
+    }
+  ]
+}

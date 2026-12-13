@@ -183,7 +183,7 @@ namespace CADability
         {
             get
             {
-                object res;
+                object res = null;
                 data.TryGetValue(Name, out res); // res wird null wenn nicht gefunden
                 return res;
             }
@@ -581,18 +581,19 @@ namespace CADability
         }
 
         /// <summary>
-        /// Writes the entries for the JSON serialization (<see cref="IJsonSerialize"/>), each as a property named by its
-        /// key. Only values that can be written are stored: primitive types, objects implementing
-        /// <see cref="IJsonSerialize"/>, types marked with the <see cref="SerializableAttribute"/>, and arrays of
-        /// those. Null values and keys starting with "$" (reserved for the serializer) are skipped.
+        /// Entries starting with "CADability." are temporary and not saved, except these: the feature names of faces
+        /// (Shell.AddFeature) are part of the model.
         /// </summary>
-        /// <param name="data">receives the data</param>
+        private static readonly HashSet<string> persistentKeys = new HashSet<string> { "CADability.Feature" };
+
         public void GetObjectData(IJsonWriteData data)
         {
             foreach (KeyValuePair<string, object> de in this.data)
             {	
                 // since the keys must be unique, we use the keys as property names
-                if (de.Value != null && !de.Key.StartsWith("$")) // $xxx is reserved for Json additional entries
+                // UserDate starting with CADability are temporary data used by CADability and are not saved
+                // they sometimes contain types which are not serializable
+                if (de.Value != null && !de.Key.StartsWith("$") && (!de.Key.StartsWith("CADability.") || persistentKeys.Contains(de.Key))) // $xxx is reserved for Json additional entries
                 {
                     // this tells whether de.Value can be serialized; the attribute is looked up once per type
                     bool serializable = JsonSerialize.HasSerializableAttribute(de.Value.GetType());

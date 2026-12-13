@@ -1,5 +1,4 @@
-﻿using MathNet.Numerics.LinearAlgebra;
-using MathNet.Numerics.LinearAlgebra.Double;
+﻿using MathNet.Numerics.LinearAlgebra.Double;
 using MathNet.Numerics.LinearAlgebra.Factorization;
 using System;
 using System.Collections.Generic;
@@ -8,566 +7,6 @@ using System.Text;
 namespace CADability
 {
 
-    #region Ursprüngliche Implementierung ohne generics
-    internal abstract class Pole
-    {
-        abstract public void Add(double factor, Pole toAdd);
-        abstract public Pole Create(double factor, Pole plus, Pole minus);
-        abstract public void Clear();
-        abstract public Pole Clone();
-        abstract public void Norm();
-        abstract public void Set(Pole toCopyFrom);
-        abstract public double Weight { get; }
-        virtual public GeoPoint GeoPoint { get { return GeoPoint.Origin; } }
-        virtual public GeoPoint2D GeoPoint2D { get { return GeoPoint2D.Origin; } }
-        virtual public GeoVector GeoVector { get { return new GeoVector(0, 0, 0); } }
-        virtual public GeoVector2D GeoVector2D { get { return new GeoVector2D(0, 0); } }
-    }
-
-    internal class Pole3DW : Pole
-    {
-        public double x, y, z, w;
-        public Pole3DW(double x, double y, double z, double w)
-        {
-            this.x = x;
-            this.y = y;
-            this.z = z;
-            this.w = w;
-        }
-        public override Pole Clone()
-        {
-            return new Pole3DW(x, y, z, w);
-        }
-        public override void Norm()
-        {
-            x /= w;
-            y /= w;
-            z /= w;
-            w = 1.0;
-        }
-        public override double Weight
-        {
-            get { return w; }
-        }
-        public override void Add(double factor, Pole toAdd)
-        {
-            Pole3DW p3d = toAdd as Pole3DW;
-            x += factor * p3d.x;
-            y += factor * p3d.y;
-            z += factor * p3d.z;
-            w += factor * p3d.w;
-        }
-        public override void Clear()
-        {
-            x = y = z = w = 0.0;
-        }
-        public override Pole Create(double factor, Pole plus, Pole minus)
-        {
-            Pole3DW plus3d = plus as Pole3DW;
-            Pole3DW minus3d = minus as Pole3DW;
-            return new Pole3DW(factor * (plus3d.x - minus3d.x), factor * (plus3d.y - minus3d.y), factor * (plus3d.z - minus3d.z), factor * (plus3d.w - minus3d.w));
-        }
-        public override void Set(Pole toCopyFrom)
-        {
-            Pole3DW p3d = toCopyFrom as Pole3DW;
-            x = p3d.x;
-            y = p3d.y;
-            z = p3d.z;
-            w = p3d.w;
-        }
-        public override GeoPoint GeoPoint
-        {
-            get
-            {
-                return new GeoPoint(x / w, y / w, z / w);
-            }
-        }
-        public override GeoVector GeoVector
-        {
-            get
-            {
-                return new GeoVector(x, y, z);
-            }
-        }
-    }
-
-    internal class Pole3D : Pole
-    {
-        public double x, y, z;
-        public Pole3D(double x, double y, double z)
-        {
-            this.x = x;
-            this.y = y;
-            this.z = z;
-        }
-        public override Pole Clone()
-        {
-            return new Pole3D(x, y, z);
-        }
-        public override void Norm()
-        {
-        }
-        public override double Weight
-        {
-            get { return 1.0; }
-        }
-        public override void Add(double factor, Pole toAdd)
-        {
-            Pole3D p3d = toAdd as Pole3D;
-            x += factor * p3d.x;
-            y += factor * p3d.y;
-            z += factor * p3d.z;
-        }
-        public override void Clear()
-        {
-            x = y = z = 0.0;
-        }
-        public override Pole Create(double factor, Pole plus, Pole minus)
-        {
-            Pole3D plus3d = plus as Pole3D;
-            Pole3D minus3d = minus as Pole3D;
-            return new Pole3D(factor * (plus3d.x - minus3d.x), factor * (plus3d.y - minus3d.y), factor * (plus3d.z - minus3d.z));
-        }
-        public override void Set(Pole toCopyFrom)
-        {
-            Pole3D p3d = toCopyFrom as Pole3D;
-            x = p3d.x;
-            y = p3d.y;
-            z = p3d.z;
-        }
-        public override GeoPoint GeoPoint
-        {
-            get
-            {
-                return new GeoPoint(x, y, z);
-            }
-        }
-        public override GeoVector GeoVector
-        {
-            get
-            {
-                return new GeoVector(x, y, z);
-            }
-        }
-    }
-
-    internal class Pole2DW : Pole
-    {
-        public double x, y, w;
-        public Pole2DW(double x, double y, double w)
-        {
-            this.x = x;
-            this.y = y;
-            this.w = w;
-        }
-        public override Pole Clone()
-        {
-            return new Pole2DW(x, y, w);
-        }
-        public override void Norm()
-        {
-            x /= w;
-            y /= w;
-            w = 1.0;
-        }
-        public override double Weight
-        {
-            get { return w; }
-        }
-        public override void Add(double factor, Pole toAdd)
-        {
-            Pole2DW p2d = toAdd as Pole2DW;
-            x += factor * p2d.x;
-            y += factor * p2d.y;
-            w += factor * p2d.w;
-        }
-        public override void Clear()
-        {
-            x = y = w = 0.0;
-        }
-        public override Pole Create(double factor, Pole plus, Pole minus)
-        {
-            Pole2DW plus2d = plus as Pole2DW;
-            Pole2DW minus2d = minus as Pole2DW;
-            return new Pole2DW(factor * (plus2d.x - minus2d.x), factor * (plus2d.y - minus2d.y), factor * (plus2d.w - minus2d.w));
-        }
-        public override void Set(Pole toCopyFrom)
-        {
-            Pole2DW p2d = toCopyFrom as Pole2DW;
-            x = p2d.x;
-            y = p2d.y;
-            w = p2d.w;
-        }
-        public override GeoPoint2D GeoPoint2D
-        {
-            get
-            {
-                return new GeoPoint2D(x / w, y / w);
-            }
-        }
-        public override GeoVector2D GeoVector2D
-        {
-            get
-            {
-                return new GeoVector2D(x, y); // Vectoren sind nicht homogen, weight kann auch 0 sein!
-            }
-        }
-    }
-
-    internal class Pole2D : Pole
-    {
-        public double x, y;
-        public Pole2D(double x, double y)
-        {
-            this.x = x;
-            this.y = y;
-        }
-        public override Pole Clone()
-        {
-            return new Pole2D(x, y);
-        }
-        public override void Norm()
-        {
-        }
-        public override double Weight
-        {
-            get { return 1.0; }
-        }
-        public override void Add(double factor, Pole toAdd)
-        {
-            Pole2D p2d = toAdd as Pole2D;
-            x += factor * p2d.x;
-            y += factor * p2d.y;
-        }
-        public override void Clear()
-        {
-            x = y = 0.0;
-        }
-        public override Pole Create(double factor, Pole plus, Pole minus)
-        {
-            Pole2D plus2d = plus as Pole2D;
-            Pole2D minus2d = minus as Pole2D;
-            return new Pole2D(factor * (plus2d.x - minus2d.x), factor * (plus2d.y - minus2d.y));
-        }
-        public override void Set(Pole toCopyFrom)
-        {
-            Pole2D p2d = toCopyFrom as Pole2D;
-            x = p2d.x;
-            y = p2d.y;
-        }
-        public override GeoPoint2D GeoPoint2D
-        {
-            get
-            {
-                return new GeoPoint2D(x, y);
-            }
-        }
-        public override GeoVector2D GeoVector2D
-        {
-            get
-            {
-                return new GeoVector2D(x, y);
-            }
-        }
-    }
-
-    /// <summary>
-    /// Static helper functions for NURBS curves (knot span search, basis functions, curve points, derivatives and knot insertion),
-    /// implemented after "The NURBS Book" and modelled on the NURBS functionality of OpenCascade. The generic class
-    /// <see cref="Nurbs{T, C}"/> is the more complete implementation used for curves and surfaces.
-    /// </summary>
-    internal class Nurbs
-    {
-        /// <summary>
-        /// NURBS book p. 68 (FindSpan): binary search for the knot span containing u.
-        /// knot (U) is the flat knot vector (with repetitions).
-        /// The search is restricted to the index range [low, high]; callers pass the degree as low
-        /// and the number of poles (knot.Length - degree - 1) as high.
-        /// </summary>
-        /// <param name="high">upper index of the search range (the number of poles)</param>
-        /// <param name="low">lower index of the search range (the degree)</param>
-        /// <param name="u">the parameter value to locate</param>
-        /// <param name="knot">the flat knot vector (with repetitions)</param>
-        /// <returns>the index i of the span with knot[i] &lt;= u &lt; knot[i+1], or high-1 if u is at or beyond knot[high]</returns>
-        static int FindSpan(int high, int low, double u, double[] knot)
-        {
-            if (u >= knot[high]) return high - 1; // Sonderfall
-            int mid = (low + high) / 2;
-            while (u < knot[mid] || u >= knot[mid + 1])
-            {
-                if (u < knot[mid]) high = mid;
-                else low = mid;
-                mid = (low + high) / 2;
-            }
-            return mid;
-        }
-        /// <summary>
-        /// NURBS book p. 70 (BasisFuns): computes the degree+1 non-vanishing B-spline basis functions at the parameter u in the
-        /// knot span <paramref name="span"/>. This is an attempt with unsafe code (fixed and stackalloc for the temporary arrays);
-        /// how much it improves performance still has to be measured more precisely.
-        /// </summary>
-        /// <param name="span">Index of the knot span containing u, as returned by <see cref="FindSpan"/></param>
-        /// <param name="u">The parameter value</param>
-        /// <param name="degree">The degree of the B-spline</param>
-        /// <param name="knot">The flat knot vector (with repetitions)</param>
-        /// <param name="N">Receives the degree+1 values of the basis functions N[span-degree..span] at u</param>
-        static unsafe void BasisFuns(int span, double u, int degree, double[] knot, out double[] N)
-        {
-            N = new double[degree + 1];
-            fixed (double* pN = N)
-            {
-                double* left = stackalloc double[degree + 1]; // left und right sollte mit stackalloc alokiert werden, da es nur lokal gebraucht wird
-                double* right = stackalloc double[degree + 1];
-                pN[0] = 1.0;
-                for (int j = 1; j <= degree; ++j)
-                {
-                    left[j] = u - knot[span + 1 - j];
-                    right[j] = knot[span + j] - u;
-                    double saved = 0.0;
-                    for (int r = 0; r < j; ++r)
-                    {
-                        double temp = pN[r] / (right[r + 1] + left[j - r]);
-                        pN[r] = saved + right[r + 1] * temp;
-                        saved = left[j - r] * temp;
-                    }
-                    pN[j] = saved;
-                }
-            }
-        }
-        static void AllBasisFuns(int span, double u, int degree, double[] knot, out double[][] AN)
-        {
-            AN = new double[degree + 1][];
-            for (int i = 0; i <= degree; ++i)
-            {
-                BasisFuns(span, u, i, knot, out AN[i]);
-            }
-        }
-        /// <summary>
-        /// NURBS Buch S. 124
-        /// </summary>
-        static public void CurvePoint(int degree, double[] knots, Pole[] Poles, double u, Pole res)
-        {
-            int span;
-            int n = knots.Length - degree - 1;
-            span = FindSpan(n, degree, u, knots);
-            double[] N; // n sollte mit stackalloc alokiert werden, da es nur lokal gebraucht wird
-            BasisFuns(span, u, degree, knots, out N);
-            res.Clear();
-            for (int j = 0; j <= degree; ++j)
-            {
-                res.Add(N[j], Poles[span - degree + j]);
-            }
-        }
-        // Folgendes geht leider nicht, da der Generic Parameter nicht mit + oder * verwendet werden kann
-        // das würde nur über Interface oder virtuelle methode einer Basisklasse gehen
-        // DOCH! http://www.codeproject.com/csharp/genericnumerics.asp
-        static public T CurvePoint<T, C>(int degree, double[] knots, T[] Poles, double u)
-            where T : new()
-            where C : IPoleCalculator<T>, new()
-        {
-            C calc = new C(); // das kostet angeblich nix!
-            int span;
-            int n = knots.Length - degree - 1;
-            span = FindSpan(n, degree, u, knots);
-            double[] N; // n sollte mit stackalloc alokiert werden, da es nur lokal gebraucht wird
-            BasisFuns(span, u, degree, knots, out N);
-            T res = new T();
-            for (int j = 0; j <= degree; ++j)
-            {
-                res = calc.Add(res, calc.Mul(N[j], Poles[span - degree + j]));
-                // res = res + N[j] * Poles[span - degree + j];
-            }
-            return res;
-        }
-
-        static public void CurveDerivCpts1(int degree, double[] knots, Pole[] Poles, out Pole[] Ctpts)
-        {
-            // Buch S. 98
-            // nur die Kontrollpunkte der 1. Ableitung berechnen, im Buch:
-            // p = degree, r1==0, r2==n==knots.Length-degree-1, 
-            int n = Poles.Length - 1;
-            Ctpts = new Pole[n];
-            int tmp = degree;
-            for (int i = 0; i <= n - 1; ++i)
-            {
-                // Ctpts[i] = degree * (Poles[i + 1] - Poles[i]) / (knots[i + degree + 1] - knots[i + 1]);
-                // damit ein Pole vom richtigen Typ erzeugt wird hier Aufruf der Create Methode
-                // hier wird knots um eines mehr gebraucht als bei den anderen Mathoden. Bei geschlossenen
-                // macht das Probleme.
-                int maxind = Math.Min(i + degree + 1, knots.Length - 1);
-                Ctpts[i] = Poles[i].Create(degree / (knots[maxind] - knots[i + 1]), Poles[i + 1], Poles[i]);
-            }
-        }
-        static public void CurveDerivCpts(int degree, int d, double[] knots, Pole[] Poles, out Pole[][] Ctpts)
-        {
-            // Buch S. 98
-            Ctpts = new Pole[d + 1][];
-            Ctpts[0] = new Pole[Poles.Length];
-            for (int i = 0; i < Poles.Length; ++i)
-            {
-                Ctpts[0][i] = Poles[i].Clone();
-            }
-            for (int k = 1; k <= d; ++k)
-            {
-                int n = Poles.Length - k;
-                Ctpts[k] = new Pole[n];
-                int tmp = degree - k + 1;
-                for (int i = 0; i <= n - 1; ++i)
-                {
-                    Ctpts[k][i] = Poles[i].Create(tmp / (knots[i + degree + 1] - knots[i + k]), Ctpts[k - 1][i + 1], Ctpts[k - 1][i]);
-                }
-            }
-        }
-        static public void CurveDerivsAlg1(int degree, double[] knots, Pole[] Poles, Pole[] Deriv1, double u, Pole deriv)
-        {
-            // implementiert im Buch S. 99 für d==1, also nur 1. Ableitung
-            // die unveränderlichen PK1 müssen natürlich zum BSpline objekt, damit sie nicht immer neu berechnet werden müssen
-            // für NURBS mit Weight, (also rationale) muss noch mit RatCurveDerivs1 nachgebessert werden
-            int n = knots.Length - degree - 1;
-            int span = FindSpan(n, degree, u, knots);
-            double[] N;
-            // AllBasisFuns(span, u, degree, knots, out N); // wir brauchen ja nur die mit "degree-1"
-            BasisFuns(span, u, degree - 1, knots, out N);
-            // CurveDerivCpts1(degree, knots, Poles, out PK1); wird jetzt übergeben
-            deriv.Clear();
-            for (int j = 0; j <= degree - 1; ++j)
-            {
-                deriv.Add(N[j], Deriv1[j + span - degree]);
-            }
-        }
-        static public void CurveDerivsAlg(int degree, int d, double[] knots, Pole[] Poles, Pole[][] PK, double u, out Pole[] deriv)
-        {
-            // implementiert im Buch S. 99 für d==1, also nur 1. Ableitung
-            // die unveränderlichen PK1 müssen natürlich zum BSpline objekt, damit sie nicht immer neu berechnet werden müssen
-            // für NURBS mit Weight, (also rationale) muss noch mit RatCurveDerivs1 nachgebessert werden
-            // Des Ergebnis von CurveDerivCpts wird als Parameter reingegeben, da es von u unabhängig ist
-            int n = knots.Length - degree - 1;
-            int span = FindSpan(n, degree, u, knots);
-            double[][] N;
-            AllBasisFuns(span, u, degree, knots, out N);
-            deriv = new Pole[d + 1];
-            for (int k = degree + 1; k <= d; ++k)
-            {
-                deriv[k] = Poles[0].Clone(); // gleicher Typ;
-                deriv[k].Clear(); // null setzen
-            }
-            int du = Math.Min(d, degree);
-            for (int k = 0; k <= du; ++k)
-            {
-                deriv[k] = Poles[0].Clone(); // gleicher Typ;
-                deriv[k].Clear(); // null setzen
-                for (int j = 0; j <= degree - k; ++j)
-                {
-                    deriv[k].Add(N[degree - k][j], PK[k][j + span - degree]);
-                }
-            }
-        }
-        static public void RatCurveDerivs1(Pole derivAtU, Pole pointAtU, Pole CK)
-        {
-            // im Buch S. 127. Aders und wders sind die echten Komponenten bzw. das Gewicht
-            // Es wird kein Array von Poles übergeben, sondern nur die 0. und 1. Ableitung
-            // Es wird auch nicht in Koordinaten und Gewicht geteilt, das wird hier direkt gemacht
-            // Für k==0 wird pointAt durch sein gewicht geteilt, für k==1 die gesuchte 1. Ableitung bestimmt
-            Pole pointAtUNorm = pointAtU.Clone();
-            pointAtUNorm.Norm(); // für den k=0 Fall wird nur durch Gewicht geteilt
-            Pole v = derivAtU.Clone();
-            v.Add(-derivAtU.Weight, pointAtUNorm); // Bin11 ist hoffentlich 1
-            CK.Set(v);
-        }
-        static private int[][] Bino(int max)
-        {
-            int[][] res = new int[max + 1][];
-            for (int i = 0; i <= max; ++i)
-            {
-                res[i] = new int[i + 1];
-                for (int j = 0; j <= i; ++j)
-                {   // i über j
-                    if (i == 0) res[i][j] = 1;
-                    else if (i == j || j == 0)
-                    {
-                        res[i][j] = 1;
-                    }
-                    else
-                    {
-                        res[i][j] = res[i - 1][j] + res[i - 1][j - 1];
-                    }
-                }
-            }
-            return res;
-        }
-        static public void RatCurveDerivs(Pole[] derivAtU, int d, out Pole[] CK)
-        {
-            // im Buch S. 127. Aders und wders sind die echten Komponenten bzw. das Gewicht
-            // diese beiden werden hier in einem Parameter übergeben
-            CK = new Pole[d + 1];
-            Pole nullPole = derivAtU[0].Clone();
-            nullPole.Clear();
-            double w = derivAtU[0].Weight;
-            int[][] B = Bino(d);
-            for (int k = 0; k <= d; ++k)
-            {
-                Pole v = derivAtU[k].Clone();
-                for (int i = 1; i <= k; ++i)
-                {
-                    v.Add(-B[k][i] * derivAtU[i].Weight, CK[k - i]);
-                }
-                CK[k] = v.Create(1.0 / w, v, nullPole);
-            }
-        }
-        static public int CurveKnotIns(int degree, double[] knots, Pole[] poles, double u, int r, out double[] newknots, out Pole[] newpoles)
-        {
-            // Buch S. 151
-            // p = degree
-            // s ist die Anzahl wie oft der Knoten schon drin ist (links von k), kann man berechnen
-            // r ist die Anzahl wie oft er noch rein soll (als Parameter: wie oft er drin sein soll, wird ggf.
-            // runtergerechnet, wenn er schon drin ist)
-            // das Ergebnis ist der Index, an dem u eingefügt wurde und wo somit die knots und poles aufzuteilen
-            // sind, wenn es denn zum splitten verwendet wird.
-            int np = poles.Length - 1; // könnte auch "knots.Length - degree - 1" sein, oder?
-            int k = FindSpan(knots.Length - degree - 1, degree, u, knots);
-            int s = 0;
-            while (knots[k - s] == u)
-            {
-                ++s;
-                --r;
-            }
-            int mp = np + degree + 1;
-            int nq = np + r;
-            newknots = new double[mp + r + 1];
-            newpoles = new Pole[poles.Length + r]; // ist vielleicht falsch (sieht aber gut aus)
-            Pole[] RW = new Pole[degree + 1];
-            for (int i = 0; i <= k; ++i) newknots[i] = knots[i];
-            for (int i = 1; i <= r; ++i) newknots[k + i] = u;
-            for (int i = k + 1; i <= mp; ++i) newknots[i + r] = knots[i];
-
-            for (int i = 0; i <= k - degree; ++i) newpoles[i] = poles[i].Clone();
-            for (int i = k - s; i <= np; ++i) newpoles[i + r] = poles[i].Clone();
-            for (int i = 0; i <= degree - s; ++i) RW[i] = poles[k - degree + i].Clone();
-            int L = 0;
-            for (int j = 1; j <= r; ++j)
-            {
-                L = k - degree + j;
-                for (int i = 0; i <= degree - j - s; ++i)
-                {
-                    double alpha = (u - knots[L + i]) / (knots[i + k + 1] - knots[L + i]);
-                    Pole tmp = poles[0].Clone(); // um einen vom gleichen typ zu erzeugen
-                    tmp.Clear();
-                    tmp.Add(alpha, RW[i + 1]);
-                    tmp.Add(1.0 - alpha, RW[i]); // auch w stimmt so!
-                    RW[i] = tmp;
-                    // RW[i] = alpha * RW[i + 1] + (1.0 - alpha) * RW[i];
-                }
-                newpoles[L] = RW[0].Clone();
-                newpoles[k + r - j - s] = RW[degree - j - s].Clone();
-            }
-            for (int i = L + 1; i < k - s; ++i)
-            {
-                newpoles[i] = RW[i - L].Clone();
-            }
-            return k;
-        }
-    }
-    #endregion
 
     internal interface IPoleCalculator<T>
     {
@@ -1074,11 +513,12 @@ namespace CADability
 
             #endregion
         }
-        C calc; // die abstrakte Rechenmaschine
+        // The pole arithmetic. Initialized here (not in the constructors) so that every constructor
+        // is covered; all implementations are stateless structs, so the instance costs nothing.
+        private readonly C calc = new C();
 
         public Nurbs(int degree, T[] poles, double[] knots)
         {
-            calc = new C(); // das kostet angeblich nix!
             this.udegree = degree;
             this.poles = poles;
             this.uknots = knots;
@@ -1090,20 +530,6 @@ namespace CADability
 
 
 
-        // Konstruktor macht aus unclamped-Nurbs-Daten einen clamped Nurbs (Buch S.576)
-        public Nurbs(bool periodic, int degree, T[] poles, double[] knots)
-        {
-            calc = new C(); // das kostet angeblich nix!
-            this.udegree = degree;
-            this.poles = poles;
-            this.uknots = knots;
-            // if (knots.Length - degree - 1 != poles.Length) throw new NurbsException("lenth of knots and poles not compatible with degree");
-            // Dieser einzige Konstruktor testet die Konsistenz bezüglich der Längen der arrays und degree
-            // damit kann weiter nichts beim indizieren schief gehen
-            Nurbs<T, C> res = Trim(knots[degree], knots[knots.Length - 1 - degree]);
-            this.poles = res.poles;
-            this.uknots = res.uknots;
-        }
 
 
 
@@ -1116,7 +542,6 @@ namespace CADability
             // bei gleicher Punktzahl. Komisch, oder?
             // also erstmal nicht verwenden...
             if (throughpoints.Length != throughdirections.Length) throw new NurbsException("points and direction arrays must be same size");
-            calc = new C(); // das kostet angeblich nix!
             this.udegree = degree;
 
             // 1. Abstände für den Knotenvektor
@@ -1227,7 +652,6 @@ namespace CADability
 
         public Nurbs(int degree, T[] throughpoints, bool periodic, out double[] throughpointsparam)
         {   // im Buch Seite 369
-            calc = new C(); // das kostet angeblich nix!
             degree = Math.Min(degree, throughpoints.Length - 1); // bei 2 Punkten nur 1. Grad, also Linie, u.s.w
             this.udegree = degree;
             if (periodic)
@@ -1380,109 +804,8 @@ namespace CADability
 
 
 
-        /// <summary>
-        /// Global curve interpolation through <paramref name="points"/> at exactly the given
-        /// <paramref name="parameters"/> (NURBS book A9.1). The knot vector is built from the parameters
-        /// by averaging, then the interpolation matrix of the basis functions is solved for the poles.
-        /// <para>
-        /// The other interpolating constructor, Nurbs(degree, throughpoints, k, periodic), computes the
-        /// same thing but expects only the parameters of the points 1..n-1 and places the first point at
-        /// 0.0 unconditionally. This one takes the parameter of every point, including the first, and
-        /// leaves the range where the caller put it.
-        /// </para>
-        /// </summary>
-        /// <param name="points">the points to interpolate, at least two</param>
-        /// <param name="parameters">their parameters, ascending, same count as the points</param>
-        /// <param name="degree">the degree of the resulting curve, at most points.Count-1</param>
-        public Nurbs(IReadOnlyList<T> points, IReadOnlyList<double> parameters, int degree)
-        {
-            calc = new C();
-            if (points == null) throw new ArgumentNullException(nameof(points));
-            if (parameters == null) throw new ArgumentNullException(nameof(parameters));
-            if (points.Count != parameters.Count) throw new ArgumentException("points and parameters must have the same length.");
-            if (points.Count < 2) throw new ArgumentException("at least 2 points are needed.");
-            if (degree < 1) throw new ArgumentOutOfRangeException(nameof(degree), "degree must be >= 1.");
-
-            int m = points.Count - 1; // index of the last data point
-            int p = degree;
-            if (p > m) throw new ArgumentException("degree " + p + " is too high for " + (m + 1) + " points, it must be at most points.Count-1.");
-            this.udegree = degree;
-
-            // 1) clamped knot vector, averaged from the given parameters
-            int n = m; // interpolation: as many poles as data points
-            uknots = BuildKnotVectorByAveraging(parameters, p);
-
-            // 2) the interpolation matrix A[j,i] = N_{i,p}(u_j)
-            BandedLinearSystem A = new BandedLinearSystem(n + 1);
-            for (int j = 0; j <= m; j++)
-            {
-                double uj = parameters[j];
-                // clamp against rounding that carries a parameter minimally outside the knot range
-                if (uj < uknots[0]) uj = uknots[0];
-                if (uj > uknots[uknots.Length - 1]) uj = uknots[uknots.Length - 1];
-
-                int span = FindSpanU(uknots.Length - degree - 1, uj);
-                double[] N;
-                BasisFunsU(span, uj, p, out N); // N[0..p] belongs to i = span-p .. span
-
-                int i0 = span - p;
-                for (int r = 0; r <= p; r++)
-                {
-                    int i = i0 + r;
-                    if (i >= 0 && i <= n) A[j, i] = N[r];
-                }
-            }
-
-            // 3) right hand side, one column per component
-            int dim = calc.GetComponents(points[0]).Length;
-            double[,] q = new double[m + 1, dim];
-            for (int j = 0; j <= m; j++)
-            {
-                double[] c = calc.GetComponents(points[j]);
-                for (int d = 0; d < dim; d++) q[j, d] = c[d];
-            }
-
-            // 4) solve A * P = Q for the poles, A is a band matrix
-            double[,] pc = A.Solve(q);
-            if (pc == null) throw new NurbsException("unable to construct NURBS with throughpoints and parameters");
-
-            poles = new T[n + 1];
-            for (int i = 0; i <= n; i++)
-            {
-                double[] component = new double[dim];
-                for (int d = 0; d < dim; d++) component[d] = pc[i, d];
-                calc.SetComponents(ref poles[i], component);
-            }
-        }
-
-        /// <summary>
-        /// The clamped knot vector for an interpolation through points with the given parameters
-        /// (NURBS book eq. 9.8): the p+1 knots at either end repeat the first and the last parameter,
-        /// each interior knot is the average of p consecutive parameters.
-        /// </summary>
-        private double[] BuildKnotVectorByAveraging(IReadOnlyList<double> u, int p)
-        {
-            int m = u.Count - 1;
-            int n = m; // interpolation: n == m
-            double[] U = new double[n + p + 2];
-
-            for (int i = 0; i <= p; i++) U[i] = u[0]; // clamped at the start
-
-            for (int j = 1; j <= m - p; j++) // interior knots
-            {
-                double s = 0.0;
-                for (int i = j; i <= j + p - 1; i++) s += u[i];
-                U[j + p] = s / p;
-            }
-
-            for (int i = m + 1; i <= m + p + 1; i++) U[i] = u[m]; // clamped at the end
-
-            return U;
-        }
-
         public Nurbs(int degree, T[] throughpoints, double[] k, bool periodic)
         {   // im Buch Seite 369
-            calc = new C(); // das kostet angeblich nix!
             degree = Math.Min(degree, throughpoints.Length - 1); // bei 2 Punkten nur 1. Grad, also Linie, u.s.w
             this.udegree = degree;
             if (periodic)
@@ -1613,7 +936,6 @@ namespace CADability
         }
         public Nurbs(int udegree, int vdegree, T[] poles, int numUPoles, int numVPoles, double[] uknots, double[] vknots)
         {
-            calc = new C(); // das kostet angeblich nix!
             this.udegree = udegree;
             this.vdegree = vdegree;
             this.poles = poles;
@@ -1633,15 +955,19 @@ namespace CADability
         }
 
         /// <summary>
-        /// The knot span that contains <paramref name="u"/>, i.e. the index i with
-        /// knots[i] &lt;= u &lt; knots[i+1] (NURBS book p. 68, A2.1), clamped to the range the curve is
-        /// defined on. The span returned is never empty: an empty one would make
-        /// <see cref="BasisFunsU(int, double, int, out double[])"/> divide by zero.
+        /// Returns the index of the knot span containing u, i.e. knots[span] &lt;= u &lt; knots[span+1],
+        /// with the guarantee that the span is never empty (knots[span] &lt; knots[span+1]).
+        /// For u at or outside the domain [knots[degree], knots[high]] the first resp. last non-empty
+        /// span is returned. Since the basis functions are polynomials on each span, evaluating them
+        /// with an outside u then yields the smooth (analytic) extension of the boundary segment.
+        /// This makes evaluation robust when algorithms like Newton iterations overshoot the domain
+        /// slightly. Note that for rational NURBS the weight function may have zeros far outside the
+        /// domain, so only moderate extrapolation (in the order of the boundary span width) is sound.
         /// </summary>
-        /// <param name="knots">the knot vector to search</param>
-        /// <param name="degree">the degree, which is also the index of the first usable span</param>
-        /// <param name="high">the index one past the last usable span</param>
-        /// <param name="u">the parameter to locate, may lie outside the range</param>
+        /// <param name="knots">the flat knot vector</param>
+        /// <param name="degree">the degree; knots[degree] is the lower domain bound</param>
+        /// <param name="high">index of the upper domain bound in the knot vector</param>
+        /// <param name="u">the parameter</param>
         private static int FindSpan(double[] knots, int degree, int high, double u)
         {
             if (u >= knots[high])
@@ -1656,7 +982,7 @@ namespace CADability
                 while (span < high - 1 && knots[span] == knots[span + 1]) ++span;
                 return span;
             }
-            // binary search as in the NURBS book; it terminates because knots[degree] < u < knots[high],
+            // binary search as in the NURBS book; it terminates because knots[degree] < u < knots[high]
             // and it cannot return an empty span, because u cannot satisfy knots[mid] <= u < knots[mid+1]
             // when knots[mid] == knots[mid+1]
             int low = degree;
@@ -1669,7 +995,6 @@ namespace CADability
             }
             return mid;
         }
-
         int FindSpanU(int high, double u)
         {
             return FindSpan(uknots, udegree, high, u);
@@ -1678,22 +1003,28 @@ namespace CADability
         {
             return FindSpan(vknots, vdegree, high, v);
         }
+        /// <summary>
+        /// Computes the deg+1 non-vanishing basis functions at u (NURBS book p. 70, A2.2).
+        /// The denominators cannot vanish as long as span is a non-empty knot span
+        /// (uknots[span] &lt; uknots[span+1]), which <see cref="FindSpan"/> guarantees.
+        /// </summary>
         unsafe void BasisFunsU(int span, double u, int deg, out double[] N)
         {
             N = new double[deg + 1];
-            fixed (double* pN = N) BasisFunsU(span, u, deg, pN);
+            fixed (double* n = N) BasisFunsU(span, u, deg, n);
         }
         /// <summary>
-        /// <see cref="BasisFunsU(int, double, int, out double[])"/> into <paramref name="pN"/>, which must have room for deg+1
+        /// <see cref="BasisFunsU(int, double, int, out double[])"/> into <paramref name="N"/>, which must have room for deg+1
         /// values: the evaluation of points and derivatives, which runs very often, passes a buffer on the stack instead of
         /// allocating an array each time.
         /// </summary>
-        unsafe void BasisFunsU(int span, double u, int deg, double* pN)
+        unsafe void BasisFunsU(int span, double u, int deg, double* N)
         {
             if (deg < 0) throw new IndexOutOfRangeException(); // as the array version, which would write N[0] of an empty array
+            // left and right are only scratch space
             double* left = stackalloc double[deg + 1];
             double* right = stackalloc double[deg + 1];
-            pN[0] = 1.0;
+            N[0] = 1.0;
             for (int j = 1; j <= deg; ++j)
             {
                 left[j] = u - uknots[span + 1 - j];
@@ -1701,18 +1032,11 @@ namespace CADability
                 double saved = 0.0;
                 for (int r = 0; r < j; ++r)
                 {
-                    double temp = pN[r] / (right[r + 1] + left[j - r]);
-                    if (!double.IsNaN(temp) && !double.IsInfinity(temp))
-                    {
-                        pN[r] = saved + right[r + 1] * temp;
-                        saved = left[j - r] * temp;
-                    }
-                    else
-                    {
-                        pN[r] = saved;
-                    }
+                    double temp = N[r] / (right[r + 1] + left[j - r]);
+                    N[r] = saved + right[r + 1] * temp;
+                    saved = left[j - r] * temp;
                 }
-                pN[j] = saved;
+                N[j] = saved;
             }
         }
         void BasisFunsU(int span, int deg, out Polynom[] N, bool dim2)
@@ -1766,46 +1090,27 @@ namespace CADability
                 N[j] = saved;
             }
         }
-        void BasisFunsString(int span, double u, int deg, out string[] N)
-        {   // liefert die basisfunktionen als string, somit als Input für Maxima
-            // damit könnte man die liniearen Schnitte bis 4. Grades direkt lösbar machen
-            // und noch einiges andere mehr...
-            // indizes sollten sich auf span beziehen
-            // ACHTUNG: auf genügende Klammerung achten!
-            N = new string[deg + 1];
-            string[] left = new string[deg + 1];
-            string[] right = new string[deg + 1];
-            N[0] = "1 ";
-            for (int j = 1; j <= deg; ++j)
-            {
-                left[j] = "(u - uknots[span +(" + (1 - j).ToString() + ")])";
-                right[j] = "(uknots[span +(" + (j).ToString() + ")] - u)";
-                string saved = "0 ";
-                for (int r = 0; r < j; ++r)
-                {
-                    string temp = "((" + N[r] + ")/(" + right[r + 1] + "+" + left[j - r] + "))";
-                    N[r] = "(" + saved + "+ ((" + right[r + 1] + ")*(" + temp + ")))";
-                    saved = "((" + left[j - r] + ")*(" + temp + "))";
-                }
-                N[j] = saved;
-            }
-        }
+        /// <summary>
+        /// Computes the deg+1 non-vanishing basis functions at v (NURBS book p. 70, A2.2).
+        /// See <see cref="BasisFunsU(int, double, int, out double[])"/>.
+        /// </summary>
         unsafe void BasisFunsV(int span, double v, int deg, out double[] N)
         {
             N = new double[deg + 1];
-            fixed (double* pN = N) BasisFunsV(span, v, deg, pN);
+            fixed (double* n = N) BasisFunsV(span, v, deg, n);
         }
         /// <summary>
-        /// <see cref="BasisFunsV(int, double, int, out double[])"/> into <paramref name="pN"/>, which must have room for deg+1
+        /// <see cref="BasisFunsV(int, double, int, out double[])"/> into <paramref name="N"/>, which must have room for deg+1
         /// values: the evaluation of points and derivatives, which runs very often, passes a buffer on the stack instead of
         /// allocating an array each time.
         /// </summary>
-        unsafe void BasisFunsV(int span, double v, int deg, double* pN)
+        unsafe void BasisFunsV(int span, double v, int deg, double* N)
         {
             if (deg < 0) throw new IndexOutOfRangeException(); // as the array version, which would write N[0] of an empty array
+            // left and right are only scratch space
             double* left = stackalloc double[deg + 1];
             double* right = stackalloc double[deg + 1];
-            pN[0] = 1.0;
+            N[0] = 1.0;
             for (int j = 1; j <= deg; ++j)
             {
                 left[j] = v - vknots[span + 1 - j];
@@ -1813,18 +1118,11 @@ namespace CADability
                 double saved = 0.0;
                 for (int r = 0; r < j; ++r)
                 {
-                    double temp = pN[r] / (right[r + 1] + left[j - r]);
-                    if (!double.IsNaN(temp) && !double.IsInfinity(temp))
-                    {
-                        pN[r] = saved + right[r + 1] * temp;
-                        saved = left[j - r] * temp;
-                    }
-                    else
-                    {
-                        pN[r] = saved;
-                    }
+                    double temp = N[r] / (right[r + 1] + left[j - r]);
+                    N[r] = saved + right[r + 1] * temp;
+                    saved = left[j - r] * temp;
                 }
-                pN[j] = saved;
+                N[j] = saved;
             }
         }
         void AllBasisFunsU(int span, double u, out double[][] AN)
@@ -1936,32 +1234,33 @@ namespace CADability
             v = calc.Add(v, calc.Mul(-calc.Weight(derivAtU), pointAtUNorm));
             return calc.Mul(1.0 / calc.Weight(pointAtU), v);
         }
+        /// <summary>
+        /// Turns the homogeneous derivatives of a rational curve into the real ones, algorithm A4.2 of the
+        /// NURBS book: C(k) = (A(k) - sum over i of binomial(k,i) * w(i) * C(k-i)) / w. A is the homogeneous
+        /// curve, w its weight, C the curve one actually sees.
+        /// <para>
+        /// This used to be wrong in three ways at once, all of them only visible on a RATIONAL curve, and the
+        /// symptom was mild enough to hide: the direction came out about a degree off on an exact NURBS circle
+        /// while its length was right. It subtracted multiples of the HOMOGENEOUS point A where the formula
+        /// asks for the projected point C - <see cref="RatCurveDerivs1"/> next door normalizes it and is
+        /// correct. It used the binomial coefficient 1 for k=2, i=1, where it is 2. And it read the weight of
+        /// deriv1AtU AFTER overwriting that value, so the w' it subtracted in the second line was no longer w'.
+        /// </para>
+        /// </summary>
         void RatCurveDerivs2(T pointAtU, ref T deriv1AtU, ref T deriv2AtU)
         {
-            // im Buch S. 127. Aders und wders sind die echten Komponenten bzw. das Gewicht
-            // diese beiden werden hier in einem Parameter übergeben
-            // Each step of A4.2 subtracts multiples of the LOWER RATIONAL derivatives, C and C', not of
-            // the homogeneous A and A'. Three things were wrong here and each of them needs the same
-            // curve to be rational to show at all, which is why <see cref="RatCurveDerivs1"/> - the same
-            // formula for k == 1 alone, written separately - stayed correct:
-            // - the point went in unnormalized, as A instead of C = A/w, so the correction term of the
-            //   first derivative was too large by the factor w;
-            // - the weight of the first derivative was read AFTER that derivative had been replaced by
-            //   the rational one. A rational derivative has weight zero, so the term -2 w' C' was
-            //   multiplied by zero and disappeared;
-            // - that term carries the binomial coefficient Bin(2,1) = 2, not 1.
             double w = calc.Weight(pointAtU);
             if (w == 0.0) w = 1.0;
-            double w1 = calc.Weight(deriv1AtU); // both weights before anything is overwritten
+            // the weights of the homogeneous derivatives, taken before anything is overwritten
+            double w1 = calc.Weight(deriv1AtU);
             double w2 = calc.Weight(deriv2AtU);
-            T c0 = calc.NormH(pointAtU); // C = A / w
-            // k == 1: C' = (A' - w' C) / w
-            T c1 = calc.Mul(1.0 / w, calc.Add(deriv1AtU, calc.Mul(-w1, c0)));
-            // k == 2: C'' = (A'' - 2 w' C' - w'' C) / w
-            T v = calc.Add(deriv2AtU, calc.Mul(-2.0 * w1, c1));
-            v = calc.Add(v, calc.Mul(-w2, c0));
+
+            T c0 = calc.NormH(pointAtU);                                            // C = A / w
+            T c1 = calc.Mul(1.0 / w, calc.Add(deriv1AtU, calc.Mul(-w1, c0)));       // C' = (A' - w'C) / w
+            T c2 = calc.Mul(1.0 / w, calc.Add(calc.Add(deriv2AtU, calc.Mul(-2.0 * w1, c1)),
+                                              calc.Mul(-w2, c0)));                  // C'' = (A'' - 2w'C' - w''C) / w
             deriv1AtU = c1;
-            deriv2AtU = calc.Mul(1.0 / w, v);
+            deriv2AtU = c2;
         }
 
         public void InitDeriv1()
@@ -2192,69 +1491,12 @@ namespace CADability
             }
             return res;
         }
-        /// <summary>
-        /// Writes a NURBS of a certain degree to a string that you can use as input for maxima. The poles are p0x, p0y,p0z,p0w,...,...p4w
-        /// </summary>
-        /// <param name="u"></param>
-        /// <returns></returns>
-        internal string CurvePointForMaxima(double u)
-        {
-            StringBuilder res = new StringBuilder();
-            int span;
-            int n = uknots.Length - udegree - 1;
-            span = FindSpanU(n, u);
-            string[] Nstr;
-            BasisFunsString(span, u, udegree, out Nstr);
-            string uknotstring = "[";
-            for (int i = 0; i < uknots.Length; i++) uknotstring = uknotstring + uknots[i].ToString() + ",";
-            uknotstring = uknotstring.Substring(0, uknotstring.Length - 1) + "]";
-            for (int i = 0; i < Nstr.Length; i++)
-            {
-                res.AppendLine("N" + i.ToString() + "(u,span,uknots) := " + Nstr[i] + ";");
-                // res.AppendLine("N" + i.ToString() + "(u," + (span + 1).ToString() + "," + uknotstring + ");");
-            }
-            string resstring = "0";
-            for (int j = 0; j <= udegree; ++j)
-            {
-                resstring = "(" + resstring + ") + N" + j.ToString() + "(u," + (span + 1).ToString() + "," + uknotstring + ")*p" + (span - udegree + j).ToString() + "w";
-            }
-            // to get the rational bSpline, remove the "w(u):="  and "/w(u)"
-            res.AppendLine("w(u):=" + resstring + ";");
-            res.AppendLine("x(u):= (" + resstring.Replace('w', 'x') + ")/w(u);");
-            res.AppendLine("y(u):= (" + resstring.Replace('w', 'y') + ")/w(u);");
-            res.AppendLine("z(u):= (" + resstring.Replace('w', 'z') + ")/w(u);");
-            res.AppendLine("w(u);");
-            res.AppendLine("x(u);");
-            res.AppendLine("y(u);");
-            res.AppendLine("z(u);");
-
-            return res.ToString();
-        }
-
-        public string[] CurvePointFormula(double u)
-        {
-            string[] Nstr;
-            int n = uknots.Length - udegree - 1;
-            int span = FindSpanU(n, u);
-            BasisFunsString(span, u, udegree, out Nstr);
-            string[] res = new string[Nstr.Length];
-            for (int i = 0; i < res.Length; i++) res[i] = "0";
-            for (int j = 0; j <= udegree; ++j)
-            {
-                // res = res + N[j] * Poles[span - degree + j];
-                for (int i = 0; i < res.Length; i++)
-                {
-                    res[i] = "(" + res[i] + ")" + " + (" + Nstr[j] + ") * " + "p[span-degree+" + j.ToString() + ", " + i.ToString() + "]";
-                }
-            }
-            return res;
-        }
         public Polynom[] CurvePointPolynom(double u)
         {
             int span;
             int n = uknots.Length - udegree - 1;
             span = FindSpanU(n, u);
-            Polynom[] N; // N sollte mit stackalloc alokiert werden, da es nur lokal gebraucht wird
+            Polynom[] N;
             BasisFunsU(span, udegree, out N, false);
             Polynom[] res = new Polynom[calc.GetComponents(poles[0]).Length];
             for (int i = 0; i < res.Length; i++) res[i] = new Polynom(0.0, 1);
@@ -2299,9 +1541,9 @@ namespace CADability
             int uspan = FindSpanU(n, u);
             int m = vknots.Length - vdegree - 1;
             int vspan = FindSpanV(m, v);
-            Polynom[] Nu; // n sollte mit stackalloc alokiert werden, da es nur lokal gebraucht wird
+            Polynom[] Nu;
             BasisFunsU(uspan, udegree, out Nu, true);
-            Polynom[] Nv; // n sollte mit stackalloc alokiert werden, da es nur lokal gebraucht wird
+            Polynom[] Nv;
             BasisFunsV(vspan, vdegree, out Nv);
             int uind = uspan - udegree;
             Polynom[] res = new Polynom[calc.GetComponents(poles[0]).Length];
@@ -2336,7 +1578,7 @@ namespace CADability
             T[] vpoles = new T[numVPoles];
             int n = uknots.Length - udegree - 1;
             int uspan = FindSpanU(n, u);
-            double[] Nu; // n sollte mit stackalloc alokiert werden, da es nur lokal gebraucht wird
+            double[] Nu;
             BasisFunsU(uspan, u, udegree, out Nu);
             int uind = uspan - udegree;
             for (int vind = 0; vind < vpoles.Length; ++vind)
@@ -2361,7 +1603,7 @@ namespace CADability
             T[] upoles = new T[numUPoles];
             int n = vknots.Length - vdegree - 1;
             int vspan = FindSpanV(n, v);
-            double[] Nv; // n sollte mit stackalloc alokiert werden, da es nur lokal gebraucht wird
+            double[] Nv;
             BasisFunsV(vspan, v, vdegree, out Nv);
             int vind = vspan - vdegree;
             for (int uind = 0; uind < upoles.Length; ++uind)
@@ -2795,36 +2037,6 @@ namespace CADability
         {
             return new Nurbs<T, C>(udegree, poles, uknots);
         }
-        public double[] FindXNullDeg3(int span, double[] x)
-        {   // geht natürlich nur für nicht rationale, oder?
-            // x muss bei span-3 beginnen und 4 Werte haben x[0] = pole[span-3].x u.s.w.
-            // span zwischen udegree und uknots.Length - udegree - 1;
-            double uum3 = uknots[span - 3] * uknots[span - 3];
-            double uum2 = uknots[span - 2] * uknots[span - 2];
-            double uum1 = uknots[span - 1] * uknots[span - 1];
-            double uu0 = uknots[span] * uknots[span];
-            double uu1 = uknots[span + 1] * uknots[span + 1];
-            double uu2 = uknots[span + 2] * uknots[span + 2];
-            double uu3 = uknots[span + 3] * uknots[span + 3];
-            double um3 = uknots[span - 3] * uknots[span - 2];
-            double um2 = uknots[span - 2] * uknots[span - 1];
-            double um1 = uknots[span - 1] * uknots[span];
-            double u0 = uknots[span] * uknots[span + 1];
-            double u1 = uknots[span + 1] * uknots[span + 2];
-            double u2 = uknots[span + 2] * uknots[span + 3];
-            double a = (x[3] * uknots[span + 1] * uum1 - x[2] * uknots[span + 1] * uum1 - x[3] * uknots[span - 2] * uum1 + x[2] * uknots[span - 2] * uum1 + x[1] * uknots[span + 3] * uu2 - x[0] * uknots[span + 3] * uu2 - x[1] * uknots[span] * uu2 + x[0] * uknots[span] * uu2 - x[2] * uknots[span + 3] * uu1 + x[1] * uknots[span + 3] * uu1 + x[3] * uknots[span + 2] * uu1 - x[2] * uknots[span + 2] * uu1 + x[2] * uknots[span] * uu1 - x[1] * uknots[span] * uu1 - x[3] * uknots[span - 1] * uu1 + x[2] * uknots[span - 1] * uu1 + x[1] * uknots[span + 2] * uu0 - x[0] * uknots[span + 2] * uu0 - x[2] * uknots[span + 1] * uu0 + x[1] * uknots[span + 1] * uu0 - x[1] * uknots[span - 1] * uu0 + x[0] * uknots[span - 1] * uu0 + x[2] * uknots[span - 2] * uu0 - x[1] * uknots[span - 2] * uu0 - x[2] * uknots[span + 3] * um2 + x[1] * uknots[span + 3] * um2 + x[3] * uknots[span + 2] * um2 - x[2] * uknots[span + 2] * um2 + x[3] * uknots[span + 1] * um2 - x[2] * uknots[span + 1] * um2 + x[2] * uknots[span] * um2 - x[1] * uknots[span] * um2 + x[1] * uknots[span + 3] * um1 - x[0] * uknots[span + 3] * um1 + x[1] * uknots[span + 2] * um1 - x[0] * uknots[span + 2] * um1 - x[2] * uknots[span + 1] * um1 + x[1] * uknots[span + 1] * um1 - x[1] * uknots[span] * u2 + x[0] * uknots[span] * u2 - x[1] * uknots[span - 1] * u2 + x[0] * uknots[span - 1] * u2 + x[2] * uknots[span - 2] * u2 - x[1] * uknots[span - 2] * u2 - x[2] * uknots[span + 3] * u1 + x[1] * uknots[span + 3] * u1 - x[3] * uknots[span - 1] * u1 + x[2] * uknots[span - 1] * u1 - x[3] * uknots[span - 2] * u1 + x[2] * uknots[span - 2] * u1 + x[2] * uknots[span + 3] * u0 - x[1] * uknots[span + 3] * u0 + x[2] * uknots[span + 2] * u0 - x[1] * uknots[span + 2] * u0 - x[2] * uknots[span - 2] * u0 + x[1] * uknots[span - 2] * u0 + x[2] * uknots[span - 1] * uknots[span + 1] * uknots[span + 3] - x[1] * uknots[span - 1] * uknots[span + 1] * uknots[span + 3] + x[2] * uknots[span - 2] * uknots[span + 1] * uknots[span + 3] - x[1] * uknots[span - 2] * uknots[span + 1] * uknots[span + 3] - x[2] * uknots[span - 2] * uknots[span] * uknots[span + 3] + x[1] * uknots[span - 2] * uknots[span] * uknots[span + 3] - x[2] * uknots[span - 2] * uknots[span] * uknots[span + 2] + x[1] * uknots[span - 2] * uknots[span] * uknots[span + 2]) / (uu0 * uu1 * uum1 + u2 * uu1 * uum1 - uknots[span] * uknots[span + 3] * uu1 * uum1 - uknots[span] * uknots[span + 2] * uu1 * uum1 + u1 * uu0 * uum1 - u0 * uu0 * uum1 + uknots[span + 1] * uknots[span + 3] * uu0 * uum1 - uknots[span - 2] * uknots[span + 3] * uu0 * uum1 - uknots[span - 2] * uknots[span + 2] * uu0 * uum1 - uknots[span - 2] * uknots[span + 1] * uu0 * uum1 + uknots[span - 2] * uknots[span] * uu0 * uum1 - u0 * u2 * uum1 + uknots[span - 2] * uknots[span] * u2 * uum1 - uknots[span - 2] * uknots[span + 3] * u1 * uum1 + uknots[span - 2] * uknots[span + 3] * u0 * uum1 + uknots[span - 2] * uknots[span + 2] * u0 * uum1 + uu0 * uu1 * uu2 + um1 * uu1 * uu2 - u0 * uu1 * uu2 + uknots[span + 1] * uknots[span + 3] * uu1 * uu2 - uknots[span] * uknots[span + 3] * uu1 * uu2 - uknots[span - 1] * uknots[span + 3] * uu1 * uu2 - uknots[span - 2] * uknots[span + 3] * uu1 * uu2 + uknots[span - 2] * uknots[span] * uu1 * uu2 + um2 * uu0 * uu2 - uknots[span - 1] * uknots[span + 1] * uu0 * uu2 - uknots[span - 2] * uknots[span + 1] * uu0 * uu2 - u0 * um2 * uu2 + uknots[span + 1] * uknots[span + 3] * um2 * uu2 - uknots[span] * uknots[span + 3] * um2 * uu2 + uknots[span + 1] * uknots[span + 3] * um1 * uu2 + uknots[span - 2] * uknots[span + 3] * u0 * uu2 + um2 * uu0 * uu1 + um1 * uu0 * uu1 + u2 * uu0 * uu1 + u1 * uu0 * uu1 - uknots[span - 1] * uknots[span + 3] * uu0 * uu1 - uknots[span] * uknots[span + 2] * uu0 * uu1 - 2 * uknots[span - 1] * uknots[span + 2] * uu0 * uu1 - uknots[span - 2] * uknots[span + 2] * uu0 * uu1 - uknots[span - 1] * uknots[span + 1] * uu0 * uu1 + u2 * um2 * uu1 - uknots[span] * uknots[span + 3] * um2 * uu1 - uknots[span] * uknots[span + 2] * um2 * uu1 + 2 * u2 * um1 * uu1 + u1 * um1 * uu1 + uknots[span + 1] * uknots[span + 3] * um1 * uu1 - u0 * u2 * uu1 + uknots[span - 2] * uknots[span] * u2 * uu1 - uknots[span - 1] * uknots[span + 3] * u1 * uu1 + u2 * um2 * uu0 + 2 * u1 * um2 * uu0 - u0 * um2 * uu0 + uknots[span + 1] * uknots[span + 3] * um2 * uu0 - uknots[span] * uknots[span + 2] * um2 * uu0 + u1 * um1 * uu0 - uknots[span - 1] * uknots[span + 3] * u1 * uu0 - uknots[span - 2] * uknots[span + 3] * u1 * uu0 + uknots[span - 2] * uknots[span + 2] * u0 * uu0 - 2 * u0 * u2 * um2);
-            double b = -3 * (x[3] * u0 * uum1 - x[2] * u0 * uum1 - x[3] * uknots[span - 2] * uknots[span] * uum1 + x[2] * uknots[span - 2] * uknots[span] * uum1 - x[1] * u0 * uu2 + x[0] * u0 * uu2 + x[1] * uknots[span + 1] * uknots[span + 3] * uu2 - x[0] * uknots[span + 1] * uknots[span + 3] * uu2 - x[3] * um1 * uu1 + x[2] * um1 * uu1 - x[2] * u2 * uu1 + x[1] * u2 * uu1 + x[3] * uknots[span] * uknots[span + 2] * uu1 - x[1] * uknots[span] * uknots[span + 2] * uu1 + x[2] * um2 * uu0 - x[1] * um2 * uu0 + x[1] * u1 * uu0 - x[0] * u1 * uu0 - x[2] * uknots[span - 1] * uknots[span + 1] * uu0 + x[0] * uknots[span - 1] * uknots[span + 1] * uu0 + x[3] * u0 * um2 - x[2] * u0 * um2 - x[2] * uknots[span] * uknots[span + 3] * um2 + x[1] * uknots[span] * uknots[span + 3] * um2 + x[3] * uknots[span] * uknots[span + 2] * um2 - x[2] * uknots[span] * uknots[span + 2] * um2 - x[3] * u1 * um1 + x[2] * u1 * um1 + x[1] * u1 * um1 - x[0] * u1 * um1 + x[2] * uknots[span + 1] * uknots[span + 3] * um1 - x[0] * uknots[span + 1] * uknots[span + 3] * um1 - x[1] * u0 * u2 + x[0] * u0 * u2 - x[1] * uknots[span - 1] * uknots[span + 3] * u1 + x[0] * uknots[span - 1] * uknots[span + 3] * u1 + x[2] * uknots[span - 2] * uknots[span + 3] * u1 - x[1] * uknots[span - 2] * uknots[span + 3] * u1 - x[3] * uknots[span - 2] * uknots[span + 2] * u0 + x[1] * uknots[span - 2] * uknots[span + 2] * u0) / (uu0 * uu1 * uum1 + u2 * uu1 * uum1 - uknots[span] * uknots[span + 3] * uu1 * uum1 - uknots[span] * uknots[span + 2] * uu1 * uum1 + u1 * uu0 * uum1 - u0 * uu0 * uum1 + uknots[span + 1] * uknots[span + 3] * uu0 * uum1 - uknots[span - 2] * uknots[span + 3] * uu0 * uum1 - uknots[span - 2] * uknots[span + 2] * uu0 * uum1 - uknots[span - 2] * uknots[span + 1] * uu0 * uum1 + uknots[span - 2] * uknots[span] * uu0 * uum1 - u0 * u2 * uum1 + uknots[span - 2] * uknots[span] * u2 * uum1 - uknots[span - 2] * uknots[span + 3] * u1 * uum1 + uknots[span - 2] * uknots[span + 3] * u0 * uum1 + uknots[span - 2] * uknots[span + 2] * u0 * uum1 + uu0 * uu1 * uu2 + um1 * uu1 * uu2 - u0 * uu1 * uu2 + uknots[span + 1] * uknots[span + 3] * uu1 * uu2 - uknots[span] * uknots[span + 3] * uu1 * uu2 - uknots[span - 1] * uknots[span + 3] * uu1 * uu2 - uknots[span - 2] * uknots[span + 3] * uu1 * uu2 + uknots[span - 2] * uknots[span] * uu1 * uu2 + um2 * uu0 * uu2 - uknots[span - 1] * uknots[span + 1] * uu0 * uu2 - uknots[span - 2] * uknots[span + 1] * uu0 * uu2 - u0 * um2 * uu2 + uknots[span + 1] * uknots[span + 3] * um2 * uu2 - uknots[span] * uknots[span + 3] * um2 * uu2 + uknots[span + 1] * uknots[span + 3] * um1 * uu2 + uknots[span - 2] * uknots[span + 3] * u0 * uu2 + um2 * uu0 * uu1 + um1 * uu0 * uu1 + u2 * uu0 * uu1 + u1 * uu0 * uu1 - uknots[span - 1] * uknots[span + 3] * uu0 * uu1 - uknots[span] * uknots[span + 2] * uu0 * uu1 - 2 * uknots[span - 1] * uknots[span + 2] * uu0 * uu1 - uknots[span - 2] * uknots[span + 2] * uu0 * uu1 - uknots[span - 1] * uknots[span + 1] * uu0 * uu1 + u2 * um2 * uu1 - uknots[span] * uknots[span + 3] * um2 * uu1 - uknots[span] * uknots[span + 2] * um2 * uu1 + 2 * u2 * um1 * uu1 + u1 * um1 * uu1 + uknots[span + 1] * uknots[span + 3] * um1 * uu1 - u0 * u2 * uu1 + uknots[span - 2] * uknots[span] * u2 * uu1 - uknots[span - 1] * uknots[span + 3] * u1 * uu1 + u2 * um2 * uu0 + 2 * u1 * um2 * uu0 - u0 * um2 * uu0 + uknots[span + 1] * uknots[span + 3] * um2 * uu0 - uknots[span] * uknots[span + 2] * um2 * uu0 + u1 * um1 * uu0 - uknots[span - 1] * uknots[span + 3] * u1 * uu0 - uknots[span - 2] * uknots[span + 3] * u1 * uu0 + uknots[span - 2] * uknots[span + 2] * u0 * uu0 - 2 * u0 * u2 * um2);
-            double c = 3 * (x[3] * uknots[span + 1] * uu0 * uum1 - x[2] * uknots[span + 1] * uu0 * uum1 - x[3] * uknots[span - 2] * uu0 * uum1 + x[2] * uknots[span - 2] * uu0 * uum1 + x[1] * uknots[span + 3] * uu1 * uu2 - x[0] * uknots[span + 3] * uu1 * uu2 - x[1] * uknots[span] * uu1 * uu2 + x[0] * uknots[span] * uu1 * uu2 + x[3] * uknots[span + 2] * uu0 * uu1 - x[0] * uknots[span + 2] * uu0 * uu1 - x[3] * uknots[span - 1] * uu0 * uu1 + x[0] * uknots[span - 1] * uu0 * uu1 + x[2] * uknots[span + 3] * um1 * uu1 - x[0] * uknots[span + 3] * um1 * uu1 + x[2] * uknots[span + 2] * um1 * uu1 - x[0] * uknots[span + 2] * um1 * uu1 - x[2] * uknots[span] * u2 * uu1 + x[0] * uknots[span] * u2 * uu1 - x[2] * uknots[span - 1] * u2 * uu1 + x[0] * uknots[span - 1] * u2 * uu1 + x[3] * uknots[span + 2] * um2 * uu0 - x[1] * uknots[span + 2] * um2 * uu0 + x[3] * uknots[span + 1] * um2 * uu0 - x[1] * uknots[span + 1] * um2 * uu0 - x[3] * uknots[span - 1] * u1 * uu0 + x[1] * uknots[span - 1] * u1 * uu0 - x[3] * uknots[span - 2] * u1 * uu0 + x[1] * uknots[span - 2] * u1 * uu0 - x[2] * uknots[span] * u2 * um2 + x[1] * uknots[span] * u2 * um2 + x[2] * uknots[span + 3] * u1 * um2 - x[1] * uknots[span + 3] * u1 * um2 - x[2] * uknots[span + 3] * u0 * um2 + x[1] * uknots[span + 3] * u0 * um2 - x[2] * uknots[span + 2] * u0 * um2 + x[1] * uknots[span + 2] * u0 * um2 + x[2] * uknots[span + 3] * u1 * um1 - x[1] * uknots[span + 3] * u1 * um1 + x[2] * uknots[span - 2] * u0 * u2 - x[1] * uknots[span - 2] * u0 * u2) / (uu0 * uu1 * uum1 + u2 * uu1 * uum1 - uknots[span] * uknots[span + 3] * uu1 * uum1 - uknots[span] * uknots[span + 2] * uu1 * uum1 + u1 * uu0 * uum1 - u0 * uu0 * uum1 + uknots[span + 1] * uknots[span + 3] * uu0 * uum1 - uknots[span - 2] * uknots[span + 3] * uu0 * uum1 - uknots[span - 2] * uknots[span + 2] * uu0 * uum1 - uknots[span - 2] * uknots[span + 1] * uu0 * uum1 + uknots[span - 2] * uknots[span] * uu0 * uum1 - u0 * u2 * uum1 + uknots[span - 2] * uknots[span] * u2 * uum1 - uknots[span - 2] * uknots[span + 3] * u1 * uum1 + uknots[span - 2] * uknots[span + 3] * u0 * uum1 + uknots[span - 2] * uknots[span + 2] * u0 * uum1 + uu0 * uu1 * uu2 + um1 * uu1 * uu2 - u0 * uu1 * uu2 + uknots[span + 1] * uknots[span + 3] * uu1 * uu2 - uknots[span] * uknots[span + 3] * uu1 * uu2 - uknots[span - 1] * uknots[span + 3] * uu1 * uu2 - uknots[span - 2] * uknots[span + 3] * uu1 * uu2 + uknots[span - 2] * uknots[span] * uu1 * uu2 + um2 * uu0 * uu2 - uknots[span - 1] * uknots[span + 1] * uu0 * uu2 - uknots[span - 2] * uknots[span + 1] * uu0 * uu2 - u0 * um2 * uu2 + uknots[span + 1] * uknots[span + 3] * um2 * uu2 - uknots[span] * uknots[span + 3] * um2 * uu2 + uknots[span + 1] * uknots[span + 3] * um1 * uu2 + uknots[span - 2] * uknots[span + 3] * u0 * uu2 + um2 * uu0 * uu1 + um1 * uu0 * uu1 + u2 * uu0 * uu1 + u1 * uu0 * uu1 - uknots[span - 1] * uknots[span + 3] * uu0 * uu1 - uknots[span] * uknots[span + 2] * uu0 * uu1 - 2 * uknots[span - 1] * uknots[span + 2] * uu0 * uu1 - uknots[span - 2] * uknots[span + 2] * uu0 * uu1 - uknots[span - 1] * uknots[span + 1] * uu0 * uu1 + u2 * um2 * uu1 - uknots[span] * uknots[span + 3] * um2 * uu1 - uknots[span] * uknots[span + 2] * um2 * uu1 + 2 * u2 * um1 * uu1 + u1 * um1 * uu1 + uknots[span + 1] * uknots[span + 3] * um1 * uu1 - u0 * u2 * uu1 + uknots[span - 2] * uknots[span] * u2 * uu1 - uknots[span - 1] * uknots[span + 3] * u1 * uu1 + u2 * um2 * uu0 + 2 * u1 * um2 * uu0 - u0 * um2 * uu0 + uknots[span + 1] * uknots[span + 3] * um2 * uu0 - uknots[span] * uknots[span + 2] * um2 * uu0 + u1 * um1 * uu0 - uknots[span - 1] * uknots[span + 3] * u1 * uu0 - uknots[span - 2] * uknots[span + 3] * u1 * uu0 + uknots[span - 2] * uknots[span + 2] * u0 * uu0 - 2 * u0 * u2 * um2);
-            double d = (x[2] * uu0 * uu1 * uum1 + x[2] * u2 * uu1 * uum1 - x[2] * uknots[span] * uknots[span + 3] * uu1 * uum1 - x[2] * uknots[span] * uknots[span + 2] * uu1 * uum1 + x[2] * u1 * uu0 * uum1 - x[3] * u0 * uu0 * uum1 + x[2] * uknots[span + 1] * uknots[span + 3] * uu0 * uum1 - x[2] * uknots[span - 2] * uknots[span + 3] * uu0 * uum1 - x[2] * uknots[span - 2] * uknots[span + 2] * uu0 * uum1 - x[2] * uknots[span - 2] * uknots[span + 1] * uu0 * uum1 + x[3] * uknots[span - 2] * uknots[span] * uu0 * uum1 - x[2] * u0 * u2 * uum1 + x[2] * uknots[span - 2] * uknots[span] * u2 * uum1 - x[2] * uknots[span - 2] * uknots[span + 3] * u1 * uum1 + x[2] * uknots[span - 2] * uknots[span + 3] * u0 * uum1 + x[2] * uknots[span - 2] * uknots[span + 2] * u0 * uum1 + x[1] * uu0 * uu1 * uu2 + x[1] * um1 * uu1 * uu2 - x[0] * u0 * uu1 * uu2 + x[0] * uknots[span + 1] * uknots[span + 3] * uu1 * uu2 - x[1] * uknots[span] * uknots[span + 3] * uu1 * uu2 - x[1] * uknots[span - 1] * uknots[span + 3] * uu1 * uu2 - x[1] * uknots[span - 2] * uknots[span + 3] * uu1 * uu2 + x[1] * uknots[span - 2] * uknots[span] * uu1 * uu2 + x[1] * um2 * uu0 * uu2 - x[1] * uknots[span - 1] * uknots[span + 1] * uu0 * uu2 - x[1] * uknots[span - 2] * uknots[span + 1] * uu0 * uu2 - x[1] * u0 * um2 * uu2 + x[1] * uknots[span + 1] * uknots[span + 3] * um2 * uu2 - x[1] * uknots[span] * uknots[span + 3] * um2 * uu2 + x[1] * uknots[span + 1] * uknots[span + 3] * um1 * uu2 + x[1] * uknots[span - 2] * uknots[span + 3] * u0 * uu2 + x[1] * um2 * uu0 * uu1 + x[3] * um1 * uu0 * uu1 + x[2] * u2 * uu0 * uu1 + x[0] * u1 * uu0 * uu1 - x[2] * uknots[span - 1] * uknots[span + 3] * uu0 * uu1 - x[3] * uknots[span] * uknots[span + 2] * uu0 * uu1 - x[2] * uknots[span - 1] * uknots[span + 2] * uu0 * uu1 - x[1] * uknots[span - 1] * uknots[span + 2] * uu0 * uu1 - x[1] * uknots[span - 2] * uknots[span + 2] * uu0 * uu1 - x[0] * uknots[span - 1] * uknots[span + 1] * uu0 * uu1 + x[1] * u2 * um2 * uu1 - x[1] * uknots[span] * uknots[span + 3] * um2 * uu1 - x[1] * uknots[span] * uknots[span + 2] * um2 * uu1 + x[2] * u2 * um1 * uu1 + x[1] * u2 * um1 * uu1 + x[0] * u1 * um1 * uu1 + x[0] * uknots[span + 1] * uknots[span + 3] * um1 * uu1 - x[0] * u0 * u2 * uu1 + x[1] * uknots[span - 2] * uknots[span] * u2 * uu1 - x[0] * uknots[span - 1] * uknots[span + 3] * u1 * uu1 + x[2] * u2 * um2 * uu0 + x[2] * u1 * um2 * uu0 + x[1] * u1 * um2 * uu0 - x[3] * u0 * um2 * uu0 + x[2] * uknots[span + 1] * uknots[span + 3] * um2 * uu0 - x[3] * uknots[span] * uknots[span + 2] * um2 * uu0 + x[3] * u1 * um1 * uu0 - x[2] * uknots[span - 1] * uknots[span + 3] * u1 * uu0 - x[2] * uknots[span - 2] * uknots[span + 3] * u1 * uu0 + x[3] * uknots[span - 2] * uknots[span + 2] * u0 * uu0 - x[2] * u0 * u2 * um2 - x[1] * u0 * u2 * um2) / (uu0 * uu1 * uum1 + u2 * uu1 * uum1 - uknots[span] * uknots[span + 3] * uu1 * uum1 - uknots[span] * uknots[span + 2] * uu1 * uum1 + u1 * uu0 * uum1 - u0 * uu0 * uum1 + uknots[span + 1] * uknots[span + 3] * uu0 * uum1 - uknots[span - 2] * uknots[span + 3] * uu0 * uum1 - uknots[span - 2] * uknots[span + 2] * uu0 * uum1 - uknots[span - 2] * uknots[span + 1] * uu0 * uum1 + uknots[span - 2] * uknots[span] * uu0 * uum1 - u0 * u2 * uum1 + uknots[span - 2] * uknots[span] * u2 * uum1 - uknots[span - 2] * uknots[span + 3] * u1 * uum1 + uknots[span - 2] * uknots[span + 3] * u0 * uum1 + uknots[span - 2] * uknots[span + 2] * u0 * uum1 + uu0 * uu1 * uu2 + um1 * uu1 * uu2 - u0 * uu1 * uu2 + uknots[span + 1] * uknots[span + 3] * uu1 * uu2 - uknots[span] * uknots[span + 3] * uu1 * uu2 - uknots[span - 1] * uknots[span + 3] * uu1 * uu2 - uknots[span - 2] * uknots[span + 3] * uu1 * uu2 + uknots[span - 2] * uknots[span] * uu1 * uu2 + um2 * uu0 * uu2 - uknots[span - 1] * uknots[span + 1] * uu0 * uu2 - uknots[span - 2] * uknots[span + 1] * uu0 * uu2 - u0 * um2 * uu2 + uknots[span + 1] * uknots[span + 3] * um2 * uu2 - uknots[span] * uknots[span + 3] * um2 * uu2 + uknots[span + 1] * uknots[span + 3] * um1 * uu2 + uknots[span - 2] * uknots[span + 3] * u0 * uu2 + um2 * uu0 * uu1 + um1 * uu0 * uu1 + u2 * uu0 * uu1 + u1 * uu0 * uu1 - uknots[span - 1] * uknots[span + 3] * uu0 * uu1 - uknots[span] * uknots[span + 2] * uu0 * uu1 - 2 * uknots[span - 1] * uknots[span + 2] * uu0 * uu1 - uknots[span - 2] * uknots[span + 2] * uu0 * uu1 - uknots[span - 1] * uknots[span + 1] * uu0 * uu1 + u2 * um2 * uu1 - uknots[span] * uknots[span + 3] * um2 * uu1 - uknots[span] * uknots[span + 2] * um2 * uu1 + 2 * u2 * um1 * uu1 + u1 * um1 * uu1 + uknots[span + 1] * uknots[span + 3] * um1 * uu1 - u0 * u2 * uu1 + uknots[span - 2] * uknots[span] * u2 * uu1 - uknots[span - 1] * uknots[span + 3] * u1 * uu1 + u2 * um2 * uu0 + 2 * u1 * um2 * uu0 - u0 * um2 * uu0 + uknots[span + 1] * uknots[span + 3] * um2 * uu0 - uknots[span] * uknots[span + 2] * um2 * uu0 + u1 * um1 * uu0 - uknots[span - 1] * uknots[span + 3] * u1 * uu0 - uknots[span - 2] * uknots[span + 3] * u1 * uu0 + uknots[span - 2] * uknots[span + 2] * u0 * uu0 - 2 * u0 * u2 * um2);
-            double[] u = new double[3];
-            int n = Geometry.ragle3(a, b, c, d, u);
-            List<double> res = new List<double>();
-            for (int i = 0; i < n; ++i)
-            {
-                if (u[i] >= uknots[span] && u[i] <= uknots[span + 1]) res.Add(u[i]);
-            }
-            return res.ToArray();
-        }
         public Nurbs<T, C> Trim(double u0, double u1)
         {
             if (u0 == uknots[0] && u1 == uknots[uknots.Length - 1])
@@ -3067,9 +2279,6 @@ namespace CADability
             resknots[resknots.Length - 1] = resknots[resknots.Length - 2];
             return new Nurbs<T, C>(udegree, vdegree, respoles, newNumUPoles, numVPoles, resknots, vknots);
         }
-
-
-
         /// <summary>
         /// Returns the block of poles which influence the surface on the knot span containing (u, v).
         /// The result contains (udegree+1)*(vdegree+1) poles, indexed as res[i + (udegree+1)*j] where i counts
@@ -3183,6 +2392,8 @@ namespace CADability
             return res;
         }
 
+
+
         /*+++++++++++++++++++++ Neue bzw. überarbeitete Methoden von Henning +++++++++++++++++++++++*/
 
 
@@ -3200,7 +2411,6 @@ namespace CADability
         // (vgl. Artikel "Choosing nodes and knots in closed B-spline curve interpolation to point data" von H. Park, Computer-Aided Design 33 (2001) ).
         public Nurbs(int degree, T[] throughpoints, bool periodic, out double[] throughpointsparam, bool test, double[] initialKnots = null)
         {// "test" ist nur ein Dummy-Parameter, um den neuen Konstruktor vom alten zu unterscheiden
-            calc = new C();
             degree = Math.Min(degree, throughpoints.Length - 1); // bei 2 Punkten nur 1. Grad, also Linie, u.s.w
             this.udegree = degree;
             if (periodic)
@@ -3449,7 +2659,6 @@ namespace CADability
         // wäre ein Wert im Bereich der chordlength (Länge des Polygonzugs der Durchgangspunkte).
         public Nurbs(int degree, T[] throughpoints, T sDirection, T eDirection, out double[] throughpointsparam)
         {
-            calc = new C();
             degree = Math.Min(degree, throughpoints.Length - 1); // bei 2 Punkten nur 1. Grad, also Linie, u.s.w
             this.udegree = degree;
             int n = throughpoints.Length - 1; // Durchgangspunkte sind indiziert von 0 bis n
@@ -3591,7 +2800,6 @@ namespace CADability
         public Nurbs(int degree, T[] throughpoints, T[] throughdirections, bool periodic, out double[] throughpointsparam)
         {   // im Buch Seite 375
             if (throughpoints.Length != throughdirections.Length) throw new NurbsException("points and direction arrays must be same size");
-            calc = new C(); // das kostet angeblich nix!
             this.udegree = degree;
 
             int n = throughpoints.Length - 1;
@@ -3708,6 +2916,104 @@ namespace CADability
             }
         }
 
+        /// <summary>
+        /// Global curve interpolation through <paramref name="points"/> at exactly the given
+        /// <paramref name="parameters"/> (NURBS book A9.1). The knot vector is built from the parameters
+        /// by averaging, then the interpolation matrix of the basis functions is solved for the poles.
+        /// <para>
+        /// The other interpolating constructor, Nurbs(degree, throughpoints, k, periodic), computes the
+        /// same thing but expects only the parameters of the points 1..n-1 and places the first point at
+        /// 0.0 unconditionally. This one takes the parameter of every point, including the first, and
+        /// leaves the range where the caller put it.
+        /// </para>
+        /// </summary>
+        /// <param name="points">the points to interpolate, at least two</param>
+        /// <param name="parameters">their parameters, ascending, same count as the points</param>
+        /// <param name="degree">the degree of the resulting curve, at most points.Count-1</param>
+        public Nurbs(IReadOnlyList<T> points, IReadOnlyList<double> parameters, int degree)
+        {
+            if (points == null) throw new ArgumentNullException(nameof(points));
+            if (parameters == null) throw new ArgumentNullException(nameof(parameters));
+            if (points.Count != parameters.Count) throw new ArgumentException("points and parameters must have the same length.");
+            if (points.Count < 2) throw new ArgumentException("at least 2 points are needed.");
+            if (degree < 1) throw new ArgumentOutOfRangeException(nameof(degree), "degree must be >= 1.");
+
+            int m = points.Count - 1; // index of the last data point
+            int p = degree;
+            if (p > m) throw new ArgumentException("degree " + p + " is too high for " + (m + 1) + " points, it must be at most points.Count-1.");
+            this.udegree = degree;
+
+            // 1) clamped knot vector, averaged from the given parameters
+            int n = m; // interpolation: as many poles as data points
+            uknots = BuildKnotVectorByAveraging(parameters, p);
+
+            // 2) the interpolation matrix A[j,i] = N_{i,p}(u_j)
+            BandedLinearSystem A = new BandedLinearSystem(n + 1);
+            for (int j = 0; j <= m; j++)
+            {
+                double uj = parameters[j];
+                // clamp against rounding that carries a parameter minimally outside the knot range
+                if (uj < uknots[0]) uj = uknots[0];
+                if (uj > uknots[uknots.Length - 1]) uj = uknots[uknots.Length - 1];
+
+                int span = FindSpanU(uknots.Length - degree - 1, uj);
+                double[] N;
+                BasisFunsU(span, uj, p, out N); // N[0..p] belongs to i = span-p .. span
+
+                int i0 = span - p;
+                for (int r = 0; r <= p; r++)
+                {
+                    int i = i0 + r;
+                    if (i >= 0 && i <= n) A[j, i] = N[r];
+                }
+            }
+
+            // 3) right hand side, one column per component
+            int dim = calc.GetComponents(points[0]).Length;
+            double[,] q = new double[m + 1, dim];
+            for (int j = 0; j <= m; j++)
+            {
+                double[] c = calc.GetComponents(points[j]);
+                for (int d = 0; d < dim; d++) q[j, d] = c[d];
+            }
+
+            // 4) solve A * P = Q for the poles, A is a band matrix
+            double[,] pc = A.Solve(q);
+            if (pc == null) throw new NurbsException("unable to construct NURBS with throughpoints and parameters");
+
+            poles = new T[n + 1];
+            for (int i = 0; i <= n; i++)
+            {
+                double[] component = new double[dim];
+                for (int d = 0; d < dim; d++) component[d] = pc[i, d];
+                calc.SetComponents(ref poles[i], component);
+            }
+        }
+
+        /// <summary>
+        /// The clamped knot vector for an interpolation through points with the given parameters
+        /// (NURBS book eq. 9.8): the p+1 knots at either end repeat the first and the last parameter,
+        /// each interior knot is the average of p consecutive parameters.
+        /// </summary>
+        private double[] BuildKnotVectorByAveraging(IReadOnlyList<double> u, int p)
+        {
+            int m = u.Count - 1;
+            int n = m; // interpolation: n == m
+            double[] U = new double[n + p + 2];
+
+            for (int i = 0; i <= p; i++) U[i] = u[0]; // clamped at the start
+
+            for (int j = 1; j <= m - p; j++) // interior knots
+            {
+                double s = 0.0;
+                for (int i = j; i <= j + p - 1; i++) s += u[i];
+                U[j + p] = s / p;
+            }
+
+            for (int i = m + 1; i <= m + p + 1; i++) U[i] = u[m]; // clamped at the end
+
+            return U;
+        }
 
         // Methoden zur Berechnung von oberen Schranken für die zweiten Ableitungen von nicht-rationalen B-Spline-Kurven bzw. -Flächen:
         // Diese Methoden können verwendet werden, um den Approximationsfehler bei einer linearen Approximation der Kurve bzw. Fläche
@@ -3783,4 +3089,5 @@ namespace CADability
 
 
     }
+
 }

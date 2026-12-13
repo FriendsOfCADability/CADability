@@ -1,0 +1,317 @@
+﻿{
+  // Per-case expectations for the BRep regression harness (BRepRegressionTests).
+  // A file that is not listed here defaults to status "Ok": it has to follow the marker convention,
+  // it has to run and it has to keep matching its baseline.
+  //
+  //   Ok           must produce a valid result and match the baseline
+  //   KnownFail    known to be broken; must still match the baseline. If it succeeds, the test says so
+  //                and the case should be promoted to "Ok"
+  //   CorruptInput the operands are already inconsistent - an import/authoring bug, not a BRep bug
+  //   NeedsFixup   the project file does not follow the marker convention yet (missing Operand1/Operand2
+  //                styles or no text object naming the operation)
+  //   Skip         deliberately excluded
+  // Repeat runs a case more than once inside the same test run and requires every run to produce the same
+  // summary. Set it on cases that have been seen to move: without it such a case silently compares one throw
+  // of the dice against a baseline that recorded another. An unstable case fails the run and is not
+  // regenerated - freezing one of its outcomes would only make the next run look like a regression.
+  // RelativeTolerance applies to the floating point values only (volume, area, lengths, coordinates); counts,
+  // the Euler characteristic, the surface histogram and the status are always compared exactly.
+  // It is 1e-4 rather than tighter because a case was still seen to differ once in five runs. Volume, area
+  // and extent used to depend on what ran before in the same process - Face.AssureTriangles(0.0) reuses
+  // whatever triangulation exists, however coarse - which is why the summary now asks for an explicit
+  // precision (size/1000, see ShellMetrics.PrecisionFor). That removed the effect for the cases we saw.
+  // "Repeat" in Defaults is the fallback for cases that do not carry their own. Raising it to 3 repeats
+  // every case and turns one run into a stability survey over the whole set - worth doing before a change
+  // that is expected to move iteration order (the PowerCollections replacement, for instance), because it
+  // separates "this case flickers anyway" from "this change broke it". It multiplies the runtime of the BRep
+  // suite, so put it back to 1 afterwards and give the cases that actually moved their own "Repeat".
+  "Defaults": {
+    "TimeoutSeconds": 120,
+    "RelativeTolerance": 1e-4,
+    "Repeat": 1
+  },
+
+  // The two switches for a manual run - usable from the Visual Studio test explorer, no environment
+  // variables needed. Set one, run the tests, set it back.
+  //   "Only"       run just this one case, e.g. "UniteBug14". "" = all cases.
+  //   "Regenerate" write the baselines from the current behaviour instead of comparing against them.
+  //                Only after you judged a difference to be an improvement; review the changed files
+  //                under Baselines/ afterwards.
+  // As long as either is set, the test BaselineSwitchesAreTurnedOff fails - that is on purpose, so a
+  // half finished manual run cannot look green or slip into a commit.
+  "Run": {
+    "Only": "",
+    "Regenerate": false
+  },
+  "Cases": [
+    // DifferenceBug was removed on 2026-09-12: its Operand2 never passed Shell.CheckConsistency() and the
+    // data cannot be repaired, so the case was "CorruptInput" from the day the markers were added - it never
+    // ran and never had a baseline. The file is in the history, present up to fe42b09b, if it is ever wanted
+    // back.
+
+    {
+      "Name": "DifferenceBug3",
+      "Status": "Ok",
+      "Comment": "16 Operand2 solids are subtracted from Operand1, one after the other"
+    },
+    {
+      "Name": "DifferenceBug18",
+      "Status": "Ok",
+      "Comment": "used to be one solid and one free shell without markers and without a text object. Master's BRepOperation: master's limitation until fixed on 2026-12-12 (claude/brep-master-regressions) (pre-merge master 3f59b15 gave no shell as well): fixed by the test in BRepOperation that drops a part of an intersection curve whose middle is outside of one of the faces"
+    },
+    {
+      "Name": "DifferenceBug20",
+      "Status": "Ok",
+      "Comment": "added with d99fd343 (the manifold edge fix in BooleanOperation) and correct from the start; checked by GH, see the verified note in its baseline"
+    },
+    {
+      "Name": "DifferenceBug21",
+      "Status": "Ok",
+      "Comment": "added on 2026-09-12 and correct from the start: an oblique cylinder drilled right through a box, checked by GH, see the verified note in its baseline"
+    },
+    {
+      "Name": "DifferenceBug22",
+      "Status": "Ok",
+      "Comment": "added on 2026-11-19; threw in ReplaceOrAddFace because BooleanOperation.Result assigned one covering hole several times to the same outline. Fixed by assigning the holes from the biggest to the smallest"
+    },
+    {
+      "Name": "UniteBug15",
+      "Status": "Ok",
+      "Operation": "Union",
+      "Comment": "operands are marked, only the text object is missing"
+    },
+
+    // --- 2026-09-07: ALL baselines were rewritten, because the counts are no longer taken from the faces as
+    //     they happen to be split but from the patches (see readme.md, "Patches"). Old and new counts cannot
+    //     be compared, so the rebaseline also swallowed the differences that were open at that moment. They
+    //     are written down here instead, measured against the 2026-08-30 baselines under the old metric, and
+    //     NONE of them has been judged by hand:
+    //
+    //       DifferenceBug9    volume 50417.2552869 -> 50409.1487716, area 56629.0629903 -> 56607.5314873
+    //       DifferenceBug15   out1 volume 6780.1005555 -> 6785.89055668, area 4750.77126117 -> 4751.42503815
+    //       UniteBug4         edges 126 -> 128, vertices 84 -> 85, holeLoops 22 -> 23, euler -20 -> -22
+    //       UniteBug5         edges 387 -> 389, vertices 258 -> 259, holeLoops 66 -> 67, euler -64 -> -66
+    //       UniteBug6         edges 775 -> 773, vertices 516 -> 515, holeLoops 134 -> 133, euler -134 -> -132,
+    //                         volume 3838.21564295 -> 3844.5216561, and in1 volume 3571.62653334 -> 3584.43831996
+    //
+    //     Two different things are in that list. The volume and area values are a measurement artefact: they
+    //     are summed over the triangulation, and Triangulation.cs was replaced by the CDT triangulator in the
+    //     meantime, so the same unchanged INPUT measures differently - which is exactly what in1 of UniteBug6
+    //     shows, an operand the operation never touched. The euler values are not: euler is read off the
+    //     shell as it is and is unaffected by the metric change, so UniteBug4/5/6 really did change genus.
+    //
+    //     RESOLVED the same day for UniteBug4, UniteBug5 and UniteBug6: GH checked them - the union of
+    //     touching cylindrical rings - and the genus change is the consequence of a triangulation bug that
+    //     had been fixed a few days before. All three came out identical over 8 repeats inside the suite and
+    //     over 8 different hashCode offsets, so their baselines now carry a "verified" note.
+    //     STILL OPEN: DifferenceBug9 and DifferenceBug15, where only volume and area moved.
+
+    // --- currently broken (this is why the files exist). The baseline freezes the current behaviour,
+    //     so a change shows up either way: a different failure, or - the good case - success.
+    {
+      "Name": "DifferenceBug9",
+      "Status": "Ok",
+      "Repeat": 3,
+      "Comment": "works since the no-empty-loops fix in BooleanOperation; result not verified by hand yet. Found unstable by the 2026-09-02 survey. Volume and area moved with the CDT triangulation, see the 2026-09-07 note above"
+    },
+    // DifferenceBug16 and DifferenceBug17 were removed on 2026-09-09: their data is invalid, so what the
+    // operation made of them said nothing about the BRep code. Both were "KnownFail" with no resulting shell.
+    // The files are in the history (last present in d99fd343) if they are ever wanted back.
+    //
+    // UniteBug18 explains the other gap in the numbering: deleted in 8c457bf5, and the version the history
+    // holds fails on its own input - operand1 does not pass Shell.CheckConsistency() and the union returns no
+    // shell. An authoring bug rather than a BRep bug, so there is nothing here worth recording.
+
+    {
+      "Name": "UniteBug3",
+      "Status": "Ok",
+      "Comment": "returned no shell at all until the approxBSpline cache fix in InterpolatedDualSurfaceCurve.Reverse"
+    },
+    {
+      "Name": "UniteBug8",
+      "Status": "Ok",
+      "Operation": "Union",
+      "Comment": "operands are marked, the text object is missing; the Debug.Assert 'loops.Count should never be 0' is gone",
+      "MasterStatus": "KnownFail",
+      "MasterComment": "master's limitation, not a merge regression: no shell; master before the merge (3f59b15) gave no shell as well. Was marked MasterUnstable ('passes alone, fails inside the full suite'), not reproducible as unstable on 2026-12-12: the same result alone, repeated in one process, after other cases and inside two runs of the full BRep suite, in Release and Debug, before and after the fixes of that day"
+    },
+    {
+      "Name": "UniteBug9",
+      "Status": "Ok",
+      "Comment": "works since the no-empty-loops fix in BooleanOperation; result not verified by hand yet"
+    },
+    {
+      "Name": "UniteBug14",
+      "Status": "Ok",
+      "Comment": "used to throw a NullReferenceException inside the boolean operation",
+      "MasterStatus": "KnownFail",
+      "MasterComment": "master's limitation, not a merge regression: no resulting shell, also with pre-merge master 3f59b15"
+    },
+    {
+      "Name": "UniteBug16",
+      "Status": "Ok",
+      "Comment": "used to hit the Debug.Assert 'loops.Count should never be 0'; the intersection point close to the end of an edge did create a vertex but was not used to split that edge"
+    },
+
+    // --- sentinels for reproducibility. These four were caught disagreeing with a baseline that had just been
+    //     generated from them, in the same code and on the same machine - only under a different test filter.
+    //     "Repeat" turns that into something the suite notices by itself instead of by accident.
+    //
+    //     2026-09-02: a survey with Defaults.Repeat = 3 over all cases (8 minutes) found six that do not
+    //     reproduce within one run - DifferenceBug9, DifferenceBug14, DifferenceBug15, UniteBug1, UniteBug6,
+    //     UniteBug7. UniteBug4 and UniteBug5 came out stable in that survey but keep their Repeat: they were
+    //     seen to move before, and three runs cannot prove stability, only disprove it. For the same reason
+    //     the list below is a lower bound - a case that flickers one run in five can pass a survey of three.
+    {
+      "Name": "DifferenceBug14",
+      "Status": "Ok",
+      "Repeat": 3,
+      "Comment": "found unstable by the 2026-09-02 survey; both shells move between runs",
+      "MasterStatus": "KnownFail",
+      "MasterComment": "master's limitation, not a merge regression: only the small part (33.047) comes out, the big part (12170.9) is missing; pre-merge master 3f59b15 did the same (32.996)"
+    },
+    {
+      "Name": "UniteBug1",
+      "Status": "Regression",
+      "Repeat": 3,
+      "Comment": "since the merge BooleanOperation gives one valid shell of volume 108951.28 and euler 2 instead of 108894.24 and euler 1 (+5.2e-4): ShapeIt made the toroidal corner one face with a hole and a pole edge, the merged kernel makes two toroidal faces without one. Euler 2 is what a closed shell of genus 0 should have, so this may be an improvement; not judged by hand yet. Pure ShapeIt 9036b1e reproduces the baseline on the same (converted) file, so it is the kernel, not the file conversion. Before the merge: flipped between one valid shell and no shell at all depending on what ran before it",
+      "MasterStatus": "KnownFail",
+      "MasterComment": "master's limitation, not a merge regression: no resulting shell, also with pre-merge master 3f59b15"
+    },
+    {
+      "Name": "UniteBug4",
+      "Status": "Ok",
+      "Repeat": 3,
+      "Comment": "verified 2026-09-07, see the baseline. Used to move between runs; came out identical over 8 repeats and 8 hashCode offsets that day. Repeat stays as insurance - three runs cannot prove stability, only disprove it"
+    },
+    {
+      "Name": "UniteBug5",
+      "Status": "Ok",
+      "Repeat": 3,
+      "Comment": "verified 2026-09-07, same ring scenario as UniteBug4/6. Was stable over 8 repeats and 8 hashCode offsets that day; Repeat stays as insurance"
+    },
+    {
+      "Name": "UniteBug6",
+      "Status": "Ok",
+      "Repeat": 3,
+      "Comment": "verified 2026-09-07, same ring scenario as UniteBug4/5. Was stable over 8 repeats and 8 hashCode offsets that day; Repeat stays as insurance"
+    },
+    {
+      "Name": "UniteBug7",
+      "Status": "Ok",
+      "Repeat": 3,
+      "Comment": "edge and holeLoop counts and the volume have been seen to move between runs"
+    },
+    {
+      "Name": "DifferenceBug15",
+      "Status": "Ok",
+      "Repeat": 2,
+      "Comment": "volume of the second shell moved by 0.2 percent between runs; only 2 repeats, the case is slow. Volume and area also moved with the CDT triangulation, see the 2026-09-07 note above",
+      "MasterStatus": "KnownFail",
+      "MasterComment": "master's limitation: only the first part (29052.47) comes out, the second (6787.13) is missing; pre-merge master 3f59b15 threw NotImplementedException, so this is better than before the merge but still incomplete"
+    },
+    {
+      "Name": "UniteBug20",
+      "Status": "Ok",
+      "Comment": "returned no shell at all from the day the file was added until GH fixed it on 2026-09-09; verified, see the note in its baseline",
+      "MasterStatus": "KnownFail",
+      "MasterComment": "master's limitation, not a merge regression: an inconsistent result: 7356.49 and a negative second shell of -14.14 (at db5c7a72: 633.64 and -14.14); master before the merge (3f59b15) gave the same 7356.49 and -14.14. Was marked MasterUnstable ('passes alone, fails inside the full suite'), not reproducible as unstable on 2026-12-12: the same result alone, repeated in one process, after other cases and inside two runs of the full BRep suite, in Release and Debug, before and after the fixes of that day"
+    },
+    {
+      "Name": "UniteBug21",
+      "Status": "Ok",
+      "Repeat": 3,
+      "Comment": "CorruptInput until 2026-09-12: Operand1 (the helical thread) failed Shell.CheckConsistency(), and the Debug.Assert the union hit was a consequence of that, not a BRep bug. GH repaired the file; the input is consistent and the result is correct now, see the verified note in its baseline. Repeat because of the helical faces: the RPC case HelicalThreadOnRod is KnownFail purely for being irreproducible - its area spreads by 28 percent over three runs of identical calls - so a helical case has to prove it reproduces before its baseline means anything. 4.5 s per run inside the suite"
+    },
+    {
+      "Name": "SplitBug3",
+      "Status": "Ok",
+      "Comment": "split of a solid with 7 planar faces by a single wavy NURBS face. Returned no part until 2026-11-12: the marching (Surfaces.GetIntersectionCurves) found only one of the two intersection curves of the NURBS face with the bottom plane, because PositionOf jumped to another part of the surface and both branches of the second curve died there (fixed in 02741595)"
+    },
+
+    // --- 2026-12-12: the ShapeIt kernel was merged into CADability (branch claude/shapeit-fillets). The baselines record what
+    //     ShapeIt's BooleanOperation computed. "Status": "Regression" marks the cases the merged kernel no longer reproduces,
+    //     "MasterStatus": "KnownFail" the plain boolean cases master's BRepOperation (Solid.Subtract/Unite/Intersect) does not
+    //     reproduce; "MERGE REGRESSION" in the comment means that master before the merge (3f59b15) did reproduce it.
+    //     "MasterUnstable": true marks the cases where BRepOperation is not reproducible: they pass alone and fail inside
+    //     the full suite (the hash codes, and with them the order of edges and faces, depend on what ran before).
+    {
+      "Name": "ChamferBug2",
+      "Status": "Regression",
+      "Slow": true,
+      "Comment": "since the merge the chamfer gives volume 7355.59 instead of 7364.10 (-0.12%) with the same counts. Pure ShapeIt reproduces the baseline on its own file but gives yet another result (7292.32, fewer faces) on the converted file, so the file conversion to the 1.9.2 format plays a part; not resolved"
+    },
+    {
+      "Name": "DifferenceBug1",
+      "Status": "Ok",
+      "MasterStatus": "KnownFail",
+      "MasterComment": "master's limitation, not a merge regression: no resulting shell, also with pre-merge master 3f59b15"
+    },
+    {
+      "Name": "DifferenceBug2",
+      "Status": "Ok",
+      "Comment": "Master's BRepOperation: MERGE REGRESSION until fixed on 2026-12-12 (claude/brep-master-regressions): the coaxial cones intersect in full circles (Surfaces.IntersectOnCommonAxis, which ShapeIt's surfaces call first), Surfaces.Intersect split them at the two intersection points into two halves, and BRepOperation made an edge of both halves. BRepOperation now drops a part of an intersection curve whose middle is outside of one of the faces, as BooleanOperation does"
+    },
+    {
+      "Name": "DifferenceBug7",
+      "Status": "Ok",
+      "Comment": "Master's BRepOperation: MERGE REGRESSION until fixed on 2026-12-12 (claude/brep-master-regressions): the vertical edges of the operand touch the torus tangentially in exactly one point now (master found two points 3e-6 apart and kept one), and DropGrazingIntersections dropped it as a grazing contact across a vertex, because the edge lies on the cylinder of the tool (overlapping faces) all the way to the vertex. A point on an edge lying in a face that overlaps the face of the partner point is no longer taken for a grazing contact"
+    },
+    {
+      "Name": "DifferenceBug8",
+      "Status": "Ok",
+      "MasterStatus": "KnownFail",
+      "MasterComment": "master's limitation: no resulting shell; pre-merge master 3f59b15 was wrong as well (221241.7, the untouched Operand1, instead of 204555.9)"
+    },
+    {
+      "Name": "DifferenceTest3",
+      "Status": "Ok",
+      "Slow": true,
+      "TimeoutSeconds": 300,
+      "Comment": "BooleanOperation reproduces the baseline again since 2026-12-12 (claude/brep-master-regressions), the NURBS hull fix of DifferenceTest4; before it threw a GeoVectorException while combining two edges of the NURBS operand. Master's BRepOperation: pre-merge master 3f59b15 did not finish within 300 s; reproduces the baseline since 2026-12-12 (claude/brep-master-regressions) (the NURBS hull fix of DifferenceTest4), about 50 s"
+    },
+    {
+      "Name": "DifferenceTest4",
+      "Status": "Ok",
+      "Comment": "BooleanOperation reproduces the baseline again since 2026-12-12 (claude/brep-master-regressions), the NURBS hull fix (see below); before it returned no shell. Master's BRepOperation: MERGE REGRESSION until fixed on 2026-12-12 (claude/brep-master-regressions): BRepOperation clones its operands, and the clones of the NURBS faces took over the ParallelepipedHull of the original, which had been built for a single point while the face was read (the domain grows from vertex to vertex in Face.SerializationDone). The edges of the bar were not intersected with the inner wall. A clone now takes over the hull only when it covers the extent the clone needs"
+    },
+    {
+      "Name": "UniteBug10",
+      "Status": "Ok",
+      "Comment": "Master's BRepOperation: MERGE REGRESSION until fixed on 2026-12-12 (claude/brep-master-regressions): the tangential circle between the cylinder and the torus on a common axis came from Surfaces.IntersectOnCommonAxis as a full circle, and both halves became edges of both half cylinders. BRepOperation now drops a part of an intersection curve whose middle is outside of one of the faces, as BooleanOperation does"
+    },
+    {
+      "Name": "UniteBug13",
+      "Status": "Ok",
+      "MasterStatus": "KnownFail",
+      "MasterComment": "master's limitation: throws a NullReferenceException; pre-merge master 3f59b15 returned no shell"
+    },
+    {
+      "Name": "UniteBug17",
+      "Status": "Ok",
+      "MasterStatus": "KnownFail",
+      "MasterComment": "master's limitation, not a merge regression: no shell (at db5c7a72: FindLoop threw 'the edges run in a circle'); master before the merge (3f59b15) gave no shell as well. Was marked MasterUnstable ('passes alone, fails inside the full suite'), not reproducible as unstable on 2026-12-12: the same result alone, repeated in one process, after other cases and inside two runs of the full BRep suite, in Release and Debug, before and after the fixes of that day"
+    },
+    {
+      "Name": "UniteBug24",
+      "Status": "Ok",
+      "MasterStatus": "KnownFail",
+      "MasterComment": "master's limitation, not a merge regression: no shell; master before the merge (3f59b15) gave no shell as well. Was marked MasterUnstable ('passes alone, fails inside the full suite'), not reproducible as unstable on 2026-12-12: the same result alone, repeated in one process, after other cases and inside two runs of the full BRep suite, in Release and Debug, before and after the fixes of that day"
+    },
+    {
+      "Name": "UniteBug25",
+      "Status": "Ok",
+      "Slow": true,
+      "TimeoutSeconds": 300,
+      "Comment": "33 s alone with BooleanOperation (ShapeIt 9036b1e took about as long), up to 85 s inside the full suite",
+      "MasterStatus": "KnownFail",
+      "MasterComment": "master's limitation, not a merge regression: no shell; master before the merge (3f59b15) threw NotImplementedException. Was marked MasterUnstable ('passes alone, fails inside the full suite'), not reproducible as unstable on 2026-12-12: the same result alone, repeated in one process, after other cases and inside two runs of the full BRep suite, in Release and Debug, before and after the fixes of that day"
+    },
+    {
+      "Name": "UniteBug27",
+      "Status": "Ok",
+      "MasterStatus": "KnownFail",
+      "MasterComment": "master's limitation, not a merge regression: two parts, 198847.54 and 45.95, instead of one of 198893.47; master before the merge (3f59b15) cannot read the converted file. Was marked MasterUnstable ('passes alone, fails inside the full suite'), not reproducible as unstable on 2026-12-12: the same result alone, repeated in one process, after other cases and inside two runs of the full BRep suite, in Release and Debug, before and after the fixes of that day"
+    }
+  ]
+}

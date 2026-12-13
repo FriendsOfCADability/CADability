@@ -28,10 +28,10 @@ namespace CADability.Tests
                 for (int j = 0; j < 4; j++) points[i, j] = new GeoPoint(r * Math.Cos(a), r * Math.Sin(a), 5.0 * j);
             }
             NurbsSurface spiral = new NurbsSurface(points, 3, 3, false, false);
-                        BoundingRect domain = new BoundingRect(spiral.UKnots.First(), spiral.VKnots.First(), spiral.UKnots.Last(), spiral.VKnots.Last());
-            Face face = Face.MakeFace(spiral, domain);
+            spiral.Domain = new BoundingRect(spiral.UKnots.First(), spiral.VKnots.First(), spiral.UKnots.Last(), spiral.VKnots.Last());
+            Face face = Face.MakeFace(spiral, spiral.Domain);
             if (normalToTheAxis) face.ReverseOrientation();
-            GeoPoint2D uv = domain.GetCenter();
+            GeoPoint2D uv = face.Surface.Domain.GetCenter();
             GeoPoint p = face.Surface.PointAt(uv);
             GeoVector before = face.Surface.GetNormal(uv).Normalized;
             GeoVector toAxis = new GeoVector(-p.x, -p.y, 0).Normalized;

@@ -15,7 +15,7 @@ namespace CADability.BooleanSweep
         public Func<double, double> VolumeA = null!, VolumeB = null!, Common = null!;
         /// <summary>The solids touch only in a line or a point at d == 0, so their union is not a manifold.</summary>
         public bool LineOrPointContact;
-        /// <summary>B lies inside A for d &gt;= 0 and touches its hull at d == 0: A - B would be a cavity touching the hull.</summary>
+        /// <summary>B lies inside A for d &gt;= 0 and touches its hull at d == 0: A - B is a cavity touching the hull.</summary>
         public bool BInsideA;
     }
 

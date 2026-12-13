@@ -1140,14 +1140,16 @@ namespace CADability
         {   // an dieser Stelle könnte man ein neues Objekt machen, welches objectToAdd enthält und einen Stempel
             // fürs Iterieren. Node müsste dann entsprechend geändert werden
             BoundingCube ext = objectToAdd.GetExtent(precision);
-#if DEBUG
+            // An invalid extent (NaN) is never contained in any cube: extending the tree towards it would never end.
+            // This used to be checked in DEBUG builds only, a Release build ended in a stack overflow instead.
             if (!ext.IsValid || !node.cube.GetCenter().IsValid)
             {
-
+                return;
             }
-#endif
-            if (node.cube.Contains(ext))
-            {
+            if (node.cube.Contains(ext) || (node.parent == null && node.ppp == null))
+            {   // the root is still a single list: Node.AddObject adapts its cube to the object, so it need not be extended.
+                // Extending would not even work for a root of size 0, e.g. a ParallelepipedHull of a surface which is
+                // degenerated to a single point (seen with issue347.cdb.json): doubling 0 never reaches the object.
                 node.AddObject(objectToAdd);
             }
             else
@@ -1164,6 +1166,7 @@ namespace CADability
         {   // an dieser Stelle könnte man ein neues Objekt machen, welches objectToAdd enthält und einen Stempel
             // fürs Iterieren. Node müsste dann entsprechend geändert werden
             BoundingCube ext = objectToAdd.GetExtent(precision);
+            if (!ext.IsValid || !node.cube.GetCenter().IsValid) return; // see AddObject
             if (node.cube.Contains(ext))
             {
                 node.AddObjectAsync(objectToAdd);
@@ -1304,6 +1307,7 @@ namespace CADability
         /// <returns>All objects close to <paramref name="closeToThis"/></returns>
         public T[] GetObjectsCloseTo(IOctTreeInsertable closeToThis)
         {
+            if (node.list == null && node.mmm == null) return new T[0];
             HashSet<T> addToList = new HashSet<T>();
             if (node != null) node.GetObjectsCloseTo(closeToThis, addToList);
             return addToList.ToArray();

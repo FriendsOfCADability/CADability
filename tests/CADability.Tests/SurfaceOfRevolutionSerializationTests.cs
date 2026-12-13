@@ -1,6 +1,7 @@
 using CADability.Curve2D;
 using CADability.GeoObject;
 using System.Runtime.CompilerServices;
+using System.Runtime.Serialization;
 using System.Runtime.Serialization.Formatters.Binary;
 
 namespace CADability.Tests
@@ -172,7 +173,7 @@ namespace CADability.Tests
         public void AVRangeThatDiffersFromTheCurveSurvivesAJsonRoundTrip()
         {
             ICurve2D profile = new Line2D(new GeoPoint2D(3, 0), new GeoPoint2D(5, 4));
-            SurfaceOfRevolution surface = new SurfaceOfRevolution(profile, ModOp.Translate(1, 2, 3), 2.0, 7.0, 0.0);
+            SurfaceOfRevolution surface = FromOld2dRepresentation(profile, ModOp.Translate(1, 2, 3), 2.0, 7.0);
             SurfaceOfRevolution read = (SurfaceOfRevolution)JsonSerialize.FromString(JsonSerialize.ToString(surface));
             foreach (GeoPoint2D uv in new[] { new GeoPoint2D(0.3, 2.0), new GeoPoint2D(1.7, 4.1), new GeoPoint2D(5.9, 7.0) })
             {
@@ -195,6 +196,26 @@ namespace CADability.Tests
             {
                 Assert.AreEqual(0.0, surface.PointAt(uv) | read.PointAt(uv), 1e-9, $"PointAt({uv.x}, {uv.y})");
             }
+        }
+
+        /// <summary>
+        /// The surface as the binary reader makes it from an old file in the 2d representation: <paramref name="profile"/>
+        /// rotated about the y axis of <paramref name="toSurface"/>, v from <paramref name="vStart"/> to <paramref name="vEnd"/>.
+        /// </summary>
+        private static SurfaceOfRevolution FromOld2dRepresentation(ICurve2D profile, ModOp toSurface, double vStart, double vEnd)
+        {
+#pragma warning disable SYSLIB0050 // the legacy binary format is only read
+            SerializationInfo info = new SerializationInfo(typeof(SurfaceOfRevolution), new FormatterConverter());
+#pragma warning restore SYSLIB0050
+            info.AddValue("BasisCurve2D", profile, typeof(ICurve2D));
+            info.AddValue("ToSurface", toSurface, typeof(ModOp));
+            info.AddValue("CurveStartParameter", vStart);
+            info.AddValue("CurveEndParameter", vEnd);
+            System.Reflection.ConstructorInfo ctor = typeof(SurfaceOfRevolution).GetConstructor(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic, null,
+                new[] { typeof(SerializationInfo), typeof(StreamingContext) }, null)!;
+            SurfaceOfRevolution res = (SurfaceOfRevolution)ctor.Invoke(new object[] { info, new StreamingContext() });
+            ((IDeserializationCallback)res).OnDeserialization(null);
+            return res;
         }
 
         private static void RequireBinaryFormatter()

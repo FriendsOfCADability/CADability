@@ -193,7 +193,7 @@ namespace CADability.Tests
             ConicalSurface cone = Cone();
             // the face uses either the part above or below the apex
             BoundingRect used = nappe > 0 ? new BoundingRect(0, 5, 2 * Math.PI, 20) : new BoundingRect(0, -20, 2 * Math.PI, -5);
-            (cone as ISurfaceImpl).usedArea = used;
+            (cone as ISurfaceImpl).Domain = used;
             const double offset = 2.0;
             ISurface off = cone.GetOffsetSurface(offset, out ModOp2D mod);
             for (int i = 0; i < 6; i++)

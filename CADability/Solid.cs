@@ -4,7 +4,9 @@ using CADability.Substitutes;
 using CADability.UserInterface;
 using MathNet.Numerics;
 using System;
+using System.Text;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.InteropServices.ComTypes;
 using System.Runtime.Serialization;
 using System.Threading.Tasks;
@@ -346,7 +348,8 @@ namespace CADability.GeoObject
         }
         /// <summary>
         /// Creates a solid bounded by the outer shell <paramref name="outer"/> and the <paramref name="cavities"/>, closed
-        /// shells inside it, which neither touch each other nor the outer shell, with their faces pointing into the cavity.
+        /// shells inside it with their faces pointing into the cavity. They do not cross each other or the outer shell, but
+        /// a cavity may touch the outer shell in a line or a point (see <see cref="Subtract"/>).
         /// This is not checked. The solid becomes the owner of the shells.
         /// </summary>
         internal static Solid MakeSolid(Shell outer, Shell[] cavities)
@@ -491,7 +494,35 @@ namespace CADability.GeoObject
             res.name = name;
             return res;
         }
-        /// <inheritdoc/>
+        /// <summary>
+        /// Clones this solid like <see cref="Clone()"/> and reports which face, edge and vertex of the clone
+        /// corresponds to which one of this solid (original -> clone). Use it when a face or edge of this solid
+        /// has been selected and the same face or edge of the copy is needed.
+        /// </summary>
+        /// <param name="clonedEdges">Filled with the mapping of the edges</param>
+        /// <param name="clonedVertices">Filled with the mapping of the vertices</param>
+        /// <param name="clonedFaces">Filled with the mapping of the faces</param>
+        /// <returns>The cloned solid</returns>
+        public Solid Clone(Dictionary<Edge, Edge> clonedEdges, Dictionary<Vertex, Vertex> clonedVertices, Dictionary<Face, Face> clonedFaces)
+        {
+            Solid res = Solid.Construct();
+            res.CopyAttributes(this); // before the shells exist, so that the faces keep their own colors (see Clone())
+            if (shells != null)
+            {
+                res.shells = new Shell[shells.Length];
+                for (int i = 0; i < shells.Length; ++i)
+                {
+                    res.shells[i] = shells[i].Clone(clonedEdges, clonedVertices, clonedFaces);
+                    res.shells[i].Owner = res;
+                }
+            }
+            res.name = name;
+            return res;
+        }
+        /// <summary>
+        /// Overrides <see cref="CADability.GeoObject.IGeoObjectImpl.CopyGeometry (IGeoObject)"/>
+        /// </summary>
+        /// <param name="ToCopyFrom"></param>
         public override void CopyGeometry(IGeoObject ToCopyFrom)
         {
             Solid cc = ToCopyFrom as Solid;
@@ -746,6 +777,14 @@ namespace CADability.GeoObject
             }
         }
         /// <summary>
+        /// Which engine the boolean operations of <see cref="Solid"/> use: true (the default) ShapeIt's
+        /// <see cref="BooleanOperation"/>, which fillets, chamfers and PushPull use as well, false the older
+        /// <see cref="BRepOperation"/>. BooleanOperation solves every case of the boolean sweep and the tests that
+        /// BRepOperation solves, and some more. The old engine stays selectable for one release as a fallback, with the
+        /// environment variable CADABILITY_BOOLEAN_ENGINE=BRepOperation, and is removed afterwards.
+        /// </summary>
+        internal static bool UseBooleanOperation = System.Environment.GetEnvironmentVariable("CADABILITY_BOOLEAN_ENGINE") != "BRepOperation";
+        /// <summary>
         /// Unites the two solids and returns the union as a new solid; the operands are not modified. If the solids are
         /// disjunct (they do not overlap, touch or intersect), null is returned. Only the outer shell of each solid takes
         /// part in the operation, cavities (further entries of <see cref="Shells"/>) are ignored. The result has no layer or
@@ -756,6 +795,7 @@ namespace CADability.GeoObject
         /// <returns>union or null</returns>
         static public Solid Unite(Solid solid1, Solid solid2)
         {
+            if (UseBooleanOperation) return BooleanOperation.Unite(solid1, solid2);
             BRepOperation bro = new BRepOperation(solid1.shells[0], solid2.shells[0], BRepOperation.Operation.union);
             Shell[] res = bro.Result();
             if (res.Length == 1)
@@ -779,6 +819,7 @@ namespace CADability.GeoObject
         /// <returns>array of common parts, empty when there are none</returns>
         static public Solid[] Intersect(Solid solid1, Solid solid2)
         {
+            if (UseBooleanOperation) return BooleanOperation.Intersect(solid1, solid2);
             // hier fehlt noch der Löcherkäse: Solids mit mehreren Shells
             BRepOperation bro = new BRepOperation(solid1.shells[0], solid2.shells[0], BRepOperation.Operation.intersection);
             Shell[] res = bro.Result();
@@ -793,8 +834,10 @@ namespace CADability.GeoObject
         /// Returns the difference of two solids as new solids: the second solid is removed from the first solid; the
         /// operands are not modified. If the solids are disjunct, a copy of the first solid is returned. If the second
         /// solid lies inside the first one without touching it, the result is the first solid with the second one as a
-        /// cavity (a second entry of <see cref="Shells"/>); if it touches the first one from inside, a copy of the first
-        /// solid is returned, because a cavity must not touch the hull. If the second solid contains the first solid, an
+        /// cavity (a second entry of <see cref="Shells"/>). It is a cavity as well, if it touches the first one from
+        /// inside only in a line or a point, like a cylinder lying or a sphere standing on the bottom of a box: such a
+        /// contact cannot be told from a gap below the precision. (The older engine <see cref="BRepOperation"/> returns
+        /// a copy of the first solid then.) If the second solid contains the first solid, an
         /// empty array is returned. Subtracting may split the first solid into
         /// several parts. Only the outer shell of each solid takes part in the operation, cavities (further entries of
         /// <see cref="Shells"/>) are ignored. The result has no layer or colour, use <see cref="Project.SetDefaults"/>
@@ -805,6 +848,7 @@ namespace CADability.GeoObject
         /// <returns>the difference, one or more solids, or an empty array</returns>
         static public Solid[] Subtract(Solid first, Solid second)
         {
+            if (UseBooleanOperation) return BooleanOperation.Subtract(first, second) ?? new Solid[0];
             // hier fehlt noch der Löcherkäse: Solids mit mehreren Shells
             BRepOperation bro = new BRepOperation(first.shells[0], second.shells[0], BRepOperation.Operation.difference);
             Shell[] res = bro.Result();
@@ -856,15 +900,17 @@ namespace CADability.GeoObject
         /// <returns>the parts of the solid</returns>
         public Solid[] SplitByPlane(Plane pln)
         {
-            BRepOperation brepOp = new BRepOperation(Shells[0], pln);
-            Shell[] parts = brepOp.Result();
-            Solid[] res = new Solid[parts.Length];
-            for (int i = 0; i < parts.Length; i++)
+            // One BRepOperation with a plane only keeps the part on one side of it, so the plane is applied in both
+            // orientations (as ShapeIt's BooleanOperation.SplitSolidByPlane does) to deliver both sides.
+            (Shell[] upper, Shell[] lower) = BRepOperation.SplitByPlane(Shells[0], pln);
+            List<Solid> res = new List<Solid>();
+            foreach (Shell part in upper.Concat(lower))
             {
-                res[i] = Solid.Construct();
-                res[i].SetShell(parts[i]);
+                Solid sld = Solid.Construct();
+                sld.SetShell(part);
+                res.Add(sld);
             }
-            return res;
+            return res.ToArray();
         }
         /// <summary>
         /// Returns the points where the (infinite) line through <paramref name="location"/> with the given direction crosses
@@ -1096,27 +1142,37 @@ namespace CADability.GeoObject
         }
 
         int IExportStep.Export(ExportStep export, bool topLevel)
-        {   // MANIFOLD_SOLID_BREP is a Geometric_Representation_Item
+        {   // MANIFOLD_SOLID_BREP and BREP_WITH_VOIDS are Geometric_Representation_Items
             if (string.IsNullOrEmpty(shells[0].Name)) shells[0].Name = NameOrEmpty;
-            int shellnr = (shells[0] as IExportStep).Export(export, false);
+            // the cavities are either additional connected components of the first shell or additional shells (#416)
+            (HashSet<Face> hull, HashSet<Face>[] holes) = shells[0].GetHullAndHoles();
+            List<IEnumerable<Face>> voids = new List<IEnumerable<Face>>(holes);
+            for (int i = 1; i < shells.Length; i++) voids.Add(shells[i].Faces);
             int msb;
-            if (shells.Length > 1)
-            {   // BREP_WITH_VOIDS (#416): each cavity is an ORIENTED_CLOSED_SHELL with orientation .F. of a closed shell
-                // facing away from the cavity, so the faces of the cavity shell, which point into it, are written reversed
-                System.Text.StringBuilder voids = new System.Text.StringBuilder();
-                for (int i = 1; i < shells.Length; i++)
-                {
-                    Shell reversed = shells[i].Clone() as Shell;
-                    reversed.ReverseOrientation();
-                    reversed.Owner = this; // the style of the solid applies
-                    int closedShell = (reversed as IExportStep).Export(export, false);
-                    int oriented = export.WriteDefinition("ORIENTED_CLOSED_SHELL('',*,#" + closedShell.ToString() + ",.F.)");
-                    if (voids.Length > 0) voids.Append(",");
-                    voids.Append("#" + oriented.ToString());
-                }
-                msb = export.WriteDefinition("BREP_WITH_VOIDS(" + ExportStep.StepString(NameOrEmpty) + ",#" + shellnr.ToString() + ",(" + voids.ToString() + "))");
+            if (voids.Count == 0)
+            {
+                int shellnr = (shells[0] as IExportStep).Export(export, false);
+                msb = export.WriteDefinition("MANIFOLD_SOLID_BREP(" + ExportStep.StepString(NameOrEmpty) + ",#" + shellnr.ToString() + ")");
             }
-            else msb = export.WriteDefinition("MANIFOLD_SOLID_BREP(" + ExportStep.StepString(NameOrEmpty) + ",#" + shellnr.ToString() + ")");
+            else
+            {   // #10=BREP_WITH_VOIDS('name',#11,(#12));
+                // #12=ORIENTED_CLOSED_SHELL('',*,#13,.F.);
+                // The normals of a CLOSED_SHELL point out of the enclosed volume, the normals of a void shell therefore point into
+                // the material, and the orientation .F. reverses them. In CADability the normals of a cavity point into the cavity,
+                // so the faces of a cavity are written reversed.
+                int outer = shells[0].ExportClosedShell(export, hull, shells[0].NameOrEmpty);
+                StringBuilder voidList = new StringBuilder();
+                foreach (IEnumerable<Face> cavity in voids)
+                {
+                    List<Face> reversed = Shell.ClonePart(cavity);
+                    foreach (Face fc in reversed) fc.ReverseOrientation();
+                    int cs = shells[0].ExportClosedShell(export, reversed, "");
+                    int ocs = export.WriteDefinition("ORIENTED_CLOSED_SHELL('',*,#" + cs.ToString() + ",.F.)");
+                    if (voidList.Length > 0) voidList.Append(",");
+                    voidList.Append("#" + ocs.ToString());
+                }
+                msb = export.WriteDefinition("BREP_WITH_VOIDS(" + ExportStep.StepString(NameOrEmpty) + ",#" + outer.ToString() + ",(" + voidList.ToString() + "))");
+            }
             if (colorDef != null)
             {
                 colorDef.MakeStepStyle(msb, export);
@@ -1317,6 +1373,12 @@ namespace CADability.GeoObject
             });
             res.Add(mhremove);
             return res.ToArray();
+        }
+
+        public Face FindFace(GeoPoint point3dOnFace)
+        {
+            var res = Shells[0].Faces.MinBy(f => Math.Abs(f.Distance(point3dOnFace)));
+            return res;
         }
     }
     /// <summary>

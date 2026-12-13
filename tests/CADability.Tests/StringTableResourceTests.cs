@@ -48,6 +48,49 @@ namespace CADability.Tests
             }
         }
 
+        /// <summary>
+        /// Every menu id of MenuResource.xml and of the tool bars of CADability.Forms has a text in both languages. The tool
+        /// bars name their ids in code, so a renamed id there showed "missing string" in the tool bar. Menu ids are names
+        /// that applications use as commands, so the tool bars must use the ids as they are, e.g. the historic
+        /// "MenuID.Constr.BSpline.Points" with a capital D.
+        /// </summary>
+        [TestMethod]
+        public void EveryMenuIdHasATextInBothLanguages()
+        {
+            HashSet<string> ids = new HashSet<string>();
+            using (Stream stream = typeof(StringTable).Assembly.GetManifestResourceStream("CADability.MenuResource.xml"))
+            {
+                Assert.IsNotNull(stream, "MenuResource.xml");
+                XmlDocument menus = new XmlDocument();
+                menus.Load(stream);
+                // the items and the popups inside a menu are shown with their text; a popup directly under Menus is only the name of
+                // a context menu
+                foreach (XmlAttribute id in menus.SelectNodes("//MenuItem/@MenuId | //MainMenu//Popup/@MenuId | /Menus/Popup//Popup/@MenuId"))
+                    if (id.Value != "SEPARATOR") ids.Add(id.Value);
+            }
+            string root = Path.GetDirectoryName(typeof(StringTableResourceTests).Assembly.Location);
+            while (root != null && !File.Exists(Path.Combine(root, "CADability.sln"))) root = Path.GetDirectoryName(root);
+            Assert.IsNotNull(root, "the repository root with CADability.sln");
+            foreach (string toolBars in new[] { "CADability.Forms/ToolBars.cs", "CADability.Forms.NET8/ToolBars.cs" })
+            {
+                string file = Path.Combine(root, toolBars);
+                if (!File.Exists(file)) continue;
+                foreach (Match m in Regex.Matches(File.ReadAllText(file), "\"(MenuI[dD]\\.[A-Za-z0-9.]+)\"")) ids.Add(m.Groups[1].Value);
+            }
+            Assert.IsTrue(ids.Count > 100, "menu ids found: " + ids.Count);
+            // ToggleDebugFlag gets its text in StringTable.cs. The others have had no text since before 1.9 (see TODO.md); they
+            // are listed so that the test catches new gaps.
+            ids.ExceptWith(new[] { "MenuId.ToggleDebugFlag", "MenuId.GeoObjectList.Remove", "MenuId.GeoObjectList.Show",
+                "MenuId.LayerEntry.Clone", "MenuId.LayerEntry.Current", "MenuId.LayerEntry.Delete", "MenuId.LayerEntry.Edit",
+                "MenuId.Navigate.Index" });
+            foreach (string resource in Resources)
+            {
+                Dictionary<string, XmlNode> entries = Entries(resource);
+                List<string> missing = ids.Where(id => !entries.ContainsKey(id)).OrderBy(id => id).ToList();
+                Assert.AreEqual(0, missing.Count, resource + " has no text for " + string.Join(", ", missing));
+            }
+        }
+
         [TestMethod]
         public void BothLanguagesDefineTheSameIds()
         {

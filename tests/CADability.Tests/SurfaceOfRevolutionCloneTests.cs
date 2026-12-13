@@ -1,25 +1,40 @@
 using CADability.Curve2D;
 using CADability.GeoObject;
+using System.Reflection;
+using System.Runtime.Serialization;
 
 namespace CADability.Tests
 {
     /// <summary>
-    /// A clone of a <see cref="SurfaceOfRevolution"/> must be the same surface in the same parameter system. Up to 1.9.2
-    /// <see cref="SurfaceOfRevolution.Clone"/> built the clone from the rotated curve alone, which takes the v range from the
-    /// parameter range of the curve. A surface whose v range differs from it, as one converted from the old 2d representation,
-    /// became a different surface: the 2d curves of its faces no longer fitted, and every boolean operation, which clones the
-    /// shells, worked on the wrong geometry. <see cref="SurfaceOfRevolution.PositionOf"/>, the natural bounds and the
-    /// v steps of such a surface took the parameter of the curve for v as well.
+    /// A clone of a <see cref="SurfaceOfRevolution"/> must be the same surface in the same parameter system. A surface read
+    /// from an old binary file in the 2d representation keeps the v range of that file, which may differ from the parameter
+    /// range of its curve. <see cref="SurfaceOfRevolution.Clone"/> built the clone from the rotated curve alone and
+    /// <see cref="SurfaceOfRevolution.Modify"/> set the curve anew, both took the v range from the curve then. The copy was a
+    /// different surface: the 2d curves of its faces no longer fitted, and every boolean operation, which clones the shells,
+    /// worked on the wrong geometry. Taken over from master (1.9.3), where the same happened.
     /// </summary>
     [TestClass]
     public class SurfaceOfRevolutionCloneTests
     {
         /// <summary>
-        /// A cone-like surface from the old 2d representation: the line from (3,0) to (5,4) rotated about the y axis of
-        /// <paramref name="toSurface"/>, v from 2 to 7.
+        /// A cone-like surface in the old 2d representation, as an old binary file contains it: the line from (3,0) to (5,4)
+        /// rotated about the y axis of <paramref name="toSurface"/>, v from 2 to 7.
         /// </summary>
         private static SurfaceOfRevolution WithVRange2To7(ModOp toSurface)
-            => new SurfaceOfRevolution(new Line2D(new GeoPoint2D(3, 0), new GeoPoint2D(5, 4)), toSurface, 2.0, 7.0, 0.0);
+        {
+#pragma warning disable SYSLIB0050 // the legacy binary format is only read
+            SerializationInfo info = new SerializationInfo(typeof(SurfaceOfRevolution), new FormatterConverter());
+#pragma warning restore SYSLIB0050
+            info.AddValue("BasisCurve2D", new Line2D(new GeoPoint2D(3, 0), new GeoPoint2D(5, 4)), typeof(ICurve2D));
+            info.AddValue("ToSurface", toSurface, typeof(ModOp));
+            info.AddValue("CurveStartParameter", 2.0);
+            info.AddValue("CurveEndParameter", 7.0);
+            ConstructorInfo ctor = typeof(SurfaceOfRevolution).GetConstructor(BindingFlags.Instance | BindingFlags.NonPublic, null,
+                new[] { typeof(SerializationInfo), typeof(StreamingContext) }, null)!;
+            SurfaceOfRevolution res = (SurfaceOfRevolution)ctor.Invoke(new object[] { info, new StreamingContext() });
+            ((IDeserializationCallback)res).OnDeserialization(null);
+            return res;
+        }
 
         private static readonly GeoPoint2D[] samples = { new GeoPoint2D(0.3, 2.0), new GeoPoint2D(1.7, 4.1), new GeoPoint2D(5.9, 7.0), new GeoPoint2D(-2.5, 3.3) };
 

@@ -6,8 +6,8 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
-using System.Threading;
 using System.Linq;
+using System.Threading;
 
 namespace CADability.GeoObject
 {
@@ -479,7 +479,7 @@ namespace CADability.GeoObject
                     Face side = Face.Construct();
                     sides[i] = side;
                     ISurface surface = ExtrudedSurface(lowerEdges[i].Curve3D, extrusion);
-                    // if (surface is SurfaceOfLinearExtrusion) surface.SetBounds(new BoundingRect(0.0, 0.0, 1.0, 1.0)); wird bei ExtrudedSurface schon gemacht
+                    // if (surface is SurfaceOfLinearExtrusion) surface.Domain = new BoundingRect(0.0, 0.0, 1.0, 1.0); wird bei ExtrudedSurface schon gemacht
                     // obige Zeile, damit es bei PositioOf, SetFace oder wenn immer die BoxedSurface gebraucht wird kein Problem gibt
                     //Vertex lsv = lowerEdges[i].StartVertex(fc);
                     //Vertex lev = lowerEdges[i].EndVertex(fc);
@@ -585,6 +585,7 @@ namespace CADability.GeoObject
 
         private static Shell MakeBrutePrism(Face lower, GeoVector extrusion)
         {
+            if (Precision.IsNullVector(extrusion)) return null;
             List<Face> res = new List<Face>();
             double minLen = extrusion.Length;
             foreach (Edge edg in lower.AllEdges)
@@ -635,7 +636,7 @@ namespace CADability.GeoObject
             }
             SurfaceOfLinearExtrusion sle = new SurfaceOfLinearExtrusion(iCurve, vect, 0.0, 1.0);
             // die Grenzen werden für BoxedSurface gebraucht und sind ja so auch erstmal richtig
-            sle.SetBounds(BoundingRect.UnitBoundingRect);
+            sle.Domain = BoundingRect.UnitBoundingRect;
             return sle;
         }
         /// <summary>
@@ -795,8 +796,8 @@ namespace CADability.GeoObject
                 Plane secondpln = secondPath.GetPlane();
                 if (firstpln.Normal * secondpln.Normal < 0) secondpln.Reverse();
                 Plane pln = new Plane(new GeoPoint(firstpln.Location, secondpln.Location), new GeoVector(firstpln.Normal, secondpln.Normal));
-                double a1 = Border.FromOrientedList((firstPath.GetProjectedCurve(pln) as Path2D).SubCurves, true).Area;
-                double a2 = Border.FromOrientedList((secondPath.GetProjectedCurve(pln) as Path2D).SubCurves, true).Area;
+                double a1 = Border.SignedArea((firstPath.GetProjectedCurve(pln) as Path2D).SubCurves);
+                double a2 = Border.SignedArea((secondPath.GetProjectedCurve(pln) as Path2D).SubCurves);
                 if (Math.Sign(a1) != Math.Sign(a2)) (secondPath as ICurve).Reverse();
             }
             if (firstPath.IsClosed && secondPath.IsClosed)
@@ -987,6 +988,19 @@ namespace CADability.GeoObject
         /// <returns>the created solid or null</returns>
         public static IGeoObject MakePipe(IGeoObject faceShellOrPath, Path along, Project project)
         {
+            return MakePipe(faceShellOrPath, along, project, SweepOrientation.Follow);
+        }
+        /// <summary>
+        /// Sweeps a face, a shell or a closed path along <paramref name="along"/>, see <see cref="MakePipe(IGeoObject, Path, Project)"/>.
+        /// </summary>
+        /// <param name="faceShellOrPath">the profile: a closed planar curve, a face or a shell</param>
+        /// <param name="along">the path to sweep along</param>
+        /// <param name="project">the <see cref="Project"/> to set default styles for the result, may be null</param>
+        /// <param name="orientation">whether the profile follows the path, turning with it, or keeps the
+        /// orientation it starts with and is only translated. On a straight path the two are the same.</param>
+        /// <returns>the created solid or null</returns>
+        public static IGeoObject MakePipe(IGeoObject faceShellOrPath, Path along, Project project, SweepOrientation orientation)
+        {
             faceShellOrPath = SplitSplinesAtCorners(faceShellOrPath);
             along = (Path)SplitSplinesAtCorners(along);
             if (faceShellOrPath is Path)
@@ -1027,7 +1041,21 @@ namespace CADability.GeoObject
                     fc.SplitSingleOutlines(); // no single closed edge in outlines or holes
                 }
                 Edge[] openEdges = shell.OpenEdges;
-                ICurve[] alongParts = along.Curves;
+                // A closed path is fine, a closed CURVE inside it is not: the face swept from it would meet
+                // itself at v = 0 = 1 and need a seam, and its boundary would come out as one closed edge,
+                // which SplitSingleOutlines above exists to prevent. Such a curve is split, the same way the
+                // single closed profile curve is split further up.
+                // Asked geometrically and NOT through ICurve.IsClosed: for a BSpline that property returns the
+                // "periodic" flag, and the clamped nine pole circle - poles repeating, so as closed as a curve
+                // gets - answers false to it.
+                List<ICurve> alongPartList = new List<ICurve>();
+                foreach (ICurve alongPart in along.Curves)
+                {
+                    if (Precision.IsEqual(alongPart.StartPoint, alongPart.EndPoint))
+                        alongPartList.AddRange(alongPart.Split(0.5));
+                    else alongPartList.Add(alongPart);
+                }
+                ICurve[] alongParts = alongPartList.ToArray();
                 // assume the path is smooth, no sharp bends
                 // with sharp bends we must split the path at these points, make partial pipes and unite them all.
                 // plus add "wedges" at the sharp bends
@@ -1036,25 +1064,48 @@ namespace CADability.GeoObject
                 if (shell.Faces.Length == 1 && shell.Faces[0].Surface is PlaneSurface ps)
                 {
                     double[] pars = (along as ICurve).GetPlaneIntersection(ps.Plane);
+                    // if we have more than one intersection, we take the one closest to the face.
                     double pos = -1.0;
+                    double minDist = double.MaxValue;
+                    GeoPoint cnt = shell.Faces[0].GetExtent(0.0).GetCenter();
                     for (int i = 0; i < pars.Length; i++)
                     {
                         if (pars[i] >= 0.0 && pars[i] <= 1.0)
                         {
+                            double d = along.PointAt(pars[i]) | cnt;
+                            if (d < minDist)
+                            {
+                                minDist = d;
                             pos = pars[i];
-                            break;
+                            }
                         }
                     }
                     if (pos >= 0.0)
                     {   // position the face at the beginning of the curve
-                        GeoVector normal;
-                        if (along.StartDirection != along.EndDirection)
-                            normal = (along.StartDirection ^ along.EndDirection).Normalized;
-                        else
-                            along.StartDirection.ArbitraryNormals(out normal, out _);
                         GeoVector dir = along.DirectionAt(pos).Normalized;
-                        ModOp m = ModOp.Fit(along.PointAt(pos), new GeoVector[] { dir, normal, normal ^ dir },
-                            along.StartPoint, new GeoVector[] { along.StartDirection.Normalized, normal, normal ^ along.StartDirection.Normalized });
+                        GeoVector normal;
+                        if (along.GetPlanarState() == PlanarState.Planar)
+                        {
+                            normal = along.GetPlane().Normal;
+                        }
+                        else if (along.GetPlanarState() == PlanarState.UnderDetermined)
+                        {
+                            Plane pln = new Plane(along.StartPoint, along.StartDirection);
+                            normal = pln.DirectionX; // arbitrary
+                        }
+                        else
+                        {
+                            int n = 25;
+                            double[] values = Enumerable.Range(0, n + 1).Select(i => i / (double)n).ToArray();
+                            normal = SweptCircleSurface.FindSweepNormal(along, values); // if normal==null, we should use the Frenet frame
+                            if (normal.IsNullVector()) throw new NotImplementedException("not implemented: pipe along a curve which is not planar or linear");
+                        }
+                        // "Fixed" means the profile never changes its orientation in space, so moving it to
+                        // the start of the path may only translate it - turning it here would be the one
+                        // rotation that law is meant to rule out.
+                        ModOp m = orientation == SweepOrientation.Fixed
+                            ? ModOp.Translate(along.StartPoint - along.PointAt(pos))
+                            : ModOp.Fit(along.PointAt(pos), [dir, normal, dir ^ normal], along.StartPoint, [along.StartDirection.Normalized, normal, along.StartDirection.Normalized ^ normal]);
                         shell.Modify(m);
                     }
                 }
@@ -1062,29 +1113,15 @@ namespace CADability.GeoObject
                 {
                     for (int j = 0; j < openEdges.Length; j++)
                     {
-                        Face fc = ExtrudeCurveToFace(openEdges[j].Curve3D.CloneModified(fromStartToEnd), alongParts[i]);
+                        Face fc = ExtrudeCurveToFace(openEdges[j].Curve3D.CloneModified(fromStartToEnd), alongParts[i], orientation);
                         if (fc != null) pipeFaces.Add(fc);
                     }
-                    ModOp m;
-                    if (Precision.SameNotOppositeDirection(alongParts[i].StartDirection.Normalized, alongParts[i].EndDirection.Normalized))
-                    {
-                        // simple move 
-                        m = ModOp.Translate(alongParts[i].EndPoint - alongParts[i].StartPoint);
-                    }
-                    else
-                    {
-                        GeoVector normal = alongParts[i].StartDirection ^ alongParts[i].EndDirection;
-                        if (Precision.IsNullVector(normal))
-                        {
-                            if (alongParts[i].GetPlanarState() == PlanarState.Planar)
-                            {
-                                normal = alongParts[i].GetPlane().Normal;
-                            }
-                        }
-                        normal.Norm();
-                        m = ModOp.Fit(alongParts[i].StartPoint, new GeoVector[] { alongParts[i].StartDirection.Normalized, normal, normal ^ alongParts[i].StartDirection.Normalized },
-                            alongParts[i].EndPoint, new GeoVector[] { alongParts[i].EndDirection.Normalized, normal, normal ^ alongParts[i].EndDirection.Normalized });
-                    }
+                    // Where the profile sits when the next part begins follows from the SAME law the sweep
+                    // itself uses - it has to end up exactly where the swept face of this part ended. This
+                    // used to be built from the start and end tangents with a normal of its own, which agrees
+                    // with the sweep only while the part is planar; on a spline spine the end face then did
+                    // not meet the swept ones and the faces could not be sewn into a shell.
+                    ModOp m = SweepFrame.Create(alongParts[i], orientation).Between(0.0, 1.0);
                     fromStartToEnd = m * fromStartToEnd;
                 }
                 if (!along.IsClosed || !Precision.SameDirection(along.StartDirection, along.EndDirection, false))
@@ -1120,6 +1157,21 @@ namespace CADability.GeoObject
         /// <returns>the face or null</returns>
         public static Face ExtrudeCurveToFace(ICurve toExtrude, ICurve along)
         {
+            return ExtrudeCurveToFace(toExtrude, along, SweepOrientation.Follow);
+        }
+        /// <summary>
+        /// Extrudes <paramref name="toExtrude"/> along <paramref name="along"/> to a face, see <see cref="ExtrudeCurveToFace(ICurve, ICurve)"/>.
+        /// </summary>
+        /// <param name="toExtrude">the curve to extrude, it becomes an edge of the face</param>
+        /// <param name="along">the curve to extrude along, its start point should be on <paramref name="toExtrude"/></param>
+        /// <param name="orientation">whether the profile turns with the path or keeps its orientation. It
+        /// makes no difference on a straight path - the tangent does not change there, so neither law rotates
+        /// anything - which is why the special cases below are only skipped for a path that bends.</param>
+        /// <returns>the face or null</returns>
+        public static Face ExtrudeCurveToFace(ICurve toExtrude, ICurve along, SweepOrientation orientation)
+        {
+            if (orientation == SweepOrientation.Fixed && along.GetPlanarState() != PlanarState.UnderDetermined)
+                return SweptFace(toExtrude, along, orientation); // every special case below turns the profile
             if (along.GetPlanarState() == PlanarState.UnderDetermined) // a line or a linear spline
             {
                 if (toExtrude.GetPlanarState() == PlanarState.UnderDetermined) // also linear
@@ -1168,6 +1220,14 @@ namespace CADability.GeoObject
             else if (along is Ellipse && (along as Ellipse).IsCircle)
             {   // rotating around an axis, which is the axis of the circular arc
                 Ellipse arc = (along as Ellipse);
+                if (arc.SweepParameter < 0)
+                {
+                    // this is a clockwise arc. We construct an identical arc with the reflected plane and ccw orientation
+                    Ellipse earc = Ellipse.Construct();
+                    Plane rpln = new Plane(arc.Center, arc.MajorAxis, -arc.MinorAxis);
+                    earc.SetArcPlaneCenterStartEndPoint(rpln, GeoPoint2D.Origin, rpln.Project(arc.StartPoint), rpln.Project(arc.EndPoint), rpln, true);
+                    arc = earc;
+                }
                 if (toExtrude.GetPlanarState() == PlanarState.UnderDetermined) // a line 
                 {
                     if (Precision.SameDirection(toExtrude.StartDirection, arc.Plane.Normal, false))
@@ -1306,62 +1366,39 @@ namespace CADability.GeoObject
             }
             else
             {
-                return null; // not yet implemented for other curves
-
+                return SweptFace(toExtrude, along, orientation);
             }
-            return null; // not yet implemented for other curves
+            return SweptFace(toExtrude, along, orientation);
         }
 
-        internal static Shell MakePipe(ICurve along, double radius, GeoVector seam)
-        {   // erzeugt ein Rohr mit gegebenem Radius entland der Kurve als Mittelachse und der Nahtstelle in Richtung seam
-            if (along is Line)
+        /// <summary>
+        /// The general case of <see cref="ExtrudeCurveToFace(ICurve, ICurve)"/>: any curve swept along any
+        /// curve, as a <see cref="SweptCurveSurface"/>. Everything above this is a special case that comes out
+        /// as a quadric or a surface of revolution instead, which is worth having - those carry their geometry
+        /// exactly and are recognized everywhere.
+        /// <para>
+        /// The face is the whole natural domain of the surface, which is the unit square: u runs along the
+        /// profile, v along the spine. The outline runs counterclockwise, so the normal of the face is
+        /// du x dv - and that is the direction of the profile crossed with the direction of the spine, which
+        /// is the orientation the other branches produce and the one SewFaces needs to build a solid whose
+        /// volume comes out positive.
+        /// </para>
+        /// </summary>
+        private static Face SweptFace(ICurve toExtrude, ICurve along,
+                                      SweepOrientation orientation = SweepOrientation.Follow)
             {
-                GeoVector dirz = along.StartDirection.Normalized;
-                GeoVector diry = radius * (seam ^ dirz).Normalized;
-                GeoVector dirx = radius * (dirz ^ diry).Normalized;
-                CylindricalSurface cs = new CylindricalSurface(along.StartPoint, dirx, diry, dirz);
-                Border bdr = Border.MakeRectangle(0.0, 2.0 * Math.PI, 0.0, along.Length);
-                Face fc = Face.MakeFace(cs, new SimpleShape(bdr));
-                Shell res = Shell.Construct();
-                res.SetFaces(new Face[] { fc });
-                return res;
-            }
-            if (along is Ellipse && (along as Ellipse).IsCircle)
+            if (toExtrude == null || along == null) return null;
+            SweptCurveSurface swept = new SweptCurveSurface(toExtrude.Clone(), along.Clone(), orientation);
+            ICurve2D[] outline =
             {
-                Ellipse e = (along as Ellipse);
-                ToroidalSurface ts = new ToroidalSurface(along.StartPoint, e.Plane.DirectionX, e.Plane.DirectionY, e.Plane.Normal, e.Radius, e.MinorRadius);
-                Border bdr = Border.MakeRectangle(0.0, e.SweepParameter, 0.0, 2.0 * Math.PI);
-                Face fc = Face.MakeFace(ts, new SimpleShape(bdr));
-                Shell res = Shell.Construct();
-                res.SetFaces(new Face[] { fc });
-                return res;
-            }
-            // Pfade besser vorher aufteilen wegen der Richtungen
-            //else if (along is Path)
-            //{
-            //    Path path = (along as Path);
-            //    for (int i = 0; i < path.CurveCount; i++)
-            //    {
-            //        path.Curves[i]
-            //    }
-            //}
-            else
-            {
-                Ellipse circ = Ellipse.Construct();
-                GeoVector dirz = along.StartDirection.Normalized;
-                GeoVector diry = radius * (seam ^ dirz).Normalized;
-                GeoVector dirx = radius * (dirz ^ diry).Normalized;
-                circ.SetCirclePlaneCenterRadius(new Plane(along.StartPoint, dirx, diry), along.StartPoint, radius);
-                // ISurface orient = new SurfaceOfLinearExtrusion(along, seam, 0.0, 1.0);
-                // CurveMovement mm = new CurveMovement(new Line2D(GeoPoint2D.Origin, new GeoPoint2D(1, 0)), orient);
-                // das wurde noch nicht getestet. Die 2d Linie (0,0)->(1,0) entspricht der 3d Kurve.
-                GeneralSweptCurve gs = new GeneralSweptCurve(circ, along, GeoVector.NullVector);
-                Border bdr = Border.MakeRectangle(0.0, 2.0 * Math.PI, 0.0, along.Length);
-                Face fc = Face.MakeFace(gs, new SimpleShape(bdr));
-                Shell res = Shell.Construct();
-                res.SetFaces(new Face[] { fc });
-                return res;
-            }
+                new Line2D(new GeoPoint2D(0.0, 0.0), new GeoPoint2D(1.0, 0.0)), // the profile at the start
+                new Line2D(new GeoPoint2D(1.0, 0.0), new GeoPoint2D(1.0, 1.0)), // the path of its end point
+                new Line2D(new GeoPoint2D(1.0, 1.0), new GeoPoint2D(0.0, 1.0)), // the profile at the end
+                new Line2D(new GeoPoint2D(0.0, 1.0), new GeoPoint2D(0.0, 0.0))  // the path of its start point
+            };
+            Border bdr = Border.FromOrientedList(outline);
+            if (bdr == null) return null;
+            return Face.MakeFace(swept, new SimpleShape(bdr));
         }
         /// <summary>
         /// Creates a planar <see cref="Face"/> bound by the closed planar <paramref name="path"/>. A path that consists of a
@@ -1374,6 +1411,82 @@ namespace CADability.GeoObject
         public static Face MakeFace(Path path, Project project)
         {
             return MakeFace(path, project, true) as Face;
+        }
+
+        public static Shell MakeHelicalSolid(Face face, Axis axis, double pitch, double extrHeight, double extrOffset, bool rightHanded)
+        {
+            // extrOffset and extrHeight are distances along the axis, so the direction must have the length 1.
+            // (HelicalSweepSurface and ModOp.Rotate normalize themselves, but ModOp.Translate below does not.)
+            axis = axis.Normalized;
+            double K = pitch / (2.0 * Math.PI);
+            double vmin = extrOffset / pitch * (2.0 * Math.PI);
+            double vmax = (extrOffset + extrHeight) / pitch * (2.0 * Math.PI);
+            GeoVector offset = extrOffset * axis.Direction;
+
+            Face lid0 = face.Clone() as Face;
+            lid0.Modify(ModOp.Translate(extrOffset * axis.Direction) * ModOp.Rotate(axis.Location, axis.Direction, new SweepAngle(vmin)));
+            Face lid1 = face.Clone() as Face;
+            lid1.Modify(ModOp.Translate((extrOffset + extrHeight) * axis.Direction) * ModOp.Rotate(axis.Location, axis.Direction, new SweepAngle(vmax)));
+            List<Face> faces = [lid0, lid1];
+            // The sweep surfaces below are built on the edges of lid0, which is already rotated by vmin and lifted
+            // by extrOffset. The sweep therefore has to start at 0 and not at vmin, otherwise the offset would be
+            // applied twice and the side faces would not meet the lids (only visible when extrOffset != 0).
+            double vsweep = vmax - vmin;
+            int numSegments = (int)Math.Ceiling(vsweep / Math.PI); // segments of 180° or less
+            double[] vsteps = new double[numSegments + 1];
+            for (int i = 0; i < numSegments; i++)
+            {
+                vsteps[i] = vsweep * i / numSegments;
+            }
+            vsteps[numSegments] = vsweep;
+            foreach (Edge edge in lid0.Edges)
+            {
+                HelicalSweepSurface hs = new HelicalSweepSurface(edge.Curve3D.Clone(), pitch, axis);
+                if (edge.Curve3D is Line line && Precision.SameDirection(line.StartDirection, axis.Direction, false))
+                {   // a line which is parallel to the axis: make a cylindrical surface
+                    GeoVector cylXaxis = line.StartPoint - Geometry.DropPL(line.StartPoint, axis.Location, axis.Direction);
+                    GeoVector cylYaxis = cylXaxis ^ axis.Direction;
+                    cylYaxis.Length = cylXaxis.Length;
+                    CylindricalSurface cs = new CylindricalSurface(axis.Location, cylXaxis, cylYaxis, (cylXaxis ^ cylYaxis).Normalized);
+                    // The u parameter must be calculated continuously and must not be taken from PositionOf, which
+                    // wraps u into [0, 2*PI): the corners would still be correct points, but wherever the sweep
+                    // crosses the seam of the cylinder the rectangle between them runs around the cylinder the wrong
+                    // way, so the patch ends up on the opposite side. The line is parallel to the axis, therefore
+                    // both of its endpoints have the same u, and the sweep rotates them by v. Whether u runs with or
+                    // against v depends on the orientation of the cylinder relative to the axis.
+                    double uSign = (cs.ZAxis * axis.Direction) > 0.0 ? 1.0 : -1.0;
+                    double uStart = cs.PositionOf(hs.PointAt(new GeoPoint2D(0, vsteps[0]))).x;
+                    for (int i = 0; i < numSegments; i++)
+                    {
+                        double ui = uStart + uSign * (vsteps[i] - vsteps[0]);
+                        double ui1 = uStart + uSign * (vsteps[i + 1] - vsteps[0]);
+                        // v of the cylinder is the position along its axis, that one is not periodic
+                        GeoPoint2D l0 = new GeoPoint2D(ui, cs.PositionOf(hs.PointAt(new GeoPoint2D(0, vsteps[i]))).y);
+                        GeoPoint2D l1 = new GeoPoint2D(ui, cs.PositionOf(hs.PointAt(new GeoPoint2D(1, vsteps[i]))).y);
+                        GeoPoint2D l2 = new GeoPoint2D(ui1, cs.PositionOf(hs.PointAt(new GeoPoint2D(1, vsteps[i + 1]))).y);
+                        GeoPoint2D l3 = new GeoPoint2D(ui1, cs.PositionOf(hs.PointAt(new GeoPoint2D(0, vsteps[i + 1]))).y);
+                        Polyline2D p2d = new Polyline2D([l0, l1, l2, l3, l0]);
+                        Border bdr = new Border(p2d);
+                        Face sideFace = Face.MakeFace(cs.Clone(), new SimpleShape(bdr));
+                        faces.Add(sideFace);
+                    }
+                }
+                else
+                {
+                    for (int i = 0; i < numSegments; i++)
+                    {
+                        BoundingRect br = new BoundingRect(0, vsteps[i], 1, vsteps[i + 1]);
+                        Face sideFace = Face.MakeFace(hs.Clone(), br);
+                        faces.Add(sideFace);
+#if DEBUG
+                        sideFace.PositionOf(hs.PointAt(new GeoPoint2D(0.5, (vsteps[i] + vsteps[i + 1]) / 2)));
+#endif
+                    }
+                }
+            }
+            Shell[] shell = SewFaces(faces.ToArray());
+            if (shell.Length == 1) return shell[0];
+            else return null;
         }
         /// <summary>
         /// Creates a Solid by winding the closed path around the axis. The axisDirection also specifies the pitch
@@ -1853,7 +1966,7 @@ namespace CADability.GeoObject
             Shell sh = edges[0].PrimaryFace.Owner as Shell;
             if (sh != null)
             {
-                Shell res = BRepOperation.RoundEdges(sh, edges, radius);
+                Shell res = new RoundEdges(sh, edges, radius).Execute();
                 affectedShell = sh;
                 if (res != null) return res;
             }
@@ -1878,7 +1991,9 @@ namespace CADability.GeoObject
             Shell sh = primaryFace.Owner as Shell;
             if (sh != null)
             {
-                Shell res = BRepOperation.ChamferEdges(primaryFace, edges, primaryDist, secondaryDist);
+                // primaryFace is passed on so that primaryDist keeps being measured on the face the
+                // caller named, whichever side of each edge it happens to be.
+                Shell res = new ChamferEdges(sh, edges, primaryDist, secondaryDist, primaryFace).Execute();
                 affectedShellsOrSolids = new IGeoObject[] { sh };
                 if (res != null) return new IGeoObject[] { res };
             }
@@ -1949,12 +2064,13 @@ namespace CADability.GeoObject
                 }
             }
 #if DEBUG
-            for (int i = 0; i < faces.Length; i++)
-            {
-                bool ok = faces[i].CheckConsistency();
-                if (!ok)
-                { }
-            }
+            // all faces are invalid here, because the vertices are all disconnected
+            //for (int i = 0; i < faces.Length; i++)
+            //{
+            //    bool ok = faces[i].CheckConsistency();
+            //    if (!ok)
+            //    { }
+            //}
 #endif
             // make all the vertices to only know the edges of faces (from parameter)
             for (int i = 0; i < faces.Length; i++)
@@ -2066,10 +2182,10 @@ namespace CADability.GeoObject
                 HashSet<Face> sf = new HashSet<Face>();
                 extractConnectedFaces(allFaces, allFaces.First(), sf);
 #if DEBUG
-                foreach (Face fc in sf)
-                {
-                    bool ok = fc.CheckConsistency();
-                }
+                //foreach (Face fc in sf)
+                //{
+                //    bool ok = fc.CheckConsistency();
+                //}
 #endif
                 Shell shell = Shell.MakeShell(sf.ToArray());
                 // An open shell has no outside: the ray test of AssertOutwardOrientation would guess, e.g. turn a
@@ -2558,6 +2674,32 @@ namespace CADability.GeoObject
             return null;
         }
         /// <summary>
+        /// Creates a sphere without poles: the surface is split into faces like the cover of a tennis ball, and no edge or
+        /// vertex lies at a pole of the spherical surface. Unlike <see cref="MakeSphere"/>, whose two half spheres meet at
+        /// the poles, such a sphere has no degenerate edges, which suits operations that work on the edges and faces of a
+        /// solid (rounding, chamfering, <see cref="ShellExtensions.PushPull"/>). The result has the same volume and shape.
+        /// </summary>
+        /// <param name="location">centre of the sphere</param>
+        /// <param name="radius">radius of the sphere</param>
+        /// <returns>the sphere, or null when the faces cannot be sewed</returns>
+        public static Solid MakeSphereWithoutPoles(GeoPoint location, double radius)
+        {
+            return MakeSphereWithoutPoles(location, radius * GeoVector.ZAxis);
+        }
+        /// <summary>
+        /// Creates a sphere without poles, see <see cref="MakeSphereWithoutPoles(GeoPoint, double)"/>, with the axis of its
+        /// spherical surfaces in the direction of <paramref name="axis"/>; the length of <paramref name="axis"/> is the radius.
+        /// </summary>
+        /// <param name="location">centre of the sphere</param>
+        /// <param name="axis">axis of the spherical surfaces, its length is the radius</param>
+        /// <returns>the sphere, or null when the faces cannot be sewed</returns>
+        public static Solid MakeSphereWithoutPoles(GeoPoint location, GeoVector axis)
+        {
+            Shell[] sh = SewFaces(Face.MakeNonPolarSphere(location, axis));
+            if (sh != null && sh.Length == 1) return Solid.MakeSolid(sh[0]);
+            return null;
+        }
+        /// <summary>
         /// Creates a torus (a ring). The surface is split into four faces.
         /// </summary>
         /// <param name="location">centre of the torus</param>
@@ -2963,6 +3105,57 @@ namespace CADability.GeoObject
         }
 
         /// <summary>
+        /// Moves the end points of the curves of <paramref name="path"/>, which are close to the axis (within
+        /// Precision.eps) but not exactly on it, exactly onto the axis. Near the apex of a horn torus (or the
+        /// tip of a cone) the parametric distance to the singular line grows like the square root of the
+        /// distance to the axis, so a point a few nanometers off the axis is far off the pole in the (u,v)
+        /// system and Face.MakeFace would not insert the pole edge. Lines get the new end point, circular arcs
+        /// are rebuilt through the new end points with the center moved as little as possible.
+        /// </summary>
+        /// <returns>true, if the path has been changed</returns>
+        private static bool SnapPathToAxis(ref Path path, Axis axis)
+        {
+            GeoPoint snapped(GeoPoint p, out bool changed)
+            {
+                GeoPoint onAxis = Geometry.DropPL(p, axis.Location, axis.Direction);
+                double d = p | onAxis;
+                changed = d > 0.0 && d < Precision.eps;
+                return changed ? onAxis : p;
+            }
+            ICurve[] curves = new ICurve[path.CurveCount];
+            bool anyChange = false;
+            for (int i = 0; i < path.CurveCount; i++)
+            {
+                ICurve curve = path.Curve(i);
+                curves[i] = curve;
+                GeoPoint sp = snapped(curve.StartPoint, out bool startChanged);
+                GeoPoint ep = snapped(curve.EndPoint, out bool endChanged);
+                if (!startChanged && !endChanged) continue;
+                if (curve is Line)
+                {
+                    curves[i] = Line.TwoPoints(sp, ep);
+                    anyChange = true;
+                }
+                else if (curve is Ellipse elli && elli.IsCircle && elli.IsArc)
+                {   // new center on the perpendicular bisector of the new end points, as close as possible to the old center
+                    Plane pln = elli.Plane;
+                    GeoPoint2D sp2 = pln.Project(sp), ep2 = pln.Project(ep), c2 = pln.Project(elli.Center);
+                    GeoPoint2D m = new GeoPoint2D(sp2, ep2);
+                    GeoVector2D d = (ep2 - sp2).ToLeft();
+                    if (d.Length == 0.0) continue;
+                    GeoPoint2D center = m + ((c2 - m) * d / (d * d)) * d;
+                    Ellipse arc = Ellipse.Construct();
+                    arc.SetArcPlaneCenterStartEndPoint(pln, center, sp2, ep2, pln, elli.SweepParameter > 0.0);
+                    if ((arc.PointAt(0.5) | elli.PointAt(0.5)) > 1e-3 * elli.Radius) continue; // the other part of the circle, should not happen
+                    curves[i] = arc;
+                    anyChange = true;
+                }
+            }
+            if (anyChange) path = Path.FromSegments(curves, true);
+            return anyChange;
+        }
+
+        /// <summary>
         /// Rotates a <see cref="Face"/>, a <see cref="Path"/> or a curve around <paramref name="axis"/> to make a solid or a
         /// shell: a face, or a closed planar path or curve (which is made a face first), yields a <see cref="Solid"/>; an
         /// open or not planar path or curve yields the <see cref="Shell"/> of the rotated curves. The rotation starts at
@@ -2988,6 +3181,7 @@ namespace CADability.GeoObject
         /// </summary>
         private static IGeoObject Rotate(IGeoObject faceShellPathCurve, Axis axis, SweepAngle rotation, SweepAngle offset, Project project, bool pathAsShell)
         {
+            // TODO: check whether the axis is valid for the given face/shell/path/curve. If not, return null.
             // a face made with edges that are split at the corners of their splines, so that each face of the result is smooth
             if (faceShellPathCurve is Face face) faceShellPathCurve = SplitEdgesAtCorners(face);
             Face originalFace = faceShellPathCurve as Face;
@@ -2999,7 +3193,7 @@ namespace CADability.GeoObject
                 ICurve[] crvs = new ICurve[(faceShellPathCurve as Face).OutlineEdges.Length];
                 for (int i = 0; i < (faceShellPathCurve as Face).OutlineEdges.Length; i++)
                 {
-                    crvs[i] = (faceShellPathCurve as Face).OutlineEdges[i].Curve3D;
+                    crvs[i] = (faceShellPathCurve as Face).OutlineEdges[i].Curve3D.Clone();
                     if (!(faceShellPathCurve as Face).OutlineEdges[i].Forward(faceShellPathCurve as Face)) crvs[i].Reverse();
                 }
                 pth.Set(crvs);
@@ -3049,6 +3243,51 @@ namespace CADability.GeoObject
                     path = faceShellPathCurve.Clone() as Path;
                 }
                 path.Flatten(); // Flatten wirft zu kurze segmente hoffentlich raus
+                // The axis may not cross the path:
+                if (path.GetPlanarState() == PlanarState.Planar)
+                {
+                    Plane pln = path.GetPlane();
+                    if (Precision.IsDirectionInPlane(axis.Direction, pln) && Precision.IsPointOnPlane(axis.Location, pln))
+                    {
+                        GeoPoint2D al2d = pln.Project(axis.Location);
+                        GeoVector2D ad2d = pln.Project(axis.Direction);
+                        Path2D path2d = path.GetProjectedCurve(pln) as Path2D;
+                        BoundingRect pext = path2d.GetExtent();
+                        if (pext.ClipLine(al2d, ad2d, out GeoPoint2D p1, out GeoPoint2D p2))
+                        {
+                            for (int i = 0; i < path.CurveCount; i++)
+                            {
+                                ICurve2D c2d = path.Curve(i).GetProjectedCurve(pln);
+                                GeoPoint2DWithParameter[] ips = c2d.Intersect(p1, p2);
+                                for (int j = 0; j < ips.Length; j++)
+                                {
+                                    if (ips[j].par1 > Precision.eps && ips[j].par1 < 1.0 - Precision.eps)
+                                    {   // a curveof the path is crossed by the axis, this is not allowed
+                                        return null;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                bool splitted = false; // arcs which start and end on the axis are not allowed, they are splitted at the middle point
+                do
+                {
+                    splitted = false;
+                    for (int i = 0; i < path.CurveCount; i++)
+                    {
+                        if (path.Curves[i] is Ellipse elli && Precision.IsPointOnAxis(elli.StartPoint, axis) && Precision.IsPointOnAxis(elli.EndPoint, axis))
+                        {
+                            ICurve[] parts = path.Split(path.PositionOf(elli.PointAt(0.5)));
+                            splitted = true;
+                            path = Path.FromSegments(parts, true);
+                            path.Flatten();
+                            originalFace = null; // to recreate the face
+                            break;
+                        }
+                    }
+                } while (splitted);
+                if (SnapPathToAxis(ref path, axis)) originalFace = null; // to recreate the face
                 bool fullRotation = rotation.IsCloseTo(Math.PI * 2.0);
                 if (originalFace == null && !pathAsShell)
                 {
@@ -3135,9 +3374,11 @@ namespace CADability.GeoObject
                 List<Vertex> allvertices = Edge.RecalcVertices(allSideEdges);
                 for (int k = 0; k < sweepAngles.Length; k++)
                 {   // one or two passes, depending on full rotation or not
-                    Edge[] s1 = sideEdges[k];
-                    Edge[] s2 = sideEdges[k + 1]; // rotation goes from s2 edges to s1 edges
-                    Edge[] edges = new Edge[path.CurveCount + 1];
+                    // we are using Face.MakeFace with a list of ICurve, which connects and orients the curves
+                    // at the end we use Shell.SewFaces, which connects the edges of the Faces. So the generated faces have independant edges
+                    ICurve[] arcs = new ICurve[path.CurveCount + 1]; // the vertices of the side face creates arcs upon rotation
+                    ICurve[] s1c = new ICurve[path.CurveCount]; // the starting side curves
+                    ICurve[] s2c = new ICurve[path.CurveCount]; // the ending side curves
 
                     ModOp rot = ModOp.Rotate(axis.Location, axis.Direction, sweepAngles[k]);
                     ModOp roffset = ModOp.Rotate(axis.Location, axis.Direction, offsetAngles[k]);
@@ -3148,8 +3389,7 @@ namespace CADability.GeoObject
                         GeoPoint sp = roffset * path.Curve(i).StartPoint;
                         if (Precision.IsEqual(cnt, sp))
                         {   // a point on the axis doesn't create an edge, it is a pole or shrinks to some useless edge
-                            edges[i] = new Edge(null, null); // a pole, edge will be completed later
-                            edges[i].SetVertices(s1[i].Vertex1, s1[i].Vertex1);
+                            arcs[i] = null;
                         }
                         else
                         {
@@ -3158,43 +3398,53 @@ namespace CADability.GeoObject
                             GeoPoint startPoint = roffset * path.Curve(i).StartPoint;
                             GeoPoint endPoint = rot * startPoint;
                             a3d.SetArcPlaneCenterStartEndPoint(pln, GeoPoint2D.Origin, pln.Project(startPoint), pln.Project(endPoint), pln, rotation.Radian > 0);
-                            edges[i] = new Edge(null, a3d);
-                            edges[i].SetVertices(s2[i].Vertex1, s1[i].Vertex1);
+                            arcs[i] = a3d;
                         }
+                        s1c[i] = sideEdges[k][i].Curve3D.Clone();
+                        s2c[i] = sideEdges[k + 1][i].Curve3D.Clone();
                     }
                     if (path.IsClosed)
                     {
-                        edges[edges.Length - 1] = edges[0];
+                        arcs[arcs.Length - 1] = arcs[0];
                     }
                     else
                     {
-                        Ellipse a3d = Ellipse.Construct();
-                        GeoPoint cnt = Geometry.DropPL(path.Curve(path.CurveCount - 1).EndPoint, axis.Location, axis.Direction);
-                        Plane pln = new Plane(cnt, axis.Direction);
-                        GeoPoint2D startPoint = pln.Project(roffset * path.Curve(path.CurveCount - 1).EndPoint);
-                        GeoPoint2D endPoint = pln.Project(rot * path.Curve(path.CurveCount - 1).EndPoint);
-                        a3d.SetArcPlaneCenterStartEndPoint(pln, GeoPoint2D.Origin, startPoint, endPoint, pln, rotation.Radian > 0);
-                        edges[edges.Length - 1] = new Edge(null, a3d);
+                        GeoPoint lastPoint = path.Curve(path.CurveCount - 1).EndPoint;
+                        GeoPoint cnt = Geometry.DropPL(lastPoint, axis.Location, axis.Direction);
+                        if (Precision.IsEqual(cnt, lastPoint))
+                        {   // the path ends on the axis: a pole, no edge, like the start points above
+                            arcs[arcs.Length - 1] = null;
+                        }
+                        else
+                        {
+                            Ellipse a3d = Ellipse.Construct();
+                            Plane pln = new Plane(cnt, axis.Direction);
+                            GeoPoint2D startPoint = pln.Project(roffset * lastPoint);
+                            // rotated from where this pass starts, i.e. after the offset: the second half of a full
+                            // rotation ends at offset + 2*pi, not at pi (which would make start and end coincide)
+                            GeoPoint2D endPoint = pln.Project(rot * (roffset * lastPoint));
+                            a3d.SetArcPlaneCenterStartEndPoint(pln, GeoPoint2D.Origin, startPoint, endPoint, pln, rotation.Radian > 0);
+                            arcs[arcs.Length - 1] = a3d;
+                        }
                     }
 #if DEBUG
                     DebuggerContainer dc = new DebuggerContainer();
-                    for (int i = 0; i < s1.Length; i++)
+                    for (int i = 0; i < s1c.Length; i++)
                     {
-                        if (s1[i].Curve3D != null) dc.Add(s1[i].Curve3D, System.Drawing.Color.Red, i); // to here
-                        if (s2[i].Curve3D != null) dc.Add(s2[i].Curve3D, System.Drawing.Color.Blue, i); // from here
+                        if (s1c[i] != null) dc.Add(s1c[i] as IGeoObject, System.Drawing.Color.Red, i); // to here
+                        if (s2c[i] != null) dc.Add(s2c[i] as IGeoObject, System.Drawing.Color.Blue, i); // from here
                     }
-                    for (int i = 0; i < edges.Length; i++)
+                    for (int i = 0; i < arcs.Length; i++)
                     {
-                        if (edges[i].Curve3D != null) dc.Add(edges[i].Curve3D, System.Drawing.Color.Green, i); // connecting arcs
+                        if (arcs[i] != null) dc.Add(arcs[i] as IGeoObject, System.Drawing.Color.Green, i); // connecting arcs
                     }
 #endif
                     for (int i = 0; i < path.CurveCount; i++)
                     {
                         ISurface surface = null;
                         Plane pln;
-                        if (path.Curve(i) is Line)
+                        if (path.Curve(i) is Line l)
                         {
-                            Line l = path.Curve(i) as Line;
                             if (Precision.SameDirection(l.StartDirection, axis.Direction, false))
                             {
                                 // a line parallel to the axis: cylindrical surface
@@ -3208,11 +3458,15 @@ namespace CADability.GeoObject
                             }
                             else if (Precision.IsPerpendicular(axis.Direction, l.StartDirection, false))
                             {   // a line, perpendicular to the rotation axis makes a plane
-                                if (edges[i] != null || edges[i + 1] != null)
-                                {
                                     Plane pls;
-                                    if (edges[i].Curve3D != null) pls = (edges[i].Curve3D as ICurve).GetPlane();
-                                    else pls = (edges[i + 1].Curve3D as ICurve).GetPlane();
+                                if (arcs[i] != null)
+                                {
+                                    pls = (arcs[i] as ICurve).GetPlane();
+                                    surface = new PlaneSurface(pls);
+                                }
+                                else if (arcs[i + 1] != null) // we can savely use i+1, because there is one more arc than curves, so i+1 always exists
+                                {
+                                    pls = (arcs[i + 1]).GetPlane();
                                     surface = new PlaneSurface(pls);
                                 }
                             }
@@ -3222,20 +3476,29 @@ namespace CADability.GeoObject
                                 GeoVector dirx = (l.StartDirection ^ axis.Direction).Normalized;
                                 GeoVector diry = (axis.Direction ^ dirx).Normalized;
                                 GeoPoint apex = Geometry.IntersectLL(l.StartPoint, l.StartDirection, axis.Location, axis.Direction);
-                                //Angle a = new Angle(l.StartDirection, axis.Direction);
-                                //if (a > Math.PI / 2.0) a = Math.PI - a;
-                                // surface = new ConicalSurface(apex, dirx, diry, axis.Direction, a, 0.0);
-                                try
-                                {
-                                    ModOp m = ModOp.Fit(new GeoPoint[] { l.StartPoint, ModOp.Rotate(axis.Location, axis.Direction, Math.PI / 2.0) * l.StartPoint, ModOp.Rotate(axis.Location, axis.Direction, Math.PI) * l.StartPoint, apex }, new GeoPoint[] { new GeoPoint(1, 0, 1), new GeoPoint(0, 1, 1), new GeoPoint(-1, 0, 1), GeoPoint.Origin }, true);
-                                    surface = new ConicalSurface(m.GetInverse());
-                                }
-                                catch (ModOpException)
-                                {
                                     Angle a = new Angle(l.StartDirection, axis.Direction);
                                     if (a > Math.PI / 2.0) a = Math.PI - a;
                                     surface = new ConicalSurface(apex, dirx, diry, axis.Direction.Normalized, a, 0.0);
-                                }
+                                if (l.StartDirection * axis.Direction < 0.0) surface.ReverseOrientation();
+                                //    try
+                                //    {
+                                //        if (Precision.IsEqual(apex, l.StartPoint))
+                                //        {
+                                //            ModOp m1 = ModOp.Fit(new GeoPoint[] { l.EndPoint, ModOp.Rotate(axis.Location, axis.Direction, Math.PI / 2.0) * l.EndPoint, ModOp.Rotate(axis.Location, axis.Direction, Math.PI) * l.EndPoint, apex }, new GeoPoint[] { new GeoPoint(1, 0, 1), new GeoPoint(0, 1, 1), new GeoPoint(-1, 0, 1), GeoPoint.Origin }, true);
+                                //            surface = new ConicalSurface(m1.GetInverse());
+                                //        }
+                                //        else
+                                //        {
+                                //            ModOp m = ModOp.Fit(new GeoPoint[] { l.StartPoint, ModOp.Rotate(axis.Location, axis.Direction, Math.PI / 2.0) * l.StartPoint, ModOp.Rotate(axis.Location, axis.Direction, Math.PI) * l.StartPoint, apex }, new GeoPoint[] { new GeoPoint(1, 0, 1), new GeoPoint(0, 1, 1), new GeoPoint(-1, 0, 1), GeoPoint.Origin }, true);
+                                //            surface = new ConicalSurface(m.GetInverse());
+                                //        }
+                                //    }
+                                //    catch (ModOpException)
+                                //    {
+                                //        Angle a = new Angle(l.StartDirection, axis.Direction);
+                                //        if (a > Math.PI / 2.0) a = Math.PI - a;
+                                //        surface = new ConicalSurface(apex, dirx, diry, axis.Direction.Normalized, a, 0.0);
+                                //    }
                             }
                             else
                             {
@@ -3249,10 +3512,24 @@ namespace CADability.GeoObject
                             {
                                 if (Geometry.DistPL(e.Center, axis) < Precision.eps)
                                 {   // a sphere
-                                    GeoVector dirx = (e.StartPoint - e.Center).Normalized;
-                                    GeoVector diry = (axis.Direction ^ dirx).Normalized;
-                                    dirx = (diry ^ axis.Direction).Normalized;
-                                    surface = new SphericalSurface(e.Center, e.Radius * dirx, e.Radius * diry, e.Radius * axis.Direction.Normalized);
+                                    // The axis of the sphere is the axis of rotation: the arcs of the rotation are then
+                                    // circles of latitude and the rotated curves meridians, both lines in 2d, so the face
+                                    // and its triangulation are exact. A tilted sphere (to keep the poles out of the face)
+                                    // made them projected curves, which are approximations, a few 1e-6 off the surface.
+                                    // The arc does not cross the axis (checked above), so it never runs over a pole; an
+                                    // end on the axis is a pole, which Face.MakeFace inserts.
+                                    // u = 0 where this pass starts (the path rotated by the offset), so the face
+                                    // runs from u = 0 to the sweep of this pass and never crosses the seam
+                                    GeoPoint farPoint = roffset * e.PointAt(0.5); // the middle of the arc is never on the axis
+                                    GeoPoint sphereCenter = roffset * e.Center;
+                                    GeoVector dirx = (farPoint - sphereCenter) - ((farPoint - sphereCenter) * axis.Direction.Normalized) * axis.Direction.Normalized;
+                                    if (!dirx.IsNullVector())
+                                    {
+                                        dirx.Norm();
+                                        GeoVector dirz = axis.Direction.Normalized;
+                                        GeoVector diry = (dirz ^ dirx).Normalized;
+                                        surface = new SphericalSurface(sphereCenter, e.Radius * dirx, e.Radius * diry, e.Radius * dirz);
+                                    }
                                 }
                                 else
                                 // circle in the same plane as axis: toriodal surface
@@ -3281,145 +3558,14 @@ namespace CADability.GeoObject
                             catch (SurfaceOfRevolutionException) { } // e.g. a Line identical with the axis
                         }
                         if (surface != null)
-                        {
-                            // in all rotated surfaces (CylindricalSurface, ConicalSurface, SphericalSurface, ToroidalSurface, SurfaceOfRevolution) the u parameter
-                            // goes along with our rotation, which is from offset to 0 to sweepangle
-                            // only the plane has independant parameters.
-                            // If there is a pole in a rotated surface, we must make a 2d horizontal line as the 2d curve. s1[i] should have u==0, s2[i] should have u==sweepAngle
-                            // so we can construct the 2d lines here
-                            // if we have rotated surface, edges[i] and edges[i+1] will be horizontal lines in 2d of the surface
-                            // if we have a plane, edges[i] and edges[i+1] will be arcs
-                            ICurve2D s12d = surface.GetProjectedCurve(s1[i].Curve3D, 0.0);
-                            ICurve2D s22d = surface.GetProjectedCurve(s2[i].Curve3D, 0.0);
-                            Face fc = Face.Construct(); // empty face to be filled with data
-                            s1[i].SetFace(fc, s12d, true);
-                            s2[i].SetFace(fc, s22d, true);
-                            ICurve2D e02d, e12d; // 2d curves of edges[i], edges[i+1]
-                            if (surface is PlaneSurface)
-                            {
-                                // the 2 edges of the original face or path beeing roteted plus two arcs build the face
-                                // there might be one of the arcs missing, when it is a pole
-                                if (edges[i].Curve3D != null) e02d = surface.GetProjectedCurve(edges[i].Curve3D, 0.0);
-                                else e02d = null;
-                                if (edges[i + 1].Curve3D != null) e12d = surface.GetProjectedCurve(edges[i + 1].Curve3D, 0.0);
-                                else e12d = null;
-                                if (e02d != null && e12d != null)
-                                {   // normal case, all 4 edges are defined
-                                    edges[i].SetFace(fc, e02d, true);
-                                    edges[i + 1].SetFace(fc, e12d, true);
-                                    edges[i + 1].Reverse(fc); // one of the arcs must be reversed
-                                    s2[i].Reverse(fc);
-                                    // now the 2d curves should be connected, but not sure ccw
-                                    double area = Border.SignedArea(new ICurve2D[] { s2[i].Curve2D(fc), edges[i].Curve2D(fc), s1[i].Curve2D(fc), edges[i + 1].Curve2D(fc) });
-                                    if (area < 0)
-                                    {   // reverse all 2d curves
-                                        s1[i].Reverse(fc);
-                                        s2[i].Reverse(fc);
-                                        edges[i].Reverse(fc);
-                                        edges[i + 1].Reverse(fc);
-                                        fc.Set(surface, new Edge[] { s1[i], edges[i], s2[i], edges[i + 1] }, null, false);
-                                    }
-                                    else
-                                    {
-                                        fc.Set(surface, new Edge[] { s2[i], edges[i], s1[i], edges[i + 1] }, null, false);
-                                    }
-                                }
-                                else if (e02d != null)
-                                {   // edges[i+1] is a pole
-                                    edges[i].SetFace(fc, e02d, true);
-                                    s2[i].Reverse(fc);
-                                    // now the 2d curves should be connected, but not sure ccw
-                                    double area = Border.SignedArea(new ICurve2D[] { s1[i].Curve2D(fc), edges[i].Curve2D(fc), s2[i].Curve2D(fc) });
-                                    if (area < 0)
-                                    {   // reverse all 2d curves
-                                        s1[i].Reverse(fc);
-                                        s2[i].Reverse(fc);
-                                        edges[i].Reverse(fc);
-                                        fc.Set(surface, new Edge[] { s1[i], edges[i], s2[i] }, null, false);
-                                    }
-                                    else
-                                    {
-                                        fc.Set(surface, new Edge[] { s2[i], edges[i], s1[i] }, null, false);
-                                    }
-                                }
-                                else if (e12d != null)
-                                {   //edges[i] is a pole
-                                    edges[i + 1].SetFace(fc, e12d, true);
-                                    edges[i + 1].Reverse(fc); // one of the arcs must be reversed
-                                    s2[i].Reverse(fc);
-                                    // now the 2d curves should be connected, but not sure ccw
-                                    double area = Border.SignedArea(new ICurve2D[] { s1[i].Curve2D(fc), s2[i].Curve2D(fc), edges[i + 1].Curve2D(fc) });
-                                    if (area < 0)
-                                    {   // reverse all 2d curves
-                                        s1[i].Reverse(fc);
-                                        s2[i].Reverse(fc);
-                                        edges[i + 1].Reverse(fc);
-                                        fc.Set(surface, new Edge[] { s1[i], s2[i], edges[i + 1] }, null, false);
-                                    }
-                                    else
-                                    {
-                                        fc.Set(surface, new Edge[] { s2[i], s1[i], edges[i + 1] }, null, false);
-                                    }
-                                }
-                                else
-                                {
-                                    fc = null;
-                                }
-                            }
-                            else
-                            {
-                                // a rotated surface: the u-parameter goes from 0 to sweepAngle
-                                GeoPoint2D uv1 = surface.PositionOf(s2[i].Curve3D.StartPoint); // from here
-                                GeoPoint2D uv2 = surface.PositionOf(s1[i].Curve3D.StartPoint); // to here
-                                if (uv2.x < uv1.x) uv2.x += Math.PI * 2.0;
-                                BoundingRect domain = BoundingRect.EmptyBoundingRect;
-                                domain.MinMax(s12d.GetExtent());
-                                domain.MinMax(s22d.GetExtent());
-                                domain.Left = uv1.x;
-                                domain.Right = uv2.x;
-                                SurfaceHelper.AdjustPeriodic(surface, domain, s12d);
-                                SurfaceHelper.AdjustPeriodic(surface, domain, s22d);
-                                SurfaceHelper.AdjustPeriodic(surface, domain, ref uv1);
-                                SurfaceHelper.AdjustPeriodic(surface, domain, ref uv2);
-                                e02d = new Line2D(uv1, uv2);
-                                uv1 = surface.PositionOf(s2[i].Curve3D.EndPoint);
-                                uv2 = surface.PositionOf(s1[i].Curve3D.EndPoint);
-                                SurfaceHelper.AdjustPeriodic(surface, domain, ref uv1);
-                                SurfaceHelper.AdjustPeriodic(surface, domain, ref uv2);
-                                e12d = new Line2D(uv1, uv2);
-                                edges[i].SetFace(fc, e02d, true);
-                                edges[i + 1].SetFace(fc, e12d, true);
-
-                                s2[i].Reverse(fc);
-                                edges[i + 1].Reverse(fc);
-                                // now the 2d curves should be connected, but not sure ccw
-                                double area = Border.SignedArea(new ICurve2D[] { s2[i].Curve2D(fc), edges[i].Curve2D(fc), s1[i].Curve2D(fc), edges[i + 1].Curve2D(fc) });
-                                if (area < 0)
-                                {   // reverse all 2d curves
-                                    s1[i].Reverse(fc);
-                                    s2[i].Reverse(fc);
-                                    edges[i].Reverse(fc);
-                                    edges[i + 1].Reverse(fc);
-                                    fc.Set(surface, new Edge[] { s1[i], edges[i], s2[i], edges[i + 1] }, null, false);
-                                }
-                                else
-                                {
-                                    fc.Set(surface, new Edge[] { s2[i], edges[i], s1[i], edges[i + 1] }, null, false);
-                                }
-                                for (int j = 0; j < fc.OutlineEdges.Length; j++)
-                                {
-                                    if (fc.OutlineEdges[j].Curve3D == null)
-                                    {   // a pole: the 2d curve mus be the connection of the previous edge end point with the next edge startpoint
-                                        int next = (j + 1) % fc.OutlineEdges.Length;
-                                        int prev = (j - 1 + fc.OutlineEdges.Length) % fc.OutlineEdges.Length;
-                                        ICurve2D pcurve2d = fc.OutlineEdges[prev].Curve2D(fc);
-                                        ICurve2D ncurve2d = fc.OutlineEdges[next].Curve2D(fc);
-                                        if (fc.OutlineEdges[j].PrimaryFace == fc) fc.OutlineEdges[j].PrimaryCurve2D = new Line2D(pcurve2d.EndPoint, ncurve2d.StartPoint);
-                                        else fc.OutlineEdges[j].SecondaryCurve2D = new Line2D(pcurve2d.EndPoint, ncurve2d.StartPoint);
-                                    }
-                                }
-                            }
-                            if (fc != null) faces.Add(fc.Clone() as Face); // erstmal clone, damit die edges unabhängig sind. Sonst gibts bei sewfaces einen fehler. Allerdings muss SewFaces gefixt werden
+                        {   // Face.MakeFace sorts and orients the curves as needed. If a curve is null, it will not be used.
+                            // poles will be generated by Face.MakeFace
+                            // TODO this is a workaround, not part of the domain protocol: the remark about toroidal
+                            // surfaces points at a bug elsewhere that nobody has pinned down. Needs its own
+                            // reproduction case before it is touched.
+                            surface.Domain = BoundingRect.EmptyBoundingRect; // toroidal surfaces behave strange when the bounds are set
+                            Face fc = Face.MakeFace(surface, [s2c[i], arcs[i], s1c[i], arcs[i + 1]]);
+                            if (fc != null) faces.Add(fc);
 #if DEBUG
                             bool ccok = faces[faces.Count - 1].CheckConsistency();
                             faces[faces.Count - 1].GetTriangulation(0.01, out GeoPoint[] tp, out GeoPoint2D[] uv, out int[] ind, out BoundingCube bc);
@@ -3429,9 +3575,23 @@ namespace CADability.GeoObject
                         }
                     }
                 }
+#if DEBUG
+                for (int i = 0; i < faces.Count; i++)
+                {
+                    if (!faces[i].CheckConsistency()) { }
+                }
+#endif
                 Shell[] shells = SewFaces(faces.ToArray());
                 if (shells.Length == 1)
                 {
+#if DEBUG
+                    shells[0].CheckConsistency();
+#endif
+                    if (project != null)
+                    {
+                        Style stl = project.StyleList.GetDefault(Style.EDefaultFor.Solids);
+                        if (stl != null) shells[0].Style = stl;
+                    }
                     if (shells[0].HasOpenEdgesExceptPoles()) return shells[0];
                     else return Solid.MakeSolid(shells[0]);
                 }

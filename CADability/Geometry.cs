@@ -103,7 +103,8 @@ namespace CADability
                     {
                         x = (-b + Math.Sqrt(d)) / (2 * a);
                         y = (-b - Math.Sqrt(d)) / (2 * a);
-                    };
+                    }
+                    ;
                     if (x == y) return 1;
                     return 2;
                 }
@@ -824,7 +825,9 @@ namespace CADability
                 int numsolerror = 0; // Anzahl der Lösungen für Fehlerkorrektur
                 double[] res = null;
 
-                SortedDictionary<double, List<double>> best = null;
+                // (error, root) - a list instead of OrderedMultiDictionary, so that equal pairs are kept;
+                // a set would swallow them. It is sorted only when it is evaluated.
+                List<(double Key, double Value)> best = null;
                 for (int i = 0; i < n; i++)
                 {
                     double y = r[i];
@@ -930,15 +933,14 @@ namespace CADability
                             }
                         }
                         numsol = res.Length - numsol;
-                        SortedDictionary<double, List<double>> tmp = new SortedDictionary<double, List<double>>();
+                        List<(double Key, double Value)> tmp = new List<(double Key, double Value)>();
                         double er = 0;
                         for (int j = 0; j < res.Length; j++)
                         {
                             double x = res[j];
                             double ee = Math.Abs(x * x * x * x + b * x * x * x + c * x * x + d * x + e);
                             er += ee;
-                            if (!tmp.ContainsKey(ee)) tmp[ee] = new List<double>();
-                            tmp[ee].Add(x);
+                            tmp.Add((ee, x));
                         }
                         if (er < error && numsol >= numsolerror)
                         {
@@ -950,9 +952,10 @@ namespace CADability
                 }
                 if (best != null)
                 {
-                    if (best.Keys.Last() > 1e-8) // Fehler nach Größe der Ableitung testen!
-                    {   // Polynom durch die beste Nullstelle teilen, dann 3. Grad bestimmen
-                        double x0 = best[best.Keys.First()].First();
+                    best.Sort(); // by error, with equal errors by root - like the tree before
+                    if (best[best.Count - 1].Key > 1e-8) // test the error according to the size of the derivative!
+                    {   // divide the polynomial by the best root, then solve the 3rd degree
+                        double x0 = best[0].Value;
                         // a*x*x*x+(a*x0+b)*x*x + (a*x0*x0+b*x0+c)*x + (a*x0*x0*x0+b*x0*x0+c*x0+d)
                         n = ragle3(1, x0 + b, x0 * x0 + b * x0 + c, x0 * x0 * x0 + b * x0 * x0 + c * x0 + d, r);
                         List<double> rr = new List<double>();
@@ -963,7 +966,7 @@ namespace CADability
                         }
                         return rr.ToArray();
                     }
-                    return best.Values.SelectMany(v => v).ToArray();
+                    return best.Select(p => p.Value).ToArray();
                 }
                 else return new double[] { };
             }
@@ -1407,6 +1410,8 @@ namespace CADability
             try
             {
                 GeoVector xdir = l1Dir ^ l2Dir;
+                if (!xdir.IsNullVector())
+                {
                 xdir.Norm();
                 Matrix m = DenseMatrix.OfRowArrays(l1Dir, l2Dir, xdir);
                 Vector b = new DenseVector(l2Start - l1Start);
@@ -1417,13 +1422,11 @@ namespace CADability
                     par2 = x[1];
                     return Math.Abs(x[2]);
                 }
-                else
-                {
+                }
                     par1 = double.MaxValue;
                     par2 = double.MaxValue;
                     return Geometry.DistPL(l2Start, l1Start, l1Dir);
                 }
-            }
             catch (GeoVectorException)
             {
                 par1 = double.MaxValue;
@@ -2120,7 +2123,7 @@ namespace CADability
             // bl = 0
             r2 = sqr(radius);
             cl = r2 - sqr(lf);
-            if (Math.Abs(cl) < radius * 1e-10)
+            if (Math.Abs(cl) < radius * 1e-7) // changed from -10 to -7, because of tangential problems with BooleanOperation
             {
                 ModOp2D rev = ModOp2D.Translate(center.x, center.y) * ModOp2D.Rotate(a);
                 GeoPoint2D[] IntersectionPoints = new GeoPoint2D[1];
@@ -2301,6 +2304,7 @@ namespace CADability
                     double h = a; a = b; b = h;
                     h = x0; x0 = y0; y0 = h;
                 }
+                if (y0 == 0) return new GeoPoint2D[0];
                 double c = (1 - sqr(b / a)) / (2 * y0);
                 double d = -x0 / y0;
                 double e = (sqr(b) - rr + sqr(x0) + sqr(y0)) / (2 * y0);
@@ -2959,7 +2963,54 @@ namespace CADability
             if (OnSameSide(p3, p4, p1, p2)) return false;
             return true;
         }
+        /// <summary>
+        /// Berechnet die beiden Hauptachsenvektoren (Richtungen und Längen)
+        /// der Schnittellipse zwischen einem elliptischen Zylinder
+        /// (x²/a² + y²/b² = 1) und der Ebene z = p*x + q*y + r.
+        /// Der Mittelpunkt liegt bei (0, 0, r).
+        /// </summary>
+        /// <param name="a">Halbachse der Ellipse in x-Richtung</param>
+        /// <param name="b">Halbachse der Ellipse in y-Richtung</param>
+        /// <param name="p">Steigung der Ebene in x-Richtung</param>
+        /// <param name="q">Steigung der Ebene in y-Richtung</param>
+        /// <param name="r">z-Versatz der Ebene (Mittelpunkt der Ellipse)</param>
+        /// <returns>Zwei 3D-Vektoren, die die Hauptachsen (Richtung + Länge) beschreiben</returns>
+        public static (GeoVector Axis1, GeoVector Axis2) EllipticalCylinderPlaneIntersection(double a, double b, double p, double q, double r)
+        {
+            // Abbildungsmatrix M: von (cos t, sin t) -> (u, v) im Raum
+            var M = DenseMatrix.OfArray(new double[,]
+            {
+                { a * Math.Sqrt(1 + p * p), p * q * b / Math.Sqrt(1 + p * p) },
+                { p * q * a / Math.Sqrt(1 + q * q), b * Math.Sqrt(1 + q * q) }
+            });
 
+            // Hauptachsen aus Singulärwertzerlegung:
+            var MtM = M.TransposeThisAndMultiply(M);
+            var evd = MtM.Evd(Symmetricity.Symmetric);
+            var eigenValues = evd.EigenValues.Real();
+            var eigenVectors = evd.EigenVectors;
+
+            // Halbachsenlängen
+            double A = Math.Sqrt(eigenValues[0]);
+            double B = Math.Sqrt(eigenValues[1]);
+
+            // Eigenvektoren in der Ebene (2D)
+            var v1 = eigenVectors.Column(0);
+            var v2 = eigenVectors.Column(1);
+
+            // Richtungen im 3D-Raum
+            // Ebene: Basisvektoren in der Ebene z = p*x + q*y + r
+            var e1 = DenseVector.OfArray(new double[] { 1, 0, p });
+            var e2 = DenseVector.OfArray(new double[] { 0, 1, q });
+            e1 = e1 / e1.L2Norm();
+            e2 = e2 / e2.L2Norm();
+
+            // Hauptachsen im Raum:
+            var axis1 = A * (v1[0] * e1 + v1[1] * e2);
+            var axis2 = B * (v2[0] * e1 + v2[1] * e2);
+
+            return (new GeoVector(axis1[0], axis1[1], axis1[2]), new GeoVector(axis2[0], axis2[1], axis2[2]));
+        }
         private static double DistancePointEllipseSpecial(double dU, double dV, double dA,
             double dB, double dEpsilon, int iMax, ref int riIFinal,
             ref double rdX, ref double rdY)
@@ -3336,7 +3387,6 @@ namespace CADability
         //    }
         //    return erg;
         //}
-
         /// <summary>
         /// The circle through three points. Unlike <see cref="CircleFitLs"/>, which minimizes over any
         /// number of points, this is the exact solution and needs no iteration. The computation is done
@@ -3731,13 +3781,71 @@ namespace CADability
             else throw new GeometryException("no solution: linear dependant coordinate system");
         }
         /// <summary>
-        /// Computes the vector <paramref name="toRebase"/> in the base given by <paramref name="sysDirx"/>, <paramref name="sysDiry"/> and <paramref name="sysDirz"/>.
+        /// Decomposes <paramref name="d"/> into d = s*u + t*v + r*(u×v), i.e. finds the least-squares coefficients of the
+        /// part of <paramref name="d"/> in the plane spanned by <paramref name="u"/> and <paramref name="v"/>. Returns true
+        /// if u and v are linearly independent. If they are (nearly) collinear, d is projected onto the longer of the two
+        /// (1D least squares), the coefficient of the other one is 0, and false is returned.
         /// </summary>
-        /// <param name="toRebase"></param>
-        /// <param name="sysDirx"></param>
-        /// <param name="sysDiry"></param>
-        /// <param name="sysDirz"></param>
-        /// <returns></returns>
+        /// <param name="u">First direction spanning the plane; need not be normalized.</param>
+        /// <param name="v">Second direction spanning the plane; need not be normalized or perpendicular to <paramref name="u"/>.</param>
+        /// <param name="d">The vector to decompose.</param>
+        /// <param name="s">Receives the coefficient of <paramref name="u"/>.</param>
+        /// <param name="t">Receives the coefficient of <paramref name="v"/>.</param>
+        /// <param name="eps">Relative tolerance for the determinant of the Gram matrix (scaled by the squared lengths of
+        /// u and v), below which u and v are treated as collinear.</param>
+        /// <returns>true if u and v are linearly independent, false in the degenerate case.</returns>
+        public static bool DecomposeInPlane(GeoVector u, GeoVector v, GeoVector d, out double s, out double t, double eps = 1e-12)
+        {
+            // Gram-Matrix G = [[a, b],[b, c]]
+            double a = u * u;
+            double b = u * v;
+            double c = v * v;
+            double bu = u * d;
+            double bv = v * d;
+
+            // Determinante von G
+            double det = a * c - b * b;
+
+            // Skalen-invariante Toleranz
+            double scale = Math.Max(Math.Max(a, c), 1.0);
+            if (Math.Abs(det) > eps * scale * scale)
+            {
+                // Cramersche Regel
+                s = (bu * c - bv * b) / det;
+                t = (bv * a - bu * b) / det;
+                return true;
+            }
+            else
+            {
+                // u und v (fast) kollinear -> projeziere auf die "stärkere" Richtung
+                if (a >= c && a > eps)
+                {
+                    s = bu / a;
+                    t = 0.0;
+                }
+                else if (c > eps)
+                {
+                    s = 0.0;
+                    t = bv / c;
+                }
+                else
+                {
+                    // u und v sind praktisch Nullvektoren
+                    s = t = 0.0;
+                }
+                return false;
+            }
+        }
+        /// <summary>
+        /// Computes the coordinates of the vector <paramref name="toRebase"/> in the base given by <paramref name="sysDirx"/>,
+        /// <paramref name="sysDiry"/> and <paramref name="sysDirz"/>. Each coordinate is the projection onto one axis, so
+        /// the result is only correct for a base of mutually perpendicular axes.
+        /// </summary>
+        /// <param name="toRebase">The vector to express in the new base.</param>
+        /// <param name="sysDirx">x-axis of the base; need not be normalized, must not be the null vector.</param>
+        /// <param name="sysDiry">y-axis of the base, perpendicular to the other axes, must not be the null vector.</param>
+        /// <param name="sysDirz">z-axis of the base, perpendicular to the other axes, must not be the null vector.</param>
+        /// <returns>The coordinates of <paramref name="toRebase"/> with respect to the three axes.</returns>
         public static GeoVector ReBase(GeoVector toRebase, GeoVector sysDirx, GeoVector sysDiry, GeoVector sysDirz)
         {
             return new GeoVector(toRebase * sysDirx / sysDirx.LengthSqared, toRebase * sysDiry / sysDiry.LengthSqared, toRebase * sysDirz / sysDirz.LengthSqared);
@@ -4299,7 +4407,7 @@ namespace CADability
             // ld = ld/ld.x  [ll=unitLineLocation, ld = unitLineDirection]
             // ll + s*ld = [0, c, e], where c=ll.y, i.e. ll.x+s*ld.x = 0; s = -ll.x/ld.x, ld.x may not be 0, it would be a line in z-direction
             List<GeoPoint> res = new List<GeoPoint>();
-            if (unitLineDirection.x != 0.0)
+            if (!Precision.SameDirection(unitLineDirection, GeoVector.ZAxis, false))
             {
                 // move the line location point along the line, so that the x component becomes 0 and scale the line direction so that the x component becomes 1
                 unitLineDirection = (1 / unitLineDirection.x) * unitLineDirection; // unitLineDirection.x should be 1 now
@@ -4308,8 +4416,25 @@ namespace CADability
                 double c = unitLineLocation.y;
                 double e = unitLineLocation.z;
                 double d = unitLineDirection.z;
-                Polynom quartic = new Polynom(1, "u4", -2 * d * e, "u3", -1 + d * d * e * e + c * c * (1 + d * d) * (1 + d * d), "u2", 2 * d * e, "u", -d * d * e * e, "");
-                double[] roots = quartic.Roots();
+                double b3 = -2 * d * e;
+                double b2 = -1 + d * d * e * e + c * c * (1 + d * d) * (1 + d * d);
+                double b1 = 2 * d * e;
+                double b0 = -d * d * e * e;
+                Polynom quartic = new Polynom(1, "u4", b3, "u3", b2, "u2", b1, "u", b0, "");
+                double[] roots;
+                const double degEps = 1e-10;
+                if (Math.Abs(b3) < degEps && Math.Abs(b2) < degEps &&
+                    Math.Abs(b1) < degEps && Math.Abs(b0) < degEps)
+                {
+                    // Polynomial degenerates to u^4 = 0: the line is tangent to the circumscribed
+                    // cylinder of the circle (de=0 and c*(1+d²)=±1). Jenkins-Traub cannot handle
+                    // this; the unique critical point is cos θ = 0, i.e., θ = ±π/2.
+                    roots = new double[] { 0.0 };
+                }
+                else
+                {
+                    roots = quartic.Roots();
+                }
 
                 double lastRoot = double.MaxValue / 2.0;
                 for (int i = 0; i < roots.Length; i++)
@@ -4328,8 +4453,10 @@ namespace CADability
                         double perpToCircle = circleToLine * tangentToCircle; // is it really perpendicular to the circle
                         double perpToLine = circleToLine * unitLineDirection; // is it really perpendicular to the circle
                         // the quartic polynom yields more results than necessary, some of them are wrong, because the equation has been squared
-                        if (Math.Abs(perpToCircle / (circleToLine.Length * tangentToCircle.Length)) < 1e-5 &&
-                            Math.Abs(perpToLine / (circleToLine.Length * unitLineDirection.Length)) < 1e-5)
+                        double cl = circleToLine.Length;
+                        if (cl < 1e-10 || // zero distance: line touches the circle at this point
+                            (Math.Abs(perpToCircle / (cl * tangentToCircle.Length)) < 1e-5 &&
+                             Math.Abs(perpToLine / (cl * unitLineDirection.Length)) < 1e-5))
                         {
                             res.Add(toWorld * onCircle);
                             res.Add(toWorld * onLine);
@@ -4342,8 +4469,10 @@ namespace CADability
                         perpToCircle = circleToLine * tangentToCircle; // is it really perpendicular to the circle
                         perpToLine = circleToLine * unitLineDirection; // is it really perpendicular to the circle
                         // the quartic polynom yields more results than necessary, some of them are wrong, because the equation has been squared
-                        if (Math.Abs(perpToCircle / (circleToLine.Length * tangentToCircle.Length)) < 1e-5 &&
-                            Math.Abs(perpToLine / (circleToLine.Length * unitLineDirection.Length)) < 1e-5)
+                        cl = circleToLine.Length;
+                        if (cl < 1e-10 || // zero distance: line touches the circle at this point
+                            (Math.Abs(perpToCircle / (cl * tangentToCircle.Length)) < 1e-5 &&
+                             Math.Abs(perpToLine / (cl * unitLineDirection.Length)) < 1e-5))
                         {
                             res.Add(toWorld * onCircle);
                             res.Add(toWorld * onLine);
@@ -4354,6 +4483,10 @@ namespace CADability
             else
             {
                 // a line in z direction. should be easy to solve
+                double a = Math.Atan2(unitLineLocation.y, unitLineLocation.x);
+                GeoPoint onCircle = new GeoPoint(Math.Cos(a), Math.Sin(a), 0);
+                res.Add(toWorld * onCircle);
+                res.Add(toWorld * new GeoPoint(unitLineLocation.x, unitLineLocation.y, 0));
             }
 #if DEBUG
             DebuggerContainer dc = new DebuggerContainer();
@@ -4436,6 +4569,38 @@ namespace CADability
             //}
 #endif
             return res.ToArray();
+        }
+
+        /// <summary>
+        /// Tests whether the point testPoint is "near" the segment defined by startPoint and endPoint.
+        /// The point must be inside both conus defined by startPoint, endPoint and maxDeviationAngle as half angle.
+        /// </summary>
+        /// <param name="startPoint"></param>
+        /// <param name="endPoint"></param>
+        /// <param name="testPoint"></param>
+        /// <param name="maxDeviationAngle"></param>
+        /// <returns></returns>
+        public static bool IsNearSegment(GeoPoint startPoint, GeoPoint endPoint, GeoPoint testPoint, double maxDeviationAngle)
+        {
+            GeoVector u = endPoint - startPoint;
+
+            GeoVector vA = testPoint - startPoint;
+            GeoVector vB = testPoint - endPoint;
+
+            double Lu = u.Length;
+            if (Lu < Precision.eps) return false; // A und B zu nah: Strecke degener
+            double LvA = vA.Length;
+            double LvB = vB.Length;
+            if (LvA < Precision.eps || LvB < Precision.eps) return true; // C≈A oder C≈B: Winkel 0, Abstand 0
+            // Winkel via Cosinus vergleichen (keine arccos nötig)
+            double cosThetaA = (1.0 / (Lu * LvA)) * (u * vA);
+            double cosThetaB = (1.0 / (Lu * LvB)) * (-u * vB);
+            double cosAlpha = Math.Cos(maxDeviationAngle);
+
+            if (cosThetaA < cosAlpha - 1e-15) return false;
+            if (cosThetaB < cosAlpha - 1e-15) return false;
+
+            return true;
         }
     }
 }

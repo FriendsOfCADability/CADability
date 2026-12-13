@@ -97,7 +97,7 @@ namespace CADability.GeoObject
             double semiAngle = Math.Atan2(r, 1);
             // noch nicht fertig!!!
         }
-        internal ConicalSurface(ModOp toCone, BoundingRect? usedArea = null) : base(usedArea)
+        internal ConicalSurface(ModOp toCone, BoundingRect? domain = null) : base(domain)
         {
             this.toCone = toCone;
             toUnit = toCone.GetInverse();
@@ -209,7 +209,7 @@ namespace CADability.GeoObject
         /// <inheritdoc/>
         public override ISurface GetModified(ModOp m)
         {
-            return new ConicalSurface(m * toCone, usedArea);
+            return new ConicalSurface(m * toCone, domain);
         }
         /// <inheritdoc/>
         public override GeoPoint PointAt(GeoPoint2D uv)
@@ -259,13 +259,16 @@ namespace CADability.GeoObject
                                 res = r;
                             }
                         }
+                        if (!domain.IsEmpty()) SurfaceHelper.AdjustPeriodic(this, domain, ref res); // must be adjusted to domain
                         return res;
                     }
                 }
                 catch (PlaneException) { }
             }
             // on the axis (or the apex): any u, v as above
-            return new GeoPoint2D(0.0, (toUnit * p).z - voffset);
+            GeoPoint2D uv = new GeoPoint2D(0.0, (toUnit * p).z - voffset);
+            if (!domain.IsEmpty()) SurfaceHelper.AdjustPeriodic(this, domain, ref uv); // must be adjusted to domain
+            return uv;
 
             // this is the old implementation, which was bad for points outside the surface
             //GeoPoint pu = toUnit * p;
@@ -331,13 +334,13 @@ namespace CADability.GeoObject
         public override ISurface Clone()
         {
             ConicalSurface res = new ConicalSurface(toCone);
-            res.usedArea = usedArea;
+            res.domain = domain;
             return res;
         }
         /// <inheritdoc/>
         public override void Modify(ModOp m)
         {
-            boxedSurfaceEx = null;
+            parallelepipedHull = null;
             toCone = m * toCone;
             toUnit = toCone.GetInverse();
         }
@@ -392,7 +395,7 @@ namespace CADability.GeoObject
             return toCone * new GeoVector(Math.Cos(uv.x), Math.Sin(uv.x), 1.0);
         }
         /// <inheritdoc/>
-        public override void Derivation2At(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv, out GeoVector duu, out GeoVector dvv, out GeoVector duv)
+        public override void Derivative2At(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv, out GeoVector duu, out GeoVector dvv, out GeoVector duv)
         {
             location = PointAt(uv); // GeoPoint(uv.y * Math.Cos(uv.x), uv.y * Math.Sin(uv.x), uv.y);
             uv.y += voffset; // v-offset is not guaranteed to be 0, step import creates such surfaces
@@ -928,7 +931,7 @@ namespace CADability.GeoObject
             return beta / (2.0 * Math.Sqrt(alpha * gamma));
         }
         /// <inheritdoc/>
-        public override void Intersect(ICurve curve, BoundingRect uvExtent, out GeoPoint[] ips, out GeoPoint2D[] uvOnFaces, out double[] uOnCurve3Ds)
+        protected override void GetCurveIntersectionCandidates(ICurve curve, BoundingRect uvExtent, out GeoPoint[] ips, out GeoPoint2D[] uvOnFaces, out double[] uOnCurve3Ds)
         {
             if (curve is Line line)
             {
@@ -975,7 +978,7 @@ namespace CADability.GeoObject
                     return;
                 }
             }
-            base.Intersect(curve, uvExtent, out ips, out uvOnFaces, out uOnCurve3Ds);
+            base.GetCurveIntersectionCandidates(curve, uvExtent, out ips, out uvOnFaces, out uOnCurve3Ds);
         }
 
         /// <inheritdoc/>
@@ -1091,7 +1094,24 @@ namespace CADability.GeoObject
             uv = PositionOf(toCone * (a + tHit * d));
             return true;
         }
-        /// <inheritdoc/>
+        public override bool MayIntersectSegment(GeoPoint a, GeoPoint b)
+        {
+            GeoPoint ua = toUnit * a; // to unit cone system
+            GeoPoint ub = toUnit * b;
+            bool ia = ua.x * ua.x + ua.y * ua.y - ua.z * ua.z < 0; // a is inside the cone
+            bool ib = ub.x * ub.x + ub.y * ub.y - ub.z * ub.z < 0; // b is inside the cone
+            if (ia != ib) return true; // one point is inside, the other outside
+            if (ia && ib) return false; // both points are inside
+            double d = Geometry.DistLL(ua, ub - ua, GeoPoint.Origin, GeoVector.ZAxis, out double par1, out double par2);
+            // both points are outside, check the distance of the line to the cone axis, it must be less than
+            // z coordinate at the closest point in order to intersect the (unit) cone
+            return par1 >= 0 && par1 <= 1 && d < Math.Abs(par2); // the segment intersects the cone
+        }
+
+        /// <summary>
+        /// Overrides <see cref="CADability.GeoObject.ISurfaceImpl.GetExtrema ()"/>
+        /// </summary>
+        /// <returns></returns>
         public override GeoPoint2D[] GetExtrema()
         {
             return new GeoPoint2D[0];
@@ -1117,7 +1137,7 @@ namespace CADability.GeoObject
         /// <inheritdoc/>
         public override ModOp2D ReverseOrientation()
         {
-            boxedSurfaceEx = null;
+            parallelepipedHull = null;
             toCone = toCone * new ModOp(1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 0); // umkehrung von x
             toUnit = toCone.GetInverse();
             return new ModOp2D(-1, 0, 2.0 * Math.PI, 0, 1, 0);
@@ -1261,10 +1281,10 @@ namespace CADability.GeoObject
         /// from the apex along a surface line, and it never changes its sign within a face: the used area lies
         /// either completely on one side of the apex or completely on the other. Both nappes are oriented
         /// outward, so the same offset has to move the apex in opposite directions on them.
-        /// <see cref="ISurfaceImpl.usedArea"/> is the only place that carries this information; when it is empty
+        /// <see cref="ISurfaceImpl.Domain"/> is the only place that carries this information; when it is empty
         /// - a surface that is not bound to a face - the positive nappe is assumed.
         /// </summary>
-        private bool OnPositiveNappe => usedArea.IsEmpty() || usedArea.IsInfinite || usedArea.IsInvalid() || usedArea.GetCenter().y + voffset >= 0.0;
+        private bool OnPositiveNappe => domain.IsEmpty() || domain.IsInfinite || domain.IsInvalid() || domain.GetCenter().y + voffset >= 0.0;
         /// <inheritdoc/>
         public override ISurface GetOffsetSurface(double offset)
         {
@@ -1335,10 +1355,42 @@ namespace CADability.GeoObject
         /// <inheritdoc/>
         public override IDualSurfaceCurve[] GetDualSurfaceCurves(BoundingRect thisBounds, ISurface other, BoundingRect otherBounds, List<GeoPoint> seeds, List<Tuple<double, double, double, double>> extremePositions)
         {
+            // Two surfaces which are rotationally symmetric about the same axis intersect in circles, and those
+            // are found in one meridian section. This covers cylinder, cone, torus, surfaces of revolution and a
+            // sphere centered on the axis in one place; it returns null when there is no common axis.
+            if (other is SphericalSurface commonAxisSphere && commonAxisSphere.IsRealSphere && Surfaces.GetCommonAxis(this, other, out Axis _))
+            {   // a sphere whose center is on the axis: the sphere splits the circles at its seam, its bounds and the seeds
+                // (SphericalSurface.CircleIntersection). The full circles of IntersectOnCommonAxis were split later at the
+                // seeds only, and a part crossing the seam got the 2d curve of the other part (master).
+                IDualSurfaceCurve[] fromSphere = other.GetDualSurfaceCurves(otherBounds, this, thisBounds, seeds, null);
+                for (int i = 0; i < fromSphere.Length; i++) fromSphere[i].SwapSurfaces();
+                return fromSphere;
+            }
+            IDualSurfaceCurve[] onCommonAxis = Surfaces.IntersectOnCommonAxis(this, thisBounds, other, otherBounds);
+            if (onCommonAxis != null) return onCommonAxis;
             if (other is PlaneSurface)
             {
-                return GetPlaneIntersection(other as PlaneSurface, thisBounds.Left, thisBounds.Right, thisBounds.Bottom, thisBounds.Top, Precision.eps);
-
+                IDualSurfaceCurve[] res = GetPlaneIntersection(other as PlaneSurface, thisBounds.Left, thisBounds.Right, thisBounds.Bottom, thisBounds.Top, Precision.eps);
+                return res;
+            }
+            if (other is ISurfaceOfRevolution sr)
+            {
+                if (Precision.SameAxis(sr.Axis, (this as ISurfaceOfRevolution).Axis))
+                {   // two surfaces of revolution with the same axis
+                    List<IDualSurfaceCurve> res = new List<IDualSurfaceCurve>();
+                    BoundingRect fullBounds = new BoundingRect(0.0, thisBounds.Bottom, 2.0 * Math.PI, thisBounds.Top);
+                    // we must use the full bounds, because the curve of the other surface might be outside of the bounds of this surface, but still intersect it
+                    Intersect(sr.Curve, fullBounds, out GeoPoint[] ips, out GeoPoint2D[] uvOnFace, out double[] uOnCurve3D);
+                    for (int i = 0; i < uvOnFace.Length; i++)
+                    {
+                        ICurve cv = FixedV(uvOnFace[i].y, thisBounds.Left, thisBounds.Right);
+                        ICurve2D cv2dOnThis = new Line2D(new GeoPoint2D(thisBounds.Left, uvOnFace[i].y), new GeoPoint2D(thisBounds.Right, uvOnFace[i].y));
+                        ICurve2D cv2dOnOther = other.GetProjectedCurve(cv, Precision.eps);
+                        DualSurfaceCurve dsc = new DualSurfaceCurve(cv, this, cv2dOnThis, other, cv2dOnOther);
+                        res.Add(dsc);
+                    }
+                    return res.ToArray();
+                }
             }
             return base.GetDualSurfaceCurves(thisBounds, other, otherBounds, seeds, extremePositions);
         }
@@ -1397,6 +1449,7 @@ namespace CADability.GeoObject
                             }
                         }
                         res = new Line2D(sp, ep);
+                        if (!domain.IsEmpty()) SurfaceHelper.AdjustPeriodic(this, domain, res); // must be adjusted to domain
                         return res;
                     }
                 }
@@ -1411,6 +1464,7 @@ namespace CADability.GeoObject
                     if (l.StartPoint.z + l.EndPoint.z < 0) u += Math.PI; // start- or endpoint could be 0, crossing z=0 is not allowed
                     if (u < 0.0) u += 2.0 * Math.PI;
                     res = new Line2D(new GeoPoint2D(u, l.StartPoint.z - voffset), new GeoPoint2D(u, l.EndPoint.z - voffset));
+                    if (!domain.IsEmpty()) SurfaceHelper.AdjustPeriodic(this, domain, res); // must be adjusted to domain
                     return res;
                 }
                 else
@@ -1423,6 +1477,7 @@ namespace CADability.GeoObject
                         GeoPoint2D p2 = PositionOf(curve.EndPoint);
                         SurfaceHelper.AdjustPeriodicStartPoint(this, p1, ref p2);
                         res = new Line2D(p1, p2);
+                        if (!domain.IsEmpty()) SurfaceHelper.AdjustPeriodic(this, domain, res); // must be adjusted to domain
                         return res;
                     }
                 }
@@ -1466,6 +1521,7 @@ namespace CADability.GeoObject
                             ep.x += 2 * Math.PI; // noch nicht getestet
                         }
                         res = new Line2D(sp, ep);
+                        if (!domain.IsEmpty()) SurfaceHelper.AdjustPeriodic(this, domain, res); // must be adjusted to domain
                         return res;
 
                         //Unreachable code
@@ -1484,6 +1540,7 @@ namespace CADability.GeoObject
                     // Grenzfälle: ustart oder uend liegen auf 0.0 oder 2*pi
                     // dann weiß man nicht ob der Punkt zyklisch richtig ist
                     res = new Line2D(new GeoPoint2D(ustart, e.Center.z), new GeoPoint2D(uend, e.Center.z));
+                    if (!domain.IsEmpty()) SurfaceHelper.AdjustPeriodic(this, domain, res); // must be adjusted to domain
                     return res;
                 }
                 else
@@ -1542,6 +1599,7 @@ namespace CADability.GeoObject
                         }
                         if (minDist < Precision.eps && res != null)
                         {
+                            if (!domain.IsEmpty()) SurfaceHelper.AdjustPeriodic(this, domain, res); // must be adjusted to domain
                             return res;
                         }
                     }
@@ -1602,6 +1660,7 @@ namespace CADability.GeoObject
                                     a2 = Math.Cos(-Math.PI / 2.0 + cs.OpeningAngle / 2.0);
                                     break;
                             }
+                            // TODO: the following might throw an ArgumentException, better check!
                             GaussNewtonMinimizer.LineConnection(p1, nzaxis1, p2, nzaxis2, a1, a2, out s1, out s2);
                             Line intsLine = Line.TwoPoints(p1 + s1 * nzaxis1, p2 + s2 * nzaxis2);
                             GeoPoint2D[] ips = this.GetLineIntersection(intsLine.StartPoint, intsLine.StartDirection); // two points, one is perpendicular
@@ -1734,16 +1793,6 @@ namespace CADability.GeoObject
             se.Add(openingAngle);
             return new GroupProperty("ConicalSurface", se.ToArray());
         }
-#if DEBUG
-        new Face DebugAsFace
-        {
-            get
-            {
-                Face res = Face.MakeFace(this, new SimpleShape(Border.MakeRectangle(0.0, 2 * Math.PI, 0.0, 10.0)));
-                return res;
-            }
-        }
-#endif
         #region ISurfaceOfRevolution Members
         Axis ISurfaceOfRevolution.Axis
         {

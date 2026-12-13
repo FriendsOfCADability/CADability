@@ -65,11 +65,11 @@ namespace CADability.Tests
                 GeoVector fdu = (1.0 / (2 * hu)) * (s.PointAt(new GeoPoint2D(uv.x + hu, uv.y)) - s.PointAt(new GeoPoint2D(uv.x - hu, uv.y)));
                 Assert.AreEqual(0.0, (s.VDirection(uv) - fdv).Length, 1e-5 * fdv.Length, $"VDirection at {uv}");
                 Assert.AreEqual(0.0, (s.UDirection(uv) - fdu).Length, 1e-5 * fdu.Length, $"UDirection at {uv}");
-                s.Derivation2At(uv, out GeoPoint loc, out GeoVector du, out GeoVector dv, out GeoVector _, out GeoVector _, out GeoVector duv);
-                Assert.AreEqual(0.0, loc | s.PointAt(uv), 1e-12, "location of Derivation2At");
-                Assert.AreEqual(0.0, (dv - fdv).Length, 1e-5 * fdv.Length, $"dv of Derivation2At at {uv}");
+                s.Derivative2At(uv, out GeoPoint loc, out GeoVector du, out GeoVector dv, out GeoVector _, out GeoVector _, out GeoVector duv);
+                Assert.AreEqual(0.0, loc | s.PointAt(uv), 1e-12, "location of Derivative2At");
+                Assert.AreEqual(0.0, (dv - fdv).Length, 1e-5 * fdv.Length, $"dv of Derivative2At at {uv}");
                 GeoVector fduv = (1.0 / (2 * hu)) * (s.VDirection(new GeoPoint2D(uv.x + hu, uv.y)) - s.VDirection(new GeoPoint2D(uv.x - hu, uv.y)));
-                Assert.AreEqual(0.0, (duv - fduv).Length, 1e-5 * Math.Max(fduv.Length, 1.0), $"duv of Derivation2At at {uv}");
+                Assert.AreEqual(0.0, (duv - fduv).Length, 1e-5 * Math.Max(fduv.Length, 1.0), $"duv of Derivative2At at {uv}");
             }
         }
 
@@ -179,7 +179,7 @@ namespace CADability.Tests
             const double h = 1e-5;
             foreach (GeoPoint2D uv in new[] { new GeoPoint2D(0.4, 0.3), new GeoPoint2D(0.8, 0.9) })
             {
-                rs.Derivation2At(uv, out GeoPoint _, out GeoVector _, out GeoVector _, out GeoVector _, out GeoVector dvv, out GeoVector duv);
+                rs.Derivative2At(uv, out GeoPoint _, out GeoVector _, out GeoVector _, out GeoVector _, out GeoVector dvv, out GeoVector duv);
                 GeoVector fd = (1.0 / (2 * h)) * (rs.VDirection(new GeoPoint2D(uv.x + h, uv.y)) - rs.VDirection(new GeoPoint2D(uv.x - h, uv.y)));
                 Assert.AreEqual(0.0, (duv - fd).Length, 1e-6, "duv");
                 Assert.AreEqual(0.0, dvv.Length, 1e-12, "the surface is linear in v");

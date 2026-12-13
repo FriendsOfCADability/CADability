@@ -45,9 +45,9 @@ namespace CADability.GeoObject
         /// </summary>
         /// <param name="toCylinder">maps the unit cylinder (radius 1, axis = z axis) to this cylinder</param>
         /// <param name="vmin">the v value (position along the axis) of the periodic cylinder at the origin of the polar system; all used v values must be greater</param>
-        /// <param name="usedArea">the part of the non-periodic parameter space that is actually used, if known</param>
-        public NonPeriodicCylindricalSurface(ModOp toCylinder, double vmin, BoundingRect? usedArea = null) 
-            : base(toCylinder, usedArea)
+        /// <param name="domain">the part of the non-periodic parameter space that is actually used (the domain of the surface), if known</param>
+        public NonPeriodicCylindricalSurface(ModOp toCylinder, double vmin, BoundingRect? domain = null) 
+            : base(toCylinder, domain)
         {
             // vmin wird so bestimmt, dass es sicher kleiner ist als der zu erwartende v-Bereich
             this.vmin = vmin;
@@ -94,7 +94,7 @@ namespace CADability.GeoObject
             return base.PointAt(toPeriodic(uv));
         }
         /// <inheritdoc/>
-        public override void DerivationAt(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv)
+        public override void DerivativeAt(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv)
         {
             // Maxima code:
             // fx(u,v):= cos(atan2(v,u));
@@ -112,7 +112,7 @@ namespace CADability.GeoObject
             dv = toCylinder * new GeoVector(-(u * v) / rt3, 1 / rt - v * v / rt3, v / rt);
         }
         /// <inheritdoc/>
-        public override void Derivation2At(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv,
+        public override void Derivative2At(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv,
             out GeoVector duu, out GeoVector dvv, out GeoVector duv)
         {
             double u = uv.x;
@@ -195,7 +195,7 @@ namespace CADability.GeoObject
         /// <inheritdoc/>
         public override ISurface GetModified(ModOp m)
         {
-            return new NonPeriodicCylindricalSurface(m * toCylinder, vmin, usedArea);
+            return new NonPeriodicCylindricalSurface(m * toCylinder, vmin, domain);
         }
         /// <inheritdoc/>
         public override ICurve FixedU(double u, double vmin, double vmax)
@@ -237,7 +237,7 @@ namespace CADability.GeoObject
         /// <inheritdoc/>
         public override ICurve Make3dCurve(ICurve2D curve2d)
         {
-            if (curve2d is ProjectedCurve && (curve2d as ProjectedCurve).Surface == this)
+            if (ProjectedCurve.IsPlain(curve2d) && (curve2d as ProjectedCurve).Surface == this)
             {
                 return (curve2d as ProjectedCurve).Curve3D;
             }

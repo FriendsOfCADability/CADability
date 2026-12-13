@@ -7,9 +7,10 @@ namespace CADability.Tests
 {
     /// <summary>
     /// Surfaces and curves which have no entity in STEP are exported as approximating NURBS surfaces and BSplines (ported from
-    /// ShapeIt 4c8ca2f). Before, the export of a face on such a surface threw a NullReferenceException in
-    /// <c>Face.IExportStep.Export</c>, e.g. for a screw thread made by <c>Constr3DScrewPath</c> (a <see cref="HelicalSurface"/>).
-    /// Names are written as escaped STEP strings and decoded on import (ShapeIt dc50dbd).
+    /// ShapeIt 4c8ca2f), see <see cref="ISurfaceImpl.Approximate"/>. Before, the export of a face on such a surface threw a
+    /// NullReferenceException in <c>Face.IExportStep.Export</c>, e.g. for a screw thread made by <c>Constr3DScrewPath</c> (a
+    /// <see cref="HelicalSurface"/>), or a <see cref="SweptCircleSurface"/>. Names are written as escaped STEP strings and
+    /// decoded on import (ShapeIt dc50dbd).
     /// </summary>
     [TestClass]
     public class SurfaceStepExportTests
@@ -143,6 +144,53 @@ namespace CADability.Tests
                 string literal = ExportStep.StepString(s);
                 Assert.IsTrue(literal.StartsWith("'") && literal.EndsWith("'"), "quoted");
                 Assert.AreEqual(s, ImportStep.DecodeString(literal.Substring(1, literal.Length - 2)), $"round trip of {s}");
+            }
+        }
+
+        private static SweptCircleSurface WavyPipe()
+        {
+            GeoPoint[] points = new GeoPoint[7];
+            for (int i = 0; i < points.Length; i++) points[i] = new GeoPoint(3.0 * i, 2.0 * System.Math.Sin(0.9 * i), 1.0);
+            BSpline spine = BSpline.Construct();
+            spine.ThroughPoints(points, 3, false);
+            return new SweptCircleSurface(spine, 1.0);
+        }
+
+        [TestMethod]
+        public void the_approximation_of_a_swept_circle_surface_has_the_same_uv_system_and_the_requested_precision()
+        {
+            SweptCircleSurface pipe = WavyPipe();
+            BoundingRect domain = new BoundingRect(0.1, 0.0, 0.9, 2.0 * System.Math.PI);
+            NurbsSurface ns = pipe.Approximate(domain.Left, domain.Right, domain.Bottom, domain.Top, 1e-6);
+            Assert.IsNotNull(ns);
+            System.Random rnd = new System.Random(17);
+            for (int i = 0; i < 500; i++)
+            {
+                GeoPoint2D uv = new GeoPoint2D(domain.Left + rnd.NextDouble() * domain.Width, domain.Bottom + rnd.NextDouble() * domain.Height);
+                Assert.AreEqual(0.0, ns.PointAt(uv) | pipe.PointAt(uv), 2e-6, $"at {uv}");
+            }
+            // the same orientation
+            GeoPoint2D mid = domain.GetCenter();
+            Assert.IsTrue(ns.GetNormal(mid).Normalized * pipe.GetNormal(mid).Normalized > 0.999, "same orientation");
+        }
+
+        /// <summary>
+        /// Faces on the pipe are exported as ADVANCED_FACEs on NURBS surfaces, also when they cross v=0, the seam of the
+        /// pipe, or span more than pi.
+        /// </summary>
+        [TestMethod]
+        public void faces_on_a_pipe_are_exported_with_nurbs_surfaces()
+        {
+            foreach (BoundingRect domain in new[] { new BoundingRect(0.1, 0.5, 0.9, 2.5), new BoundingRect(0.1, -1.0, 0.9, 4.0) })
+            {
+                Face face = Face.MakeFace(WavyPipe(), domain);
+                Assert.IsNotNull(face);
+                Project pr = Project.CreateSimpleProject();
+                pr.GetActiveModel().Add(face);
+                string step = System.Text.Encoding.UTF8.GetString(new ExportStep().WriteToByteArray(pr));
+                string name = $"{domain.Bottom}..{domain.Top}";
+                Assert.IsTrue(step.Contains("ADVANCED_FACE"), $"a face for {name}");
+                Assert.IsTrue(step.Contains("B_SPLINE_SURFACE_WITH_KNOTS"), $"the pipe is exported as a NURBS surface for {name}");
             }
         }
     }

@@ -6,11 +6,14 @@
     /// then set as the drawing plane of the projection. Used by the drawing plane property when the user chooses an offset
     /// standard plane. Its id is "Construct.DrawingPlane.Offset".
     /// </summary>
-    internal class ConstrDrawingPlaneOffset : ConstructAction
+    internal class ConstrDrawingPlaneOffset : ConstructAction, IConstructPlane
     {
         private Plane basePlane;
         private Projection projection;
         private GeoPoint throughPoint;
+
+        public Plane ConstructedPlane => basePlane; // which has been modified in OnDone
+
         public ConstrDrawingPlaneOffset(Plane basePlane, Projection projection)
         {
             this.basePlane = basePlane;

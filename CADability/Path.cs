@@ -1378,6 +1378,8 @@ namespace CADability.GeoObject
                 {
                     subCurves[i].Modify(m);
                 }
+                inPlane = null;
+                planarState = PlanarState.Unknown; // force recalculation
             }
         }
         /// <inheritdoc/>
@@ -1630,7 +1632,16 @@ namespace CADability.GeoObject
             if (ind >= subCurves.Length) ind = subCurves.Length - 1;
             return Curve(ind).DirectionAt(pos - ind);
         }
-        /// <inheritdoc/>
+        public IReadOnlyList<GeoVector> PointAndDerivativesAt(double position, int grad)
+        {
+            return GeneralCurve.PointAndDerivativesAt(this, position, grad);
+        }
+
+        /// <summary>
+        /// Implements <see cref="CADability.GeoObject.ICurve.PointAt (double)"/>
+        /// </summary>
+        /// <param name="Position"></param>
+        /// <returns></returns>
         public GeoPoint PointAt(double Position)
         {
             // der Lauf der Parameter ist so zu interpretieren: Der Wert liegt zwischen 0 und 1
@@ -2137,11 +2148,6 @@ namespace CADability.GeoObject
             deriv = n * d1;
             deriv2 = (n * n) * d2;
             return true;
-        }
-        /// <inheritdoc/>
-        public IReadOnlyList<GeoVector> PointAndDerivativesAt(double position, int grad)
-        {
-            return GeneralCurve.PointAndDerivativesAt(this, position, grad);
         }
         /// <summary>
         /// Returns the index of the subcurve at the given position. Position must be between 0.0 and this.Length

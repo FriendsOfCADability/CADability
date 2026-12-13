@@ -124,7 +124,7 @@ namespace CADability.Actions
             /// </summary>
             public DefaultLength()
             {
-                length = 0.0;
+                length = 1.0;
                 isDefined = false;
                 startValue = StartValue.ViewWidth6;
                 activeAction = null;
@@ -136,7 +136,7 @@ namespace CADability.Actions
             /// <param name="sw">how to initilize</param>
             public DefaultLength(StartValue sw)
             {
-                length = 0.0;
+                length = 1.0;
                 isDefined = false;
                 startValue = sw;
                 activeAction = null;
@@ -494,7 +494,14 @@ namespace CADability.Actions
             /// <summary>
             /// Creates an uninitialized DefaultGeoVector
             /// </summary>
-            public DefaultGeoVector()
+            public DefaultGeoVector() : this(false)
+            {
+            }
+            /// <summary>
+            /// Creates an uninitialized DefaultGeoVector, which is <see cref="Locked"/> when <paramref name="locked"/> is true.
+            /// </summary>
+            /// <param name="locked">the initial value of <see cref="Locked"/></param>
+            public DefaultGeoVector(bool locked)
             {
                 vector = new GeoVector(0.0, 0.0, 0.0);
                 isDefined = false;
@@ -503,6 +510,7 @@ namespace CADability.Actions
                 activeAction = null;
                 startDirection = StartDirection.XAxis;
                 startLength = StartLength.UnitOne;
+                Locked = locked;
             }
             /// <summary>
             /// Creates an uninitialized DefaultGeoVector with a description how to initialize.
@@ -970,6 +978,141 @@ namespace CADability.Actions
             public override void SetError(string errorMessage)
             {
                 // no error on this input possible
+            }
+
+            #endregion
+        }
+        /// <summary>
+        /// A line with a button in the input list of a ConstructAction. It takes no value: the input focus passes
+        /// over it and it never counts as a missing input, so it neither delays nor triggers the end of the action.
+        /// Clicking the button (or pressing Enter while the line is selected) fires <see cref="ClickedEvent"/>.
+        /// See <see cref="ConstructAction.SetInput"/>
+        /// </summary>
+        public class ButtonInput : InputObject, IInputObject
+        {
+            private ButtonProperty buttonProperty;
+            /// <summary>
+            /// Delegate for <see cref="ClickedEvent"/>
+            /// </summary>
+            /// <param name="sender">this input</param>
+            public delegate void ClickedDelegate(ButtonInput sender);
+            /// <summary>
+            /// Fired when the button is clicked
+            /// </summary>
+            public event ClickedDelegate ClickedEvent;
+            public ButtonInput(string resourceId)
+                : base(resourceId)
+            {
+            }
+            private string value;
+            /// <summary>
+            /// A text shown right of the label, e.g. the progress of what the button started. Null shows nothing.
+            /// Setting it repaints the line; call it on the UI thread.
+            /// </summary>
+            public string Value
+            {
+                get { return value; }
+                set
+                {
+                    if (this.value == value) return;
+                    this.value = value;
+                    buttonProperty?.Refresh();
+                }
+            }
+            private void OnClicked()
+            {
+                if (!ReadOnly) ClickedEvent?.Invoke(this);
+            }
+            /// <summary>
+            /// The line in the property page: the label and a button at its right end, like a direct menu entry
+            /// </summary>
+            private class ButtonProperty : PropertyEntryImpl
+            {
+                private readonly ButtonInput input;
+                public ButtonProperty(ButtonInput input) : base(input.ResourceId)
+                {
+                    this.input = input;
+                }
+                public override PropertyEntryType Flags => PropertyEntryType.Selectable | PropertyEntryType.DirectMenu;
+                public override string Value => input.Value;
+                public override void ButtonClicked(PropertyEntryButton button)
+                {
+                    if (button == PropertyEntryButton.directMenu || button == PropertyEntryButton.doubleclick) input.OnClicked();
+                }
+            }
+            #region IInputObject Members
+
+            void IInputObject.Init(ConstructAction a)
+            {
+                constructAction = a;
+            }
+
+            void IInputObject.Refresh()
+            {
+            }
+            IPropertyEntry IInputObject.BuildShowProperty()
+            {
+                // not connected to ShowPropertyStateChanged: selecting the line must not make it the current input
+                buttonProperty = new ButtonProperty(this);
+                return buttonProperty;
+            }
+
+            void IInputObject.OnMouse(MouseEventArgs e, MouseState mouseState, IView vw)
+            {
+            }
+
+            void IInputObject.Activate(ActivationMode activationMode)
+            {
+            }
+
+            bool IInputObject.AcceptInput(bool acceptOptional)
+            {
+                return false;
+            }
+
+            void IInputObject.MouseLeft()
+            {
+            }
+
+            void IInputObject.OnActionDone()
+            {
+            }
+            IPropertyEntry IInputObject.GetShowProperty()
+            {
+                return buttonProperty;
+            }
+            bool IInputObject.OnEnter(IPropertyEntry sender, KeyEventArgs args)
+            {
+                OnClicked();
+                return true;
+            }
+            bool IInputObject.HasHotspot
+            {
+                get { return false; }
+            }
+
+            GeoPoint IInputObject.HotspotPosition
+            {
+                get { return GeoPoint.Origin; }
+            }
+
+            Image IInputObject.HotSpotIcon
+            {
+                get { return null; }
+            }
+
+            bool IInputObject.IsFixed()
+            {
+                return true;
+            }
+
+            void IInputObject.SetFixed(bool isFixed)
+            {
+            }
+
+            public override void SetError(string errorMessage)
+            {
+                // a button has no value that could be wrong
             }
 
             #endregion
@@ -2318,6 +2461,11 @@ namespace CADability.Actions
             /// </summary>
             public string HotSpotSource; // z.B. "Hotspots.png:3"
             /// <summary>
+            /// When true and a point on the surface of a face is used as snapPoint, this surface
+            /// (at the mouse point) defines the drawing plane for this action
+            /// </summary>
+            public bool canOverrideDrawingPlane;
+            /// <summary>
             /// Constructs a GeoPointInput object.
             /// </summary>
             /// <param name="resourceId">the resource id to specify a string from the StringTable.
@@ -2331,6 +2479,8 @@ namespace CADability.Actions
                 ResourceId = resourceId;
                 Fixed = false;
                 DefinesHotSpot = false;
+                canOverrideDrawingPlane = false;
+
             }
             /// <summary>
             /// Constructs a GeoPointInput object with an inital value.
@@ -2592,6 +2742,12 @@ namespace CADability.Actions
                 }
                 SnapPointFinder.DidSnapModes DidSnap;
                 GeoPoint p = constructAction.SnapPoint(e, vw, out DidSnap);
+                if (canOverrideDrawingPlane && DidSnap == SnapPointFinder.DidSnapModes.DidSnapToFaceSurface && vw is ModelView snapView && snapView.LastSnapPlane.IsValid()) constructAction.OverrideDrawingPlane = snapView.LastSnapPlane;
+                // for inputs with drawing plane override capability, set the drawing plane according to the snapped face
+                // reset it only if the snap was not to a face surface and canOverrideDrawingPlane is true.
+                // for inputs with canOverrideDrawingPlane==false, the drawing plane is not changed.
+                if (canOverrideDrawingPlane && DidSnap != SnapPointFinder.DidSnapModes.DidSnapToFaceSurface) constructAction.OverrideDrawingPlane = Plane.Invalid;
+
                 if (MouseClickEvent != null)
                 {
                     if (mouseState == MouseState.ClickDown) MouseClickEvent(false, p, vw);
@@ -2610,6 +2766,10 @@ namespace CADability.Actions
                     geoPointProperty.Refresh(); // damit es in der Editbox dargestellt wird
                 }
                 constructAction.RefreshDependantProperties();
+                if (DidSnap == SnapPointFinder.DidSnapModes.DidSnapToFaceSurface)
+                {
+
+                }
                 if (mouseState == MouseState.ClickUp)
                 {
                     (this as IInputObject).SetFixed(true);
@@ -4082,12 +4242,22 @@ namespace CADability.Actions
                 }
                 if (GetChoiceEvent != null) Choice = GetChoiceEvent();
             }
+            /// <summary>
+            /// Resource id (or "@text") of the text shown when no choice is selected, i.e. when <see cref="GetChoiceEvent"/>
+            /// answers -1 because the values it stands for were entered otherwise. Empty when null.
+            /// </summary>
+            public string UnselectedText;
             void IInputObject.Refresh()
             {
                 if (GetChoiceEvent != null)
                 {
                     Choice = GetChoiceEvent();
-                    if (multipleChoiceProperty != null) multipleChoiceProperty.SetSelection(Choice);
+                    if (multipleChoiceProperty != null)
+                    {
+                        int before = multipleChoiceProperty.CurrentIndex;
+                        multipleChoiceProperty.SetSelection(Choice);
+                        if (before != multipleChoiceProperty.CurrentIndex) multipleChoiceProperty.Refresh();
+                    }
                 }
             }
             IPropertyEntry IInputObject.BuildShowProperty()
@@ -4095,7 +4265,8 @@ namespace CADability.Actions
                 string[] values;
                 if (directValues != null) values = directValues;
                 else values = StringTable.GetSplittedStrings(resourceIdValues);
-                multipleChoiceProperty = new MultipleChoiceProperty(ResourceId, values, values[Choice]);
+                multipleChoiceProperty = new MultipleChoiceProperty(ResourceId, values, Choice >= 0 && Choice < values.Length ? values[Choice] : null);
+                if (UnselectedText != null) multipleChoiceProperty.SetUnselectedText(UnselectedText);
                 // multipleChoiceProperty.BooleanChanged += new BooleanChangedDelegate(BooleanChanged);
                 // multipleChoiceProperty.SetSelection(Choice);
                 multipleChoiceProperty.ValueChangedEvent += new ValueChangedDelegate(PropertyOnValueChanged);
@@ -5751,7 +5922,8 @@ namespace CADability.Actions
             IPropertyEntry IInputObject.BuildShowProperty()
             {
                 stringProperty = new StringProperty(Content, ResourceId);
-                stringProperty.OnGetValue = () => {
+                stringProperty.OnGetValue = () =>
+                {
                     if (GetStringEvent != null)
                         return GetStringEvent();
                     return null;
@@ -6131,7 +6303,7 @@ namespace CADability.Actions
             void IInputObject.SetFixed(bool isFixed)
             {
                 isfixed = isFixed;
-                editBox.Highlight = !isFixed;
+                if (editBox != null) editBox.Highlight = !isFixed;
             }
             /// <inheritdoc/>
             public override void SetError(string errorMessage)
@@ -6833,7 +7005,7 @@ namespace CADability.Actions
         /// Call this method in an override to <see cref="OnSetAction"/> to specify the input
         /// parameters of this action. Objects given as parameters may be any of <see cref="AngleInput"/>,
         /// <see cref="LengthInput"/>, <see cref="DoubleInput"/>, <see cref="GeoPointInput"/>, <see cref="GeoVectorInput"/>, <see cref="BooleanInput"/>,
-        /// <see cref="MultiPointInput"/>, <see cref="GeoObjectInput"/>, <see cref="PlaneInput"/>.
+        /// <see cref="MultiPointInput"/>, <see cref="GeoObjectInput"/>, <see cref="PlaneInput"/>, <see cref="ButtonInput"/>.
         /// </summary>
         /// <param name="TheInput">Objects specifying the input parameters of this action</param>
         public void SetInput(params object[] TheInput)
@@ -6870,6 +7042,13 @@ namespace CADability.Actions
         public new GeoPoint CurrentMousePosition
         {
             get { return lastWorldPoint; }
+        }
+        public Axis CurrentMouseBeam
+        {
+            get
+            {
+                return new Axis(lastWorldPoint, CurrentMouseView.Projection.Direction);
+            }
         }
         /// <summary>
         /// Sets the input focus to the given input object. The input object must be one of those
@@ -7251,6 +7430,7 @@ namespace CADability.Actions
             }
             if ((Frame.UIService.ModifierKeys & Keys.Control) == 0)
             {
+                if (!FinishOnLastInput) return false; // only finished explicitly
                 OnDone();
                 return true;
             }
@@ -7376,7 +7556,25 @@ namespace CADability.Actions
                 }
             }
             SetCurrentInputIndex(-1, false);
+            if (!FinishOnLastInput) return; // the action waits for an explicit finish, see FinishExplicitly
             Frame.Project.Undo.ClearContext(); // the clear context call is necessary here to end a continuous change before updates to the model are made
+            OnDone();
+        }
+        /// <summary>
+        /// When true (the default), the action is done as soon as the last non-optional input has been fixed.
+        /// Set it to false for actions which are finished explicitly - by the OK button of the action's title line,
+        /// the "Finish" context menu or a call to <see cref="FinishExplicitly"/>: fixing the last input then only
+        /// leaves the action without an active input, and Enter no longer finishes it.
+        /// </summary>
+        public bool FinishOnLastInput { get; set; } = true;
+        /// <summary>
+        /// Finishes the action the way the OK button does when <see cref="FinishOnLastInput"/> is false:
+        /// ends a pending continuous change and calls <see cref="OnDone"/>.
+        /// </summary>
+        protected void FinishExplicitly()
+        {
+            SetCurrentInputIndex(-1, false);
+            Frame.Project.Undo.ClearContext();
             OnDone();
         }
         private void ShowPropertyStateChanged(IPropertyEntry sender, StateChangedArgs args)
@@ -7696,7 +7894,8 @@ namespace CADability.Actions
                     RefreshDependantProperties();
                     return true;
                 case "MenuId.Construct.Finish":
-                    OnEnter();
+                    if (FinishOnLastInput) OnEnter();
+                    else FinishExplicitly();
                     return true;
                 case "MenuId.Construct.Abort":
                     OnEscape();
@@ -7740,7 +7939,7 @@ namespace CADability.Actions
                     if (hsi != null)
                     {
                         paintTo3D.SetColor(infocolor);
-                        paintTo3D.PrepareIcon(hsi as Bitmap); // das ist ja nicht in einer Displayliste
+                        paintTo3D.PrepareIcon(hsi as Bitmap); // not inside a display list
                         paintTo3D.DisplayIcon(p, hsi as Bitmap);
                     }
                     else
@@ -7919,9 +8118,16 @@ namespace CADability.Actions
             }
         }
         bool IPropertyEntry.ReadOnly { get; set; }
-        string IPropertyEntry.Label => StringTable.GetString(TitleId + ".Label");
+        string IPropertyEntry.Label
+        {
+            get
+            {
+                return StringTable.GetString(TitleId + ".Label");
+            }
+        }
         string IPropertyEntry.Value => null;
-        string IPropertyEntry.ResourceId => StringTable.GetString(TitleId);
+        // string IPropertyEntry.ResourceId => StringTable.GetString(TitleId);
+        string IPropertyEntry.ResourceId => TitleId; // changed from StringTable.GetString(TitleId) to enable template strings
         object IPropertyEntry.Parent { get; set; }
         int IPropertyEntry.Index { get; set; }
         int IPropertyEntry.IndentLevel { get; set; }
@@ -7947,7 +8153,8 @@ namespace CADability.Actions
             {
                 case PropertyEntryButton.ok:
 
-                    OnEnter(); // checks whether the action can be finished and if so, calls OnOk()
+                    if (FinishOnLastInput) OnEnter(); // checks whether the action can be finished and if so, calls OnOk()
+                    else FinishExplicitly(); // the current input must not swallow the click
                     break;
                 case PropertyEntryButton.cancel:
                     OnEscape();

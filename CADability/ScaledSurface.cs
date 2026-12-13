@@ -55,14 +55,18 @@ namespace CADability
             return scale * original.PositionOf(p);
         }
 
-        public void DerivationAt(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv)
+        [Obsolete("Use DerivativeAt.")]
+        public void DerivationAt(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv) => DerivativeAt(uv, out location, out du, out dv);
+        [Obsolete("Use Derivative2At.")]
+        public void Derivation2At(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv, out GeoVector duu, out GeoVector dvv, out GeoVector duv) => Derivative2At(uv, out location, out du, out dv, out duu, out dvv, out duv);
+        public void DerivativeAt(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv)
         {
-            original.DerivationAt(unscale * uv, out location, out du, out dv); // du und dv noch skalieren?
+            original.DerivativeAt(unscale * uv, out location, out du, out dv); // du und dv noch skalieren?
         }
 
-        public void Derivation2At(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv, out GeoVector duu, out GeoVector dvv, out GeoVector duv)
+        public void Derivative2At(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv, out GeoVector duu, out GeoVector dvv, out GeoVector duv)
         {
-            original.Derivation2At(unscale * uv, out location, out du, out dv, out duu, out dvv, out duv); // du und dv noch skalieren?
+            original.Derivative2At(unscale * uv, out location, out du, out dv, out duu, out dvv, out duv); // du und dv noch skalieren?
         }
 
         public IDualSurfaceCurve[] GetPlaneIntersection(PlaneSurface pl, double umin, double umax, double vmin, double vmax, double precision)
@@ -273,11 +277,19 @@ namespace CADability
             throw new NotImplementedException();
         }
 
+        public BoundingRect Domain
+        {
+            get { throw new NotImplementedException(); }
+            set { throw new NotImplementedException(); }
+        }
+        public bool HasDomain
+        {
+            get { throw new NotImplementedException(); }
+        }
         public void SetBounds(BoundingRect boundingRect)
         {
             throw new NotImplementedException();
         }
-
         public GeoPoint2D[] PerpendicularFoot(GeoPoint fromHere)
         {
             throw new NotImplementedException();
@@ -356,6 +368,8 @@ namespace CADability
         {
             return original.GetDistance(p);
         }
+        public bool MayIntersectSegment(GeoPoint a, GeoPoint b) { return true; }
+
         public bool IsExtruded(GeoVector direction)
         {
             return original.IsExtruded(direction);
@@ -383,6 +397,11 @@ namespace CADability
         public bool IsRotated(Axis rotationAxis)
         {
             return original.IsRotated(rotationAxis);
+        }
+
+        public bool IsCurveOnSurface(ICurve curve)
+        {
+            throw new NotImplementedException();
         }
     }
 }

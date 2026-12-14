@@ -643,7 +643,7 @@ two new limitations are a sphere touching the bottom of a box from inside within
 has the same code before the fix. ShapeIt's new BRep case files (OffsetBug4, OffsetBug5, HollowBug1, UniteBug29,
 UniteBug30) are in ShapeIt's file format, which master does not read (NullReferenceException), so they have to be
 converted like the earlier cases before they can run in `BRepRegressionTests`. Master's harness has no MakeHollow
-operation yet (b34c416 adds it to ShapeIt's runner).
+operation yet (b34c416 adds it to ShapeIt's runner). Both are done since, see the second item below.
 
 - [x] Port now, small, verified on master (2026-12-14, branch `claude/shapeit-kernel-fixes`). Each comes with a test that
   fails on master and passes with the fix:
@@ -670,15 +670,53 @@ operation yet (b34c416 adds it to ShapeIt's runner).
   - `TetraederHull.Position` uses `DistLLWrongPar2`, whose beam parameter has the wrong sign (aab9d38; master's own
     comment says so): helices, `PipeContactCurve`s and surface curves behind a solid are picked as if in front.
     Port with ShapeIt's `PickDepthFilterTests`.
-- [ ] Port with the fillet/offset code, adapting to master: the rest of 71260e0 (`SweptCircleSurface.GetProjectedCurve`
+- [x] Port with the fillet/offset code, adapting to master: the rest of 71260e0 (`SweptCircleSurface.GetProjectedCurve`
   on the v seam, inner offset fillets, `OffsetCurve2D` as one curve), 1e99c97 (`OffsetCurve2D` returns a `Line2D` when
   straight in uv) and 2d5d046 (`TangentialPipeIntersection` of a pipe offset onto its spine hung forever in the
   `ParallelepipedHull`; exact pipe offset; exact end arcs of fillets). They fix offsets and `MakeHollow` that returned
   nothing or hung. Needs the converted case files as tests.
-- [ ] Speed, port together with the above: `SurfaceIntersectionNewton.FootPoint` instead of MathNet's
+
+  Done on 2026-12-14 (branch `claude/shapeit-kernel-fixes`), the patches applied to master unchanged:
+  - The case files (c5366f7c) are converted like the earlier ones: read with a kernel that still has ShapeIt's read
+    paths (bf12479c, plus ShapeIt's `IJsonSerialize` read of `BSpline`, which 02bdb348 removed; ShapeIt writes 3D
+    BSplines in that format, so they read as null without it), written with `Project.WriteToFile`, read back, and the
+    metrics of every object compared; master reads the converted files with the same metrics. MakeHollow is in the
+    harness (b34c416, text `Hollow: t`, open faces are the faces of `Operand1` with the style `Operand2`).
+  - UniteBug30 comes from ShapeIt 68c38ae with its baseline: d3cb992 replaced the file by one without operands and
+    text, which no longer matches that baseline. Red on master, green since the `Arc2D.HitTest` fix.
+  - UniteBug29 (d3cb992) has no baseline in ShapeIt and gives no shell there. Here it is `KnownFail` with the same
+    result; master's `BRepOperation` gives an inverted shell (volume -338), `MasterStatus` `KnownFail`.
+  - The rest of 71260e0 (ba5a92e8): OffsetBug4 and HollowBug1 give no shell before and match ShapeIt's baselines after
+    (to the tenth digit). Each of its three changes is needed for both cases.
+  - The `Line2D` of 1e99c97 (2fc98114): master's boolean operation copes with the `BSpline2D` (HollowBug1 gives the
+    same result without it, unlike in ShapeIt), but the offset curves on the cones were 0.054 off the offset cone.
+    `MakeHollowOffsetArcTests` checks the curves.
+  - 2d5d046 (28f10e74): OffsetBug5 ran 77 s and gave no shell, now 1 s and the baseline. Without the exact end arcs
+    there is no shell, without the exact pipe offset two fillets are `OffsetSurface`s. The guard in
+    `TangentialPipeIntersection` is not needed for this case in master (the exact pipe offset already returns null for
+    the degenerate radius); kept as ShapeIt has it.
+  - Found on the way, **also a bug in ShapeIt**: `SweptCircleSurface.Clone` recalculated the normal of the plane of the
+    spine, which defines v. After a reflection that normal may point the other way, and the clone of a mirrored pipe
+    face was another part of the pipe, off by the diameter (5e9c4d64, `SweptCircleSurfaceCloneTests`, which fail in
+    ShapeIt develop 144a231 as well). Master's `BSpline.GetPlane` returns the opposite orientation for one pipe of
+    OffsetBug5 and UniteBug29, ShapeIt's happens not to, so ShapeIt's cases do not show it. With the wrong clone the
+    summary measured the input of OffsetBug5 as 25.5327 instead of 25.5383, and UniteBug29 threw
+    `NotImplementedException` in `SweptCircleSurface.GetModified`. Worth porting back to ShapeIt.
+- [x] Speed, port together with the above: `SurfaceIntersectionNewton.FootPoint` instead of MathNet's
   Levenberg-Marquardt in `SweptCircleSurface`/`HelicalSweepSurface.PositionOf` (682286a, ~6x per call, MakeHollow of
   HollowBug1 555 to 420 ms) and skipping the minimizer at an analytic foot point (2f241c2, 83 % fewer calls, ~13 %).
   Only fillets, offsets and hollows gain; the boolean operations do not use these surfaces.
+
+  Done on 2026-12-14 (a0e2995d, 73bf26b5). `FootPoint` is `internal` here, not `public` as in ShapeIt:
+  `SurfaceIntersectionNewton` is public in 1.10.1, and a new public method would be new API in a patch release.
+  Measured in Release, net8.0, three alternating rounds of 15 runs in one process after a warm-up run, median of the
+  medians, master before both -> after 2f241c2 -> after 682286a: MakeHollow of HollowBug1 1130 -> 1046 -> 813 ms,
+  `GetOffset` of OffsetBug4 822 -> 607 -> 459 ms, of OffsetBug5 403 -> 368 -> 328 ms. The volumes of the results are
+  identical to ten digits, the BRep baselines unchanged.
+- [x] Checked after part 2 (Release, net8.0): `CADability.Tests` 1640 passed, 28 skipped, 0 failed. Against master
+  b18aaf2 no test changed its outcome; the 32 new test cases pass, apart from the one skipped
+  `MasterEngineMatchesBaselineVolume` of UniteBug29 (`MasterStatus` `KnownFail`). The boolean sweep gives 770 OK and
+  22 LIMITATION again, 0 fixed, 0 broken, 0 changed. Fixes and speed only, no public API added: a patch release.
 - [x] Port, master bug on .NET 8+: `ConstructAction` background tasks (f1028d6), ported unchanged (94b09f38) with the
   new `ConstructActionBackgroundTaskTests` (cancel, callback in the starting context with the result, wait, superseded
   task); all four fail on master. As in ShapeIt, `WaitForBackgroundTask` no longer sets the wait cursor, which needed a
@@ -691,9 +729,12 @@ operation yet (b34c416 adds it to ShapeIt's runner).
   `OnRemoveAction`, and `CopyMatrixObjects.BlockDone` sets the active object and property entries from the background
   thread. Changing a count of "copy as matrix" while the block is computed throws there. ShapeIt posts the callback to
   the starting `SynchronizationContext` and cancels cooperatively.
-- [ ] Worth porting, small: `Project.PrepareForPaste` (8630816): a face copied out of a solid keeps edges shared with
+- [x] Worth porting, small: `Project.PrepareForPaste` (8630816): a face copied out of a solid keeps edges shared with
   its old faces, so after pasting its edges belong to phantom faces without a layer and cannot be snapped; master's
-  paste in `SelectObjectsAction` has the old loop. Comes with `PasteTests`.
+  paste in `SelectObjectsAction` has the old loop. Comes with `PasteTests`. Ported on 2026-12-14 (234cf2e1) with
+  ShapeIt's `PasteTests` unchanged. `PrepareForPaste` is `internal` here (public in ShapeIt), so the patch release
+  adds no API. Like ShapeIt, only the paste in `SelectObjectsAction` uses it; drag and drop in `ModelView` and the
+  other places that insert copied objects are unchanged.
 - [ ] Optional: `GeoObjectInput.SortByDepth` (935856b, off by default, picks the frontmost solid; useful together with
   the pick depth fix), `ISelectionAction` (fd99c50, only needed when an application replaces `SelectObjectsAction`;
   its null-safe casts are a small gain), the switch between global and drawing plane coordinates in point and vector

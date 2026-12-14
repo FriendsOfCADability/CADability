@@ -845,7 +845,7 @@ namespace CADability.GeoObject
                     double uvPrecision = Math.Max(elli.Length * 1e-5, Precision.eps);
                     onCone = BSpline2D.Approximate(t => new GeoPoint2D(ua + t * (ub - ua), dist / G(ua + t * (ub - ua)) - voffset), uvPrecision);
                 }
-                else onCone = new ProjectedCurve(elli, this, true, ArcDomain(ua, ub)); // a ProjectedCurve cannot describe a closed curve
+                else onCone = new ProjectedCurve(elli.Clone() as ICurve, this, true, ArcDomain(ua, ub)); // a ProjectedCurve cannot describe a closed curve; its own copy, see ConicIntersection
                 return new DualSurfaceCurve(elli, this, onCone, pl, pl.GetProjectedCurve(elli, 0.0));
             }
 
@@ -891,7 +891,9 @@ namespace CADability.GeoObject
                 multiplicities[numSegments] = 3;
                 BSpline2D onPlane = new BSpline2D(poles, weights, knots, multiplicities, 2, false, 0.0, 1.0);
                 ICurve curve3d = pl.Make3dCurve(onPlane);
-                return new DualSurfaceCurve(curve3d, this, new ProjectedCurve(curve3d, this, true, ArcDomain(ua, ub)), pl, onPlane);
+                // the ProjectedCurve does not clone its 3d curve, but the DualSurfaceCurve reverses and trims its own one
+                // in place (e.g. Edge.ComputeCurves): sharing it would reverse the curve on the cone twice
+                return new DualSurfaceCurve(curve3d, this, new ProjectedCurve(curve3d.Clone(), this, true, ArcDomain(ua, ub)), pl, onPlane);
             }
 
             // Fallback for ConicIntersection: an approximation of the intersection curve in the 2d system of the plane.
@@ -900,7 +902,9 @@ namespace CADability.GeoObject
                 BSpline2D onPlane = BSpline2D.Approximate(t => pl.PositionOf(PointAtU(ua + t * (ub - ua))), precision);
                 if (onPlane == null) return null;
                 ICurve curve3d = pl.Make3dCurve(onPlane);
-                return new DualSurfaceCurve(curve3d, this, new ProjectedCurve(curve3d, this, true, ArcDomain(ua, ub)), pl, onPlane);
+                // the ProjectedCurve does not clone its 3d curve, but the DualSurfaceCurve reverses and trims its own one
+                // in place (e.g. Edge.ComputeCurves): sharing it would reverse the curve on the cone twice
+                return new DualSurfaceCurve(curve3d, this, new ProjectedCurve(curve3d.Clone(), this, true, ArcDomain(ua, ub)), pl, onPlane);
             }
         }
         /// <summary>
@@ -1299,6 +1303,9 @@ namespace CADability.GeoObject
             // the negative nappe "outward" points the other way round the axis, hence the sign.
             double oa2 = OpeningAngle / 2.0;
             double signedOffset = OnPositiveNappe ? offset : -offset;
+            // a left-handed system turns the normal around (like in CylindricalSurface.GetOffsetSurface): the
+            // surface then points towards the axis, and "outward" means moving the apex the other way
+            if (toUnit.Determinant < 0) signedOffset = -signedOffset;
             // sin(oa2) = signedOffset/l
             double l = signedOffset / Math.Sin(oa2);
             GeoPoint apex = Location - l * ZAxis.Normalized;

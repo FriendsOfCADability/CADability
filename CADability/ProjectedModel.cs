@@ -463,7 +463,7 @@ namespace CADability
         /// Sets the projection to display the <see cref="Model.Extent"/> inside
         /// the given rectangle
         /// </summary>
-        /// <param name="ClientRect">The client rectangle of the CondorControl</param>
+        /// <param name="ClientRect">The client rectangle of the canvas</param>
         /// <param name="Factor">Additional Factor to show more or less</param>
         public void ZoomToModelExtent(Rectangle ClientRect, double Factor)
         {

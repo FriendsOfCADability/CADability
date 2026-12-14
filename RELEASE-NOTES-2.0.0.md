@@ -8,6 +8,7 @@ CADability 2.0.0 is on [nuget.org](https://www.nuget.org/packages/CADability/2.0
 > - **Binary `.cdb` files** are read only with the package `CADability.LegacyBinary` and a call of `BinaryProjectFormat.Register()`. Without it, `Project.ReadFromFile` throws `BinaryFormatNotSupportedException` for such a file. CADability writes only JSON.
 > - **GDI+ types are gone from the public API.** Images are `RasterImage` or `byte[]` instead of `System.Drawing.Bitmap`, font styles `CADability.Substitutes.FontStyle` instead of `System.Drawing.FontStyle`, and page settings the neutral `PageSetup` instead of `PageSettings` and `PrintDocument`. This changes the interfaces `IPaintTo3D` and `IUIService`: **renderers and user interfaces outside this repository have to be adapted.** `Color`, `Point`, `Rectangle` and `Size` of `System.Drawing` stay; they are part of netstandard2.0 and work everywhere.
 > - **The Win32 and OpenGL bindings are no longer public** (`CADability.Gl`, `Glu`, `Wgl`, `Gdi`, `User`, `Kernel`). Applications that call OpenGL themselves need bindings of their own.
+> - **Property entries are returned by `GetPropertyEntry`.** `IGeoObject.GetShowProperties(IFrame)` and `IView.GetShowProperties(IFrame)` are named like `ISurface.GetPropertyEntry(IFrame)` now. A geo object of your own that overrides `GetShowProperties` gets a compiler error until the override is renamed. The interface `IShowProperty` and the base class `IShowPropertyImpl` of 1.x are gone; property entries derive from `PropertyEntryImpl`.
 > - **The members that were `[Obsolete]` in 1.x are removed.**
 >
 > The packages still target netstandard2.0, so .NET Framework 4.8 keeps working.
@@ -60,16 +61,20 @@ CADability 2.0.0 is on [nuget.org](https://www.nuget.org/packages/CADability/2.0
 | `IShowPropertyImpl.HelpLink`; `Selected()`, `UnSelected()`; `IsSelected` | `ResourceId`; `Selected(IPropertyEntry)`, `UnSelected(IPropertyEntry)`; `IPropertyPage.SelectEntry`, `GetCurrentSelection` |
 | `IShowPropertyImpl.InfoText`, `Hidden`, `SetFocus`, `OnEnterPressed`, `OnVisibilityChanged`, `ChildSelected`, `SuppressFlags`, `Concat`, `Update`; `StateChangedArgs.SelectedChild`, `StateChangedArgs.State.SubEntrySelected`; `MouseButtonMode` | removed; the property page did not use them, and nothing raised `SubEntrySelected` |
 | `IPropertyPage.GetParent`, `IsOpen(IShowProperty)`, `ActiveView`, `GetFrame` | `IPropertyEntry.Parent`, `IPropertyEntry.IsOpen`, `IPropertyPage.Frame.ActiveView`, `IPropertyPage.Frame` |
-| `IView.GetShowProperties`, `HatchStyle.GetShowProperty`, `SelectedObjectsProperty.ShowOpen`, `ShowSelected` with `IShowProperty` | the same with `IPropertyEntry` |
+| `IGeoObject.GetShowProperties(IFrame)`, `IView.GetShowProperties(IFrame)` and their overrides | `GetPropertyEntry(IFrame)`, the name `ISurface` already uses; geo objects and views of your own rename their override |
+| `HatchStyle.GetShowProperty()`, `IMultiObjectUserData.GetShowProperty(GeoObjectList)` | `GetPropertyEntry()`, `GetPropertyEntry(GeoObjectList)` |
+| `ConstructAction.InputContainer.GetShowProperties()`, `SetShowProperties(...)` | `GetPropertyEntries()`, `SetPropertyEntries(...)` |
+| `SelectedObjectsProperty.ShowOpen`, `ShowSelected` with `IShowProperty` | the same with `IPropertyEntry` |
 | `IPropertyTreeView.SetFont`, `PaintEventArgs.Graphics`, `IShowPropertyImpl.SelectedBckgColor`, `SelectedTextColor`, `UnselectedBckgColor`, `UnselectedTextColor` | removed (remnants of the control centre of 1.x) |
 | `PaintTo3D.PointSymbol`, `PreparePointSymbol` | removed; they were not used |
+| `GaussNewtonMinimizer.ConeFitOld`, `CylinderFitOld`, `ISurfaceImpl.FitOld`, `NurbsSurface.GetCanonicalFormOld`, `SweptCircleSurface.UDirectionOld`, `Geometry.TangentCCOld`, `Plane.FromPointsOld`, `BoxedSurfaceExtension.QuadricFitOld` | the methods of the same name without `Old`; the old implementations were kept for reference and not called |
 | `FinishDeserialization`, `IFinishDeserialization` | removed (deprecated since the BinaryFormatter); JSON objects use `IJsonSerializeDone` |
 | `ImportCondor4Exception` | removed (the last remainder of the CONDOR 4 import) |
 | `DebuggerContainer.SerializeAndDeserialize` | removed |
 | the action `Measure` | removed; it was a placeholder |
 | settings `DontUse.WindowsForms`, `DontSave.System.Drawing` | removed; see *Behaviour changes* |
 
-`CADability.Forms`, the Windows Forms user interface, is not a NuGet package: the classes moved there come with the source code of this repository. In numbers, against 1.10.1: 57 public types are removed (the renamed `BoundingCube` not counted), most of them the Win32 and OpenGL bindings, the delegates of the obsolete property events and the interfaces and base class of the property tree of 1.x, and 300 public members of other types are removed or changed, about 180 of them members of `IShowProperty` and their overrides in the entries of CADability.
+`CADability.Forms`, the Windows Forms user interface, is not a NuGet package: the classes moved there come with the source code of this repository. In numbers, against 1.10.1: 57 public types are removed (the renamed `BoundingCube` not counted), most of them the Win32 and OpenGL bindings, the delegates of the obsolete property events and the interfaces and base class of the property tree of 1.x, and about 330 public members of other types are removed, renamed or changed, about 190 of them members of `IShowProperty`, their overrides in the entries of CADability and the methods named after it.
 
 ## What's new
 

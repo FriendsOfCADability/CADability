@@ -374,31 +374,31 @@ namespace CADability.Actions
             public static implicit operator GeoPoint(DefaultGeoPoint rg)
             {
                 if (rg.isDefined) return rg.point;
-                IView CondorView = null;
+                IView view = null;
                 if (rg.activeAction == null)
                 {
                     if (FrameImpl.MainFrame != null)
                     {
                         if (FrameImpl.MainFrame.ActiveView != null)
                         {
-                            CondorView = FrameImpl.MainFrame.ActiveView;
+                            view = FrameImpl.MainFrame.ActiveView;
                         }
                     }
                 }
                 else
                 {
-                    CondorView = rg.activeAction.Frame.ActiveView;
+                    view = rg.activeAction.Frame.ActiveView;
                 }
-                if (CondorView == null) return new GeoPoint(0.0, 0.0, 0.0); // absoluter Notausgang, 
-                if (!(CondorView is IActionInputView)) return new GeoPoint(0.0, 0.0, 0.0); // absoluter Notausgang, 
+                if (view == null) return new GeoPoint(0.0, 0.0, 0.0); // last resort
+                if (!(view is IActionInputView)) return new GeoPoint(0.0, 0.0, 0.0); // last resort
                                                                                            // wenn es überhaupt keinen View gibt, sollte nie vorkommen
                 switch (rg.startValue)
                 {
                     default:
                     case StartValue.CenterView:
-                        Rectangle r = CondorView.DisplayRectangle;
+                        Rectangle r = view.DisplayRectangle;
                         Point p = new Point(r.Left + r.Width / 2, r.Top + r.Height / 2);
-                        if (CondorView.Projection.Height > 0 && CondorView.Projection.Width > 0) return CondorView.Projection.DrawingPlanePoint(p);
+                        if (view.Projection.Height > 0 && view.Projection.Width > 0) return view.Projection.DrawingPlanePoint(p);
                         else return GeoPoint.Origin;
                     case StartValue.CenterModel:
                         throw new NotImplementedException();
@@ -729,7 +729,7 @@ namespace CADability.Actions
             void Init(ConstructAction a); // hier die Referenz nach außen halten (ConstructAction)
             void Refresh(); // Darstellung soll refresht werden (nur wenn nötig)
             IPropertyEntry BuildShowProperty(); // Die Darstellung im Controlcenter wird erzeugt
-            IPropertyEntry GetShowProperty();
+            IPropertyEntry GetPropertyEntry();
             bool OnEnter(IPropertyEntry sender, KeyEventArgs args);
             void OnMouse(MouseEventArgs e, MouseState mouseState, IView vw); // Reaktion auf Mausbewegung
             void Activate(ActivationMode activationMode); // dieses Objekt bekommt den Input oder verliert ihn
@@ -942,7 +942,7 @@ namespace CADability.Actions
             void IInputObject.OnActionDone()
             {
             }
-            IPropertyEntry IInputObject.GetShowProperty()
+            IPropertyEntry IInputObject.GetPropertyEntry()
             {
                 return sepprop;
             }
@@ -1077,7 +1077,7 @@ namespace CADability.Actions
             void IInputObject.OnActionDone()
             {
             }
-            IPropertyEntry IInputObject.GetShowProperty()
+            IPropertyEntry IInputObject.GetPropertyEntry()
             {
                 return buttonProperty;
             }
@@ -1119,7 +1119,7 @@ namespace CADability.Actions
         }
         /// <summary>
         /// An input object that groups other property entries under one expandable node in the property page of the
-        /// action. It does not take input itself; the entries to show are provided with <see cref="SetShowProperties"/>
+        /// action. It does not take input itself; the entries to show are provided with <see cref="SetPropertyEntries"/>
         /// and may be replaced while the action runs (e.g. the split curve action shows one entry per section of the
         /// curve). Add it to the action with <see cref="ConstructAction.SetInput"/>.
         /// </summary>
@@ -1141,7 +1141,7 @@ namespace CADability.Actions
             /// action runs, in which case the property page is refreshed.
             /// </summary>
             /// <param name="contents">The entries to show</param>
-            public void SetShowProperties(IPropertyEntry[] contents)
+            public void SetPropertyEntries(IPropertyEntry[] contents)
             {
                 if (simplePropertyGroup == null)
                 {
@@ -1169,10 +1169,10 @@ namespace CADability.Actions
                 }
             }
             /// <summary>
-            /// Returns the property entries currently shown in this container, as set by <see cref="SetShowProperties"/>.
+            /// Returns the property entries currently shown in this container, as set by <see cref="SetPropertyEntries"/>.
             /// </summary>
             /// <returns>The sub-entries of the container, or null if none have been set</returns>
-            public IPropertyEntry[] GetShowProperties()
+            public IPropertyEntry[] GetPropertyEntries()
             {
                 if (simplePropertyGroup == null)
                 {
@@ -1226,7 +1226,7 @@ namespace CADability.Actions
             {
             }
 
-            IPropertyEntry IInputObject.GetShowProperty()
+            IPropertyEntry IInputObject.GetPropertyEntry()
             {
                 return simplePropertyGroup;
             }
@@ -1597,7 +1597,7 @@ namespace CADability.Actions
                     case ActivationMode.ByHotspot: (this as IInputObject).SetFixed(false); break;
                 }
             }
-            IPropertyEntry IInputObject.GetShowProperty()
+            IPropertyEntry IInputObject.GetPropertyEntry()
             {
                 return angleProperty;
             }
@@ -2059,7 +2059,7 @@ namespace CADability.Actions
                 // das müsste noch in den anderen Fällen berücksichtigt werden
                 if (defaultLength != null) defaultLength.Length = Length;
             }
-            IPropertyEntry IInputObject.GetShowProperty()
+            IPropertyEntry IInputObject.GetPropertyEntry()
             {
                 return lengthProperty;
             }
@@ -2395,7 +2395,7 @@ namespace CADability.Actions
             void IInputObject.OnActionDone()
             {
             }
-            IPropertyEntry IInputObject.GetShowProperty()
+            IPropertyEntry IInputObject.GetPropertyEntry()
             {
                 return doubleProperty;
             }
@@ -2826,7 +2826,7 @@ namespace CADability.Actions
                     }
                 }
             }
-            IPropertyEntry IInputObject.GetShowProperty()
+            IPropertyEntry IInputObject.GetPropertyEntry()
             {
                 return geoPointProperty;
             }
@@ -3324,7 +3324,7 @@ namespace CADability.Actions
             RasterImage IInputObject.HotSpotIcon { get { return null; } }
 
             void IInputObject.OnActionDone() { }
-            IPropertyEntry IInputObject.GetShowProperty()
+            IPropertyEntry IInputObject.GetPropertyEntry()
             {
                 return geoVectorProperty;
             }
@@ -3664,7 +3664,7 @@ namespace CADability.Actions
             void IInputObject.OnActionDone()
             {
             }
-            IPropertyEntry IInputObject.GetShowProperty()
+            IPropertyEntry IInputObject.GetPropertyEntry()
             {
                 return lengthProperty;
             }
@@ -3995,7 +3995,7 @@ namespace CADability.Actions
             RasterImage IInputObject.HotSpotIcon { get { return null; } }
             void IInputObject.OnActionDone() { }
 
-            IPropertyEntry IInputObject.GetShowProperty()
+            IPropertyEntry IInputObject.GetPropertyEntry()
             {
                 return booleanProperty;
             }
@@ -4270,8 +4270,6 @@ namespace CADability.Actions
                 // multipleChoiceProperty.BooleanChanged += new BooleanChangedDelegate(BooleanChanged);
                 // multipleChoiceProperty.SetSelection(Choice);
                 multipleChoiceProperty.ValueChangedEvent += new ValueChangedDelegate(PropertyOnValueChanged);
-                // multipleChoiceProperty.OnGetChoice += new Condor.UserInterface.multipleChoiceProperty.GetBooleanDelegate(PropertyOnGetChoice);
-                // multipleChoiceProperty.OnSetBoolean += new Condor.UserInterface.BooleanProperty.SetBooleanDelegate(PropertyOnSetBoolean);
                 multipleChoiceProperty.ReadOnly = ReadOnly;
                 multipleChoiceProperty.PropertyEntryChangedStateEvent += new PropertyEntryChangedStateDelegate(OnPropertyStateChanged);
                 return multipleChoiceProperty;
@@ -4327,7 +4325,7 @@ namespace CADability.Actions
             }
             RasterImage IInputObject.HotSpotIcon { get { return null; } }
             void IInputObject.OnActionDone() { }
-            IPropertyEntry IInputObject.GetShowProperty()
+            IPropertyEntry IInputObject.GetPropertyEntry()
             {
                 return multipleChoiceProperty;
             }
@@ -4545,7 +4543,7 @@ namespace CADability.Actions
                     forwardTo.RemoveGeoPoint(-1);
                 }
             }
-            IPropertyEntry IInputObject.GetShowProperty()
+            IPropertyEntry IInputObject.GetPropertyEntry()
             {
                 return multiGeoPointProperty;
             }
@@ -5076,7 +5074,7 @@ namespace CADability.Actions
             {
                 if (SelectedCurve != null) constructAction.feedBack.RemoveSelected(SelectedCurve);
             }
-            IPropertyEntry IInputObject.GetShowProperty()
+            IPropertyEntry IInputObject.GetPropertyEntry()
             {
                 return curvesProperty;
             }
@@ -5419,7 +5417,7 @@ namespace CADability.Actions
             {
                 if (selectedGeoObject != null) constructAction.feedBack.RemoveSelected(selectedGeoObject);
             }
-            IPropertyEntry IInputObject.GetShowProperty()
+            IPropertyEntry IInputObject.GetPropertyEntry()
             {
                 return geoObjectProperty;
             }
@@ -5723,7 +5721,7 @@ namespace CADability.Actions
             {
                 if (selectedBRepObject != null) constructAction.feedBack.RemoveSelected(BRepObjectToGeoObject(selectedBRepObject));
             }
-            IPropertyEntry IInputObject.GetShowProperty()
+            IPropertyEntry IInputObject.GetPropertyEntry()
             {
                 return bRepObjectProperty;
             }
@@ -5979,7 +5977,7 @@ namespace CADability.Actions
             {
             }
 
-            IPropertyEntry IInputObject.GetShowProperty()
+            IPropertyEntry IInputObject.GetPropertyEntry()
             {
                 return stringProperty;
             }
@@ -6254,7 +6252,7 @@ namespace CADability.Actions
                 editBox = null;
             }
 
-            IPropertyEntry IInputObject.GetShowProperty()
+            IPropertyEntry IInputObject.GetPropertyEntry()
             {
                 return editBox;
             }
@@ -6553,7 +6551,7 @@ namespace CADability.Actions
             void IInputObject.OnActionDone()
             {
             }
-            IPropertyEntry IInputObject.GetShowProperty()
+            IPropertyEntry IInputObject.GetPropertyEntry()
             {
                 return intProperty;
             }
@@ -7244,7 +7242,7 @@ namespace CADability.Actions
                 IInputObject io = GetCurrentInputObject();
                 if (io != null)
                 {
-                    IPropertyEntry sp = io.GetShowProperty();
+                    IPropertyEntry sp = io.GetPropertyEntry();
                     if (io is MultiPointInput)
                     {
                         sp = (io as MultiPointInput).GetActiveEntry();
@@ -7361,7 +7359,7 @@ namespace CADability.Actions
                     string hspcur = "HandArrow";
                     vw.SetCursor(hspcur);
                     io.Activate(ActivationMode.ByHotspot);
-                    io.GetShowProperty().Select();
+                    io.GetPropertyEntry().Select();
                     OnMouse(e, MouseState.ClickDown, vw);
                 }
                 else
@@ -7422,7 +7420,7 @@ namespace CADability.Actions
                 }
                 if ((Frame.UIService.ModifierKeys & Keys.Control) == 0)
                 {   // nur wenn nicht Control, dann weitergeben
-                    if (io.OnEnter(io.GetShowProperty(), kea))
+                    if (io.OnEnter(io.GetPropertyEntry(), kea))
                     {   // versuchsweise Ctrl+Enter nicht weiterleiten, da es den TreeView aufklappt
                         return true;
                     }
@@ -7438,9 +7436,9 @@ namespace CADability.Actions
             {
                 int ci = currentInputIndex;
 
-                if (InputDefinitions[ci] != null && InputDefinitions[ci].GetShowProperty() != null && InputDefinitions[ci].GetShowProperty().Flags.HasFlag(PropertyEntryType.HasSubEntries))
+                if (InputDefinitions[ci] != null && InputDefinitions[ci].GetPropertyEntry() != null && InputDefinitions[ci].GetPropertyEntry().Flags.HasFlag(PropertyEntryType.HasSubEntries))
                 {
-                    propertyTreeView.OpenSubEntries(InputDefinitions[ci].GetShowProperty(), !InputDefinitions[ci].GetShowProperty().IsOpen);
+                    propertyTreeView.OpenSubEntries(InputDefinitions[ci].GetPropertyEntry(), !InputDefinitions[ci].GetPropertyEntry().IsOpen);
                     return true;
                 }
                 return false;
@@ -7461,7 +7459,7 @@ namespace CADability.Actions
             int ci = currentInputIndex;
             if (ci >= 0)
             {
-                if (InputDefinitions[ci] != null && InputDefinitions[ci].GetShowProperty() != null && InputDefinitions[ci].GetShowProperty().IsOpen) return false;
+                if (InputDefinitions[ci] != null && InputDefinitions[ci].GetPropertyEntry() != null && InputDefinitions[ci].GetPropertyEntry().IsOpen) return false;
                 SetNextInputIndex(true, true);
             }
             return ci != currentInputIndex; // true (handled), if the input field changed to the next input
@@ -7478,7 +7476,7 @@ namespace CADability.Actions
         {
             for (int i = 0; i < InputDefinitions.Length; ++i)
             {
-                IPropertyEntry ip = InputDefinitions[i].GetShowProperty();
+                IPropertyEntry ip = InputDefinitions[i].GetPropertyEntry();
                 if (ip == sp)
                 {
                     return InputDefinitions[i];
@@ -7525,7 +7523,7 @@ namespace CADability.Actions
                 {
                     InputDefinitions[i].Activate(ActivationMode.BySelection);
                     InputChanged(InputDefinitions[i]);
-                    if (propertyTreeView != null) propertyTreeView.SelectEntry(InputDefinitions[i].GetShowProperty());
+                    if (propertyTreeView != null) propertyTreeView.SelectEntry(InputDefinitions[i].GetPropertyEntry());
                 }
                 else
                 {
@@ -7679,7 +7677,7 @@ namespace CADability.Actions
                 IInputObject io = FindInputObject(ic.GetHandledProperty());
                 if (io is MultiPointInput)
                 {
-                    pd.SelectEntry(io.GetShowProperty());
+                    pd.SelectEntry(io.GetPropertyEntry());
                     (io as MultiPointInput).contextMenuIsActive = false;
                     (io as MultiPointInput).FixActivePoint();
                 }
@@ -7696,7 +7694,7 @@ namespace CADability.Actions
                 if (io != null)
                 {
                     io.Activate(ActivationMode.BySelection); // damit der Fokus gesetzt wird (ActivateMouse ??)
-                    if (propertyTreeView != null) propertyTreeView.SelectEntry(io.GetShowProperty());
+                    if (propertyTreeView != null) propertyTreeView.SelectEntry(io.GetPropertyEntry());
                 }
             }
             // das mehrfache Einfügen macht nichts

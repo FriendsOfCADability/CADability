@@ -1284,7 +1284,7 @@ namespace CADability.GeoObject
         /// <see cref="ISurfaceImpl.Domain"/> is the only place that carries this information; when it is empty
         /// - a surface that is not bound to a face - the positive nappe is assumed.
         /// </summary>
-        private bool OnPositiveNappe => domain.IsEmpty() || domain.IsInfinite || domain.IsInvalid() || domain.GetCenter().y + voffset >= 0.0;
+        private bool OnPositiveNappe => domain.IsEmpty() || domain.IsInfinite || domain.GetCenter().y + voffset >= 0.0;
         /// <inheritdoc/>
         public override ISurface GetOffsetSurface(double offset)
         {

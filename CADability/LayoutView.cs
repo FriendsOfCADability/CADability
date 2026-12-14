@@ -246,7 +246,7 @@ namespace CADability
             }
         }
 #endregion
-#region ICondorViewInternal Members
+#region IView Members
         private ICanvas canvas;
         void IView.Connect(ICanvas canvas)
         {
@@ -266,13 +266,6 @@ namespace CADability
         {
             if (!IsInitialized) ZoomTotal(1.1);
 
-            //PaintToOpenGl paintTo3D = new PaintToOpenGl(1e-3); // woher nehmen?
-            // IntPtr dc = e.Graphics.GetHdc();
-            //paintTo3D.Init(dc, condorCtrl.ClientRectangle.Width, condorCtrl.ClientRectangle.Height, false);
-            //IPaintTo3D ipaintTo3D = paintTo3D;
-            // ipaintTo3D.Init(condorCtrl); // das erzeugt jedesmal einen neuen renderContext, das kann doch nicht richtig sein
-            //ipaintTo3D.MakeCurrent();
-            //ipaintTo3D.Clear(Color.Black); // damit ist black die Backgroundcolor
 
             //e.Graphics.FillRectangle(Brushes.Black, e.Graphics.ClipBounds);
             GeoPoint2D ll = layoutToScreen * new GeoPoint2D(0.0, 0.0);
@@ -599,11 +592,7 @@ namespace CADability
             Rectangle clr = e.ClipRectangle;
             if (!IsInitialized) ZoomTotal(1.1);
 
-            //PaintToOpenGl paintTo3D = new PaintToOpenGl(1e-3); // woher nehmen?
-            // IntPtr dc = e.Graphics.GetHdc();
-            //paintTo3D.Init(dc, condorCtrl.ClientRectangle.Width, condorCtrl.ClientRectangle.Height, false);
             IPaintTo3D ipaintTo3D = paintTo3D;
-            // ipaintTo3D.Init(condorCtrl); // das erzeugt jedesmal einen neuen renderContext, das kann doch nicht richtig sein
             ipaintTo3D.MakeCurrent();
             ipaintTo3D.Clear(Color.Black); // damit ist black die Backgroundcolor
 
@@ -728,7 +717,7 @@ namespace CADability
         }
         SnapPointFinder.DidSnapModes IView.AdjustPoint(GeoPoint BasePoint, System.Drawing.Point MousePoint, out GeoPoint WorldPoint, GeoObjectList ToIgnore)
         {
-            // TODO:  Add LayoutView.Condor.ICondorView.AdjustPoint implementation
+            // TODO:  Add LayoutView.AdjustPoint implementation
             WorldPoint = new GeoPoint();
             return SnapPointFinder.DidSnapModes.DidNotSnap;
         }
@@ -737,7 +726,7 @@ namespace CADability
             // TODO:  Add LayoutView.PickObjects implementation
             return null;
         }
-        IPropertyEntry IView.GetShowProperties(IFrame Frame)
+        IPropertyEntry IView.GetPropertyEntry(IFrame Frame)
         {
             // base.Frame = Frame;
             return this;

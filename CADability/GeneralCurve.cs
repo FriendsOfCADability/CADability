@@ -427,7 +427,7 @@ namespace CADability.GeoObject
             return extent;
         }
         /// <inheritdoc/>
-        public override IPropertyEntry GetShowProperties(IFrame Frame)
+        public override IPropertyEntry GetPropertyEntry(IFrame Frame)
         {
             return new ShowPropertyGeneralCurve(this, Frame);
         }

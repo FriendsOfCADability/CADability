@@ -494,7 +494,7 @@ namespace CADability.GeoObject
         public override IPropertyEntry GetPropertyEntry(IFrame frame)
         {
             List<IPropertyEntry> se = new List<IPropertyEntry>();
-            IPropertyEntry spineProperty = (spine as IGeoObject).GetShowProperties(frame);
+            IPropertyEntry spineProperty = (spine as IGeoObject).GetPropertyEntry(frame);
             spineProperty.ReadOnly = true;
             se.Add(spineProperty);
             LengthProperty radiusProperty = new LengthProperty(frame, "SweptCircleSurface.Radius");
@@ -875,69 +875,6 @@ namespace CADability.GeoObject
             }
         }
 
-        public  GeoVector UDirectionOld(GeoPoint2D uv)
-        {
-            double u = uv.x;
-            double v = uv.y;
-
-            if (normal != GeoVector.NullVector)
-            {
-                // Derivatives of the spine curve
-                var deriv = SpineDerivatives(u, 2);
-                var derivdbg = SurfaceIntersectionSolvers.NumericalPointAndDerivativesAt(spine, u, 2);
-                GeoVector vel = deriv[1];         // 1st  derivative  c'(u)
-                GeoVector acc = deriv[2];         // 2nd derivative   c''(u)
-
-                // scalar helpers
-                double speed = vel.Length;                              // |c'|
-                double curvature = (vel ^ acc).Length / Pow(speed, 3);      // κ
-
-                // frame vectors
-                GeoVector tangent = vel / speed;                             // T
-
-                // final results
-                double sinV = Sin(v);
-
-                return speed * (1 - radius * curvature * sinV) * tangent;
-            }
-            else
-            {
-                var deriv = SpineDerivatives(u, 3).ToArray();
-
-                GeoVector vel = deriv[1];                    // c′
-                GeoVector acc = deriv[2];                    // c″
-                GeoVector jerk = deriv[3];         // 3rd derivative   c'''(u)
-
-                double speed = vel.Length;             // |c′|
-                GeoVector T = vel / speed;            // Frenet-Tangent
-
-                //  curvature & torsion (+ derivatives)
-                GeoVector crossVA = vel ^ acc;              // c′ × c″
-                double curvature = crossVA.Length / Pow(speed, 3);     // κ
-
-                // τ = ((c' x c'').c''') / |c' x c''|^2. It used to read c'.(c' x c''') here, which is
-                // identically ZERO - a vector is perpendicular to every cross product it appears in - so
-                // this branch treated every spine as torsion free, and it is the branch that runs when the
-                // spine is NOT planar. SweepFrameTests pins the correct value against a helix.
-                double torsion = (crossVA * jerk) / Pow(crossVA.Length, 2); // τ
-
-                // Frenet-Frame 
-                GeoVector N = (acc - (acc * T) * T).Normalized;   // Hauptnormalen­vektor
-                GeoVector B = T ^ N;                              // Binormale
-
-                // Derivatives of the frame
-                // scaling with s = |c′|
-                double s = speed;
-                GeoVector N_u = (-curvature * s) * T + torsion * s * B;
-                GeoVector B_u = (-torsion * s) * N;
-
-
-                // final results
-                double sinV = Sin(v);
-                double cosV = Cos(v);
-                return vel + radius * (cosV * N_u + sinV * B_u);
-            }
-        }
         public override GeoVector VDirection(GeoPoint2D uv)
         {
             double u = uv.x;

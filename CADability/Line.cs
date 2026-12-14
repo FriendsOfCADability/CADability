@@ -406,7 +406,7 @@ namespace CADability.GeoObject
         /// Returns the property entry (a <see cref="ShowPropertyLine"/>) that shows and edits this line, i.e. its start and
         /// end point, length and direction and its attributes, in the property grid.
         /// </summary>
-        public override IPropertyEntry GetShowProperties(IFrame Frame)
+        public override IPropertyEntry GetPropertyEntry(IFrame Frame)
         {
             return new ShowPropertyLine(this, Frame);
         }

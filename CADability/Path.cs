@@ -245,24 +245,6 @@ namespace CADability.GeoObject
         /// </summary>
         public static event ConstructedDelegate Constructed;
         #endregion
-        //		private void RecalcPlane()
-        //		{
-        //			if (inPlane!=null) return; // schon berechnet
-        //			GeoPoint [] pts = new GeoPoint[subCurves.Length];
-        //			for (int i=0; i<subCurves.Length; ++i)
-        //			{
-        //				pts[i] = subCurves[i].StartPoint;
-        //			}
-        //			double maxDist;
-        //			Plane pln = Plane.FromPoints(pts,out maxDist);
-        //			if (maxDist>Precision.eps) return;
-        //			for (int i=0; i<subCurves.Length; ++i)
-        //			{
-        //				if (subCurves[i].GetPlanarState()==Condor.PlanarState.NonPlanar) return;
-        //				if (!subCurves[i].IsInPlane(pln)) return;
-        //			}
-        //			inPlane = new PlaneRef(pln);
-        //		}
         /// <summary>
         /// Needed for JsonSerialize
         /// </summary>
@@ -1301,7 +1283,7 @@ namespace CADability.GeoObject
             }
         }
         /// <inheritdoc/>
-        public override IPropertyEntry GetShowProperties(IFrame Frame)
+        public override IPropertyEntry GetPropertyEntry(IFrame Frame)
         {
             return new ShowPropertyPath(this, Frame);
         }

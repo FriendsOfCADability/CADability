@@ -1155,7 +1155,7 @@ namespace CADability.GeoObject
             List<IPropertyEntry> se = new List<IPropertyEntry>();
             if (curveToRotate is IGeoObject go)
             {
-                se.Add(go.GetShowProperties(frame) as IPropertyEntry);
+                se.Add(go.GetPropertyEntry(frame) as IPropertyEntry);
             }
             GeoPointProperty loc = new GeoPointProperty(frame, "SurfaceOfRevolution.AxisLocation");
             loc.ReadOnly = true;

@@ -875,7 +875,7 @@ namespace CADability.GeoObject
             }
         }
         /// <inheritdoc/>
-        public override IPropertyEntry GetShowProperties(IFrame Frame)
+        public override IPropertyEntry GetPropertyEntry(IFrame Frame)
         {
             return new ShowPropertyPolyline(this, Frame);
         }

@@ -210,7 +210,7 @@ namespace CADability.GeoObject
         //			return result;
         //		}
         /// <inheritdoc/>
-        public override IPropertyEntry GetShowProperties(IFrame Frame)
+        public override IPropertyEntry GetPropertyEntry(IFrame Frame)
         {
             return new ShowPropertyPoint(this, Frame);
         }

@@ -69,7 +69,7 @@ namespace CADability.GeoObject
                     {
                         if (edge.Curve3D != null)
                         {
-                            IPropertyEntry sp = edge.Curve3D.GetShowProperties(base.Frame);
+                            IPropertyEntry sp = edge.Curve3D.GetPropertyEntry(base.Frame);
                             sp.ReadOnly = true;
                             edgeprops.Add(sp);
                         }
@@ -5753,7 +5753,7 @@ namespace CADability.GeoObject
             ClearTriangulation();
         }
         /// <inheritdoc/>
-        public override IPropertyEntry GetShowProperties(IFrame Frame)
+        public override IPropertyEntry GetPropertyEntry(IFrame Frame)
         {
             return new ShowPropertyFace(this, Frame);
         }

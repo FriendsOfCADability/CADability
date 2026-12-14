@@ -954,11 +954,11 @@ namespace CADability
             List<IPropertyEntry> se = new List<IPropertyEntry>();
                 if (firstCurve is not null)
                 {
-                    se.Add(firstCurve.GetShowProperties(frame) as IPropertyEntry);
+                    se.Add(firstCurve.GetPropertyEntry(frame) as IPropertyEntry);
                 }
                 if (secondCurve is not null)
                 {
-                    se.Add(secondCurve.GetShowProperties(frame) as IPropertyEntry);
+                    se.Add(secondCurve.GetPropertyEntry(frame) as IPropertyEntry);
                 }
             return new GroupProperty("RuledSurface", se.ToArray());
         }

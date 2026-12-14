@@ -130,7 +130,7 @@ namespace CADability.UserInterface
                     if (data is IMultiObjectUserData && !multiUserData.ContainsKey(na[j]))
                     {   // es wird nur einmal erzeugt
                         string key = na[j];
-                        multiUserData[key] = (data as IMultiObjectUserData).GetShowProperty(selectedObjects);
+                        multiUserData[key] = (data as IMultiObjectUserData).GetPropertyEntry(selectedObjects);
                     }
                 }
             }
@@ -148,7 +148,7 @@ namespace CADability.UserInterface
                 if (isAllSameType)
                 {
                     IGeoObject geoObject = selectedObjects[0];
-                    IPropertyEntry sp = geoObject.GetShowProperties(frame);
+                    IPropertyEntry sp = geoObject.GetPropertyEntry(frame);
                     //Add all common properties to the attributeProperties
                     foreach (var prop in sp.SubItems)
                     {
@@ -189,7 +189,7 @@ namespace CADability.UserInterface
 
         private double GetLengthValueFromResourceValue(IGeoObject geo, string resourceId)
         {
-            IPropertyEntry objectSp = geo.GetShowProperties(frame);
+            IPropertyEntry objectSp = geo.GetPropertyEntry(frame);
             IPropertyEntry modSp = objectSp.FindSubItem(resourceId);
             return ((LengthProperty)modSp).GetLength();
         }
@@ -206,7 +206,7 @@ namespace CADability.UserInterface
             {
                 foreach (IGeoObject geo in selectedObjects)
                 {
-                    IPropertyEntry objectSp = geo.GetShowProperties(frame);
+                    IPropertyEntry objectSp = geo.GetPropertyEntry(frame);
                     IPropertyEntry modSp = objectSp.FindSubItem(resourceId);
                     if (modSp != null)
                         ((LengthProperty)modSp).SetLength(l);
@@ -513,7 +513,7 @@ namespace CADability.UserInterface
         /// <summary>
         /// Replaces the list of selected objects. The entry unsubscribes from the change events of the previous objects,
         /// subscribes to those of the new ones, discards its sub entries (they are recreated on demand from
-        /// <see cref="IGeoObject.GetShowProperties(IFrame)"/>) and refreshes its display. Called by the
+        /// <see cref="IGeoObject.GetPropertyEntry(IFrame)"/>) and refreshes its display. Called by the
         /// <see cref="CADability.Actions.SelectObjectsAction"/> whenever the selection changes.
         /// </summary>
         /// <param name="SelectedObjects">The new selection; the list is used directly, not copied</param>
@@ -583,7 +583,7 @@ namespace CADability.UserInterface
                     {   // bei etwa 400 Objekten steigt er sonst aus...
                         for (int i = 0; i < selectedObjects.Count; ++i)
                         {
-                            IPropertyEntry sp = selectedObjects[i].GetShowProperties(Frame);
+                            IPropertyEntry sp = selectedObjects[i].GetPropertyEntry(Frame);
                             IDisplayHotSpots hsp = sp as IDisplayHotSpots;
                             if (hsp != null) hsp.HotspotChangedEvent += new HotspotChangedDelegate(OnSubHotspotChanged);
                             items.Add(sp as IPropertyEntry);

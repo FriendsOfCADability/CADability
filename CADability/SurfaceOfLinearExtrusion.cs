@@ -696,7 +696,7 @@ namespace CADability.GeoObject
             List<IPropertyEntry> se = new List<IPropertyEntry>();
             if (basisCurve is not null)
             {
-                se.Add(basisCurve.GetShowProperties(frame) as IPropertyEntry);
+                se.Add(basisCurve.GetPropertyEntry(frame) as IPropertyEntry);
             }
             GeoVectorProperty dir = new GeoVectorProperty(frame, "SurfaceOfLinearExtrusion.Direction");
             dir.ReadOnly = true;

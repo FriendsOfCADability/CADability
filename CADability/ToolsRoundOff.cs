@@ -731,7 +731,6 @@ namespace CADability.Actions
             //			roundRadius.Optional = true;
             roundRadius.ForwardMouseInputTo = roundObject;
             roundRadius.DefaultLength = ConstrDefaults.DefaultRoundRadius;
-            // roundRadius.OnCalculateLength +=new Condor.Actions.ConstructAction.LengthInput.CalculateLength(RoundRadiusCalc); // war ausgeklammert, gibt aber Absturz, da kein Basepoint gesetzt
             roundRadius.SetLengthEvent += new CADability.Actions.ConstructAction.LengthInput.SetLengthDelegate(RoundRadius);
             base.SetInput(roundObject, roundObject2, roundRadius);
             base.OnSetAction();

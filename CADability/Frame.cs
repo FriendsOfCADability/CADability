@@ -984,14 +984,8 @@ namespace CADability
             }
         }
         private void OnSettingChanged(string Name, object NewValue)
-        {	
-            object o = this.GetSetting(Name);
+        {
             SettingChangedEvent?.Invoke(Name, NewValue);
-            // }
-            if (Name == "Ruler.Show" && NewValue != null)
-            {
-                // this.condorScrollableCtrls[activeControl].ShowRuler = ((int)NewValue != 0);
-            }
         }
 
 
@@ -1344,20 +1338,6 @@ namespace CADability
                 {
                     if (lv.Layout.Name == layoutName)
                     {
-                        //condorScrollableCtrls[activeControl].SetView(lv);
-                        //lv.Initialize(condorScrollableCtrls[activeControl].CondorCtrl);
-                        //if (!lv.IsInitialized)
-                        //{
-                        //    lv.ZoomTotal(1.1);
-                        //}
-                        //InvalidateAll();
-                        //controlCenter.ShowTabPage(controlCenter.FindTabPage(viewProperties));
-                        //viewProperties.SelectEntry(lv);
-                        //viewProperties.OpenSubEntries(lv);
-                        //while (!(actionStack.ActiveAction is SelectObjectsAction) && (actionStack.ActiveAction != null))
-                        //{
-                        //    RemoveActiveAction();
-                        //}
                         return true;
                     }
                 }
@@ -1369,13 +1349,6 @@ namespace CADability
                 {
                     if (mv.Name == modelViewName)
                     {
-                        // mv.Frame = this;
-                        //if (!mv.IsConnected()) mv.Connect(condorScrollableCtrls[activeControl].CondorCtrl);
-                        //condorScrollableCtrls[activeControl].SetView(mv);
-                        //InvalidateAll();
-                        //controlCenter.ShowTabPage(controlCenter.FindTabPage(viewProperties));
-                        //viewProperties.SelectEntry(mv);
-                        //viewProperties.OpenSubEntries(mv);
                         return true;
                     }
                 }
@@ -1459,7 +1432,7 @@ namespace CADability
                     {
                         ActiveView.Projection.SetDirection(-GeoVector.ZAxis, GeoVector.YAxis, ActiveView.Model.Extent);
                         ActiveView.InvalidateAll();
-                        ActiveView.ZoomToRect(ActiveView.Model.GetExtentForZoomTotal(ActiveView.Projection) * 1.1); // .ZoomTotal(condorScrollableCtrls[activeControl].CondorCtrl.ClientRectangle, 1.1);
+                        ActiveView.ZoomToRect(ActiveView.Model.GetExtentForZoomTotal(ActiveView.Projection) * 1.1);
                     }
                     return true;
                 case "MenuId.Projection.Direction.FromFront":
@@ -2859,7 +2832,6 @@ namespace CADability
                             // System.Diagnostics.Trace.WriteLine("OctTree done " + Environment.TickCount.ToString());
                             mv.ZoomTotal(1.1);
                             // System.Diagnostics.Trace.WriteLine("ZoomTotal done " + Environment.TickCount.ToString());
-                            // mv.ZoomToModelExtent(condorScrollableCtrls[activeControl].ClientRectangle, 1.1);
                         }
                     }
                 }

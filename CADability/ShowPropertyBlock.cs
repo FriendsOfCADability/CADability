@@ -50,7 +50,7 @@ namespace CADability.UserInterface
                         ShowPropertyGroup spg = new ShowPropertyGroup("Block.Children");
                         for (int i = 0; i < block.Count; ++i)
                         {
-                            IPropertyEntry sp = block.Item(i).GetShowProperties(Frame);
+                            IPropertyEntry sp = block.Item(i).GetPropertyEntry(Frame);
                             if (sp is IGeoObjectShowProperty)
                             {
                                 (sp as IGeoObjectShowProperty).CreateContextMenueEvent += OnCreateContextMenueChild;

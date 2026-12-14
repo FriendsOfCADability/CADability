@@ -735,7 +735,7 @@ namespace CADability
                 }
             }
         }
-        CADability.UserInterface.IPropertyEntry IView.GetShowProperties(IFrame Frame)
+        CADability.UserInterface.IPropertyEntry IView.GetPropertyEntry(IFrame Frame)
         {
             return this;
         }
@@ -778,7 +778,7 @@ namespace CADability
         }
         ICanvas IView.Canvas => canvas;
         string IView.PaintType => "3D";
-        #region ICondorViewInternal Members
+        #region IView Members
         bool IView.AllowDrop => false;
 
         bool IView.AllowDrag => false;
@@ -951,18 +951,6 @@ namespace CADability
         }
         void IView.ZoomDelta(double f)
         {
-            //double Factor = f;
-            //System.Drawing.Rectangle clr = condorCtrl.ClientRectangle;
-            //System.Drawing.Point p = new System.Drawing.Point((clr.Left + clr.Right) / 2, (clr.Bottom + clr.Top) / 2);
-            //BoundingRect rct = new BoundingRect(clr.Left, clr.Bottom, clr.Right, clr.Top);
-            //rct.Modify(screenToLayout);
-            //GeoPoint2D p2 = screenToLayout * new GeoPoint2D(p.X, p.Y);
-            //rct.Right = p2.x + (rct.Right - p2.x) * Factor;
-            //rct.Left = p2.x + (rct.Left - p2.x) * Factor;
-            //rct.Bottom = p2.y + (rct.Bottom - p2.y) * Factor;
-            //rct.Top = p2.y + (rct.Top - p2.y) * Factor;
-            //(this as IView).ZoomToRect(rct);
-            //(this as IView).InvalidateAll();
             double Factor = f;
             BoundingRect rct = GetVisibleBoundingRect();
             Rectangle clr = canvas.ClientRectangle;
@@ -1033,12 +1021,6 @@ namespace CADability
             PointF after = projection.ProjectF(fixPoint);
             projection.MovePlacement(before.X - after.X, before.Y - after.Y);
             canvas?.Invalidate();
-            //if (!mouseIsDown)
-            //{
-            //    RecalcScrollPosition();
-            //    projectedModel.RecalcAll(false);
-            //}
-            // condorCtrl.Update();
         }
         void IView.OnMouseMove(MouseEventArgs eIn)
         {

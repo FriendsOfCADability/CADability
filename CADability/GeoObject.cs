@@ -325,7 +325,7 @@ namespace CADability.GeoObject
         /// </summary>
         /// <param name="Frame">IFrame reference used to check settings</param>
         /// <returns>properties</returns>
-        IPropertyEntry GetShowProperties(IFrame Frame);
+        IPropertyEntry GetPropertyEntry(IFrame Frame);
         /// <summary>
         /// Gets a list of <see cref="IPropertyEntry"/> objects that represent the non geometric
         /// properties of this geoobject. This list will be used during construct actions (e.g.
@@ -1552,7 +1552,7 @@ namespace CADability.GeoObject
         /// that handles the display and modification of the properties of the IGeoObject derived object.
         /// Default implementation return null.
         /// </summary>
-        public virtual IPropertyEntry GetShowProperties(IFrame Frame)
+        public virtual IPropertyEntry GetPropertyEntry(IFrame Frame)
         {
             return null;
         }
@@ -2283,7 +2283,7 @@ namespace CADability.GeoObject
 
     /// <summary>
     /// Implemented by the property entries that show a GeoObject in the property grid, i.e. the entries returned by
-    /// <see cref="IGeoObject.GetShowProperties"/> (e.g. <see cref="ShowPropertyText"/> or <see cref="ShowPropertyPicture"/>).
+    /// <see cref="IGeoObject.GetPropertyEntry"/> (e.g. <see cref="ShowPropertyText"/> or <see cref="ShowPropertyPicture"/>).
     /// It lets the <see cref="Actions.SelectObjectsAction"/> find the object an entry stands for and the id of the
     /// object's context menu, and lets an application modify the context menu of the entry.
     /// </summary>

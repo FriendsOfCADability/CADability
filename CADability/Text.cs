@@ -74,7 +74,7 @@ namespace CADability.GeoObject
     /// Property entry that shows and edits a <see cref="Text"/> in the property grid: the string, the location, the
     /// alignment, the line and glyph direction, the size, the glyph angle, the column width, the font
     /// (<see cref="ShowPropertyFont"/>) and the attributes. Location, directions and size have hotspots in the drawing
-    /// area. It is returned by <see cref="Text.GetShowProperties(IFrame)"/> and provides the context menu of the text.
+    /// area. It is returned by <see cref="Text.GetPropertyEntry(IFrame)"/> and provides the context menu of the text.
     /// </summary>
     public class ShowPropertyText : PropertyEntryImpl, IDisplayHotSpots, ICommandHandler, IGeoObjectShowProperty
     {
@@ -2572,7 +2572,7 @@ namespace CADability.GeoObject
             }
         }
         /// <inheritdoc/>
-        public override IPropertyEntry GetShowProperties(IFrame Frame)
+        public override IPropertyEntry GetPropertyEntry(IFrame Frame)
         {
             return new ShowPropertyText(this, Frame);
         }

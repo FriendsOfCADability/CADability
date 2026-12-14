@@ -924,7 +924,8 @@ marked "proposed" are candidates found on the way and still need a decision.
   and `State.SubEntrySelected` (never raised), and the adapters
   `IPropertyPage.GetParent`, `IsOpen`, `ActiveView` and `GetFrame`.
   `IView.GetShowProperties`, `HatchStyle.GetShowProperty` and the other
-  methods that returned `IShowProperty` return `IPropertyEntry`. Fixed on
+  methods that returned `IShowProperty` return `IPropertyEntry` (and were
+  renamed afterwards, see below). Fixed on
   the way: renaming a model, a layout view, a layout patch or a schedule in
   the property page did nothing (`IShowPropertyImpl` ignored `EndEdit`), and
   handlers added through `IPropertyEntry.PropertyEntryChangedStateEvent` to
@@ -942,6 +943,29 @@ marked "proposed" are candidates found on the way and still need a decision.
   and `Removed` raise their state events. The file `IShowProperty.cs` is
   `PropertyEntryTypes.cs` now. Tests: `PropertyEntryImplTests`. Not tried by
   hand: the Windows Forms property page.
+- [x] Renamed the methods named after `IShowProperty`: `IGeoObject` and
+  `IView.GetShowProperties(IFrame)` are `GetPropertyEntry(IFrame)`, as
+  `ISurface` already had it; `HatchStyle.GetShowProperty()`,
+  `IManageUserData` and `IMultiObjectUserData.GetShowProperty` are
+  `GetPropertyEntry`, `ConstructAction.InputContainer.Get/SetShowProperties`
+  are `Get/SetPropertyEntries`. The classes `ShowProperty...` (e.g.
+  `ShowPropertyPoint`) keep their names. LogiCAL calls none of the renamed
+  methods.
+- [x] Removed the public `...Old` methods that nothing called, the old
+  implementations kept for reference: `GaussNewtonMinimizer.ConeFitOld` and
+  `CylinderFitOld`, `ISurfaceImpl.FitOld`, `NurbsSurface.GetCanonicalFormOld`,
+  `SweptCircleSurface.UDirectionOld`, `Geometry.TangentCCOld`,
+  `Plane.FromPointsOld`, `BoxedSurfaceExtension.QuadricFitOld`, and the
+  internal `ModOp.FitOld` and `CompoundShape.SignatureOld`. Kept:
+  `ParallelepipedHull.IntersectOld` and `ShellExtensions.RoundEdgesOld`,
+  ported from ShapeIt, which has them too. Also removed: the code under
+  `#if MATHNET` in `GaussNewtonMinimizer` (the symbol was never defined;
+  `ApproxCurve2D` and `ApproxDualSurfaceCurve` were empty without it),
+  the empty `SymbolView.cs`, the internal aliases `BoundingRect.MakeInvalid`
+  and `IsInvalid` "for old CONDOR code", and commented-out code that still
+  used the names of CONDOR (`condorCtrl`, `Condor.*` delegates). Left as
+  they are: `#if DEBUGx` in `ParallelepipedHull` (ShapeIt's code) and the
+  developer switch `DEBUGCURVE`.
 - [ ] Proposed, not for 2.0: the parametric actions (`ParametricsDistanceAction`,
   `ParametricsAngleAction`, `ParametricsCenterAction`) are public API but no
   menu of CADability offers them. ShapeIt creates them from its own user

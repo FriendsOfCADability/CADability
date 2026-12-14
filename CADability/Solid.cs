@@ -70,7 +70,7 @@ namespace CADability.GeoObject
                     }
                     foreach (Shell shell in solid.Shells)
                     {
-                        IPropertyEntry sp = shell.GetShowProperties(base.Frame);
+                        IPropertyEntry sp = shell.GetPropertyEntry(base.Frame);
                         sp.ReadOnly = true;
                         se.Add(sp);
                     }
@@ -449,7 +449,7 @@ namespace CADability.GeoObject
         }
         #region IGeoObject Members
         /// <inheritdoc/>
-        public override IPropertyEntry GetShowProperties(IFrame Frame)
+        public override IPropertyEntry GetPropertyEntry(IFrame Frame)
         {
             return new ShowPropertySolid(this, Frame);
         }

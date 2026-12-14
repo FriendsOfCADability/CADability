@@ -453,7 +453,7 @@ namespace CADability
 
             GeoVector actTopDirection = WindowToWorld(new PointF(cx, clientRect.Top)) - WindowToWorld(new PointF(cx, cy));
 
-            ctrl.OnPaintDone += CondorCtrl_OnPaintDone;
+            ctrl.OnPaintDone += OnCanvasPaintDone;
             animStartTime = System.Environment.TickCount;
             animStartDirection = Direction;
             animEndDirection = viewDirection;
@@ -498,7 +498,7 @@ namespace CADability
         private GeoVector animStartDirection, animEndDirection;
         private BoundingRect animStartRect, animEndRect;
         private GeoVector animEndTopDirection, animStartTopDirection;
-        private void CondorCtrl_OnPaintDone(ICanvas ctrl)
+        private void OnCanvasPaintDone(ICanvas ctrl)
         {
             int dt = System.Environment.TickCount - animStartTime;
             // dt maximal 500 ms
@@ -529,7 +529,7 @@ namespace CADability
             }
             SetPlacement(ctrl.ClientRectangle, zoomTo);
             ctrl.Invalidate(); // damit wird wieder Paint und somit onPaintDone aufgerufen
-            if (f >= 1.0) ctrl.OnPaintDone -= CondorCtrl_OnPaintDone; // damit hat die Schleife ein Ende
+            if (f >= 1.0) ctrl.OnPaintDone -= OnCanvasPaintDone; // damit hat die Schleife ein Ende
         }
 
         /// <summary>

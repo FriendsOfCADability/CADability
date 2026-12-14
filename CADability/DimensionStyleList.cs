@@ -76,10 +76,7 @@ namespace CADability.Attribute
             {
                 throw new NameAlreadyExistsException(this, ToAdd, ToAdd.Name);
             }
-            ToAdd.Parent = this; // der einzelne Stil braucht z.B. die ColorList
-            // dazu sucht er Parent und über IAttributeList.Owner findet er die ColorList
-            // ToAdd.LayerChangedEvent += new Condor.Layer.LayerChangedDelegate(OnLayerChanged);
-            // wie die Benachrichtigung läuft, muss noch geklärt werden
+            ToAdd.Parent = this; // the style needs e.g. the ColorList: it finds it through Parent and IAttributeList.Owner
             entries.Add(ToAdd.Name, ToAdd);
             if (entries.Count == 1)
                 current = this[0];

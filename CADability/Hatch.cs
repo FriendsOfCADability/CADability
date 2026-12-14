@@ -313,11 +313,11 @@ namespace CADability.GeoObject
             return res.ToArray();
         }
         /// <summary>
-        /// Overrides IGeoObjectImpl.<see cref="IGeoObjectImpl.GetShowProperties"/> and implements IGeoObject.<see cref="IGeoObject.GetShowProperties"/>.
+        /// Overrides IGeoObjectImpl.<see cref="IGeoObjectImpl.GetPropertyEntry"/> and implements IGeoObject.<see cref="IGeoObject.GetPropertyEntry"/>.
         /// </summary>
-        /// <param name="Frame">see <see cref="IGeoObject.GetShowProperties"/></param>
-        /// <returns>see <see cref="IGeoObject.GetShowProperties"/></returns>
-        public override IPropertyEntry GetShowProperties(IFrame Frame)
+        /// <param name="Frame">see <see cref="IGeoObject.GetPropertyEntry"/></param>
+        /// <returns>see <see cref="IGeoObject.GetPropertyEntry"/></returns>
+        public override IPropertyEntry GetPropertyEntry(IFrame Frame)
         {
             return new ShowPropertyHatch(this, Frame);
         }

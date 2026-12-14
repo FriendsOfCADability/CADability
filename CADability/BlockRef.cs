@@ -281,7 +281,7 @@ namespace CADability.GeoObject
             }
         }
         /// <inheritdoc/>
-        public override IPropertyEntry GetShowProperties(IFrame frame)
+        public override IPropertyEntry GetPropertyEntry(IFrame frame)
         {
             return new ShowPropertyBlockRef(this, frame);
         }

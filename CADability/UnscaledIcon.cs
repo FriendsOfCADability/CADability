@@ -187,7 +187,7 @@ namespace CADability.GeoObject
             base.PaintTo3DList(paintTo3D, lists);
         }
         /// <inheritdoc/>
-        public override IPropertyEntry GetShowProperties(IFrame Frame)
+        public override IPropertyEntry GetPropertyEntry(IFrame Frame)
         {
             return new ShowPropertyUnscaledIcon(this, Frame);
         }

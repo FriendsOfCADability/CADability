@@ -185,7 +185,7 @@ namespace CADability.GeoObject
         /// </summary>
         /// <param name="frame"></param>
         /// <returns></returns>
-        public override IPropertyEntry GetShowProperties(IFrame frame)
+        public override IPropertyEntry GetPropertyEntry(IFrame frame)
         {
             return new ShowPropertyUnscaledGeoObject(this, frame);
         }
@@ -297,7 +297,7 @@ namespace CADability.GeoObject
                 location.OnGetValue = OnGetRefPoint;
                 location.OnSetValue = OnSetRefPoint;
                 prop.Add(location);
-                IPropertyEntry spgo = unscaledGeoObject.GeoObject.GetShowProperties(Frame);
+                IPropertyEntry spgo = unscaledGeoObject.GeoObject.GetPropertyEntry(Frame);
                 prop.Add(spgo);
                 IPropertyEntry[] mainProps = prop.ToArray();
                 subEntries = PropertyEntryImpl.Concat(mainProps, attributeProperties);

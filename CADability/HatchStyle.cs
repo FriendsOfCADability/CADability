@@ -108,7 +108,7 @@ namespace CADability.Attribute
         /// Returns an object to display the properties of the HatchStyle
         /// </summary>
         /// <returns></returns>
-        public abstract IPropertyEntry GetShowProperty();
+        public abstract IPropertyEntry GetPropertyEntry();
         /// <summary>
         /// Creates a copy of this hatch style of the same type, with the same name and the same settings. The copy
         /// refers to the same colour, line width and line pattern objects and is not contained in a list. Used when a

@@ -246,7 +246,6 @@ namespace CADability.Actions
         private Point FirstPoint; // erster Punkt des Aufziehrechteck
         private Point SecondPoint; // zweiter Punkt des Aufziehrechteck
         private bool canStartDrag;
-        // private IView lastView; // der CondorView, in dem die letzte Mausbewegung registriert wurde: wird nicht verwendet
         private bool useFrame; // Markierrahmen verwenden
         private bool directFeedback; // direktes Feedback verwenden
         private int handleSize; // Größe der Handles

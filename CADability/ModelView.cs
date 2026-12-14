@@ -253,7 +253,7 @@ namespace CADability
         /// </summary>
         /// <param name="Frame">The frame that will display the properties</param>
         /// <returns>The property entry of the view</returns>
-        IPropertyEntry GetShowProperties(IFrame Frame);
+        IPropertyEntry GetPropertyEntry(IFrame Frame);
         /// <summary>
         /// The name of the view. It is shown as the label of the view in the property page and used by the frame and the project to identify
         /// the view (e.g. in the menu that switches between the views), so it should be unique among the views of a project.
@@ -1500,7 +1500,6 @@ namespace CADability
             }
             if (!doScroll && !doDirection)
             {
-                // condorCtrl.Frame.ActiveView = this; // activeview soll sich nur bei Klick ändern
                 canvas.Frame.ActionStack.OnMouseMove(e, this);
             }
         }
@@ -1874,7 +1873,7 @@ namespace CADability
             Projection.PickArea pa = Projection.GetPickSpace(new Rectangle(MousePoint.X - 5, MousePoint.Y - 5, 10, 10));
             return Model.GetObjectsFromRect(pa, new HashSet<Layer>(projectedModel.GetVisibleLayers()), pickMode, null);
         }
-        IPropertyEntry IView.GetShowProperties(IFrame Frame)
+        IPropertyEntry IView.GetPropertyEntry(IFrame Frame)
         {
             return this;
         }
@@ -2955,36 +2954,29 @@ namespace CADability
                 if (handled)
                 {
                     projectionDirection.Refresh();
-                    if (viewDirectionModified) // sofort updaten bei Menueauswahl
+                    if (viewDirectionModified) // update at once when chosen from the menu
                     {
-                        if (false) // hier nicht, und wenn, dann auf Projection.SetDirectionAnimated beziehen (Settings.GlobalSettings.GetBoolValue("AnimateViewChange", true) && condorCtrl != null)
+                        if (distance == 0.0)
                         {
-                            // ... Projection.SetDirectionAnimated  ...
+                            ProjectedModel.SetViewDirection(viewDirection, false);
                         }
                         else
                         {
-                            if (distance == 0.0)
-                            {
-                                ProjectedModel.SetViewDirection(viewDirection, false);
-                            }
-                            else
-                            {
-                                GeoPoint fromHere;
-                                if (fixPointValid) fromHere = fixPoint - distance * viewDirection;
-                                else fromHere = GeoPoint.Origin - distance * viewDirection;
-                                ProjectedModel.SetViewDirection(fromHere, viewDirection, fixPoint, false);
-                            }
-
-                            viewDirectionModified = false;
-                            if (zoomTotal)
-                            {
-                                ZoomToRect(Model.GetExtentForZoomTotal(Projection) * 1.1);
-                            }
-                            // Repaint, wenn Projektionsrichtung sich ändert
-                            ForceInvalidateAll();
-                            canvas?.Invalidate();
-                            RecalcScrollPosition();
+                            GeoPoint fromHere;
+                            if (fixPointValid) fromHere = fixPoint - distance * viewDirection;
+                            else fromHere = GeoPoint.Origin - distance * viewDirection;
+                            ProjectedModel.SetViewDirection(fromHere, viewDirection, fixPoint, false);
                         }
+
+                        viewDirectionModified = false;
+                        if (zoomTotal)
+                        {
+                            ZoomToRect(Model.GetExtentForZoomTotal(Projection) * 1.1);
+                        }
+                        // repaint, the projection direction changed
+                        ForceInvalidateAll();
+                        canvas?.Invalidate();
+                        RecalcScrollPosition();
                     }
                 }
             }

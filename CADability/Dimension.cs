@@ -197,7 +197,6 @@ namespace CADability.GeoObject
             IGeoObject go = a2d.MakeGeoObject(plane);
             (go as IColorDef).ColorDef = dimStyle.DimLineColor;
             (go as ILineWidth).LineWidth = dimStyle.DimLineWidth;
-            // go.UserData.Add("Condor.Dimension.DimensionLine",index); // nicht für Bögen, oder?
             List.Add(go);
         }
         private void AddDimensionLine(GeoObjectList List, GeoPoint2D p1, GeoPoint2D p2, int index)
@@ -2479,7 +2478,7 @@ namespace CADability.GeoObject
             }
         }
         /// <inheritdoc/>
-        public override IPropertyEntry GetShowProperties(IFrame Frame)
+        public override IPropertyEntry GetPropertyEntry(IFrame Frame)
         {
             return new ShowPropertyDimension(this, Frame);
         }

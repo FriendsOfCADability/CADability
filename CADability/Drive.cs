@@ -1470,7 +1470,7 @@ namespace CADability
                     List<IPropertyEntry> res = new List<IPropertyEntry>();
                     if (curveDrive.MoveAlong != null)
                     {
-                        res.Add(curveDrive.MoveAlong.GetShowProperties(Frame));
+                        res.Add(curveDrive.MoveAlong.GetPropertyEntry(Frame));
                     }
                     subEntries = res.ToArray();
                 }

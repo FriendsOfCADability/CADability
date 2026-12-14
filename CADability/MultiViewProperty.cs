@@ -9,18 +9,18 @@ namespace CADability.UserInterface
 
     public class MultiViewProperty : PropertyEntryImpl
     {
-        private IView[] condorViews;
+        private IView[] views;
         private IFrame frame;
         private IPropertyEntry[] subEntries;
         /// <summary>
-        /// Creates the entry for the given views; their property entries (<see cref="IView.GetShowProperties(IFrame)"/>)
+        /// Creates the entry for the given views; their property entries (<see cref="IView.GetPropertyEntry(IFrame)"/>)
         /// become the sub entries.
         /// </summary>
-        /// <param name="condorViews">The views to show</param>
+        /// <param name="views">The views to show</param>
         /// <param name="frame">The frame the views belong to; its project handles the context menu</param>
-        public MultiViewProperty(IView[] condorViews, IFrame frame)
+        public MultiViewProperty(IView[] views, IFrame frame)
         {
-            this.condorViews = condorViews;
+            this.views = views;
             this.frame = frame;
             base.resourceIdInternal = "MultiViewProperty";
         }
@@ -32,7 +32,7 @@ namespace CADability.UserInterface
             {
                 PropertyEntryType flags = PropertyEntryType.Selectable | PropertyEntryType.ContextMenu;
                 flags |= PropertyEntryType.GroupTitle;
-                if (condorViews.Length > 0) flags |= PropertyEntryType.HasSubEntries;
+                if (views.Length > 0) flags |= PropertyEntryType.HasSubEntries;
                 return flags;
             }
         }
@@ -51,10 +51,10 @@ namespace CADability.UserInterface
             {
                 if (subEntries == null)
                 {
-                    subEntries = new IPropertyEntry[condorViews.Length];
-                    for (int i = 0; i < condorViews.Length; ++i)
+                    subEntries = new IPropertyEntry[views.Length];
+                    for (int i = 0; i < views.Length; ++i)
                     {
-                        subEntries[i] = condorViews[i].GetShowProperties(frame);
+                        subEntries[i] = views[i].GetPropertyEntry(frame);
                     }
                 }
                 return subEntries;

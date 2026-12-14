@@ -42,7 +42,7 @@ namespace CADability.GeoObject
                     se.Add(new NameProperty(this.shell, "Name", "Solid.Name"));
                     foreach (Face face in shell.Faces)
                     {
-                        IPropertyEntry sp = face.GetShowProperties(base.Frame);
+                        IPropertyEntry sp = face.GetPropertyEntry(base.Frame);
                         sp.ReadOnly = true;
                         se.Add(sp);
                     }
@@ -917,7 +917,7 @@ namespace CADability.GeoObject
                 List<IPropertyEntry> faceProperties = new List<IPropertyEntry>();
                 foreach (Face face in feature.Value)
                 {
-                    faceProperties.Add(face.GetShowProperties(frame));
+                    faceProperties.Add(face.GetPropertyEntry(frame));
                 }
                 GroupProperty featureProperty = new GroupProperty("", faceProperties.ToArray());
                 featureProperty.LabelText = feature.Key;
@@ -1918,7 +1918,7 @@ namespace CADability.GeoObject
             }
         }
         /// <inheritdoc/>
-        public override IPropertyEntry GetShowProperties(IFrame Frame)
+        public override IPropertyEntry GetPropertyEntry(IFrame Frame)
         {
             return new ShowPropertyShell(this, Frame);
         }

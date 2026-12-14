@@ -319,7 +319,7 @@ namespace CADability.GeoObject
             lists.Add(this.Layer, true, false, this);
         }
         /// <inheritdoc/>
-        public override IPropertyEntry GetShowProperties(IFrame frame)
+        public override IPropertyEntry GetPropertyEntry(IFrame frame)
         {
             return new ShowPropertyPicture(this, frame);
         }
@@ -506,7 +506,7 @@ namespace CADability.GeoObject
     /// Property entry that shows and edits a <see cref="Picture"/> in the property grid: the location, the width and
     /// height (optionally keeping the aspect ratio of the bitmap), the two direction vectors (optionally kept
     /// perpendicular), the file path and the attributes. Location and directions have hotspots in the drawing area.
-    /// It is returned by <see cref="Picture.GetShowProperties(IFrame)"/>.
+    /// It is returned by <see cref="Picture.GetPropertyEntry(IFrame)"/>.
     /// </summary>
     public class ShowPropertyPicture : PropertyEntryImpl, ICommandHandler, IGeoObjectShowProperty, IDisplayHotSpots
     {

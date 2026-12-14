@@ -314,6 +314,11 @@
       "MasterComment": "master's limitation, not a merge regression: two parts, 198847.54 and 45.95, instead of one of 198893.47; master before the merge (3f59b15) cannot read the converted file. Was marked MasterUnstable ('passes alone, fails inside the full suite'), not reproducible as unstable on 2026-12-12: the same result alone, repeated in one process, after other cases and inside two runs of the full BRep suite, in Release and Debug, before and after the fixes of that day"
     },
     {
+      "Name": "HollowBug1",
+      "Status": "Ok",
+      "Comment": "added on 2026-12-04: Shell.MakeHollow with wall thickness 1.2, the two faces of Operand1 with the style Operand2 stay open. Returned no shell at all until 2026-12-04: PushPull got reversed 2d curves on the cones (the ProjectedCurve of a plane/cone intersection shared its 3d curve with the DualSurfaceCurve, so reversing it undid itself), and the offset turned the arcs of the cones into BSpline2D, whose 3d curves were up to 0.05 off the surface"
+    },
+    {
       "Name": "UniteBug29",
       "Status": "KnownFail",
       "Comment": "added on 2026-12-14 from ShapeIt (d3cb992), which carries the file without a baseline or an entry here. Open in ShapeIt as well, the code path is the same: ConicalSurface.GetProjectedCurve moves the InterpolatedDualSurfaceCurve of a cone/pipe intersection into the unit system of the cone with CloneModified, and SweptCircleSurface.GetModified throws NotImplementedException for that non-isogonal ModOp"

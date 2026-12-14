@@ -991,6 +991,13 @@ namespace CADability.GeoObject
                 {
                     GeoPoint2D sp = PositionOf(e.StartPoint);
                     GeoPoint2D ep = PositionOf(e.EndPoint);
+                    // v is periodic and the two ends are found independently: an end on the seam of v may land in
+                    // the wrong period, and the line would then run the other way round the circle. The middle of
+                    // the arc tells the way: it is at most half a period away from the start, the end twice as far
+                    GeoPoint2D mp = PositionOf(e.PointAt(0.5));
+                    double mv = mp.y + Round((sp.y - mp.y) / VPeriod) * VPeriod;
+                    double ev = sp.y + 2.0 * (mv - sp.y);
+                    ep.y += Round((ev - ep.y) / VPeriod) * VPeriod;
                     return new Line2D(sp, ep);
                 }
             }

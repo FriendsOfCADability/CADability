@@ -755,6 +755,12 @@ namespace CADability.GeoObject
                     }
                 }
             }
+            if (radius < 0 && surface is SweptCircleSurface)
+            {   // the pipe is made with the positive radius, its normals point away from the spine. For an inner offset
+                // the material of the offset lies outside of the pipe, so the fillet must point towards the spine
+                // (the cylindrical and toroidal fillets above take care of the sign themselves)
+                for (int i = 0; i < filletFaces.Count; i++) filletFaces[i].ReverseOrientation();
+            }
             return filletFaces.ToArray();
         }
         /// <summary>
@@ -1272,7 +1278,19 @@ namespace CADability.GeoObject
                 c2d = face.Surface.GetProjectedCurve(edge.Curve3D, 0.0);
                 if (!edge.Forward(face)) c2d.Reverse();
             }
-            if (!toOffsetUv.IsIdentity) c2d = c2d.GetModified(toOffsetUv);
+            if (!toOffsetUv.IsIdentity)
+            {
+                ICurve2D modified = c2d.GetModified(toOffsetUv);
+                if (modified is Path2D || modified is Polyline2D)
+                {   // a curve which cannot be modified exactly (e.g. a ProjectedCurve) comes back as an approximation
+                    // in pieces, and MakeFace would turn every piece into an edge of its own. The fillet needs the one
+                    // edge parallel to the original edge, so the modified curve is approximated as a whole
+                    ICurve2D original = c2d;
+                    BSpline2D single = BSpline2D.Approximate(u => toOffsetUv * original.PointAt(u), 0.0);
+                    if (single != null) modified = single;
+                }
+                c2d = modified;
+            }
             c2d.UserData.Add("CADability.CurveToEdge", edge);
             return c2d;
         }

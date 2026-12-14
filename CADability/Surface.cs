@@ -6342,7 +6342,10 @@ namespace CADability.GeoObject
                 if (t > tMax) { tMax = t; endSeed = seed; }
             }
             if (tMax - tMin < 1e-6) return null;
-            // the spine must lie on the offset of the surface
+            // the spine must lie on the offset of the surface. The offset of a pipe towards its own spine by its radius is
+            // only that spine, a curve and not a surface: another spine cannot lie on it (OffsetBug5, two concave fillets,
+            // whose generic OffsetSurface had no bounds and hung in its ParallelepipedHull)
+            if (surface is SweptCircleSurface surfacePipe && Math.Abs(surfacePipe.Radius + side * radius) < tolerance) return null;
             ISurface offset = surface.GetOffsetSurface(side * radius);
             if (offset == null) return null;
             bool onOffset = false;

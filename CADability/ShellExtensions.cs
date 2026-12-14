@@ -713,7 +713,7 @@ namespace CADability.GeoObject
             }
             if (surface == null) return new Face[0];
             // the fillet covers the area between the two curves where the pipe touches the offset faces
-            SimpleShape area = FilletArea(chain, surface, radius, out double uSeam);
+            SimpleShape area = FilletArea(chain, surface, radius, out double uSeam, out Ellipse[] endArcs);
             if (area == null) return new Face[0];
             List<Face> filletFaces = new List<Face>();
             List<Edge> offsetEdges = new List<Edge>(); // the edges of the offset faces the fillet is connected to
@@ -753,6 +753,17 @@ namespace CADability.GeoObject
                             edg.Orient();
                         }
                     }
+                    else if (edg.Curve3D != null && !(edg.PrimaryCurve2D is ProjectedCurve) && ExactEndArc(edg.Curve3D, endArcs) is Ellipse arc)
+                    {   // the end arcs are projected too, but the 2d curve may have been simplified to a line on the way. The
+                        // 3d curve made from that line is a circle around a point of the approximated spine of a pipe, which
+                        // misses the vertex by up to the precision of the spine (2e-4 in OffsetBug5): then the arc is not
+                        // recognized as a side of the spherical patch at the vertex, and the offset has a hole there
+                        // the 3d curve must start at Vertex1 like the one it replaces, the vertices are not swapped
+                        ICurve exactArc = arc.Clone() as ICurve;
+                        if ((exactArc.StartPoint | edg.Vertex1.Position) > (exactArc.EndPoint | edg.Vertex1.Position)) exactArc.Reverse();
+                        edg.Curve3D = exactArc;
+                        edg.Orient();
+                    }
                 }
             }
             if (radius < 0 && surface is SweptCircleSurface)
@@ -762,6 +773,21 @@ namespace CADability.GeoObject
                 for (int i = 0; i < filletFaces.Count; i++) filletFaces[i].ReverseOrientation();
             }
             return filletFaces.ToArray();
+        }
+        /// <summary>
+        /// The one of the exact <paramref name="endArcs"/> of a fillet which <paramref name="curve"/>, an edge of the fillet
+        /// face, approximates: same end points and the middle close to the arc. Null when there is none.
+        /// </summary>
+        private static Ellipse ExactEndArc(ICurve curve, Ellipse[] endArcs)
+        {
+            foreach (Ellipse arc in endArcs)
+            {
+                double tolerance = 1e-3 * arc.Radius; // the approximated curve may be that far off, the arc is much shorter
+                bool sameEnds = ((curve.StartPoint | arc.StartPoint) < tolerance && (curve.EndPoint | arc.EndPoint) < tolerance)
+                    || ((curve.StartPoint | arc.EndPoint) < tolerance && (curve.EndPoint | arc.StartPoint) < tolerance);
+                if (sameEnds && (arc as ICurve).DistanceTo(curve.PointAt(0.5)) < tolerance) return arc;
+            }
+            return null;
         }
         /// <summary>
         /// Groups the edges which get a fillet into chains: two edges belong to the same chain when they meet in a
@@ -913,9 +939,10 @@ namespace CADability.GeoObject
         /// and the two sides of the cut become a seam.
         /// </summary>
         private static SimpleShape FilletArea(IReadOnlyList<(Edge axis, Edge forward, Edge backward)> chain, ISurface surface,
-            double radius, out double uSeam)
+            double radius, out double uSeam, out Ellipse[] endArcs)
         {
             uSeam = double.NaN;
+            endArcs = new Ellipse[0];
             BoundingRect domain = BoundingRect.EmptyBoundingRect;
             List<ICurve2D> curves = new List<ICurve2D>();
             void AddProjected(ICurve curve3d, BoundingRect window)
@@ -972,6 +999,7 @@ namespace CADability.GeoObject
                 Ellipse endArc = EndArc(chain[chain.Count - 1], ChainEndVertex(chain, false), radius);
                 AddProjected(startArc, ProjectionWindow(surface, chain[0].axis, startArc));
                 AddProjected(endArc, ProjectionWindow(surface, chain[chain.Count - 1].axis, endArc));
+                endArcs = new Ellipse[] { startArc, endArc }.Where(a => a != null).ToArray();
                 return MakeSimpleShape(curves);
             }
             // the chain is closed: everything is moved into one period [uSeam, uSeam+1]. The seam is put at a fold

@@ -322,6 +322,11 @@
       "Name": "UniteBug29",
       "Status": "KnownFail",
       "Comment": "added on 2026-12-14 from ShapeIt (d3cb992), which carries the file without a baseline or an entry here. Open in ShapeIt as well, the code path is the same: ConicalSurface.GetProjectedCurve moves the InterpolatedDualSurfaceCurve of a cone/pipe intersection into the unit system of the cone with CloneModified, and SweptCircleSurface.GetModified throws NotImplementedException for that non-isogonal ModOp"
+    },
+    {
+      "Name": "OffsetBug5",
+      "Status": "Ok",
+      "Comment": "added on 2026-12-04: offset 1 of a body with two concave pipe fillets that meet in a convex edge. Hung until 2026-12-04: TangentialPipeIntersection of two fillets offset the first pipe towards its spine by its radius, the generic OffsetSurface of that degenerate pipe had no bounds and its ParallelepipedHull grew an OctTree forever. Then the spherical patch was missing at three vertices: the end arcs of pipe fillets were rebuilt from a 2d line around a point of the approximated spine (2e-4 off the vertex), now the exact end arcs are used"
     }
   ]
 }

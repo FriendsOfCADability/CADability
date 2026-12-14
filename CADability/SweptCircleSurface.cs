@@ -1167,6 +1167,30 @@ namespace CADability.GeoObject
             }
             return base.GetDualSurfaceCurves(thisBounds, otherSurface, otherBounds, seeds, extremePositions);
         }
+        /// <summary>
+        /// The offset of a pipe is a pipe around the same spine: the normal points away from the spine for a positive
+        /// radius and towards it for a negative one, so in both cases the signed radius grows by <paramref name="offset"/>.
+        /// With the same sign of the radius the uv parametrization is the same. Before, the generic
+        /// <see cref="OffsetSurface"/> without a domain was used, whose <see cref="ISurfaceImpl.ParallelepipedHull"/> is
+        /// built for an infinite patch: with a degenerate offset (radius 0) that hung in its OctTree (OffsetBug5).
+        /// </summary>
+        public override ISurface GetOffsetSurface(double offset)
+        {
+            double offsetRadius = radius + offset;
+            // the pipe shrinks to its spine: no surface any more, like a cylinder shrinking to its axis
+            if (Abs(offsetRadius) < Precision.eps) return null;
+            // the pipe turns inside out: the points are those of a pipe with the radius |offsetRadius|, but with a
+            // different uv parametrization. The generic offset surface, bounded by the domain of this pipe: without a
+            // domain its ParallelepipedHull would be built for an infinite patch.
+            if (Sign(offsetRadius) != Sign(radius)) return new OffsetSurface(Clone(), offset, domain.IsEmpty() ? (BoundingRect?)null : domain);
+            // the normal is taken over and not recalculated from the spine: after a reflection (Modify) the plane of the
+            // spine may have the opposite normal, which would change the v parametrization
+            return new SweptCircleSurface(spine, offsetRadius, domain.IsEmpty() ? (BoundingRect?)null : domain)
+            {
+                preciseSpine = preciseSpine,
+                normal = normal
+            };
+        }
         public override ISurface Clone()
         {
             // share the evaluation spine, it is expensive to calculate. The normal is taken over and not recalculated

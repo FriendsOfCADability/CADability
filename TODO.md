@@ -674,7 +674,9 @@ two new limitations are a sphere touching the bottom of a box from inside within
   `claude/shapeit-kernel-fixes` 5e9c4d64, where the ShapeIt case OffsetBug5
   showed it): the clone of a mirrored pipe was off by its diameter.
   `SweptCircleSurfaceCloneTests` fail on 1.10.1. ShapeIt has the same bug.
-- [ ] Release 1.11.0 from master before the 2.0 pull request is merged.
+- [x] Release 1.11.0 from master before the 2.0 pull request is merged
+  (2026-12-14: tag `v1.11.0` on 9ee4ffcf, on nuget.org with symbols, GitHub
+  release with the text of `RELEASE-NOTES-1.11.0.md`).
 - [x] Master (with 1.11) merged into the 2.0 branch (2026-12-14). 2.0's
   version won in every conflict: it already had each fix of 1.11 in its own
   form, and the `[Obsolete]` markers, the warning suppressions for them and

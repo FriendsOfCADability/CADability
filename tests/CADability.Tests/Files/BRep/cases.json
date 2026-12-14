@@ -321,7 +321,9 @@
     {
       "Name": "UniteBug29",
       "Status": "KnownFail",
-      "Comment": "added on 2026-12-14 from ShapeIt (d3cb992), which carries the file without a baseline or an entry here. Open in ShapeIt as well, the code path is the same: ConicalSurface.GetProjectedCurve moves the InterpolatedDualSurfaceCurve of a cone/pipe intersection into the unit system of the cone with CloneModified, and SweptCircleSurface.GetModified throws NotImplementedException for that non-isogonal ModOp"
+      "Comment": "added on 2026-12-14 from ShapeIt (d3cb992), which carries the file without a baseline or an entry here. Gives no shell, in ShapeIt as well. Until SweptCircleSurface.Clone kept the normal (2026-12-14) it threw NotImplementedException in SweptCircleSurface.GetModified here, and the input was measured with a wrong volume (2543.56 instead of 2513.27)",
+      "MasterStatus": "KnownFail",
+      "MasterComment": "master's BRepOperation gives one closed shell with the volume -338.46, an inverted result, where the baseline has none"
     },
     {
       "Name": "OffsetBug5",

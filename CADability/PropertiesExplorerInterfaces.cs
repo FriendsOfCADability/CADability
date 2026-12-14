@@ -649,6 +649,7 @@ namespace CADability.UserInterface
         /// <summary>
         /// Prints the contents of <paramref name="view"/> on the printer and paper of <paramref name="pageSetup"/>.
         /// CADability.Forms prints a <see cref="LayoutView"/> (the layout on one page); other views are not printed. Errors of the printing system are not reported.
+        /// On Windows, other user interfaces can print a layout the same way with <c>GdiPrinting.Print</c> of the package CADability.Printing.Gdi.
         /// </summary>
         /// <param name="view">The view to print</param>
         /// <param name="pageSetup">The printer and page settings, null for the defaults of the default printer</param>

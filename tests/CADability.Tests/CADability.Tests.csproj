@@ -55,6 +55,7 @@
     <ProjectReference Include="..\..\CADability.Forms\CADability.Forms.csproj" Condition="'$(OS)' == 'Windows_NT'" />
     <ProjectReference Include="..\..\CADability\CADability.csproj" />
     <ProjectReference Include="..\..\CADability.LegacyBinary\CADability.LegacyBinary.csproj" />
+    <ProjectReference Include="..\..\CADability.Printing.Gdi\CADability.Printing.Gdi.csproj" />
     <!-- direct reference because tests use ACadSharp types; does not flow from
          CADability (PrivateAssets="all" there) -->
     <ProjectReference Include="..\..\external\ACadSharp\src\ACadSharp\ACadSharp.csproj" />

@@ -11,8 +11,8 @@ namespace CADability.Tests
     /// <summary>
     /// Since version 2.0 the kernel does not reference System.Drawing.Common: images are <see cref="RasterImage"/>s, the style
     /// of a text is <see cref="CADability.Substitutes.FontStyle"/>, and everything that needs GDI+ (printing, graphics paths,
-    /// decoding images) is in CADability.Forms, like the Win32 and OpenGL bindings. The style of a text is written as before,
-    /// so that 1.x reads it.
+    /// decoding images) is in the package CADability.Printing.Gdi; the Win32 and OpenGL bindings are in CADability.Forms. The
+    /// style of a text is written as before, so that 1.x reads it.
     /// </summary>
     [TestClass]
     public class KernelWithoutGdiTests

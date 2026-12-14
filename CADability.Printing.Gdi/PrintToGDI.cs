@@ -9,7 +9,7 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Printing;
 
 
-namespace CADability.Forms
+namespace CADability.Printing.Gdi
 {
 
     internal abstract class IPrintItemImpl : IQuadTreeInsertable
@@ -1444,12 +1444,11 @@ namespace CADability.Forms
 #endif
     }
 
-    // must be implemented in CADability.Forms!
     /// <summary>
     /// An <see cref="IPaintTo3D"/> implementation which draws with GDI+ (System.Drawing) instead of OpenGL: it collects the paint
     /// calls as print items in a <see cref="QuadTree{T}"/>, determines their visibility and draws them to a <see cref="Graphics"/>
     /// object. It is used to print a <see cref="LayoutView"/> (<see cref="OnPrintPage"/>) and to render a model into a
-    /// <see cref="Bitmap"/> (<see cref="PrintToBitmap"/>). Not available in the WebAssembly build.
+    /// <see cref="Bitmap"/> (<see cref="PrintToBitmap"/>).
     /// </summary>
     public class PrintToGDI : IPaintTo3D, QuadTree<IPrintItemImpl>.IIterateQuadTreeLists
     {
@@ -1473,19 +1472,25 @@ namespace CADability.Forms
         bool checkCoverage;
         double lineWidthFactor;
 
+        /// <summary>
+        /// Prepares printing the layout of <paramref name="layoutView"/>; <see cref="OnPrintPage"/> prints it. The global
+        /// settings "Printing.GDIShading" (triangles with a gradient instead of a solid brush) and "Printing.GDICoverage"
+        /// (hidden line removal) apply.
+        /// </summary>
+        /// <param name="layoutView">The view of the layout to print</param>
         public PrintToGDI(LayoutView layoutView)
         {
             this.layoutView = layoutView;
-            // print2D = Settings.GlobalSettings.GetBoolValue("Printing.GDI.2D", false);
-            // wenn print2D, dann wird nicht gesammelt sondern gleich gedruckt
-            // und es werden auch Pfade und Ellipsen verwendet
+            // shading: triangles are filled with a LinearGradientBrush, otherwise with a SolidBrush
             shading = Settings.GlobalSettings.GetBoolValue("Printing.GDIShading", false);
-            // shading sagt, dass Dreiecke mit einem LinearGradientBrush gemacht werden sollen
-            // ansonsten sollen sie mit einem SolidBrush gemacht werden
             checkCoverage = Settings.GlobalSettings.GetBoolValue("Printing.GDICoverage", false);
             projectionStack = new Stack<Matrix4>();
             lineWidthFactor = 1.0;
         }
+        /// <summary>
+        /// Prepares rendering into <paramref name="bitmap"/> with <see cref="PrintToBitmap"/>, with hidden line removal.
+        /// </summary>
+        /// <param name="bitmap">The bitmap to draw into</param>
         public PrintToGDI(Bitmap bitmap)
         {
             this.bitmap = bitmap;
@@ -1493,6 +1498,14 @@ namespace CADability.Forms
             projectionStack = new Stack<Matrix4>();
             lineWidthFactor = 1.0;
         }
+        /// <summary>
+        /// Renders <paramref name="model"/> into the bitmap of the constructor.
+        /// </summary>
+        /// <param name="model">The model to render</param>
+        /// <param name="pr">The projection, which maps the model onto the bitmap</param>
+        /// <param name="visibleLayers">The layers to render; objects without a layer are always rendered</param>
+        /// <param name="shading">Fill triangles with a gradient instead of a solid brush</param>
+        /// <param name="curvesOnly">Render the curves only, no faces</param>
         public void PrintToBitmap(Model model, Projection pr, Layer[] visibleLayers, bool shading, bool curvesOnly)
         {
             this.shading = shading;
@@ -1543,7 +1556,7 @@ namespace CADability.Forms
             HashSet<Layer> vlset = new HashSet<Layer>(visibleLayers);
             foreach (IGeoObject go in l)
             {
-                // Sammeln der Geoobjekte
+                // collect the geo objects
                 if (go.Layer == null || vlset.Contains(go.Layer))
                     CollectPrintItems(go);
             }
@@ -1553,6 +1566,11 @@ namespace CADability.Forms
             PrintPrintItems();
             currentGraphics.Dispose();
         }
+        /// <summary>
+        /// Prints the layout of the constructor on the page: the handler for <see cref="PrintDocument.PrintPage"/>.
+        /// </summary>
+        /// <param name="sender">The print document</param>
+        /// <param name="e">The page to print on</param>
         public void OnPrintPage(object sender, PrintPageEventArgs e)
         {
             try
@@ -1660,7 +1678,7 @@ namespace CADability.Forms
                                 GeoObjectList dbg = new GeoObjectList(list.ToArray());
                                 foreach (IGeoObject go in list)
                                 {
-                                    // Sammeln der Geoobjekte
+                                    // collect the geo objects
                                     CollectPrintItems(go);
                                 }
                             }
@@ -1669,7 +1687,7 @@ namespace CADability.Forms
                         {
                             foreach (IGeoObject go in lp.Model)
                             {
-                                // Sammeln der Geoobjekte
+                                // collect the geo objects
                                 //Set<Layer> visibleLayers = new Set<Layer>();
                                 //foreach (Layer layer in lp.visibleLayers.Keys)
                                 //{
@@ -1700,6 +1718,9 @@ namespace CADability.Forms
             // DEBUG:
             // bmp.Save(@"C:\Temp\Debug.jpg", System.Drawing.Imaging.ImageFormat.Jpeg);
         }
+        /// <summary>
+        /// The factor applied to the widths of lines, 1.0 by default.
+        /// </summary>
         public double LineWidthFactor
         {
             get
@@ -2685,6 +2706,7 @@ namespace CADability.Forms
 #region IPaintTo3D Member
 
 
+        /// <inheritdoc/>
         public bool DontRecalcTriangulation
         {
             get

@@ -1,0 +1,52 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Prints the layouts of CADability with GDI+ (System.Drawing.Printing) and converts between the neutral types of the
+       kernel (RasterImage, PageSetup, ModOp2D, curves and shapes) and their GDI+ counterparts. Kept out of the CADability
+       package so that the kernel does not depend on System.Drawing.Common, which works on Windows only since .NET 7.
+       An application on Windows references this package to implement IUIService.Print and the page setup dialogs. -->
+
+  <PropertyGroup>
+    <!-- netstandard2.0 serves .NET Framework (System.Drawing.Common forwards to System.Drawing there) and .NET on Windows. -->
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <PackageId>CADability.Printing.Gdi</PackageId>
+    <!-- The version is the one of CADability.csproj, the single place where a release sets it, so that all
+         packages always go out with the same number. -->
+    <Version>$([System.Text.RegularExpressions.Regex]::Replace($([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)../CADability/CADability.csproj')), '(?s)^.*?&lt;Version&gt;\s*([^&lt;\s]+)\s*&lt;/Version&gt;.*$', '$1'))</Version>
+    <Authors>FriendsOfCADability</Authors>
+    <Description>Prints the layouts of CADability with GDI+ (Windows only): GdiPrinting.Print(view, pageSetup) implements IUIService.Print, GdiPrinting.CreatePrintDocument and ToPageSetup connect the page setup and print dialogs with the neutral PageSetup. Also converts RasterImage to and from GDI+ images (GdiImages) and curves, shapes and ModOp2D to GDI+ paths and matrices (GdiGeometry).</Description>
+    <RepositoryUrl>https://github.com/FriendsOfCADability/CADability</RepositoryUrl>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageTags>cad cadability printing gdi windows</PackageTags>
+    <SignAssembly>true</SignAssembly>
+    <AssemblyOriginatorKeyFile>..\CADability\CADabilityKey.snk</AssemblyOriginatorKeyFile>
+    <AssemblyName>CADability.Printing.Gdi</AssemblyName>
+    <RootNamespace>CADability.Printing.Gdi</RootNamespace>
+    <Configurations>Debug;Release;RelWithDoc</Configurations>
+    <Platforms>AnyCPU;x64</Platforms>
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+    <LangVersion>12.0</LangVersion>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <DebugType>portable</DebugType>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(GITHUB_ACTIONS)'=='true'">
+    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\CADability\CADability.csproj" />
+    <PackageReference Include="System.Drawing.Common" Version="10.0.16" />
+  </ItemGroup>
+
+  <Target Name="CheckVersionFromCADability" BeforeTargets="BeforeBuild">
+    <Error Condition="'$(Version)' == '' Or $(Version.Contains('&lt;'))" Text="The version could not be taken from CADability.csproj ('$(Version)')." />
+  </Target>
+
+</Project>

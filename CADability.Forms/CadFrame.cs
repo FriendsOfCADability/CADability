@@ -7,6 +7,7 @@ using System.Drawing.Printing;
 using System.IO;
 using System.Threading;
 using System.Windows.Forms;
+using CADability.Printing.Gdi;
 using Action = CADability.Actions.Action;
 
 namespace CADability.Forms
@@ -21,7 +22,17 @@ namespace CADability.Forms
     public class CadFrame : FrameImpl, IUIService
     {
         // texts get their fonts from GDI as before issue #412, unless the application has chosen a font provider
-        static CadFrame() { GdiFontProvider.MakeDefault(); }
+        static CadFrame()
+        {
+            GdiFontProvider.MakeDefault();
+            // layouts are printed patch by patch, each rendered with OpenGL into a bitmap at the printer's resolution
+            GdiPrinting.BitmapRenderer = (bitmap, precision) =>
+            {
+                PaintToOpenGL paintTo3D = new PaintToOpenGL(precision);
+                paintTo3D.Init(bitmap);
+                return paintTo3D;
+            };
+        }
 
         #region PRIVATE FIELDS
 

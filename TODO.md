@@ -850,7 +850,8 @@ marked "proposed" are candidates found on the way and still need a decision.
   `Print()` with the new property `LayoutView.PageSetup`, and
   `GDI2DView.PrintSinglePage(PrintDocument)` became `PrintSinglePage()`
   (`GDI2DView` was removed afterwards, see below).
-  Moved to CADability.Forms (namespace `CADability.Forms`): `PrintToGDI`,
+  Moved to CADability.Forms (namespace `CADability.Forms`; later on into
+  the package `CADability.Printing.Gdi`, see below): `PrintToGDI`,
   the GDI+ printing of layouts (`GdiPrinting`, with `PageSetup`
   <-> `PageSettings`), `AddToGraphicsPath` of the 2d curves, `Border` and
   `SimpleShape`, `CompoundShape.CreateGraphicsPath` and
@@ -987,15 +988,22 @@ marked "proposed" are candidates found on the way and still need a decision.
   CADability 1.7.1 as JSON reads the same with 1.10.1 and 2.0, and each
   version reads what the other writes. Not run: the tests of LogiCAL (they
   need Windows).
-- [ ] Printing layouts from a NuGet consumer. 2.0 leaves printing to
-  `IUIService.Print`, but the only implementation (`GdiPrinting` with
-  `PrintToGDI`) is in CADability.Forms, which is no package, and it cannot
-  be copied into an application: it uses internals of the kernel
+- [x] Printing layouts from a NuGet consumer (2026-12-14). 2.0 leaves
+  printing to `IUIService.Print`, but the only implementation (`GdiPrinting`
+  with `PrintToGDI`) was in CADability.Forms, which is no package, and it
+  cannot be copied into an application: it uses internals of the kernel
   (`LayoutPatch`, `Layout.Patches`, conversions of `GeoPoint`,
-  `Border.Segments`). In 1.x the kernel printed itself. LogiCAL shows no
-  layouts and is not affected. Options: a Windows package
-  `CADability.Printing.Gdi` (like `CADability.LegacyBinary`, with
-  InternalsVisibleTo), or the members it needs made public.
+  `Border.Segments`). In 1.x the kernel printed itself. Now the new package
+  `CADability.Printing.Gdi` (netstandard2.0, signed, version of
+  CADability.csproj like `CADability.LegacyBinary`, InternalsVisibleTo in the
+  kernel) holds `GdiPrinting`, `PrintToGDI`, `GdiImages` and `GdiGeometry`,
+  namespace `CADability.Printing.Gdi`. The OpenGL renderer it used for
+  printing patches as bitmaps stays in CADability.Forms and is injected with
+  `GdiPrinting.BitmapRenderer` (set by the static constructor of `CadFrame`);
+  without it layouts are printed as vector graphics. Packed and pushed by
+  `nuget.yml`; `PrintingGdiPackageTests` checks the version, the references
+  and the registration by CadFrame (Windows). Before the first release check
+  that the trusted-publishing login of `nuget.yml` may push a new package ID.
 
 ## Open discussions / feature requests (no action from triage)
 

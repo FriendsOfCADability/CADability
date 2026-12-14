@@ -5,12 +5,14 @@ using System.Collections;
 using System.Drawing;
 using System.Drawing.Printing;
 
-namespace CADability.Forms
+namespace CADability.Printing.Gdi
 {
     /// <summary>
     /// Printing with GDI+ (System.Drawing.Printing): the conversion between CADability's platform neutral
-    /// <see cref="PageSetup"/> and the GDI+ page settings, and the printing of a <see cref="LayoutView"/>. Up to version 1.x this was part of the kernel; since 2.0 the kernel asks the
-    /// <see cref="IUIService"/> to print (<see cref="IUIService.Print"/>), and <see cref="CadFrame"/> does it here.
+    /// <see cref="PageSetup"/> and the GDI+ page settings, and the printing of a <see cref="LayoutView"/>. Up to version 1.x this
+    /// was part of the kernel; since 2.0 the kernel asks the <see cref="IUIService"/> to print (<see cref="IUIService.Print"/>),
+    /// and a user interface on Windows does it with <see cref="Print(IView, PageSetup)"/>. Its page setup and print dialogs
+    /// use <see cref="CreatePrintDocument"/> and <see cref="ToPageSetup"/>.
     /// </summary>
     public static class GdiPrinting
     {
@@ -119,19 +121,29 @@ namespace CADability.Forms
         }
 
         /// <summary>
+        /// Creates the renderer that paints a patch of a layout into a bitmap at the resolution of the printer: the bitmap
+        /// and the precision, and the result is an <see cref="IPaintTo3D"/> ready to paint into the bitmap, which the caller
+        /// disposes. CADability.Forms sets it to its OpenGL renderer. Null (the default) prints every layout as vector
+        /// graphics with <see cref="PrintToGDI"/>, whatever the setting "Printing.PrintingMode" says.
+        /// </summary>
+        public static Func<Bitmap, double, IPaintTo3D> BitmapRenderer { get; set; }
+
+        /// <summary>
         /// Prints the layout of <paramref name="layoutView"/> on a single page with the provided print document. Depending on
         /// the global setting "Printing.PrintingMode" the patches are either output as vector graphics via
-        /// <see cref="PrintToGDI"/> (mode 1, with hidden line removal and shading) or each patch is rendered with OpenGL into
-        /// a bitmap at the printer resolution, which is placed on the page. The paper size of the layout is assumed to be in
-        /// mm. Exceptions of the printing system are swallowed.
+        /// <see cref="PrintToGDI"/> (mode 1, with hidden line removal and shading) or each patch is rendered with
+        /// <see cref="BitmapRenderer"/> into a bitmap at the printer resolution, which is placed on the page (the default,
+        /// when a <see cref="BitmapRenderer"/> is set). The paper size of the layout is assumed to be in mm. Exceptions of
+        /// the printing system are swallowed.
         /// </summary>
         /// <param name="layoutView">The view of the layout to print</param>
         /// <param name="printDocument">The print document to print to, with the printer and page settings already set</param>
         public static void Print(this LayoutView layoutView, PrintDocument printDocument)
         {
             PrintPageEventHandler onPrintPage;
-            if (Settings.GlobalSettings.GetIntValue("Printing.PrintingMode", 0) == 1) onPrintPage = new PrintToGDI(layoutView).OnPrintPage;
-            else onPrintPage = (sender, e) => PrintPatchesAsBitmaps(layoutView.Layout, e);
+            Func<Bitmap, double, IPaintTo3D> bitmapRenderer = BitmapRenderer;
+            if (bitmapRenderer == null || Settings.GlobalSettings.GetIntValue("Printing.PrintingMode", 0) == 1) onPrintPage = new PrintToGDI(layoutView).OnPrintPage;
+            else onPrintPage = (sender, e) => PrintPatchesAsBitmaps(layoutView.Layout, e, bitmapRenderer);
             printDocument.PrintPage += onPrintPage;
             try
             {
@@ -147,10 +159,10 @@ namespace CADability.Forms
         }
 
         /// <summary>
-        /// Renders each patch of the layout with OpenGL into a bitmap at the resolution of the printer and draws it on the
-        /// page.
+        /// Renders each patch of the layout with <paramref name="bitmapRenderer"/> into a bitmap at the resolution of the
+        /// printer and draws it on the page.
         /// </summary>
-        private static void PrintPatchesAsBitmaps(Layout layout, PrintPageEventArgs e)
+        private static void PrintPatchesAsBitmaps(Layout layout, PrintPageEventArgs e, Func<Bitmap, double, IPaintTo3D> bitmapRenderer)
         {
             double fctpap = 100 / 25.4; // the page is always in hundredths of an inch
             double fct = e.Graphics.DpiX / 25.4; // the real resolution of the printer
@@ -162,15 +174,13 @@ namespace CADability.Forms
                 BoundingRect ext;
                 if (lp.Area != null) ext = lp.Area.Extent;
                 else ext = new BoundingRect(0.0, 0.0, layout.PaperWidth, layout.PaperHeight);
-                // a too big bitmap runs out of memory in OpenGL, a too small one prints too coarse
+                // a too big bitmap runs out of memory in the renderer, a too small one prints too coarse
                 GeoPoint2D ll = ext.GetLowerLeft();
                 GeoPoint2D ur = ext.GetUpperRight();
                 Rectangle clipRectangle = Rectangle.FromLTRB((int)ll.x, (int)ll.y, (int)ur.x, (int)ur.y);
                 using (Bitmap paintToBitmap = new Bitmap((int)(clipRectangle.Width * fct), (int)(clipRectangle.Height * fct)))
                 {
-                    PaintToOpenGL paintTo3D = new PaintToOpenGL(lp.Model.Extent.Size / 1000);
-                    paintTo3D.Init(paintToBitmap);
-                    IPaintTo3D ipaintTo3D = paintTo3D;
+                    IPaintTo3D ipaintTo3D = bitmapRenderer(paintToBitmap, lp.Model.Extent.Size / 1000);
                     ipaintTo3D.MakeCurrent();
                     ipaintTo3D.Clear(Color.White);
                     ipaintTo3D.AvoidColor(Color.White);

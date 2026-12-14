@@ -135,7 +135,7 @@ namespace CADability.Tests
             Assert.AreEqual(new GeoPoint(5, 5, 0), icon.Location, file);
 #if WINDOWS
             // GDI+ decodes the bytes to the pixels the 1.x bitmap had
-            Bitmap bitmap = CADability.Forms.GdiImages.ToGdiBitmap(new RasterImage(png.ImageData));
+            Bitmap bitmap = CADability.Printing.Gdi.GdiImages.ToGdiBitmap(new RasterImage(png.ImageData));
             for (int x = 0; x < 7; ++x)
                 for (int y = 0; y < 5; ++y)
                     Assert.AreEqual(Color.FromArgb(255, 28 * x, 50 * y, 128).ToArgb(), bitmap.GetPixel(x, y).ToArgb(), $"{file}: pixel {x}, {y}");

@@ -3,14 +3,17 @@
 ## Releasing a new version to NuGet
 
 The packages on nuget.org are published by `.github/workflows/nuget.yml`. The
-workflow packs `CADability/CADability.csproj` and
-`CADability.LegacyBinary/CADability.LegacyBinary.csproj` **as they exist on the
+workflow packs `CADability/CADability.csproj`,
+`CADability.LegacyBinary/CADability.LegacyBinary.csproj` and
+`CADability.Printing.Gdi/CADability.Printing.Gdi.csproj` **as they exist on the
 ref the workflow runs from** — the tag name is never used as the version
 number, so `CADability.csproj` is the single source of truth for what gets
 published. `CADability.LegacyBinary` (the reader of the binary project files of
-CADability 1.x) has no version of its own: its csproj reads `<Version>` from
-`CADability.csproj`, so both packages always go out with the same number, and
-`LegacyBinaryPackageTests.ThePackageHasTheVersionOfCADability` checks it.
+CADability 1.x) and `CADability.Printing.Gdi` (printing of layouts with GDI+)
+have no version of their own: their csproj reads `<Version>` from
+`CADability.csproj`, so all three packages always go out with the same number,
+and `ThePackageHasTheVersionOfCADability` in `LegacyBinaryPackageTests` and
+`PrintingGdiPackageTests` checks it.
 
 1. **Bump the version.** Edit `<Version>` in `CADability/CADability.csproj`
    (near the top of the first `<PropertyGroup>`). Follow SemVer, and read it
@@ -45,7 +48,7 @@ CADability 1.x) has no version of its own: its csproj reads `<Version>` from
    404 for the fresh version for a while. That is expected and not a failure.
 
    The build also produces a symbol package (`CADability.<version>.snupkg`,
-   likewise for `CADability.LegacyBinary`) next to each `.nupkg`.
+   likewise for the other two packages) next to each `.nupkg`.
    `dotnet nuget push` uploads it along with the package without the workflow
    naming it, so the log shows one more upload per package. Symbols let
    consumers step into CADability sources from their own debugger, so if

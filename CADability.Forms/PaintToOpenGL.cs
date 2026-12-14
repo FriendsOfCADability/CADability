@@ -10,6 +10,7 @@ using CADability.GeoObject;
 using System.Drawing;
 using System.Windows.Forms;
 using MathNet.Numerics.LinearAlgebra.Double;
+using CADability.Printing.Gdi;
 
 
 namespace CADability.Forms

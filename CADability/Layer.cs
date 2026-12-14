@@ -320,8 +320,8 @@ namespace CADability.Attribute
         }
         #endregion
         /// <summary>
-        /// The z-index of the layer: when a print-out is set to use the display order (the GDI printing of a layout in
-        /// CADability.Forms with the global setting "Printing.UseZOrder"), the objects are painted in ascending order of the
+        /// The z-index of the layer: when a print-out is set to use the display order (the GDI printing of a layout of the package
+        /// CADability.Printing.Gdi with the global setting "Printing.UseZOrder"), the objects are painted in ascending order of the
         /// display order of their layers, so objects on a layer with a higher value cover objects on a layer with a lower value. Layers without
         /// special needs keep the default 0. Setting the value does not raise change notifications.
         /// </summary>

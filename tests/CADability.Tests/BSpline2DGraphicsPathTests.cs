@@ -1,6 +1,6 @@
 #if WINDOWS
 using CADability.Curve2D;
-using CADability.Forms;
+using CADability.Printing.Gdi;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System.Drawing;
 using System.Drawing.Drawing2D;

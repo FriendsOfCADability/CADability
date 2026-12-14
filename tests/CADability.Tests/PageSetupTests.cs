@@ -98,7 +98,7 @@ namespace CADability.Tests
         public void APageSetupIsAppliedToAPrinterAndReadBack()
         {
             PageSetup pageSetup = new PageSetup { PaperName = "A3", PaperKind = 8, PaperWidth = 1169 * Inch100, PaperHeight = 1654 * Inch100, Landscape = true, MarginLeft = 50 * Inch100, MarginRight = 60 * Inch100, MarginTop = 70 * Inch100, MarginBottom = 80 * Inch100 };
-            using System.Drawing.Printing.PrintDocument document = CADability.Forms.GdiPrinting.CreatePrintDocument(pageSetup); // what the page setup dialog works on
+            using System.Drawing.Printing.PrintDocument document = CADability.Printing.Gdi.GdiPrinting.CreatePrintDocument(pageSetup); // what the page setup dialog works on
             if (!document.PrinterSettings.IsValid) Assert.Inconclusive("no printer installed");
             System.Drawing.Printing.PageSettings settings = document.DefaultPageSettings;
             bool hasA3 = document.PrinterSettings.PaperSizes.Cast<System.Drawing.Printing.PaperSize>().Any(p => p.RawKind == 8);
@@ -108,7 +108,7 @@ namespace CADability.Tests
             Assert.AreEqual((50, 60, 70, 80), (settings.Margins.Left, settings.Margins.Right, settings.Margins.Top, settings.Margins.Bottom));
             // what the dialogs give back, saved with the project
             Project project = Project.CreateSimpleProject();
-            project.DefaultPageSetup = CADability.Forms.GdiPrinting.ToPageSetup(settings);
+            project.DefaultPageSetup = CADability.Printing.Gdi.GdiPrinting.ToPageSetup(settings);
             MemoryStream written = new MemoryStream();
             project.WriteToJson(written);
             PageSetup read = Project.ReadFromJson(new MemoryStream(written.ToArray())).DefaultPageSetup;

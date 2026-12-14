@@ -91,6 +91,7 @@
   <!-- Project Reference -->
   <ItemGroup>
     <ProjectReference Include="..\CADability\CADability.csproj" />
+    <ProjectReference Include="..\CADability.Printing.Gdi\CADability.Printing.Gdi.csproj" />
   </ItemGroup>
 
   <!-- Resources -->

@@ -4,7 +4,7 @@ using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 
-namespace CADability.Forms
+namespace CADability.Printing.Gdi
 {
     /// <summary>
     /// Conversions of CADability's 2d geometry to GDI+: curves, borders and shapes to a <see cref="GraphicsPath"/>, a

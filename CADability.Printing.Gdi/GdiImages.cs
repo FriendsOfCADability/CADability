@@ -8,12 +8,12 @@ using System.IO;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
-namespace CADability.Forms
+namespace CADability.Printing.Gdi
 {
     /// <summary>
     /// Conversions between CADability's <see cref="RasterImage"/> and GDI+ images, and the image operations that need GDI+.
-    /// Up to version 1.x the kernel used GDI+ bitmaps itself; since 2.0 it keeps the encoded image file, and the paint
-    /// interfaces of CADability.Forms decode it here.
+    /// Up to version 1.x the kernel used GDI+ bitmaps itself; since 2.0 it keeps the encoded image file, and GDI+ paint
+    /// interfaces decode it here (those of CADability.Forms do).
     /// </summary>
     public static class GdiImages
     {
@@ -66,13 +66,18 @@ namespace CADability.Forms
             return new RasterImage(Encode(image));
         }
         /// <summary>
-        /// A <see cref="RasterImage"/> of <paramref name="bitmap"/>, which is painted with <paramref name="bitmap"/> itself
-        /// instead of a decoded copy. The bitmap must not be changed or disposed as long as the image is used.
+        /// A <see cref="RasterImage"/> of <paramref name="bitmap"/>, which <see cref="ToGdiBitmap"/> answers with
+        /// <paramref name="bitmap"/> itself instead of a decoded copy. For icons a user interface hands out with
+        /// <see cref="CADability.UserInterface.IUIService.GetBitmap"/>: keep the returned image and return it again for the
+        /// same name. The bitmap must not be changed or disposed as long as the image is used.
         /// </summary>
-        internal static RasterImage Share(Bitmap bitmap)
+        /// <param name="bitmap">The bitmap, may be null</param>
+        /// <returns>The image, null for null</returns>
+        public static RasterImage Share(Bitmap bitmap)
         {
+            if (bitmap == null) return null;
             RasterImage res = new RasterImage(Encode(bitmap));
-            decoded.AddOrUpdate(res, bitmap);
+            decoded.Add(res, bitmap); // a new image, it cannot be in the table yet
             return res;
         }
         /// <summary>

@@ -102,7 +102,7 @@ Applications with their own `IPaintTo3D` or `IUIService` (a GDI+ or OpenGL rende
 
 ## Fixes
 
-- **Splitting a solid by a plane that does not cut it** (`Solid.SplitByPlane`, `BooleanOperation.SplitByPlane` and the interactive split, `SplitSolidByPlane`): `BooleanOperation` returned no part at all, so the interactive split removed the solid from the model, and `BRepOperation` threw a `NullReferenceException` for a plane that only touched a face. Now `Solid.SplitByPlane` returns a single copy of the solid, as documented, and `BooleanOperation.SplitByPlane` returns the whole shell as the part on its side of the plane.
+- **Splitting a solid by a plane that does not cut it** (`Solid.SplitByPlane`, `BooleanOperation.SplitByPlane` and the interactive split, `SplitSolidByPlane`): `BooleanOperation` returned no part at all, so the interactive split removed the solid from the model, and `BRepOperation` threw a `NullReferenceException` for a plane that only touched a face. Now `Solid.SplitByPlane` returns a single copy of the solid, as documented, and `BooleanOperation.SplitByPlane` returns the whole shell as the part on its side of the plane, also when the plane cuts the bounding box but not the solid (a sphere, a torus, a box that is not aligned with the axes).
 - **Reading a JSON file with a type that no longer exists** threw an `ArgumentNullException` when the type was a CADability type without an assembly name. Such objects are now skipped like objects of other unknown types; this is how files with a `GDI2DView` are read.
 - `PaintToOpenGLException` no longer shows a message box from its constructor; the exception reaches the caller.
 - A new animated view whose default name was taken got the name pattern of the GDI views.

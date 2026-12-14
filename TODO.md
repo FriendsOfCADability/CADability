@@ -805,8 +805,11 @@ marked "proposed" are candidates found on the way and still need a decision.
   returned no part at all, so the interactive split (`SplitSolidByPlane`)
   removed the solid from the model; it returns the whole shell as the part of
   its side now, and `Solid.SplitByPlane` a single copy as documented (the old
-  engine threw a NullReferenceException for a plane touching a face). The
-  regression suite lost `MasterEngineMatchesBaselineVolume` and the
+  engine threw a NullReferenceException for a plane touching a face). A plane
+  that cuts the bounding box but not the solid (a sphere, a torus, a rotated
+  box) still returned nothing until the review of the 1.11 pull request #600
+  found it; such a shell is now classified by points on its vertices, edges
+  and faces. The regression suite lost `MasterEngineMatchesBaselineVolume` and the
   `MasterStatus`/`MasterComment`/`MasterUnstable` markers of cases.json, the
   boolean sweep its `LIMITATION` for the old engine's untouched difference.
   Public methods that only the old engine called stay as API:

@@ -76,6 +76,17 @@ CADability 2.0.0 is on [nuget.org](https://www.nuget.org/packages/CADability/2.0
 
 `CADability.Forms`, the Windows Forms user interface, is not a NuGet package: the classes moved there come with the source code of this repository. In numbers, against 1.10.1: 57 public types are removed (the renamed `BoundingCube` not counted), most of them the Win32 and OpenGL bindings, the delegates of the obsolete property events and the interfaces and base class of the property tree of 1.x, and about 330 public members of other types are removed, renamed or changed, about 190 of them members of `IShowProperty`, their overrides in the entries of CADability and the methods named after it.
 
+### Adapting a renderer or user interface of your own
+
+Applications with their own `IPaintTo3D` or `IUIService` (a GDI+ or OpenGL renderer, a canvas of their own) need more than the renames above. What the migration of such an application showed:
+
+- **Images.** GDI+ renderers decode a `RasterImage` themselves: open `image.OpenRead()`, make a `Bitmap` of the stream and return a copy of it, because GDI+ needs the stream as long as a bitmap made from it lives. They keep the result per `RasterImage` instance, e.g. in a `ConditionalWeakTable<RasterImage, Bitmap>`. `IUIService.GetBitmap` should return the same `RasterImage` instance for the same name, so that the renderer's cache works. `GdiImages` of CADability.Forms shows both directions.
+- **Font styles.** `CADability.Substitutes.FontStyle` has the values of `System.Drawing.FontStyle`, so a cast converts it: `(System.Drawing.FontStyle)fontStyle`. In a file that also uses `System.Drawing`, `using FontStyle = CADability.Substitutes.FontStyle;` resolves the name.
+- **Matrices.** Without `ModOp2D.Matrix2D` a GDI+ matrix is built from `ModOp2D.Matrix`: `new Matrix((float)m[0, 0], (float)m[1, 0], (float)m[0, 1], (float)m[1, 1], (float)m[0, 2], (float)m[1, 2])`.
+- **OpenGL and Win32 bindings.** `OpenGL.cs` and `Gdi.cs` of CADability.Forms can be copied into the application (MIT license) and put into its own namespace.
+- **Binary files.** An application that read binary files with a `BinaryFormatter` and a binder of its own can leave both to `BinaryProjectFormat.Read(stream)`, which binds the types to the loaded CADability whatever version the file names.
+- **.NET Framework.** Binding redirects of `CADability` in `app.config` have to name the new assembly version, `2.0.0.0`.
+
 ## What's new
 
 - **New package `CADability.LegacyBinary`** for the binary `.cdb` files of CADability 1.x, which used the BinaryFormatter. `BinaryProjectFormat.Register()` once at start-up lets `Project.ReadFromFile` open them again; `BinaryProjectFormat.Read(Stream)` reads one from a stream, `IsSupported` tells whether the runtime has a BinaryFormatter, and the event `BindToType` maps renamed types. It targets netstandard2.0 and net10.0. It needs a runtime with the BinaryFormatter: .NET Framework, or .NET 5 to 8, or .NET 10 and later with `EnableUnsafeBinaryFormatterSerialization` set to true (on net10.0 the package brings the BinaryFormatter through `System.Runtime.Serialization.Formatters`). Read only files you trust. The package has the version of CADability and is always released with it.

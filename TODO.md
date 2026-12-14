@@ -973,6 +973,30 @@ marked "proposed" are candidates found on the way and still need a decision.
   `ParametricsDistanceAction` in the app project); a context menu for
   selected faces and edges could follow that.
 
+- [x] Migration test with LogiCAL (2026-12-14): LogiCAL master (on 1.10.1)
+  built against local 2.0.0 packages, net48 and net10.0-windows, LogiCalTest
+  included. 0 errors after the changes the release notes describe, in 24
+  files: four `IPaintTo3D` implementations (images, font style,
+  `BoundingBox`), `IUIService` of its frame (`GetBitmap`, the page setup
+  and print dialogs, `CreatePaintInterface` removed), the adapters of its
+  `IPropertyPage`, `StyleList.SubEntries`, `PaintEventArgs.Graphics`,
+  `BoundingCube`, `ReadFromStream`/`WriteToStream`, the OpenGL bindings it
+  took from CADability (copied from CADability.Forms) and the binding
+  redirect. What was missing from the release notes is in their new section
+  "Adapting a renderer or user interface of your own". A drawing written by
+  CADability 1.7.1 as JSON reads the same with 1.10.1 and 2.0, and each
+  version reads what the other writes. Not run: the tests of LogiCAL (they
+  need Windows).
+- [ ] Printing layouts from a NuGet consumer. 2.0 leaves printing to
+  `IUIService.Print`, but the only implementation (`GdiPrinting` with
+  `PrintToGDI`) is in CADability.Forms, which is no package, and it cannot
+  be copied into an application: it uses internals of the kernel
+  (`LayoutPatch`, `Layout.Patches`, conversions of `GeoPoint`,
+  `Border.Segments`). In 1.x the kernel printed itself. LogiCAL shows no
+  layouts and is not affected. Options: a Windows package
+  `CADability.Printing.Gdi` (like `CADability.LegacyBinary`, with
+  InternalsVisibleTo), or the members it needs made public.
+
 ## Open discussions / feature requests (no action from triage)
 
 - #256 CADability 2.0 ideas: an ongoing discussion. NuGet package and

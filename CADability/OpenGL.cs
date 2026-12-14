@@ -20,6 +20,7 @@ namespace CADability
     /// P/Invoke declarations of the kernel32 functions and structures CADability uses (memory and system information).
     /// Taken from the Tao framework; the members are documented in the Windows API reference.
     /// </summary>
+    [Obsolete("No longer public in CADability 2.0: the Win32 and OpenGL bindings are internal to CADability.Forms. Use bindings of your own.")]
     public class Kernel
     {
         // --- Fields ---
@@ -1746,6 +1747,7 @@ namespace CADability
     /// reference; the names are the OpenGL names with the "gl" and "GL_" prefixes kept.
     /// </summary>
     [CLSCompliant(false)]
+    [Obsolete("No longer public in CADability 2.0: the Win32 and OpenGL bindings are internal to CADability.Forms. Use bindings of your own.")]
     public static class Gl
     {
         public const int GL_MATRIX4_ARB = 0x000088c4;
@@ -51895,6 +51897,7 @@ namespace CADability
     /// The OpenGL utility library (GLU) functions and constants CADability uses, as P/Invoke declarations into
     /// glu32.dll, taken from the Tao framework. Documented in the OpenGL reference.
     /// </summary>
+    [Obsolete("No longer public in CADability 2.0: the Win32 and OpenGL bindings are internal to CADability.Forms. Use bindings of your own.")]
     public static class Glu
     {
         private const CallingConvention CALLING_CONVENTION = CallingConvention.Winapi;
@@ -51932,6 +51935,7 @@ namespace CADability
     /// <summary>
     /// The user32 functions CADability needs for OpenGL: getting and releasing the device context of a window.
     /// </summary>
+    [Obsolete("No longer public in CADability 2.0: the Win32 and OpenGL bindings are internal to CADability.Forms. Use bindings of your own.")]
     public static class User
     {
         private const CallingConvention CALLING_CONVENTION = CallingConvention.StdCall;
@@ -51946,6 +51950,7 @@ namespace CADability
     /// The wgl functions and constants of opengl32.dll that connect OpenGL to a Windows device context (rendering
     /// contexts, pixel formats, font outlines), as P/Invoke declarations taken from the Tao framework.
     /// </summary>
+    [Obsolete("No longer public in CADability 2.0: the Win32 and OpenGL bindings are internal to CADability.Forms. Use bindings of your own.")]
     public static class Wgl
     {
         private const CallingConvention CALLING_CONVENTION = CallingConvention.StdCall;

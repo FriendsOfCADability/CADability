@@ -101,5 +101,65 @@ namespace CADability.Tests
             }
             AssertVolume(1000.0, parts.Sum(p => VolumeOf(p)), "the halves must add up to the whole box");
         }
+
+        [TestMethod]
+        public void SplitByPlane_OrdersThePartsBehindAndInFrontOfThePlane()
+        {
+            // the part behind the plane (against its normal) first, as the BRepOperation of version 1.x did
+            Solid[] parts = LowerBox().SplitByPlane(new Plane(new GeoPoint(0, 0, 3), GeoVector.ZAxis));
+
+            Assert.AreEqual(2, parts.Length);
+            Assert.AreEqual(3.0, parts[0].GetExtent(0.0).Zmax, 1e-6, "the part below the plane");
+            Assert.AreEqual(3.0, parts[1].GetExtent(0.0).Zmin, 1e-6, "the part above the plane");
+            AssertVolume(300.0, VolumeOf(parts[0]), "volume below");
+            AssertVolume(700.0, VolumeOf(parts[1]), "volume above");
+        }
+
+        [TestMethod]
+        public void SplitByPlane_ThroughACylinderAtAnAngle_KeepsTheVolume()
+        {
+            Solid cylinder = Make3D.MakeCylinder(GeoPoint.Origin, 3 * GeoVector.XAxis, 10 * GeoVector.ZAxis);
+            Solid[] parts = cylinder.SplitByPlane(new Plane(new GeoPoint(0, 0, 5), new GeoVector(1, 0, 1)));
+
+            Assert.AreEqual(2, parts.Length);
+            // The plane through the centre of the axis cuts the cylinder into two halves of the same volume. The volume of
+            // a curved shell is integrated, about 1e-6 off the exact one, so the halves are compared with the cylinder.
+            double whole = VolumeOf(cylinder);
+            Assert.AreEqual(90 * Math.PI, whole, 90 * Math.PI * 1e-5, "volume of the cylinder");
+            foreach (Solid part in parts) Assert.AreEqual(whole / 2, VolumeOf(part), whole * 1e-5, "volume of a half");
+            Assert.AreEqual(whole, parts.Sum(p => VolumeOf(p)), whole * 1e-5, "the halves add up to the cylinder");
+        }
+
+        /// <summary>
+        /// A plane that does not cut the solid, or only touches one of its faces, returns a single copy of the solid. The
+        /// boolean operation finds no intersection there and returned nothing, so the interactive split removed the solid.
+        /// </summary>
+        [TestMethod]
+        [DataRow(50.0)]
+        [DataRow(-50.0)]
+        [DataRow(10.0)]
+        [DataRow(0.0)]
+        public void SplitByPlane_ThatDoesNotCut_ReturnsACopy(double z)
+        {
+            Solid box = LowerBox();
+            Solid[] parts = box.SplitByPlane(new Plane(new GeoPoint(0, 0, z), GeoVector.ZAxis));
+
+            Assert.AreEqual(1, parts.Length);
+            Assert.AreNotSame(box, parts[0]);
+            Assert.AreNotSame(box.Shells[0], parts[0].Shells[0]);
+            AssertVolume(1000.0, VolumeOf(parts[0]), "the whole box");
+        }
+
+        [TestMethod]
+        public void SplitByPlane_ThatDoesNotCut_PutsTheShellOnItsSide()
+        {
+            Shell shell = LowerBox().Shells[0];
+            (Shell[] upper, Shell[] lower) = BooleanOperation.SplitByPlane(shell, new Plane(new GeoPoint(0, 0, 50), GeoVector.ZAxis));
+            Assert.AreEqual(1, upper.Length, "behind the plane");
+            Assert.AreEqual(0, lower.Length);
+            (upper, lower) = BooleanOperation.SplitByPlane(shell, new Plane(new GeoPoint(0, 0, -50), GeoVector.ZAxis));
+            Assert.AreEqual(0, upper.Length);
+            Assert.AreEqual(1, lower.Length, "in front of the plane");
+        }
     }
 }

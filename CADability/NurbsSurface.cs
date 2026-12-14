@@ -1252,6 +1252,7 @@ namespace CADability.GeoObject
         /// <param name="precision">The maximum allowed distance between the NURBS surface and the elementary surface</param>
         /// <param name="bounds">The part of the parameter space to check, or null for the whole surface</param>
         /// <returns>The elementary surface, or null when none was found</returns>
+        [Obsolete("Removed in CADability 2.0. Use GetCanonicalForm.")]
         public ISurface GetCanonicalFormOld(double precision, BoundingRect? bounds)
         {
             double umin, umax, vmin, vmax;

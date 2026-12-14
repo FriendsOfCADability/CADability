@@ -1912,6 +1912,7 @@ namespace CADability
         /// <param name="center2"></param>
         /// <param name="radius2"></param>
         /// <returns></returns>
+        [Obsolete("Removed in CADability 2.0. Use TangentCC.")]
         public static GeoPoint2D[] TangentCCOld(GeoPoint2D center1, double radius1, GeoPoint2D center2, double radius2)
         {
             double d = center1 | center2;

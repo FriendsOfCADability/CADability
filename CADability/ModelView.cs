@@ -3127,6 +3127,7 @@ namespace CADability
         /// Not implemented: always returns null. Kept for compatibility with earlier versions.
         /// </summary>
         /// <returns>null</returns>
+        [Obsolete("Removed in CADability 2.0: it returns null.")]
         public Bitmap GetContentsAsBitmap()
         {
             {

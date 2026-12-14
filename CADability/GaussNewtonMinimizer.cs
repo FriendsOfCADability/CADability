@@ -758,6 +758,7 @@ namespace CADability
                 return double.MaxValue;
             }
         }
+        [Obsolete("Removed in CADability 2.0. Use ConeFit.")]
         public static double ConeFitOld(GeoPoint[] points, GeoPoint apex, GeoVector axis, double theta, out ConicalSurface cs)
         {
             // according to wikipedia (a cone with apex=(0,0,0), d: axis and theta: opening angle
@@ -1345,6 +1346,7 @@ namespace CADability
                 return double.MaxValue;
             }
         }
+        [Obsolete("Removed in CADability 2.0. Use CylinderFit.")]
         public static double CylinderFitOld(IArray<GeoPoint> pnts, GeoPoint center, GeoVector axis, double radius, double precision, out CylindricalSurface cs)
         {
             /* maxima: disance point to line

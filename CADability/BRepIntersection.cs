@@ -239,8 +239,10 @@ namespace CADability
     /// Internal helper of the boolean operations, not an entry point of the API.
     /// </summary>
 #if DEBUG
+    [Obsolete("Removed in CADability 2.0 together with BRepOperation. Use Solid.Unite, Intersect, Subtract, SplitByPlane or the static methods of BooleanOperation.")]
     public class BRepItem : IOctTreeInsertable, IDebuggerVisualizer
 #else
+    [Obsolete("Removed in CADability 2.0 together with BRepOperation. Use Solid.Unite, Intersect, Subtract, SplitByPlane or the static methods of BooleanOperation.")]
     public class BRepItem : IOctTreeInsertable
 #endif
     {
@@ -404,6 +406,7 @@ namespace CADability
     /// Preliminary
     /// </summary>
 
+    [Obsolete("Removed in CADability 2.0 together with BRepOperation. Use Solid.Unite, Intersect, Subtract, SplitByPlane or the static methods of BooleanOperation.")]
     public class CollisionDetection
     {
         Shell s1, s2;
@@ -1336,6 +1339,7 @@ namespace CADability
     /// face is completely covered by the overlapping faces of the other shell stored in a dictionary. Internal helper of the boolean
     /// operations, not an entry point of the API.
     /// </summary>
+    [Obsolete("Removed in CADability 2.0 together with BRepOperation.")]
     public static class Extension
     {
         /// <summary>
@@ -1401,6 +1405,7 @@ namespace CADability
     /// <see cref="RoundEdges(Shell, Edge[], double)"/>, <see cref="ChamferEdges(Face, Edge[], double, double)"/> and
     /// <see cref="ClipFace(Face, Shell)"/>.
     /// </summary>
+    [Obsolete("Removed in CADability 2.0: BooleanOperation is the only boolean engine (and the default since 1.10.0). Use Solid.Unite, Intersect, Subtract, SplitByPlane or the static methods of BooleanOperation.")]
     public class BRepOperation : OctTree<BRepItem>
     {
         private Shell shell1; // the two shells, which are intersected

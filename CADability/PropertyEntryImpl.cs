@@ -238,14 +238,16 @@ namespace CADability.UserInterface
         }
 
         /// <summary>
-        /// Must be overridden when Flags contains PropertyEntryType.ValueEditable. See <see cref="IPropertyEntry.EndEdit(bool, bool, string)"/>
+        /// Implementation of <see cref="IPropertyEntry.EndEdit(bool, bool, string)"/>: does nothing. Must be overridden when
+        /// Flags contains <see cref="PropertyEntryType.ValueEditable"/> or <see cref="PropertyEntryType.LabelEditable"/>, to
+        /// take over (or, when aborted, discard) the text that was entered. It threw a NotImplementedException before 1.11,
+        /// so that editing an entry that did not override it ended in an exception.
         /// </summary>
-        /// <param name="aborted"></param>
-        /// <param name="modified"></param>
-        /// <param name="newValue"></param>
+        /// <param name="aborted">true: the edit was aborted (Escape), false: it ended normally</param>
+        /// <param name="modified">true: the text was changed while editing</param>
+        /// <param name="newValue">the text as it was when editing ended</param>
         public virtual void EndEdit(bool aborted, bool modified, string newValue)
         {
-            throw new NotImplementedException();
         }
 
         /// <summary>
@@ -402,6 +404,7 @@ namespace CADability.UserInterface
         /// a handler added here is called whenever <see cref="PropertyEntryChangedStateEvent"/> is raised, and removing
         /// the handler removes the forwarder that was added for it.
         /// </summary>
+        [Obsolete("Removed in CADability 2.0. Use PropertyEntryChangedStateEvent.")]
         public event StateChangedDelegate StateChangedEvent
         {
             add

@@ -2834,7 +2834,8 @@ namespace CADability
         /// <param name="pln">the plane to split by</param>
         /// <returns>lowerPart: the result of subtracting the plane face as oriented by <paramref name="pln"/>,
         /// upperPart: the result of subtracting the reversed plane face.
-        /// Note that <see cref="SplitByFace"/> assigns the two results the other way round.</returns>
+        /// Note that <see cref="SplitByFace"/> assigns the two results the other way round. A plane that does not cut the shell
+        /// returns a copy of the whole shell as the part of the side it lies on, and nothing for the other side.</returns>
         public static (Shell[] upperPart, Shell[] lowerPart) SplitByPlane(Shell shell, Plane pln)
         {
             Shell[] up = SplitByPlane(shell, pln, true, out Shell[] lp);
@@ -2849,6 +2850,25 @@ namespace CADability
         {
             Shell shellToSplit = shell;
             BoundingCube ext = shellToSplit.GetExtent(0.0);
+            // A plane that does not cut the shell: the boolean operations find no intersection and return nothing, which
+            // made the split remove the solid. The whole shell lies on one side of the plane and is the part of that side.
+            double minDistance = double.MaxValue, maxDistance = double.MinValue;
+            foreach (GeoPoint corner in ext.Points)
+            {
+                double d = pln.Distance(corner);
+                minDistance = Math.Min(minDistance, d);
+                maxDistance = Math.Max(maxDistance, d);
+            }
+            if (maxDistance <= Precision.eps)
+            {   // behind the plane (touching it at most): the upper part
+                lowerPart = withLowerPart ? new Shell[0] : null;
+                return new Shell[] { shell.Clone() as Shell };
+            }
+            if (minDistance >= -Precision.eps)
+            {   // in front of the plane: the lower part
+                lowerPart = withLowerPart ? new Shell[] { shell.Clone() as Shell } : null;
+                return new Shell[0];
+            }
             GeoPoint2D cnt2d = pln.Project(ext.GetCenter());
             BoundingRect br = new BoundingRect(cnt2d, 2 * ext.DiagonalLength, 2 * ext.DiagonalLength);
             Face fcpl = Face.MakeFace(new PlaneSurface(pln), br);

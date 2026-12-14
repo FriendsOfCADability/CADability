@@ -69,6 +69,7 @@ namespace CADability.Substitutes
     public class PaintEventArgs 
     {
         public Rectangle ClipRectangle { get; set; }
+        [Obsolete("Removed in CADability 2.0: CADability does not read it.")]
         public Graphics Graphics { get; set; }
     }
 

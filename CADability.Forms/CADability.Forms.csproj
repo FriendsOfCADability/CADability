@@ -13,6 +13,10 @@
     <!-- the input of the API documentation on the website (.github/workflows/pages.yml), see CADability.csproj -->
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <!-- 1.11 marks the Win32 and OpenGL bindings of the kernel (Gl, Gdi, ...) with [Obsolete], because CADability 2.0
+         moves them into this project. Until then this project uses them from the kernel, and it keeps setting
+         PaintEventArgs.Graphics for views of applications that read it. -->
+    <NoWarn>$(NoWarn);CS0618</NoWarn>
   </PropertyGroup>
 
   <!-- Configurations -->

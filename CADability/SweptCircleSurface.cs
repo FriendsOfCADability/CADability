@@ -875,6 +875,7 @@ namespace CADability.GeoObject
             }
         }
 
+        [Obsolete("Removed in CADability 2.0. Use UDirection.")]
         public  GeoVector UDirectionOld(GeoPoint2D uv)
         {
             double u = uv.x;

@@ -1,3 +1,5 @@
+// these tests cover StateChangedEvent, which is obsolete since 1.11 and removed in 2.0
+#pragma warning disable CS0618
 using CADability.UserInterface;
 
 namespace CADability.Tests

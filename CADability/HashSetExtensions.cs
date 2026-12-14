@@ -33,6 +33,7 @@ namespace CADability
     /// <c>Extensions.Clone&lt;T&gt;(this HashSet&lt;T&gt;)</c> and is therefore not repeated here.
     /// </para>
     /// </summary>
+    [Obsolete("Internal in CADability 2.0. Use the methods of HashSet<T>: UnionWith, ExceptWith, IsSupersetOf, Count == 0, SetEquals, IntersectWith, SymmetricExceptWith.")]
     public static class HashSetExtensions
     {
         /// <summary>

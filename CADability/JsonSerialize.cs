@@ -1369,8 +1369,9 @@ namespace CADability
                 if (LegacyPrintingData.IsPrintingType(typeName)) tp = typeof(LegacyPrintingData);
                 if (tp == null && assemblyName == null && typeName.StartsWith("System.Drawing.")) assemblyName = "System.Drawing"; // this is for old files, where System.Drawing objects where handled different
                 if (tp == null && assemblyName == null) tp = Type.GetType(typeName);
-                if (tp == null)
-                {
+                if (tp == null && assemblyName != null)
+                {   // without an assembly name the type was looked for in CADability above: a type that does not exist in this
+                    // version (a newer or a removed one) is left to ResolveType or becomes a JsonProxyType
                     if (loadedAssemblies.TryGetValue(assemblyName, out Assembly assembly)) tp = assembly.GetType(typeName);
                 }
                 if (tp == null)

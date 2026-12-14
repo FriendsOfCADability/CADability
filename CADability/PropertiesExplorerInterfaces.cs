@@ -536,17 +536,20 @@ namespace CADability.UserInterface
         /// <summary>
         /// The active view of the frame. Kept for the older entries, use <see cref="IFrame.ActiveView"/> instead.
         /// </summary>
+        [Obsolete("Removed in CADability 2.0. Use Frame.ActiveView.")]
         IView ActiveView { get; } // use Frame.ActiveView instead
         /// <summary>
         /// Returns the parent entry of the given entry. Kept for the older entries, use <see cref="IPropertyEntry.Parent"/> instead.
         /// </summary>
         /// <param name="child">the entry whose parent is wanted</param>
         /// <returns>the parent entry, or null for a root entry (whose parent is the page)</returns>
+        [Obsolete("Removed in CADability 2.0. Use IPropertyEntry.Parent.")]
         IPropertyEntry GetParent(IShowProperty child); // use IPropertyEntry.Parent instead
         /// <summary>
         /// Returns the frame the page belongs to. Kept for the older entries, use <see cref="Frame"/> instead.
         /// </summary>
         /// <returns>the frame</returns>
+        [Obsolete("Removed in CADability 2.0. Use the property Frame.")]
         IFrame GetFrame(); // use the Frame property instead
         /// <summary>
         /// Tells whether the sub entries of the entry are shown. Kept for the older entries, use
@@ -554,6 +557,7 @@ namespace CADability.UserInterface
         /// </summary>
         /// <param name="toTest">the entry to test</param>
         /// <returns>true when the entry is open</returns>
+        [Obsolete("Removed in CADability 2.0. Use IPropertyEntry.IsOpen.")]
         bool IsOpen(IShowProperty toTest); // use IPropertyEntry.IsOpen
         #endregion
         /// <summary>

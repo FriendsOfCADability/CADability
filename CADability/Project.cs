@@ -640,6 +640,7 @@ namespace CADability
         /// <summary>
         /// Gets a list of all defined GDI2DViews in this project.
         /// </summary>
+        [Obsolete("Removed in CADability 2.0 together with GDI2DView. Use ModelView.")]
         public List<GDI2DView> GdiViews
         {
             get
@@ -2564,6 +2565,7 @@ namespace CADability
         /// </summary>
         /// <param name="toSerialize">The object to write</param>
         /// <param name="fileName">The name of the file</param>
+        [Obsolete("Removed in CADability 2.0: CADability writes JSON only. Use Project.WriteToFile or WriteToJson.")]
         public static void SerializeObject(ISerializable toSerialize, string fileName)
         {
             Stream stream = File.Open(fileName, System.IO.FileMode.Create);
@@ -2577,6 +2579,7 @@ namespace CADability
         /// </summary>
         /// <param name="fileName">The name of the file</param>
         /// <returns>The object read</returns>
+        [Obsolete("Removed in CADability 2.0: CADability writes JSON only. Use Project.ReadFromFile or ReadFromJson.")]
         public static object DeserializeObject(string fileName)
         {
             Stream stream = File.Open(fileName, System.IO.FileMode.Open, FileAccess.Read, FileShare.Read);
@@ -2946,7 +2949,7 @@ namespace CADability
                     {
                         found = true;
                         ++i;
-                        name = StringTable.GetFormattedString("GDI2DView.Default.Name", i);
+                        name = StringTable.GetFormattedString("AnimatedView.Default.Name", i);
                         break;
                     }
                 }

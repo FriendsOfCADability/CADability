@@ -452,6 +452,7 @@ namespace CADability
         //Not implemented?
         internal static List<Bitmap> BitmapList => null;
 
+        [Obsolete("Removed in CADability 2.0: CADability does not use it.")]
         public static void PointSymbol(IPaintTo3D paintTo3D, GeoPoint location, double size, GeoObject.PointSymbol symbol)
         {
             Bitmap bmp = null;
@@ -537,6 +538,7 @@ namespace CADability
             //paintTo3D.Triangle(new GeoPoint[] { apex, base3, base4 }, new GeoVector[] { nor2, nor2, nor2 }, new int[] { 0, 1, 2 });
         }
 
+        [Obsolete("Removed in CADability 2.0: CADability does not use it.")]
         public static void PreparePointSymbol(IPaintTo3D paintTo3D, PointSymbol symbol)
         {
             int offset = 0;
@@ -624,6 +626,7 @@ namespace CADability
     /// This class defines static events that can be used to customize the OpenGL implementation
     /// </summary>
 
+    [Obsolete("Removed in CADability 2.0: SetProjectionEvent is never raised.")]
     public class OpenGlCustomize
     {
         /// <summary>

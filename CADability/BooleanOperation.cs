@@ -2834,7 +2834,8 @@ namespace CADability
         /// <param name="pln">the plane to split by</param>
         /// <returns>lowerPart: the result of subtracting the plane face as oriented by <paramref name="pln"/>,
         /// upperPart: the result of subtracting the reversed plane face.
-        /// Note that <see cref="SplitByFace"/> assigns the two results the other way round.</returns>
+        /// Note that <see cref="SplitByFace"/> assigns the two results the other way round. A plane that does not cut the shell
+        /// returns a copy of the whole shell as the part of the side it lies on, and nothing for the other side.</returns>
         public static (Shell[] upperPart, Shell[] lowerPart) SplitByPlane(Shell shell, Plane pln)
         {
             Shell[] up = SplitByPlane(shell, pln, true, out Shell[] lp);
@@ -2849,6 +2850,25 @@ namespace CADability
         {
             Shell shellToSplit = shell;
             BoundingCube ext = shellToSplit.GetExtent(0.0);
+            // A plane that does not cut the shell: the boolean operations find no intersection and return nothing, which
+            // made the split remove the solid. The whole shell lies on one side of the plane and is the part of that side.
+            double minDistance = double.MaxValue, maxDistance = double.MinValue;
+            foreach (GeoPoint corner in ext.Points)
+            {
+                double d = pln.Distance(corner);
+                minDistance = Math.Min(minDistance, d);
+                maxDistance = Math.Max(maxDistance, d);
+            }
+            if (maxDistance <= Precision.eps)
+            {   // behind the plane (touching it at most): the upper part
+                lowerPart = withLowerPart ? new Shell[0] : null;
+                return new Shell[] { shell.Clone() as Shell };
+            }
+            if (minDistance >= -Precision.eps)
+            {   // in front of the plane: the lower part
+                lowerPart = withLowerPart ? new Shell[] { shell.Clone() as Shell } : null;
+                return new Shell[0];
+            }
             GeoPoint2D cnt2d = pln.Project(ext.GetCenter());
             BoundingRect br = new BoundingRect(cnt2d, 2 * ext.DiagonalLength, 2 * ext.DiagonalLength);
             Face fcpl = Face.MakeFace(new PlaneSurface(pln), br);
@@ -2867,7 +2887,41 @@ namespace CADability
             bo = new BooleanOperation();
             splittingShell = Shell.MakeShell([fcpl1], false); // the same plane but inversed
             bo.SetShells(shellToSplit, splittingShell, Operation.difference);
-            return bo.Execute();
+            Shell[] upperPart = bo.Execute();
+            if (upperPart.Length == 0 && (lowerPart == null || lowerPart.Length == 0))
+            {   // The plane cuts the bounding box, but maybe not the shell (a sphere, a torus, a box which is not aligned with
+                // the axes): the boolean operations find no intersection there either.
+                switch (SideOfPlane(shell, pln))
+                {
+                    case -1: upperPart = new Shell[] { shell.Clone() as Shell }; break;
+                    case 1: if (withLowerPart) lowerPart = new Shell[] { shell.Clone() as Shell }; break;
+                }
+            }
+            return upperPart;
+        }
+        /// <summary>
+        /// The side of <paramref name="pln"/> on which <paramref name="shell"/> lies, sampled at its vertices, at points on its
+        /// edges and at an inner point of each face: -1 behind the plane, 1 in front of it, 0 when there are samples on both
+        /// sides (the plane cuts the shell) or all samples lie on the plane.
+        /// </summary>
+        private static int SideOfPlane(Shell shell, Plane pln)
+        {
+            bool behind = false, inFront = false;
+            void Sample(GeoPoint p)
+            {
+                double d = pln.Distance(p);
+                if (d < -Precision.eps) behind = true;
+                else if (d > Precision.eps) inFront = true;
+            }
+            foreach (Vertex vertex in shell.Vertices) Sample(vertex.Position);
+            foreach (Edge edge in shell.Edges)
+            {
+                if (edge.Curve3D == null) continue;
+                for (int i = 1; i < 4; i++) Sample(edge.Curve3D.PointAt(i / 4.0));
+            }
+            foreach (Face face in shell.Faces) Sample(face.Surface.PointAt(face.Area.GetSomeInnerPoint()));
+            if (behind == inFront) return 0;
+            return behind ? -1 : 1;
         }
         /// <summary>
         /// Splits a shell by a face, which must cut the shell completely (it must not end inside the shell). The face is subtracted

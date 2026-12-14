@@ -1,3 +1,5 @@
+// HashSetExtensions is obsolete since 1.11 (internal in 2.0); these tests pin down its behaviour until then.
+#pragma warning disable CS0618
 namespace CADability.Tests
 {
     /// <summary>

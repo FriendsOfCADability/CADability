@@ -21,6 +21,7 @@ namespace CADability.UserInterface
     /// </summary>
     /// <param name="sender">the entry being edited</param>
     /// <param name="keyPressed">the character that was typed</param>
+    [Obsolete("Removed in CADability 2.0: nothing raises it.")]
     public delegate void EditingDelegate(IShowProperty sender, char keyPressed);
     /// <summary>
     /// Handler for <see cref="IPropertyTreeView.FocusChangedEvent"/>: the keyboard focus moved from <paramref name="oldFocus"/>
@@ -30,6 +31,7 @@ namespace CADability.UserInterface
     /// <param name="sender">the tree view in which the focus changed</param>
     /// <param name="newFocus">the entry that received the focus, or null</param>
     /// <param name="oldFocus">the entry that lost the focus, or null</param>
+    [Obsolete("Removed in CADability 2.0 with IPropertyTreeView: nothing raises it.")]
     public delegate void FocusChangedDelegate(IPropertyTreeView sender, IShowProperty newFocus, IShowProperty oldFocus);
 
     /// <summary>
@@ -47,6 +49,8 @@ namespace CADability.UserInterface
     /// </summary>
     /// <param name="sender">the entry whose state changed</param>
     /// <param name="args">the kind of change</param>
+    // Removed in CADability 2.0 together with IShowProperty. Not marked [Obsolete] in 1.x, because IShowProperty uses it in its
+    // signatures, and implementing IShowProperty would give warnings that cannot be avoided.
     public delegate void StateChangedDelegate(IShowProperty sender, StateChangedArgs args);
 
     /// <summary>
@@ -71,6 +75,7 @@ namespace CADability.UserInterface
             /// <summary>The entry is no longer the selected entry of its property page.</summary>
             UnSelected,
             /// <summary>One of the sub entries of the entry was selected, <see cref="StateChangedArgs.SelectedChild"/> tells which one. Only the older <see cref="IShowPropertyImpl"/> entries report it.</summary>
+            [Obsolete("Removed in CADability 2.0: the property page does not report it.")]
             SubEntrySelected,
             /// <summary>The entry was added to a property page.</summary>
             Added,
@@ -98,6 +103,7 @@ namespace CADability.UserInterface
         /// <summary>
         /// For <see cref="State.SubEntrySelected"/>: the sub entry that was selected. Null for the other states.
         /// </summary>
+        [Obsolete("Removed in CADability 2.0 together with State.SubEntrySelected.")]
         public IShowProperty SelectedChild;
     }
 
@@ -105,6 +111,7 @@ namespace CADability.UserInterface
     /// The states of the mouse button that entries of the old control center showed next to a value which can be
     /// modified with the mouse (e.g. a point). Not used by the current property page; it remains for compatibility only.
     /// </summary>
+    [Obsolete("Removed in CADability 2.0: the property page does not use it.")]
     public enum MouseButtonMode
     {
         /// <summary>The value is being modified with the mouse, the button is locked in its pressed state.</summary>
@@ -150,6 +157,8 @@ namespace CADability.UserInterface
     /// <summary>
     /// The kind of an entry in the property grid.
     /// </summary>
+    // Removed in CADability 2.0 together with IShowProperty. Not marked [Obsolete] in 1.x, because IShowProperty uses it in its
+    // signatures, and implementing IShowProperty would give warnings that cannot be avoided.
     public enum ShowPropertyEntryType
     {
         /// <summary>
@@ -182,6 +191,8 @@ namespace CADability.UserInterface
     /// edited, whether it is printed bold and whether a right click shows a context menu. The flags can be combined.
     /// </summary>
     [Flags]
+    // Removed in CADability 2.0 together with IShowProperty. Not marked [Obsolete] in 1.x, because IShowProperty uses it in its
+    // signatures, and implementing IShowProperty would give warnings that cannot be avoided.
     public enum ShowPropertyLabelFlags
     {
         /// <summary>
@@ -377,6 +388,7 @@ namespace CADability.UserInterface
     /// standard way as a virtual method to give derived classes the possibility to override
     /// these implementations.
     /// </summary>
+    [Obsolete("Removed in CADability 2.0. Derive property entries from PropertyEntryImpl and override Flags and SubItems.")]
     public class IShowPropertyImpl : IShowProperty, IPropertyEntry
     {
         /// <summary>
@@ -451,21 +463,18 @@ namespace CADability.UserInterface
             this.frame = null;
         }
 
+        // A handler added through the interface gets the changes that PropertyEntryChangedState reports (added, selected,
+        // unselected, opened, ...). It was added to the older StateChangedEvent, which these entries do not raise, and
+        // removing it removed a new delegate instead of the one added, so it was never called and never removed.
         event PropertyEntryChangedStateDelegate IPropertyEntry.PropertyEntryChangedStateEvent
         {
             add
             {
-                this.StateChangedEvent += delegate (IShowProperty sender, StateChangedArgs args)
-                {
-                    value(this, args);
-                };
+                PropertyEntryChangedStateEvent += value;
             }
             remove
             {
-                this.StateChangedEvent -= delegate (IShowProperty sender, StateChangedArgs args)
-                {
-                    value(this, args);
-                };
+                PropertyEntryChangedStateEvent -= value;
             }
         }
         #region IShowProperty Members
@@ -1025,19 +1034,31 @@ namespace CADability.UserInterface
             throw new NotImplementedException();
         }
         /// <summary>
-        /// Implementation of <see cref="IPropertyEntry.StartEdit"/>: does nothing. Override it when the entry has to
-        /// prepare for an edit, e.g. remember the value before the edit.
+        /// Implementation of <see cref="IPropertyEntry.StartEdit"/>: remembers whether the label or the value is edited, so
+        /// that <see cref="EndEdit"/> passes an edited label to <see cref="LabelChanged"/>. Override it when the entry has to
+        /// prepare for an edit, e.g. remember the value before the edit; call the base implementation to keep renaming.
         /// </summary>
         /// <param name="editValue">true: the value is edited, false: the label is edited</param>
-        public virtual void StartEdit(bool editValue) { }
+        public virtual void StartEdit(bool editValue)
+        {
+            editingLabel = !editValue;
+        }
         /// <summary>
-        /// Implementation of <see cref="IPropertyEntry.EndEdit"/>: does nothing. An entry with an editable value or label
+        /// Implementation of <see cref="IPropertyEntry.EndEdit"/>: after an edit of the label that was not aborted and
+        /// changed the text, it calls <see cref="LabelChanged"/>; otherwise it does nothing. An entry with an editable value
         /// overrides it to take over (or, when aborted, discard) the text that was entered.
         /// </summary>
         /// <param name="aborted">true: the edit was aborted (Escape), false: it ended normally</param>
         /// <param name="modified">true: the text was changed while editing</param>
         /// <param name="newValue">the text as it was when editing ended</param>
-        public virtual void EndEdit(bool aborted, bool modified, string newValue) { }
+        public virtual void EndEdit(bool aborted, bool modified, string newValue)
+        {
+            // the property page reports an edited label here and nowhere else, so the entries that rename their object in
+            // LabelChanged (a model, a layout view, a patch of a layout, a schedule) were never renamed
+            if (editingLabel && !aborted && modified) LabelChanged(newValue);
+            editingLabel = false;
+        }
+        private bool editingLabel; // set by StartEdit: the label, not the value, is being edited
         /// <summary>
         /// Implementation of <see cref="IPropertyEntry.EditTextChanged"/>: accepts every text and returns true. Override
         /// it to check the text while it is typed and to apply it immediately.
@@ -1181,6 +1202,8 @@ namespace CADability.UserInterface
     /// implements it in its properties explorer; an application can replace that control by its own, which only has to
     /// implement this interface.
     /// </summary>
+    // Removed in CADability 2.0 together with IShowProperty. Not marked [Obsolete] in 1.x, because IShowProperty uses it in its
+    // signatures, and implementing IShowProperty would give warnings that cannot be avoided.
     public interface IPropertyTreeView
     {
         /// <summary>

@@ -16,6 +16,7 @@ namespace CADability
     /// First we calculate the offset vector: vertex->face: perpendicular foot point, vertex->edge: perpendicular foot point, vertex->vertex: connection
     /// edge->edge: minimum distance, edge->face: minimum distance, face->face: parallel or minimum distance. (objects with axis should also offer their axis for distance)
     /// </summary>
+    [Obsolete("Removed in CADability 2.0. Use CADability.Actions.ParametricsDistanceAction, which is created with the faces to move instead of the object to measure from.")]
     public class ParametricsDistanceActionOld : ConstructAction
     {
         private object distanceFromHere, distanceToHere; // the two objects which define the distance (may be vertices, edges or faces)

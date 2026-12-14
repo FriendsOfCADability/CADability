@@ -9,6 +9,7 @@ namespace CADability
     /// display and the text rendering need: choosing and setting the pixel format of a device context, creating fonts and querying
     /// character widths and kerning pairs. Only usable on Windows. Internal helper, not an entry point of the API.
     /// </summary>
+    [Obsolete("No longer public in CADability 2.0: the Win32 and OpenGL bindings are internal to CADability.Forms. Use bindings of your own.")]
     public static class Gdi
     {
         private const CallingConvention CALLING_CONVENTION = CallingConvention.StdCall;

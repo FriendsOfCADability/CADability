@@ -1580,6 +1580,7 @@ namespace CADability
             }
             return double.MaxValue;
         }
+        [Obsolete("Removed in CADability 2.0. Use QuadricFit.")]
         public static double QuadricFitOld(IArray<GeoPoint> points)
         {
             Vector<double> observedX = new DenseVector(points.Length); // there is no need to set values

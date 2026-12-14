@@ -199,10 +199,11 @@ namespace CADability
             }
         }
         /// <summary>
-        /// Overrides <see cref="IShowPropertyImpl.Removed(IPropertyTreeView)"/>
+        /// Overrides <see cref="IShowPropertyImpl.Removed(IPropertyPage)"/>: disconnects the patches of the layout from the
+        /// model events that <see cref="Added(IPropertyPage)"/> connected them to.
         /// </summary>
-        /// <param name="propertyTreeView">the IPropertyTreeView from which it was removed</param>
-        public override void Removed(IPropertyTreeView propertyTreeView)
+        /// <param name="propertyTreeView">the property page from which it was removed</param>
+        public override void Removed(IPropertyPage propertyTreeView)
         {
             for (int i = 0; i < layout.Patches.Length; ++i)
             {

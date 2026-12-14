@@ -565,6 +565,7 @@ namespace CADability.GeoObject
         /// <param name="frame"></param>
         /// <param name="face"></param>
         /// <returns></returns>
+        [Obsolete("Removed from ISurface in CADability 2.0: nothing calls it.")]
         MenuWithHandler[] GetContextMenuForParametrics(IFrame frame, Face face);
         /// <summary>
         /// True when <see cref="Modify(ModOp)"/> (e.g. a rotation) changes the u/v parameter system in a way that 2d curves on the surface
@@ -4715,6 +4716,7 @@ namespace CADability.GeoObject
             return false;
         }
         /// <inheritdoc/>
+        [Obsolete("Removed in CADability 2.0: nothing calls it.")]
         public virtual MenuWithHandler[] GetContextMenuForParametrics(IFrame frame, Face face)
         {
             return new MenuWithHandler[0];
@@ -4990,6 +4992,7 @@ namespace CADability.GeoObject
         /// </summary>
         /// <param name="points">The points the surface should approximate</param>
         /// <returns>The sum of the squared distances of the points from the fitted surface</returns>
+        [Obsolete("Removed in CADability 2.0. Use Fit.")]
         public virtual double FitOld(IEnumerable<GeoPoint> points)
         {
             // we are looking for the best transformation of the points so that the distance to the surface of all points becomes minimal

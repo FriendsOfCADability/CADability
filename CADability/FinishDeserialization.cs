@@ -42,6 +42,7 @@ namespace CADability
     /// </code>
     /// </summary>
 
+    [System.Obsolete("Removed in CADability 2.0 with the binary format. Objects read from JSON use IJsonSerializeDone.")]
     public interface IFinishDeserialization
     {
         /// <summary>
@@ -55,6 +56,7 @@ namespace CADability
     /// These objects must implement <see cref="IFinishDeserialization"/>
     /// </summary>
 
+    [System.Obsolete("Removed in CADability 2.0 with the binary format. Objects read from JSON use IJsonSerializeDone.")]
     public class FinishDeserialization
     {
         /*

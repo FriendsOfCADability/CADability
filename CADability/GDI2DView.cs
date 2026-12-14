@@ -26,6 +26,7 @@ namespace CADability
     /// The view is saved with the project.
     /// </summary>
     [Serializable]
+    [Obsolete("Removed in CADability 2.0. Use ModelView.")]
     public class GDI2DView : IShowPropertyImpl, ICommandHandler, IView, IActionInputView, ISerializable, IDeserializationCallback
     {
         private Project project;
@@ -517,7 +518,7 @@ namespace CADability
             Frame.SettingChangedEvent += new SettingChangedDelegate(OnSettingChanged);
         }
         /// <inheritdoc/>
-        public override void Removed(IPropertyTreeView propertyTreeView)
+        public override void Removed(IPropertyPage propertyTreeView)
         {
             project.ModelsChangedEvent -= new CADability.Project.ModelsChangedDelegate(OnModelsChanged);
             Frame.SettingChangedEvent -= new SettingChangedDelegate(OnSettingChanged);

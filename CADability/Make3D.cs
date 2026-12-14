@@ -3605,6 +3605,7 @@ namespace CADability.GeoObject
         /// <param name="fileName">the file to read</param>
         /// <returns>nothing, throws</returns>
         /// <exception cref="NotImplementedException">always</exception>
+        [Obsolete("Removed in CADability 2.0. Use the class ImportSTL; its Read method returns shells, Solid.MakeSolid makes solids of them.")]
         static public Solid[] ImportSTL(string fileName)
         {
             using (BinaryReader reader = new BinaryReader(File.Open(fileName, FileMode.Open, FileAccess.Read, FileShare.Read)))
@@ -3640,6 +3641,7 @@ namespace CADability.GeoObject
         /// </summary>
         /// <param name="filename">ignored</param>
         /// <returns>"error: dtk is not installed"</returns>
+        [Obsolete("Removed in CADability 2.0: the DTK import does not exist.")]
         static public string GetDtkFileType(string filename)
         {
             return "error: dtk is not installed";

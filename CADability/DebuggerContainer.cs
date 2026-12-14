@@ -344,6 +344,7 @@ namespace CADability
             }
             return res;
         }
+        [Obsolete("Removed in CADability 2.0 with the binary format.")]
         public static object SerializeAndDeserialize(ISerializable obj)
         {
             BinaryFormatter formatter = new BinaryFormatter(null, new StreamingContext(StreamingContextStates.File, null));

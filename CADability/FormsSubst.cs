@@ -69,6 +69,8 @@ namespace CADability.Substitutes
     public class PaintEventArgs 
     {
         public Rectangle ClipRectangle { get; set; }
+        // Removed in CADability 2.0: CADability does not read it. Not marked [Obsolete] in 1.x, because an application whose
+        // views read it has nothing to switch to before 2.0.
         public Graphics Graphics { get; set; }
     }
 

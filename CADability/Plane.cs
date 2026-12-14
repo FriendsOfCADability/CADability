@@ -352,6 +352,7 @@ namespace CADability
         /// <param name="isLinear">true, if the points do not define a plane: fewer than three points, all points coincide or
         /// they lie on a line. The result is then the <see cref="XYPlane"/></param>
         /// <returns>the fitted plane</returns>
+        [Obsolete("Removed in CADability 2.0. Use FromPoints.")]
         public static Plane FromPointsOld(GeoPoint[] Points, out double MaxDistance, out bool isLinear)
         {
             // nach http://www.ilikebigbits.com/blog/2015/3/2/plane-from-points

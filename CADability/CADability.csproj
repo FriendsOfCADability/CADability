@@ -3,7 +3,7 @@
   <PropertyGroup>
     <TargetFramework>netstandard2.0</TargetFramework>
     <PackageId>CADability</PackageId>
-    <Version>1.10.1</Version>
+    <Version>1.11.0</Version>
     <!-- Update this for each publish -->
     <Authors>FriendsOfCADability</Authors>
     <Description>CAD functionality for .NET</Description>
@@ -30,6 +30,9 @@
          crefs) are not suppressed, so a broken comment shows up in the build. -->
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <!-- 1.11 marks with [Obsolete] what CADability 2.0 removes, so that applications see it in their build. The
+         kernel itself keeps using these types until 2.0 removes them; warnings about that would be noise. -->
+    <NoWarn>$(NoWarn);CS0612;CS0618;CS0672</NoWarn>
 
     <!-- Symbols and source stepping for consumers of the package: the symbols travel as a separate
          .snupkg to nuget.org's symbol server, and Source Link records the commit in the package and

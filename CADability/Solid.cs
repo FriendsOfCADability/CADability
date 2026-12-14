@@ -893,16 +893,17 @@ namespace CADability.GeoObject
         }
         /// <summary>
         /// Splits the solid by a plane and returns the parts on both sides as new solids; this solid is not modified.
-        /// A plane that does not cut the solid returns a single copy of it. Only the outer shell takes part, cavities
-        /// are ignored.
+        /// A plane that does not cut the solid (or only touches it) returns a single copy of it. Only the outer shell takes part,
+        /// cavities are ignored.
         /// </summary>
         /// <param name="pln">the plane</param>
         /// <returns>the parts of the solid</returns>
         public Solid[] SplitByPlane(Plane pln)
         {
-            // One BRepOperation with a plane only keeps the part on one side of it, so the plane is applied in both
-            // orientations (as ShapeIt's BooleanOperation.SplitSolidByPlane does) to deliver both sides.
-            (Shell[] upper, Shell[] lower) = BRepOperation.SplitByPlane(Shells[0], pln);
+            // BooleanOperation, like Unite, Intersect and Subtract; it gives the same parts in the same order as BRepOperation,
+            // which threw for a plane that only touches the solid. The old engine stays selectable with
+            // CADABILITY_BOOLEAN_ENGINE=BRepOperation.
+            (Shell[] upper, Shell[] lower) = UseBooleanOperation ? BooleanOperation.SplitByPlane(Shells[0], pln) : BRepOperation.SplitByPlane(Shells[0], pln);
             List<Solid> res = new List<Solid>();
             foreach (Shell part in upper.Concat(lower))
             {
@@ -1389,6 +1390,7 @@ namespace CADability.GeoObject
     /// fragments made by their mutual intersections. The results replace the original solids in their owner (model or
     /// block) within a single undo frame. Created by the solid when its context menu is built.
     /// </summary>
+    [Obsolete("Removed in CADability 2.0: it belonged to a context menu that was never shown. Use Solid.Unite, Intersect, Subtract or SplitByPlane.")]
     public class BRepOpWith : ICommandHandler
     {
         private Solid solid;

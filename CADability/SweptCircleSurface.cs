@@ -875,6 +875,7 @@ namespace CADability.GeoObject
             }
         }
 
+        [Obsolete("Removed in CADability 2.0. Use UDirection.")]
         public  GeoVector UDirectionOld(GeoPoint2D uv)
         {
             double u = uv.x;
@@ -1162,8 +1163,10 @@ namespace CADability.GeoObject
         }
         public override ISurface Clone()
         {
-            // share the evaluation spine, it is expensive to calculate
-            return new SweptCircleSurface(spine, radius) { preciseSpine = preciseSpine };
+            // share the evaluation spine, it is expensive to calculate. The normal is taken over and not recalculated
+            // from the spine: after a reflection (Modify) the plane of the spine may have the opposite normal, which
+            // would change the v parametrization, and the clone of a face would be another face
+            return new SweptCircleSurface(spine, radius) { preciseSpine = preciseSpine, normal = normal };
         }
         public override void Modify(ModOp m)
         {

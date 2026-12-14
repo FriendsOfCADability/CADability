@@ -1475,6 +1475,7 @@ namespace CADability
         bool checkCoverage;
         double lineWidthFactor;
 
+        [Obsolete("Removed in CADability 2.0 together with GDI2DView. Print a LayoutView with the constructor that takes one.")]
         public PrintToGDI(GDI2DView gdiView)
         {
             this.gdiView = gdiView;

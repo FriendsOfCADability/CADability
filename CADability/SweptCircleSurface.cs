@@ -622,7 +622,8 @@ namespace CADability.GeoObject
                 // component in the tangent plane and the minimizer would not move. Most calls end here, and the
                 // minimizer is by far the most expensive part of PositionOf (it was ~40 % of MakeHollow in HollowBug1).
                 if (IsFootPoint(uv, p)) return uv;
-                if (BoxedSurfaceExtension.PositionOfLM(this, p, ref uv, out double dist)) return uv;
+                if (SurfaceIntersectionNewton.FootPoint(this, p, ref uv, out double _)) return uv;
+                if (BoxedSurfaceExtension.PositionOfLM(this, p, ref uv, out double _)) return uv; // only where Newton fails
                 return unadjusted;
             }
             else

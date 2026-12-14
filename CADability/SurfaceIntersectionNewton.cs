@@ -198,6 +198,160 @@ namespace CADability
         }
 
         /// <summary>
+        /// The foot point of <paramref name="point"/> on <paramref name="surface"/>: the uv position of locally minimal
+        /// distance, starting from <paramref name="uv"/>.
+        /// <para>
+        /// Newton's method for the minimum of f = |S(u, v) - point|^2 / 2: the gradient is J^T r, the Hessian J^T J plus
+        /// the curvature term sum(r_i * S_i''). The curvature term matters for points off the surface: without it (the
+        /// Gauss-Newton method) the iteration converges only linearly and zigzags when the distance exceeds the radius of
+        /// curvature. The surfaces don't provide reliable second derivatives, so the Hessian is the forward difference of
+        /// the gradient, two more evaluations of the first derivatives per step. Where the Hessian is not positive
+        /// definite or a step does not decrease the distance, the step is damped towards steepest descent (Levenberg-
+        /// Marquardt style). Everything is on the stack.
+        /// </para>
+        /// <para>
+        /// It replaces the Levenberg-Marquardt minimizer of MathNet (<see cref="BoxedSurfaceExtension.PositionOfLM"/>),
+        /// which allocates vectors, matrices and delegates on every call and computes a covariance nobody uses.
+        /// </para>
+        /// <para>
+        /// Returns true, when the iteration ends in a point of the surface or in a point of locally minimal distance.
+        /// False, when it does not settle within <paramref name="maxIterations"/> or the surface cannot be evaluated;
+        /// <paramref name="uv"/> is unchanged then.
+        /// </para>
+        /// </summary>
+        /// <param name="surface">the surface to find the foot point on</param>
+        /// <param name="point">the point whose foot point is searched</param>
+        /// <param name="uv">start value and result in the parameter space of <paramref name="surface"/></param>
+        /// <param name="distance">the distance of <paramref name="point"/> to the surface point at the result</param>
+        /// <param name="maxIterations">the maximum number of iteration steps</param>
+        internal static bool FootPoint(ISurface surface, GeoPoint point, ref GeoPoint2D uv, out double distance, int maxIterations = 30)
+        {
+            distance = double.MaxValue;
+            Span<double> x = stackalloc double[2] { uv.x, uv.y };
+            Span<double> r = stackalloc double[3];
+            Span<double> jac = stackalloc double[6];
+            Span<double> shifted = stackalloc double[2];
+            Span<double> shiftedR = stackalloc double[3];
+            Span<double> shiftedJac = stackalloc double[6];
+            Span<double> trial = stackalloc double[2];
+            Span<double> trialR = stackalloc double[3];
+            Span<double> trialJac = stackalloc double[6];
+            Span<double> g = stackalloc double[2];
+            Span<double> h = stackalloc double[4];
+            Span<double> delta = stackalloc double[2];
+            Span<double> damped = stackalloc double[4];
+
+            double norm = EvaluateFootPoint(surface, point, x, r, jac);
+            if (double.IsNaN(norm)) return false;
+            double scale = Scale(point);
+            double tight = 1e-12 * scale; // the point lies on the surface
+            double mu = 0.0; // damping relative to the diagonal of J^T J, 0: Newton's method
+            bool settled = false;
+            for (int iteration = 0; iteration < maxIterations; iteration++)
+            {
+                if (norm <= tight) { settled = true; break; }
+                FootPointGradient(r, jac, g);
+                double guu = jac[0] * jac[0] + jac[2] * jac[2] + jac[4] * jac[4]; // |Su|^2
+                double gvv = jac[1] * jac[1] + jac[3] * jac[3] + jac[5] * jac[5]; // |Sv|^2
+                double maxDiag = Math.Max(guu, gvv);
+                if (!(maxDiag > 0.0)) return false;
+                // a point of locally minimal distance: the components of the residual along Su and Sv are negligible
+                // compared to the coordinates, as for a point on the surface
+                if (Math.Abs(g[0]) <= 1e-12 * scale * Math.Sqrt(guu) && Math.Abs(g[1]) <= 1e-12 * scale * Math.Sqrt(gvv))
+                {
+                    settled = true;
+                    break;
+                }
+                // the Hessian of |r|^2 / 2 as the forward difference of the gradient
+                for (int j = 0; j < 2; j++)
+                {
+                    double step = 1e-7 * (1.0 + Math.Abs(x[j]));
+                    x.CopyTo(shifted);
+                    shifted[j] += step;
+                    if (double.IsNaN(EvaluateFootPoint(surface, point, shifted, shiftedR, shiftedJac))) return false;
+                    for (int i = 0; i < 2; i++)
+                    {
+                        double gi = shiftedJac[i] * shiftedR[0] + shiftedJac[2 + i] * shiftedR[1] + shiftedJac[4 + i] * shiftedR[2];
+                        h[i * 2 + j] = (gi - g[i]) / step;
+                    }
+                }
+                double offDiagonal = 0.5 * (h[1] + h[2]); // the difference quotients are not exactly symmetric
+                h[1] = offDiagonal;
+                h[2] = offDiagonal;
+                bool improved = false;
+                double stepSize = 0.0;
+                for (int attempt = 0; attempt < 30; attempt++)
+                {
+                    damped[0] = h[0] + mu * guu;
+                    damped[1] = h[1];
+                    damped[2] = h[2];
+                    damped[3] = h[3] + mu * gvv;
+                    // only a positive definite matrix gives a descent direction
+                    if (damped[0] > 0.0 && damped[0] * damped[3] - damped[1] * damped[2] > 0.0)
+                    {
+                        delta[0] = -g[0];
+                        delta[1] = -g[1];
+                        if (SolveLinear(damped, delta, 2))
+                        {
+                            trial[0] = x[0] + delta[0];
+                            trial[1] = x[1] + delta[1];
+                            double trialNorm = EvaluateFootPoint(surface, point, trial, trialR, trialJac);
+                            if (trialNorm < norm)
+                            {
+                                stepSize = Math.Max(Math.Abs(delta[0]), Math.Abs(delta[1]));
+                                trial.CopyTo(x);
+                                trialR.CopyTo(r);
+                                trialJac.CopyTo(jac);
+                                norm = trialNorm;
+                                mu = mu < 1e-6 ? 0.0 : mu / 4.0;
+                                improved = true;
+                                break;
+                            }
+                        }
+                    }
+                    mu = mu == 0.0 ? 1e-6 : mu * 4.0;
+                }
+                if (!improved)
+                {   // No step decreases the distance any more: a foot point within the precision of the surface evaluation.
+                    // After successful steps this is accepted even with a larger gradient: far off the surface, e.g. where
+                    // a swept surface is extrapolated beyond its spine, the derivatives are not precise enough for more.
+                    double gradient = Math.Sqrt(g[0] * g[0] + g[1] * g[1]);
+                    settled = iteration > 0 || norm <= 1e-9 * scale || gradient <= 1e-6 * Math.Sqrt(maxDiag) * norm;
+                    break;
+                }
+                double size = Math.Max(Math.Abs(x[0]), Math.Abs(x[1]));
+                if (stepSize <= 1e-15 * (1.0 + size)) { settled = true; break; } // the parameters don't change any more
+            }
+            if (!settled) return false;
+            uv = new GeoPoint2D(x[0], x[1]);
+            distance = norm;
+            return true;
+        }
+
+        /// <summary>The gradient J^T r of |r|^2 / 2 for the 3 x 2 Jacobian <paramref name="jac"/> (row major).</summary>
+        private static void FootPointGradient(ReadOnlySpan<double> r, ReadOnlySpan<double> jac, Span<double> g)
+        {
+            g[0] = jac[0] * r[0] + jac[2] * r[1] + jac[4] * r[2];
+            g[1] = jac[1] * r[0] + jac[3] * r[1] + jac[5] * r[2];
+        }
+
+        /// <summary>
+        /// The residual S(u, v) - <paramref name="point"/> at <paramref name="x"/> = (u, v) and its Jacobian (row major,
+        /// the columns are Su and Sv), returns the norm of the residual (NaN, when it cannot be evaluated there).
+        /// </summary>
+        private static double EvaluateFootPoint(ISurface surface, GeoPoint point, ReadOnlySpan<double> x, Span<double> r, Span<double> jac)
+        {
+            surface.DerivativeAt(new GeoPoint2D(x[0], x[1]), out GeoPoint s, out GeoVector su, out GeoVector sv);
+            r[0] = s.x - point.x;
+            r[1] = s.y - point.y;
+            r[2] = s.z - point.z;
+            jac[0] = su.x; jac[1] = sv.x;
+            jac[2] = su.y; jac[3] = sv.y;
+            jac[4] = su.z; jac[5] = sv.z;
+            return Norm(r);
+        }
+
+        /// <summary>
         /// The residual S(u, v) - C(t) at <paramref name="x"/> = (u, v, t) and its Jacobian (row major, the columns are
         /// Su, Sv and -C'), returns the norm of the residual (NaN, when it cannot be evaluated there).
         /// </summary>

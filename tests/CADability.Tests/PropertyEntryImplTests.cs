@@ -60,6 +60,29 @@ namespace CADability.Tests
         }
 
         [TestMethod]
+        public void AScheduleIsRenamedByEditingItsLabel()
+        {   // taken over from the PropertyEntryEditTests of 1.11
+            Schedule schedule = new Schedule(new DriveList());
+            IPropertyEntry pe = schedule;
+            pe.StartEdit(false);
+            pe.EndEdit(false, true, "Renamed");
+            Assert.AreEqual("Renamed", schedule.Name);
+        }
+
+        [TestMethod]
+        public void AHandlerRemovedThroughTheInterfaceIsNoLongerCalled()
+        {   // taken over from the PropertyEntryEditTests of 1.11
+            IPropertyEntry pe = new Entry();
+            List<StateChangedArgs.State> states = new List<StateChangedArgs.State>();
+            PropertyEntryChangedStateDelegate handler = (sender, args) => states.Add(args.EventState);
+            pe.PropertyEntryChangedStateEvent += handler;
+            pe.Selected(null);
+            pe.PropertyEntryChangedStateEvent -= handler;
+            pe.UnSelected(null);
+            CollectionAssert.AreEqual(new[] { StateChangedArgs.State.Selected }, states);
+        }
+
+        [TestMethod]
         public void AHandlerAddedThroughTheInterfaceIsCalled()
         {
             IPropertyEntry pe = new Entry();

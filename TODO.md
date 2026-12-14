@@ -645,7 +645,18 @@ UniteBug30) are in ShapeIt's file format, which master does not read (NullRefere
 converted like the earlier cases before they can run in `BRepRegressionTests`. Master's harness has no MakeHollow
 operation yet (b34c416 adds it to ShapeIt's runner).
 
-- [ ] Port now, small, verified on master:
+- [x] Port now, small, verified on master (2026-12-14, branch `claude/shapeit-kernel-fixes`). Each comes with a test that
+  fails on master and passes with the fix:
+  - `Arc2D.HitTest` (dc41b297, `Arc2DTests.HitTest_ArcEndingJustBelowTwoPi_...`). `Arc2D.GetExtent` has the same
+    quadrant computation but handles a quadrant of 4 (`case 4`), so it needs no change; ShapeIt left it as well.
+  - `ConicalSurface.GetOffsetSurface` and the shared 3d curve (2cff918e, `ConicalOffsetSurfaceTests` for both
+    handednesses and both signs, `ConePlaneIntersectionTests.ReversingTheIntersectionReversesTheCurveOnTheSurfaceOnce`
+    for an ellipse arc, a hyperbola, a parabola and the non-periodic cylinder).
+  - `TetraederHull.Position` (d70926a6). Of ShapeIt's `PickDepthFilterTests` only `HelixPosition_IsDepthAlongTheBeam` is
+    kernel code; the tests of ShapeIt's `PickDepthFilter` (part of the application, 751be30) are replaced by
+    `HelixBehindSolid_IsBehindTheTopFace`, which compares the depths that filter compares.
+
+  As found:
   - `Arc2D.HitTest` for arcs ending just below 2π (68c38ae): `Angle.Quadrant` yields 4 there and the switches fall
     into the default case. Reproduced on master: the arc from 180° to 360° - 1e-14 is hit by a rectangle at 45°;
     passes with `% 4`. Feeds `Border.GetPosition`/`Border.Clip`, so it can make boolean operations wrong (UniteBug30).
@@ -668,7 +679,14 @@ operation yet (b34c416 adds it to ShapeIt's runner).
   Levenberg-Marquardt in `SweptCircleSurface`/`HelicalSweepSurface.PositionOf` (682286a, ~6x per call, MakeHollow of
   HollowBug1 555 to 420 ms) and skipping the minimizer at an analytic foot point (2f241c2, 83 % fewer calls, ~13 %).
   Only fillets, offsets and hollows gain; the boolean operations do not use these surfaces.
-- [ ] Port, master bug on .NET 8+: `ConstructAction` background tasks (f1028d6). Master calls `Thread.Abort`, which
+- [x] Port, master bug on .NET 8+: `ConstructAction` background tasks (f1028d6), ported unchanged (94b09f38) with the
+  new `ConstructActionBackgroundTaskTests` (cancel, callback in the starting context with the result, wait, superseded
+  task); all four fail on master. As in ShapeIt, `WaitForBackgroundTask` no longer sets the wait cursor, which needed a
+  view and threw without one.
+- [x] Checked after these ports (Release, net8.0): `CADability.Tests` 1624 passed, 27 skipped, 0 failed (master b18aaf2:
+  1609 passed, 27 skipped); the difference is exactly the 15 new tests, no other test changed its outcome. The boolean
+  sweep gives 770 OK and 22 LIMITATION on both, 0 fixed, 0 broken, 0 changed. Fixes only, no public API added: a patch
+  release. Master calls `Thread.Abort`, which
   throws `PlatformNotSupportedException` on .NET Core/.NET 5+, in `CancelBackgroundTask`, `WaitForBackgroundTask` and
   `OnRemoveAction`, and `CopyMatrixObjects.BlockDone` sets the active object and property entries from the background
   thread. Changing a count of "copy as matrix" while the block is computed throws there. ShapeIt posts the callback to

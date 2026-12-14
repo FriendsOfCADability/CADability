@@ -49,7 +49,8 @@ namespace CADability.UserInterface
     /// </summary>
     /// <param name="sender">the entry whose state changed</param>
     /// <param name="args">the kind of change</param>
-    [Obsolete("Removed in CADability 2.0. Use IPropertyEntry.PropertyEntryChangedStateEvent (PropertyEntryChangedStateDelegate).")]
+    // Removed in CADability 2.0 together with IShowProperty. Not marked [Obsolete] in 1.x, because IShowProperty uses it in its
+    // signatures, and implementing IShowProperty would give warnings that cannot be avoided.
     public delegate void StateChangedDelegate(IShowProperty sender, StateChangedArgs args);
 
     /// <summary>
@@ -156,7 +157,8 @@ namespace CADability.UserInterface
     /// <summary>
     /// The kind of an entry in the property grid.
     /// </summary>
-    [Obsolete("Removed in CADability 2.0. Use PropertyEntryType (IPropertyEntry.Flags).")]
+    // Removed in CADability 2.0 together with IShowProperty. Not marked [Obsolete] in 1.x, because IShowProperty uses it in its
+    // signatures, and implementing IShowProperty would give warnings that cannot be avoided.
     public enum ShowPropertyEntryType
     {
         /// <summary>
@@ -189,7 +191,8 @@ namespace CADability.UserInterface
     /// edited, whether it is printed bold and whether a right click shows a context menu. The flags can be combined.
     /// </summary>
     [Flags]
-    [Obsolete("Removed in CADability 2.0. Use PropertyEntryType (IPropertyEntry.Flags); Editable is LabelEditable there.")]
+    // Removed in CADability 2.0 together with IShowProperty. Not marked [Obsolete] in 1.x, because IShowProperty uses it in its
+    // signatures, and implementing IShowProperty would give warnings that cannot be avoided.
     public enum ShowPropertyLabelFlags
     {
         /// <summary>
@@ -1199,7 +1202,8 @@ namespace CADability.UserInterface
     /// implements it in its properties explorer; an application can replace that control by its own, which only has to
     /// implement this interface.
     /// </summary>
-    [Obsolete("Removed in CADability 2.0: no control implements it, use IPropertyPage.")]
+    // Removed in CADability 2.0 together with IShowProperty. Not marked [Obsolete] in 1.x, because IShowProperty uses it in its
+    // signatures, and implementing IShowProperty would give warnings that cannot be avoided.
     public interface IPropertyTreeView
     {
         /// <summary>

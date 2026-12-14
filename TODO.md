@@ -640,16 +640,23 @@ two new limitations are a sphere touching the bottom of a box from inside within
 
 - [x] `[Obsolete]` markers (2026-12-14) on what 2.0 removes and what an
   application can already replace in 1.x, with the replacement in the
-  message: 26 types and 27 members, listed in `RELEASE-NOTES-1.11.0.md`. Not
-  marked: the renames of 2.0 (`BoundingCube`, `GetShowProperties`) and the
-  GDI+ types in `IPaintTo3D`, `IUIService`, `Picture` and `Icon`, because 1.x
-  has no replacement, so the warning could not be fixed. The kernel suppresses
+  message: 22 types and 38 members, listed in `RELEASE-NOTES-1.11.0.md`. Not
+  marked: the renames of 2.0 (`BoundingCube`, `GetShowProperties`), the
+  GDI+ types in `IPaintTo3D`, `IUIService`, `Picture` and `Icon`,
+  `PaintEventArgs.Graphics`, and the types that `IShowProperty` uses in its
+  signatures (`IPropertyTreeView`, `StateChangedDelegate`,
+  `ShowPropertyEntryType`, `ShowPropertyLabelFlags`), because 1.x has no
+  replacement, so the warning could not be fixed. `HashSetExtensions` and
+  `Extension` are marked at each method as well, because the compiler does not
+  warn about a call in extension syntax to a method of an obsolete class. The
+  review of PR #600 found these. The kernel suppresses
   CS0612, CS0618 and CS0672 for its own uses, CADability.Forms CS0618 for the
   Win32 and OpenGL bindings it takes over in 2.0, and the tests that test the
   marked code disable CS0618 in their file.
 - [x] Fixes found while preparing 2.0 that 1.10 has too (2026-12-14), each
-  with a test that fails on 1.10.1: `SplitByPlane` with a plane that does not
-  cut the solid (now with `BooleanOperation`), a JSON file with a CADability
+  with a test that fails on 1.10.1: `SplitByPlane` with a plane that only
+  touches the solid (now with `BooleanOperation`, which also keeps a solid
+  whose bounding box the plane cuts, but not the solid), a JSON file with a CADability
   type this version does not know, renaming in the property page
   (`IShowPropertyImpl.EndEdit`, `PropertyEntryImpl.EndEdit` no longer throws),
   `PropertyEntryChangedStateEvent` of `IShowPropertyImpl` entries, the clean-up

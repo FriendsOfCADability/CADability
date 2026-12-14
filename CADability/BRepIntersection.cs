@@ -1349,6 +1349,7 @@ namespace CADability
         /// <param name="face"></param>
         /// <param name="precision"></param>
         /// <returns></returns>
+        [Obsolete("Removed in CADability 2.0 together with BRepOperation.")]
         public static bool ContainsSameFace(this Dictionary<Face, HashSet<Face>> dict, Face face, double precision)
         {
             if (dict.TryGetValue(face, out HashSet<Face> commonWith))

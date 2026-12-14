@@ -3605,7 +3605,7 @@ namespace CADability.GeoObject
         /// <param name="fileName">the file to read</param>
         /// <returns>nothing, throws</returns>
         /// <exception cref="NotImplementedException">always</exception>
-        [Obsolete("Removed in CADability 2.0. Use the class ImportSTL.")]
+        [Obsolete("Removed in CADability 2.0. Use the class ImportSTL; its Read method returns shells, Solid.MakeSolid makes solids of them.")]
         static public Solid[] ImportSTL(string fileName)
         {
             using (BinaryReader reader = new BinaryReader(File.Open(fileName, FileMode.Open, FileAccess.Read, FileShare.Read)))

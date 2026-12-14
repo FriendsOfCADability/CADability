@@ -901,7 +901,7 @@ namespace CADability.GeoObject
         public Solid[] SplitByPlane(Plane pln)
         {
             // BooleanOperation, like Unite, Intersect and Subtract; it gives the same parts in the same order as BRepOperation,
-            // which returned nothing or threw for a plane that does not cut the solid. The old engine stays selectable with
+            // which threw for a plane that only touches the solid. The old engine stays selectable with
             // CADABILITY_BOOLEAN_ENGINE=BRepOperation.
             (Shell[] upper, Shell[] lower) = UseBooleanOperation ? BooleanOperation.SplitByPlane(Shells[0], pln) : BRepOperation.SplitByPlane(Shells[0], pln);
             List<Solid> res = new List<Solid>();

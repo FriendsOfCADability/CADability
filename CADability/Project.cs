@@ -2565,7 +2565,7 @@ namespace CADability
         /// </summary>
         /// <param name="toSerialize">The object to write</param>
         /// <param name="fileName">The name of the file</param>
-        [Obsolete("Removed in CADability 2.0: CADability writes JSON only. Use Project.WriteToFile or WriteToJson.")]
+        [Obsolete("Removed in CADability 2.0: CADability writes JSON only. Use JsonSerialize.ToStream, or Project.WriteToFile for a project.")]
         public static void SerializeObject(ISerializable toSerialize, string fileName)
         {
             Stream stream = File.Open(fileName, System.IO.FileMode.Create);
@@ -2579,7 +2579,7 @@ namespace CADability
         /// </summary>
         /// <param name="fileName">The name of the file</param>
         /// <returns>The object read</returns>
-        [Obsolete("Removed in CADability 2.0: CADability writes JSON only. Use Project.ReadFromFile or ReadFromJson.")]
+        [Obsolete("Removed in CADability 2.0: CADability writes JSON only. Use JsonSerialize.FromStream, or Project.ReadFromFile for a project.")]
         public static object DeserializeObject(string fileName)
         {
             Stream stream = File.Open(fileName, System.IO.FileMode.Open, FileAccess.Read, FileShare.Read);

@@ -150,6 +150,73 @@ namespace CADability.Tests
             AssertVolume(1000.0, VolumeOf(parts[0]), "the whole box");
         }
 
+        /// <summary>
+        /// Solids whose bounding box is cut by a plane that misses the solid itself: a sphere, a torus and a box which is not
+        /// aligned with the axes. The early exit on the bounding box does not apply there, and the boolean operations find no
+        /// intersection either, so the split returned no part at all and the caller lost the solid.
+        /// </summary>
+        private static (Solid solid, Plane plane) MissedSolid(string what)
+        {
+            GeoVector diagonal = new GeoVector(1, 1, 1);
+            switch (what)
+            {
+                case "sphere":
+                    return (Make3D.MakeSphere(GeoPoint.Origin, 5), new Plane(new GeoPoint(4, 4, 4), diagonal));
+                case "torus":
+                    return (Make3D.MakeTorus(GeoPoint.Origin, GeoVector.ZAxis, 10, 2), new Plane(new GeoPoint(9, 9, 0), new GeoVector(1, 1, 0)));
+                case "rotated box":
+                    Solid box = Make3D.MakeBox(new GeoPoint(-5, -5, -5), 10 * GeoVector.XAxis, 10 * GeoVector.YAxis, 10 * GeoVector.ZAxis);
+                    box.Modify(ModOp.Rotate(GeoVector.ZAxis, SweepAngle.Deg(30)));
+                    box.Modify(ModOp.Rotate(GeoVector.XAxis, SweepAngle.Deg(20)));
+                    // just beyond the vertex which is farthest in the direction of the diagonal
+                    double farthest = box.Shells[0].Vertices.Max(v => v.Position.ToVector() * diagonal.Normalized);
+                    return (box, new Plane(GeoPoint.Origin + (farthest + 0.5) * diagonal.Normalized, diagonal));
+                default:
+                    throw new ArgumentException(what);
+            }
+        }
+
+        private static bool CutsTheBoundingBox(Solid solid, Plane plane)
+        {
+            double[] distances = solid.GetExtent(0.0).Points.Select(p => plane.Distance(p)).ToArray();
+            return distances.Min() < 0 && distances.Max() > 0;
+        }
+
+        [TestMethod]
+        [DataRow("sphere")]
+        [DataRow("torus")]
+        [DataRow("rotated box")]
+        public void SplitByPlane_ThatOnlyCutsTheBoundingBox_ReturnsACopy(string what)
+        {
+            (Solid solid, Plane plane) = MissedSolid(what);
+            Assert.IsTrue(CutsTheBoundingBox(solid, plane), "the plane must cut the bounding box, or the test misses its case");
+            double volume = VolumeOf(solid);
+
+            Solid[] parts = solid.SplitByPlane(plane);
+
+            Assert.AreEqual(1, parts.Length, "a plane that misses the " + what + " returns a single copy of it");
+            Assert.AreNotSame(solid, parts[0]);
+            // the volume of a curved shell is integrated, and for the torus two integrations differ by about 2e-5
+            Assert.AreEqual(volume, VolumeOf(parts[0]), volume * 1e-4, "the whole " + what);
+        }
+
+        [TestMethod]
+        [DataRow("sphere")]
+        [DataRow("torus")]
+        [DataRow("rotated box")]
+        public void SplitByPlane_ThatOnlyCutsTheBoundingBox_PutsTheShellOnItsSide(string what)
+        {
+            (Solid solid, Plane plane) = MissedSolid(what);
+            Shell shell = solid.Shells[0];
+            (Shell[] upper, Shell[] lower) = BooleanOperation.SplitByPlane(shell, plane);
+            Assert.AreEqual(1, upper.Length, "behind the plane");
+            Assert.AreEqual(0, lower.Length);
+            Plane reversed = new Plane(plane.Location, -plane.Normal);
+            (upper, lower) = BooleanOperation.SplitByPlane(shell, reversed);
+            Assert.AreEqual(0, upper.Length);
+            Assert.AreEqual(1, lower.Length, "in front of the plane");
+        }
+
         [TestMethod]
         public void SplitByPlane_ThatDoesNotCut_PutsTheShellOnItsSide()
         {

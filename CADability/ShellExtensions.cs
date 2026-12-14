@@ -1266,6 +1266,23 @@ namespace CADability.GeoObject
             return result;
         }
         /// <summary>
+        /// Whether <paramref name="curve"/>, modified by <paramref name="m"/>, is the straight line from <paramref name="sp"/> to
+        /// <paramref name="ep"/>, checked at some points along the curve.
+        /// </summary>
+        private static bool IsStraight(ICurve2D curve, ModOp2D m, GeoPoint2D sp, GeoPoint2D ep)
+        {
+            double length = sp | ep;
+            if (length < Precision.eps) return false;
+            for (int i = 1; i < 16; i++)
+            {
+                GeoPoint2D p = m * curve.PointAt(i / 16.0);
+                if (Math.Abs(Geometry.DistPL(p, sp, ep)) > 1e-9 * length) return false;
+                double along = (p - sp) * (ep - sp) / (length * length);
+                if (along < 0.0 || along > 1.0) return false;
+            }
+            return true;
+        }
+        /// <summary>
         /// The 2d curve of <paramref name="edge"/> for the offset of <paramref name="face"/>: the curve it has on
         /// the original face, moved into the (u,v) system of the offset surface. For every surface except the cone
         /// that system is the same one and <paramref name="toOffsetUv"/> is the identity.
@@ -1286,8 +1303,17 @@ namespace CADability.GeoObject
                     // in pieces, and MakeFace would turn every piece into an edge of its own. The fillet needs the one
                     // edge parallel to the original edge, so the modified curve is approximated as a whole
                     ICurve2D original = c2d;
-                    BSpline2D single = BSpline2D.Approximate(u => toOffsetUv * original.PointAt(u), 0.0);
-                    if (single != null) modified = single;
+                    GeoPoint2D sp = toOffsetUv * original.StartPoint, ep = toOffsetUv * original.EndPoint;
+                    if (IsStraight(original, toOffsetUv, sp, ep))
+                    {   // e.g. an arc at a constant height of a cone: a line in (u,v), which the surface turns into an exact
+                        // 3d curve, while a 3d curve made from a BSpline2D is only an interpolation through a few points
+                        modified = new Line2D(sp, ep);
+                    }
+                    else
+                    {
+                        BSpline2D single = BSpline2D.Approximate(u => toOffsetUv * original.PointAt(u), 0.0);
+                        if (single != null) modified = single;
+                    }
                 }
                 c2d = modified;
             }

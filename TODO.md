@@ -816,6 +816,11 @@ marked "proposed" are candidates found on the way and still need a decision.
   `Edge.CloneReplaceFace`, `Face.GetInnerIntersection`,
   `Face.SplitSingularFace`, `BoundingBox.IsOnBounds`,
   `GaussNewtonMinimizer.ThreeCurveIntersection`.
+- [x] `SweptCircleSurface.Clone` keeps the normal (2026-12-14, from
+  `claude/shapeit-kernel-fixes` 5e9c4d64, where the ShapeIt case OffsetBug5
+  showed it): the clone of a mirrored pipe was off by its diameter.
+  `SweptCircleSurfaceCloneTests` fail without the fix. ShapeIt has the same
+  bug.
 - [x] Moved `OpenGL.cs` (52,000 lines of Win32 and OpenGL bindings: `Gl`,
   `Glu`, `Wgl`, `User`, `Kernel`) and `Gdi.cs` out of the kernel into
   CADability.Forms (2026-12-13). They are `internal` types of namespace

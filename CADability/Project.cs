@@ -549,6 +549,50 @@ namespace CADability
             return models.Count;
         }
         /// <summary>
+        /// Prepares an object that comes from the clipboard (usually from another project) for insertion into this project.
+        /// <list type="bullet">
+        /// <item>A single <see cref="Face"/> that was copied out of a shell still shares its edges with the faces of its
+        /// original shell, which then own these edges. It is replaced by a clone with edges and vertices of its own.</item>
+        /// <item>Styles, layers and other attributes are replaced by the attributes of this project with the same name;
+        /// attributes that do not exist in this project are added to it.</item>
+        /// <item>A <see cref="Face"/>, <see cref="Shell"/> or <see cref="Solid"/> without a layer gets the layer of the
+        /// default style for solids, a curve without a layer gets the layer of the default style for curves, if such a
+        /// style with a layer is defined. Otherwise the layer remains null.</item>
+        /// </list>
+        /// Public in ShapeIt (8630816); internal here, so that the port adds no public API.
+        /// </summary>
+        /// <param name="go">the pasted object, not yet added to a model</param>
+        /// <returns>the object to add to the model, which may be a replacement of <paramref name="go"/></returns>
+        internal IGeoObject PrepareForPaste(IGeoObject go)
+        {
+            if (go is Face face && SharesEdgesWithOtherFaces(face))
+            {
+                go = face.Clone(); // the clone has its own edges, which are owned by the clone
+            }
+            if (go.Style != null && go.Style.Name == "CADability.EdgeStyle")
+            {
+                go.Style = StyleList.Current;
+            }
+            AttributeListContainer.UpdateObjectAttrinutes(this, go);
+            go.UpdateAttributes(this);
+            if (go.Layer == null)
+            {
+                Style defaultStyle = null;
+                if (go is Face || go is Shell || go is Solid) defaultStyle = StyleList.GetDefault(Style.EDefaultFor.Solids);
+                else if (go is ICurve) defaultStyle = StyleList.GetDefault(Style.EDefaultFor.Curves);
+                if (defaultStyle != null && defaultStyle.Layer != null) go.Layer = defaultStyle.Layer;
+            }
+            return go;
+        }
+        private static bool SharesEdgesWithOtherFaces(Face face)
+        {
+            foreach (Edge edge in face.AllEdges)
+            {
+                if ((edge.PrimaryFace != null && edge.PrimaryFace != face) || (edge.SecondaryFace != null && edge.SecondaryFace != face)) return true;
+            }
+            return false;
+        }
+        /// <summary>
         /// Returns the active <see cref="Model"/> of this project.
         /// </summary>
         /// <returns>the active model</returns>

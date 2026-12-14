@@ -636,6 +636,30 @@ two new limitations are a sphere touching the bottom of a box from inside within
   - [ ] `ToolsCutOff`, `ToolsCutOffMultiple`, `ToolsRoundOff`, `ToolsRoundMultiple`, `ToolsTrim`, `ToolsTrimSplit` and
     `ToolsExpand` are internal and no longer started from the menu; remove them once nothing else is missing.
 
+## CADability 1.11 (preparing 2.0)
+
+- [x] `[Obsolete]` markers (2026-12-14) on what 2.0 removes and what an
+  application can already replace in 1.x, with the replacement in the
+  message: 26 types and 27 members, listed in `RELEASE-NOTES-1.11.0.md`. Not
+  marked: the renames of 2.0 (`BoundingCube`, `GetShowProperties`) and the
+  GDI+ types in `IPaintTo3D`, `IUIService`, `Picture` and `Icon`, because 1.x
+  has no replacement, so the warning could not be fixed. The kernel suppresses
+  CS0612, CS0618 and CS0672 for its own uses, CADability.Forms CS0618 for the
+  Win32 and OpenGL bindings it takes over in 2.0, and the tests that test the
+  marked code disable CS0618 in their file.
+- [x] Fixes found while preparing 2.0 that 1.10 has too (2026-12-14), each
+  with a test that fails on 1.10.1: `SplitByPlane` with a plane that does not
+  cut the solid (now with `BooleanOperation`), a JSON file with a CADability
+  type this version does not know, renaming in the property page
+  (`IShowPropertyImpl.EndEdit`, `PropertyEntryImpl.EndEdit` no longer throws),
+  `PropertyEntryChangedStateEvent` of `IShowPropertyImpl` entries, the clean-up
+  of entries in the `Removed` that nothing called, and the name of a new
+  animated view. Not taken over: the message box in the constructor of
+  `PaintToOpenGLException` stays, since 1.x switches it off with the setting
+  `DontUse.WindowsForms`.
+- [ ] Release 1.11.0 from master before the 2.0 pull request is merged, then
+  merge master into the 2.0 branch.
+
 ## Documentation
 
 - [x] The about 440 broken doc comments (wrong `param` names, unresolved

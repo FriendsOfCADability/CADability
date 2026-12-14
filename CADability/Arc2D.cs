@@ -319,8 +319,11 @@ namespace CADability.Curve2D
             }
             ClipRect clr = new ClipRect(Rect);
 
-            int StartQuadrant = start.Quadrant;
-            int EndQuadrant = (start + sweep).Quadrant;
+            // Angle.Quadrant rounds angles just below a quadrant boundary up and may yield 4 for an angle just below 2*pi.
+            // The switch statements below only know 0..3: with 4 they fell into the default case and tested a whole
+            // quarter circle that doesn't belong to the arc (UniteBug30)
+            int StartQuadrant = start.Quadrant % 4;
+            int EndQuadrant = (start + sweep).Quadrant % 4;
             int numQuads;
             if (sweep < 0.0) numQuads = StartQuadrant - EndQuadrant;
             else numQuads = EndQuadrant - StartQuadrant;

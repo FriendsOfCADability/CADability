@@ -664,6 +664,10 @@ two new limitations are a sphere touching the bottom of a box from inside within
   animated view. Not taken over: the message box in the constructor of
   `PaintToOpenGLException` stays, since 1.x switches it off with the setting
   `DontUse.WindowsForms`.
+- [x] `SweptCircleSurface.Clone` keeps the normal (2026-12-14, from
+  `claude/shapeit-kernel-fixes` 8d7ad512, where the ShapeIt case OffsetBug5
+  showed it): the clone of a mirrored pipe was off by its diameter.
+  `SweptCircleSurfaceCloneTests` fail on 1.10.1. ShapeIt has the same bug.
 - [ ] Release 1.11.0 from master before the 2.0 pull request is merged, then
   merge master into the 2.0 branch.
 

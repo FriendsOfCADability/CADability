@@ -35,6 +35,7 @@ the test category `Slow`: `--filter TestCategory!=Slow` leaves them out of a qui
 | first operand | style `Operand1` |
 | second operand | style `Operand2` |
 | edges to round/chamfer | curves with the style `EdgeMarker` (matched against the edges of `Operand1`) |
+| open faces of `Hollow` | faces of `Operand1` with the style `Operand2` |
 | the operation | a single text object |
 | the known good result (optional) | a solid/shell with the style `Expected` |
 
@@ -43,17 +44,21 @@ The text object names the operation and, where needed, its parameter:
 ```
 Difference        Unite            Intersect        UniteAll
 RoundEdges: 2.5   ChamferEdges: 1  ChamferEdges: 1, 2
-Expand: 2
+Expand: 2        Hollow: 1.2
 ```
 
 Accepted spellings: `Difference`/`Subtract`, `Unite`/`Union`, `Intersect`/`Intersection`,
 `UniteAll`/`UnionAll`, `RoundEdges`/`Fillet`, `ChamferEdges`/`Chamfer`, `Split`/`SplitByShell`,
-`Expand`/`Offset`/`OffsetShell`. Numbers are always read with the invariant culture, so `2.5` is two and a half
+`Expand`/`Offset`/`OffsetShell`, `Hollow`/`MakeHollow`. Numbers are always read with the invariant culture, so `2.5` is two and a half
 on a German machine too.
 
 `Expand: x` calls `ShellExtensions.GetOffset` on the solid `Operand1` with `x` as the offset. The style
 `Operand1` is mandatory here (unlike round/chamfer, a single unmarked solid is not accepted), and so is the
 parameter.
+
+`Hollow: t` calls `ShellExtensions.MakeHollow` on the solid `Operand1` with the wall thickness `t`. The faces
+left open are marked *inside* that solid: every face of `Operand1` whose own style is `Operand2`. At least one
+such face, the style `Operand1` on the solid and the parameter are mandatory.
 
 `UniteAll` is the exception to the operand marking: it unites *every* solid of the model, in the order of
 their extent centers, so `Operand1`/`Operand2` are not needed there.

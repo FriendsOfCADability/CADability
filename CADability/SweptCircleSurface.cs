@@ -594,6 +594,20 @@ namespace CADability.GeoObject
             return u;
         }
 
+        /// <summary>
+        /// True when <paramref name="uv"/> is a stationary point of the distance to <paramref name="p"/>: the
+        /// component of PointAt(uv) - p in the tangent plane is negligible, so a minimizer started at uv would stay.
+        /// </summary>
+        private bool IsFootPoint(GeoPoint2D uv, GeoPoint p)
+        {
+            GeoVector r = PointAt(uv) - p;
+            GeoVector du = UDirection(uv), dv = VDirection(uv);
+            double lu = du.Length, lv = dv.Length;
+            if (lu < 1e-12 || lv < 1e-12) return false; // degenerate parametrization, let the minimizer decide
+            double tolerance = 1e-10 * Max(1.0, Abs(radius));
+            return Abs(r * du) <= tolerance * lu && Abs(r * dv) <= tolerance * lv;
+        }
+
         public override GeoPoint2D PositionOf(GeoPoint p)
         {
             double u = SpineParameterOf(p);
@@ -604,6 +618,10 @@ namespace CADability.GeoObject
                 // commented out, because it too often throws exceptions
                 //if (BoxedSurfaceExtension.PositionOfMN(this, p, ref uv, out double dist)) return uv;
                 if (!domain.IsEmpty()) SurfaceHelper.AdjustPeriodic(this, domain, ref uv); // must be adjusted to domain
+                // The circle at the spine parameter is usually already the foot point: then the residual has no
+                // component in the tangent plane and the minimizer would not move. Most calls end here, and the
+                // minimizer is by far the most expensive part of PositionOf (it was ~40 % of MakeHollow in HollowBug1).
+                if (IsFootPoint(uv, p)) return uv;
                 if (BoxedSurfaceExtension.PositionOfLM(this, p, ref uv, out double dist)) return uv;
                 return unadjusted;
             }

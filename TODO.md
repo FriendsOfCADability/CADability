@@ -636,6 +636,53 @@ two new limitations are a sphere touching the bottom of a box from inside within
   - [ ] `ToolsCutOff`, `ToolsCutOffMultiple`, `ToolsRoundOff`, `ToolsRoundMultiple`, `ToolsTrim`, `ToolsTrimSplit` and
     `ToolsExpand` are internal and no longer started from the menu; remove them once nothing else is missing.
 
+### Compared again on 2026-12-14 (ShapeIt develop 144a231, master b18aaf2)
+
+29 commits since 9036b1e. Five of them (2026-12-04/05) were on a side branch and only reached `develop` with
+1853b8c, so the merge of 2026-12-12 does not contain them. Every kernel change below is missing in master, and master
+has the same code before the fix. ShapeIt's new BRep case files (OffsetBug4, OffsetBug5, HollowBug1, UniteBug29,
+UniteBug30) are in ShapeIt's file format, which master does not read (NullReferenceException), so they have to be
+converted like the earlier cases before they can run in `BRepRegressionTests`. Master's harness has no MakeHollow
+operation yet (b34c416 adds it to ShapeIt's runner).
+
+- [ ] Port now, small, verified on master:
+  - `Arc2D.HitTest` for arcs ending just below 2π (68c38ae): `Angle.Quadrant` yields 4 there and the switches fall
+    into the default case. Reproduced on master: the arc from 180° to 360° - 1e-14 is hit by a rectangle at 45°;
+    passes with `% 4`. Feeds `Border.GetPosition`/`Border.Clip`, so it can make boolean operations wrong (UniteBug30).
+  - `ConicalSurface.GetOffsetSurface` for left-handed cones (the `ConicalSurface.cs` part of 71260e0). Reproduced on
+    master: a cone with x, -y, z, offset 1, the offset point lies 2.0 off the offset surface (right-handed: 1e-15).
+    Master's method is its own (with `out ModOp2D`), the fix is the same sign flip for a negative determinant.
+    Affects `ShellExtensions.GetOffset`, `MakeHollow` and every offset of imported (often left-handed) cones.
+  - The plane intersections of `ConicalSurface` and `NonPeriodicCylindricalSurface` give the `ProjectedCurve` the
+    same 3d curve object as the `DualSurfaceCurve` (1e99c97): reversing the edge reverses the curve on the cone twice.
+    Master has the identical three/one lines. One `Clone()` each.
+  - `TetraederHull.Position` uses `DistLLWrongPar2`, whose beam parameter has the wrong sign (aab9d38; master's own
+    comment says so): helices, `PipeContactCurve`s and surface curves behind a solid are picked as if in front.
+    Port with ShapeIt's `PickDepthFilterTests`.
+- [ ] Port with the fillet/offset code, adapting to master: the rest of 71260e0 (`SweptCircleSurface.GetProjectedCurve`
+  on the v seam, inner offset fillets, `OffsetCurve2D` as one curve), 1e99c97 (`OffsetCurve2D` returns a `Line2D` when
+  straight in uv) and 2d5d046 (`TangentialPipeIntersection` of a pipe offset onto its spine hung forever in the
+  `ParallelepipedHull`; exact pipe offset; exact end arcs of fillets). They fix offsets and `MakeHollow` that returned
+  nothing or hung. Needs the converted case files as tests.
+- [ ] Speed, port together with the above: `SurfaceIntersectionNewton.FootPoint` instead of MathNet's
+  Levenberg-Marquardt in `SweptCircleSurface`/`HelicalSweepSurface.PositionOf` (682286a, ~6x per call, MakeHollow of
+  HollowBug1 555 to 420 ms) and skipping the minimizer at an analytic foot point (2f241c2, 83 % fewer calls, ~13 %).
+  Only fillets, offsets and hollows gain; the boolean operations do not use these surfaces.
+- [ ] Port, master bug on .NET 8+: `ConstructAction` background tasks (f1028d6). Master calls `Thread.Abort`, which
+  throws `PlatformNotSupportedException` on .NET Core/.NET 5+, in `CancelBackgroundTask`, `WaitForBackgroundTask` and
+  `OnRemoveAction`, and `CopyMatrixObjects.BlockDone` sets the active object and property entries from the background
+  thread. Changing a count of "copy as matrix" while the block is computed throws there. ShapeIt posts the callback to
+  the starting `SynchronizationContext` and cancels cooperatively.
+- [ ] Worth porting, small: `Project.PrepareForPaste` (8630816): a face copied out of a solid keeps edges shared with
+  its old faces, so after pasting its edges belong to phantom faces without a layer and cannot be snapped; master's
+  paste in `SelectObjectsAction` has the old loop. Comes with `PasteTests`.
+- [ ] Optional: `GeoObjectInput.SortByDepth` (935856b, off by default, picks the frontmost solid; useful together with
+  the pick depth fix), `ISelectionAction` (fd99c50, only needed when an application replaces `SelectObjectsAction`;
+  its null-safe casts are a small gain), the switch between global and drawing plane coordinates in point and vector
+  properties (031acf5, a UI feature with new strings), hotspots drawn above the highlighting (70c9460).
+- Not needed: the commented-out assertion in `Face.ReplaceEdge` (d3cb992, Debug only), the ShapeIt and Avalonia UI
+  commits (SelectAction, ModellingPropertyEntries, Feedback, shortcuts, MainForm).
+
 ## Documentation
 
 - [x] The about 440 broken doc comments (wrong `param` names, unresolved

@@ -581,10 +581,6 @@ namespace CADability.UserInterface
                 if (IconNr != null)
                 {
                     int ind = int.Parse(IconNr.Value);
-                    // ist der Index größer als 10000, dann ist es ein Image vom User.
-                    // Diese sind ohne Lücke an die CONDOR Images drangehängt, so
-                    // erfolg die Index Umrechnung:
-                    //if (ind >= 10000) ind = ind - 10000 + ButtonImages.OffsetUserImages;
                     return ind;
                 }
             }

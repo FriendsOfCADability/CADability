@@ -109,11 +109,11 @@ namespace CADability.GeoObject
             /// </summary>
             DimAll
         };
-        // zunächst aus CONDOR 4 übernommen, die essentiellen Daten:
-        private GeoPoint[] points; // die vermaßten Punkte, bei Winkel/Durchmesser/Radiusbemaßung: Mittelpunkt
-        private DimensionStyle dimStyle; // der Bemaßungstyp
-        private EDimType dimType; // welcher Art von Bemaßung (Punkt, Radius, Winkel...)
-        private GeoPoint dimLineRef; // Bezugspunkt durch den die Maßlinie geht
+        // the essential data:
+        private GeoPoint[] points; // the dimensioned points; for angle, diameter and radius dimensions the centre first
+        private DimensionStyle dimStyle; // the dimension style
+        private EDimType dimType; // the kind of dimension (points, radius, angle, ...)
+        private GeoPoint dimLineRef; // reference point the dimension line passes through
         /// <summary>
         /// Direction of the dimension line
         /// </summary>

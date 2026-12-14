@@ -14,10 +14,10 @@ namespace CADability.Curve2D
     public class EllipseArc2D : Ellipse2D, ISerializable, IDeserializationCallback
     {
         // Hauptdaten:
-        private Angle start; // der echte Startwinkel nicht der Parameter (in bezug auf die Achsen)
-        private SweepAngle sweep; // zu start für GDI	
-        private double startPar, sweepPar; // die daten für CONDOR
-        // sekundäre Daten
+        private Angle start; // the real start angle, not the parameter (relative to the axes)
+        private SweepAngle sweep; // the sweep angle belonging to start
+        private double startPar, sweepPar; // start and sweep as parameters of the ellipse
+        // secondary data
         private GeoPoint2D startPoint;
         private GeoPoint2D endPoint;
         private int startQuad; // Quadrant des Startpunktes

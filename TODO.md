@@ -988,6 +988,13 @@ marked "proposed" are candidates found on the way and still need a decision.
   CADability 1.7.1 as JSON reads the same with 1.10.1 and 2.0, and each
   version reads what the other writes. Not run: the tests of LogiCAL (they
   need Windows).
+- [x] `HashSetExtensions` internal (2026-12-14). The extension methods with
+  the names of PowerCollections' `Set<T>` were public only to bridge its
+  removal; nothing outside the kernel uses them (LogiCAL does not, ShapeIt has
+  its own kernel). `IsEqualTo` and `SymmetricDifference`, which nothing
+  called, are removed. German comments from the CONDOR days in `Dimension`,
+  `DimensionStyle`, `EllipseArc2D` and `MenuResource` translated, the
+  commented-out conversion of user icon indices removed.
 - [x] Printing layouts from a NuGet consumer (2026-12-14). 2.0 leaves
   printing to `IUIService.Print`, but the only implementation (`GdiPrinting`
   with `PrintToGDI`) was in CADability.Forms, which is no package, and it

@@ -16,7 +16,6 @@ namespace CADability.Attribute
     [Serializable]
     public class DimensionStyle : PropertyEntryImpl, ISerializable, INamedAttribute, ICommandHandler
     {
-        // die Einstellungen so aus CONDOR Version 4 übernommen:
         /// <summary>
         /// The dimension types a style may be used for, as a combination of bits; see <see cref="Types"/>. The bits are in the order of
         /// <see cref="Dimension.EDimType"/>, so the bit for a type is <c>1 &lt;&lt; (int)dimType</c>: <c>DimPoints</c> distance between points,
@@ -77,10 +76,8 @@ namespace CADability.Attribute
         /// measured point its own dimension line (see <see cref="DimensionStyle.DimMultiLine"/>), <c>DimNoExtLine</c> suppresses the extension lines
         /// (see <see cref="DimensionStyle.DimNoExtLine"/>). <c>DimMultiPoint</c> is kept from an older system and has no effect.
         /// </summary>
-        public enum EPointFlag { DimMultiPoint = 0x1, DimMultiLine = 0x2, DimNoExtLine = 0x4 }; // Flags für Punktbemaßung
-        // DimMultiLine und DimMultiPoint findet in CONDOR 4 offensichtlich keine Beachtung
-        // deshalb wird es hier so verwendet: wenn DimMultiLine true ist, wird die Koordinaten-
-        // Bemaßung mit mehreren Maßlinien implementiert, wenn false nur mit einer
+        public enum EPointFlag { DimMultiPoint = 0x1, DimMultiLine = 0x2, DimNoExtLine = 0x4 }; // flags for point dimensions
+        // DimMultiLine: when set, coordinate dimensions are drawn with several dimension lines, otherwise with one
         /// <summary>
         /// Settings for angle dimensioning as a combination of bits; see <see cref="AngleFlags"/>. <c>DimAngleFourPoint</c>: the angle is
         /// defined by two lines of two points each; <c>DimAngleBisection</c>: the half angle is dimensioned. Both are stored and shown in the

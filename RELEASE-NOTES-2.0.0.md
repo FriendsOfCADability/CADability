@@ -70,11 +70,12 @@ CADability 2.0.0 is on [nuget.org](https://www.nuget.org/packages/CADability/2.0
 | `GaussNewtonMinimizer.ConeFitOld`, `CylinderFitOld`, `ISurfaceImpl.FitOld`, `NurbsSurface.GetCanonicalFormOld`, `SweptCircleSurface.UDirectionOld`, `Geometry.TangentCCOld`, `Plane.FromPointsOld`, `BoxedSurfaceExtension.QuadricFitOld` | the methods of the same name without `Old`; the old implementations were kept for reference and not called |
 | `FinishDeserialization`, `IFinishDeserialization` | removed (deprecated since the BinaryFormatter); JSON objects use `IJsonSerializeDone` |
 | `ImportCondor4Exception` | removed (the last remainder of the CONDOR 4 import) |
+| `HashSetExtensions` (`AddMany`, `RemoveMany`, `ContainsAll`, `IsEmpty`, `GetAny`, `GetAndRemoveAny`, `IsEqualTo`, `Intersection`, `Difference`, `SymmetricDifference` on `HashSet<T>`) | internal; it bridged the removal of PowerCollections. Use the methods of `HashSet<T>`: `UnionWith`, `ExceptWith`, `IsSupersetOf`, `Count == 0`, `SetEquals`, `IntersectWith`, `SymmetricExceptWith` |
 | `DebuggerContainer.SerializeAndDeserialize` | removed |
 | the action `Measure` | removed; it was a placeholder |
 | settings `DontUse.WindowsForms`, `DontSave.System.Drawing` | removed; see *Behaviour changes* |
 
-`CADability.Forms`, the Windows Forms user interface, is not a NuGet package: the classes moved there come with the source code of this repository. The classes that need GDI+ and that an application of its own may want to use are in the package `CADability.Printing.Gdi`. In numbers, against 1.10.1: 57 public types are removed (the renamed `BoundingCube` not counted), most of them the Win32 and OpenGL bindings, the delegates of the obsolete property events and the interfaces and base class of the property tree of 1.x, and about 330 public members of other types are removed, renamed or changed, about 190 of them members of `IShowProperty`, their overrides in the entries of CADability and the methods named after it.
+`CADability.Forms`, the Windows Forms user interface, is not a NuGet package: the classes moved there come with the source code of this repository. The classes that need GDI+ and that an application of its own may want to use are in the package `CADability.Printing.Gdi`. In numbers, against 1.10.1: 58 public types are removed (the renamed `BoundingCube` not counted), most of them the Win32 and OpenGL bindings, the delegates of the obsolete property events and the interfaces and base class of the property tree of 1.x, and about 330 public members of other types are removed, renamed or changed, about 190 of them members of `IShowProperty`, their overrides in the entries of CADability and the methods named after it.
 
 ### Adapting a renderer or user interface of your own
 

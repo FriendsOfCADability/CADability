@@ -13,7 +13,7 @@ namespace CADability.UserInterface
     /// and raises <see cref="CheckStateChangedEvent"/>. Used e.g. for the visible layers of a view and for the entries of
     /// the attribute filters.
     /// </summary>
-    public class CheckProperty : IShowPropertyImpl
+    public class CheckProperty : PropertyEntryImpl
     {
         private object objectWithProperty;
         private PropertyInfo propertyInfoBool;
@@ -110,7 +110,7 @@ namespace CADability.UserInterface
                     {
                         MethodInfo mi = propertyInfoSetBool;
                         object[] prm = new Object[2];
-                        prm[0] = labelTextInternal;
+                        prm[0] = LabelText;
                         if (value == 1) prm[1] = true;
                         else prm[1] = false;
                         mi.Invoke(objectWithProperty, prm);
@@ -138,7 +138,7 @@ namespace CADability.UserInterface
         /// Raised when the user has clicked the check box and the state was toggled.
         /// </summary>
         public event CheckStateChangedDelegate CheckStateChangedEvent;
-        #region IShowPropertyImpl overrides
+        #region IPropertyEntry overrides
         /// <inheritdoc/>
         public override PropertyEntryType Flags => PropertyEntryType.Checkable;
         /// <inheritdoc/>
@@ -164,7 +164,7 @@ namespace CADability.UserInterface
                 if (cs != 2) cs = 1 - cs;
                 CheckState = cs;
                 propertyPage?.Refresh(this);
-                CheckStateChangedEvent?.Invoke(labelTextInternal, (
+                CheckStateChangedEvent?.Invoke(LabelText, (
                     CheckState)cs);
             }
         }

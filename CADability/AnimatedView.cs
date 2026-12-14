@@ -35,7 +35,7 @@ namespace CADability
     /// A view in which mechanical dependencies of objects can be defined and animated.
     /// </summary>
     [Serializable]
-    public class AnimatedView : IShowPropertyImpl, IView, ICommandHandler, ISerializable
+    public class AnimatedView : PropertyEntryImpl, IView, ICommandHandler, ISerializable
     {
         private Project project;
         private Model model;
@@ -1306,9 +1306,9 @@ namespace CADability
 
 
         /// <inheritdoc/>
-        public override void Added(IPropertyPage propertyTreeView)
+        public override void Added(IPropertyPage propertyPage)
         {
-            base.Added(propertyTreeView);
+            base.Added(propertyPage);
             selectColor = Frame.GetColorSetting("Select.SelectColor", Color.Yellow); // die Farbe für die selektierten Objekte
             selectWidth = Frame.GetIntSetting("Select.SelectWidth", 2);
             dragWidth = Frame.GetIntSetting("Select.DragWidth", 5);

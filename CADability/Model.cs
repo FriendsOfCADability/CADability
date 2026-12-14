@@ -70,7 +70,7 @@ namespace CADability
     /// <see cref="Projection"/>.
     /// </summary>
     [Serializable]
-    public class Model : IShowPropertyImpl, ISerializable, IGeoObjectOwner,
+    public class Model : PropertyEntryImpl, ISerializable, IGeoObjectOwner,
             IEnumerable, ICommandHandler, ICategorizedDislayLists, IDeserializationCallback, IJsonSerialize, IJsonSerializeDone
     {
         private BoundingBox? extent; // Die Ausdehnung, noch nicht klar wie die benutzt werden soll
@@ -1652,7 +1652,7 @@ namespace CADability
             }
         }
         /// <inheritdoc/>
-        public override void LabelChanged(string NewText)
+        protected override void LabelChanged(string NewText)
         {
             Project project = FindProject();
             bool ok = true;
@@ -1671,7 +1671,7 @@ namespace CADability
             }
             else
             {   // nicht umbenennen, alten Wert anzeigen
-                propertyTreeView.Refresh(this);
+                propertyPage.Refresh(this);
             }
         }
         private Project FindProject()
@@ -1826,7 +1826,7 @@ namespace CADability
             switch (MenuId)
             {
                 case "MenuId.Model.Rename":
-                    propertyTreeView.StartEditLabel(this);
+                    propertyPage.StartEditLabel(this);
                     return true;
                 case "MenuId.Model.Remove":
                     {

@@ -117,7 +117,7 @@ namespace CADability.Attribute
         /// <returns>the copy</returns>
         public abstract HatchStyle Clone();
         internal abstract void Update(bool AddMissingToList);
-        #region IShowPropertyImpl overrides
+        #region IPropertyEntry overrides
         /// <inheritdoc/>
         public override string LabelText
         {

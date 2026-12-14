@@ -740,7 +740,7 @@ namespace CADability.Attribute
     /// the provided resourceId. 
     /// </summary>
     [Serializable]
-    public class CheckedLayerList : IShowPropertyImpl, ICommandHandler, ISerializable, IDeserializationCallback
+    public class CheckedLayerList : PropertyEntryImpl, ICommandHandler, ISerializable, IDeserializationCallback
     {
         LayerList layerList;
         List<Layer> checkedLayers;

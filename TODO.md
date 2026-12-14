@@ -930,6 +930,18 @@ marked "proposed" are candidates found on the way and still need a decision.
   handlers added through `IPropertyEntry.PropertyEntryChangedStateEvent` to
   these entries were never called. Tests: `ShowPropertyImplTests`. Not tried
   by hand: the Windows Forms property page (no Windows in the cloud).
+- [x] Removed `IShowPropertyImpl` as well: the 37 classes derived from it
+  derive from `PropertyEntryImpl` now, so there is one base class for
+  property entries (a 38th, `LayerListEntry`, was commented out and is
+  deleted). `PropertyEntryImpl` got what they needed: `LabelChanged` called
+  from `EndEdit` after an edited label (before, `EndEdit` threw), `ShowOpen`,
+  a public `Frame` with `FrameImpl.MainFrame` as last fallback, and a
+  `LabelText` that falls back to the string table; `Label` no longer throws
+  without text and resource id. Behaviour that changes for the moved
+  classes: `Refresh()` redraws, `Removed` ends the undo context, `Added`
+  and `Removed` raise their state events. The file `IShowProperty.cs` is
+  `PropertyEntryTypes.cs` now. Tests: `PropertyEntryImplTests`. Not tried by
+  hand: the Windows Forms property page.
 - [ ] Proposed, not for 2.0: the parametric actions (`ParametricsDistanceAction`,
   `ParametricsAngleAction`, `ParametricsCenterAction`) are public API but no
   menu of CADability offers them. ShapeIt creates them from its own user

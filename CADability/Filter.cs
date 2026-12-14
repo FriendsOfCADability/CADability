@@ -13,7 +13,7 @@ namespace CADability.Attribute
     /// Shows a list of Attributes as checkboxes.
     /// </summary>
 
-    public class CheckedAttributes : IShowPropertyImpl, ICommandHandler
+    public class CheckedAttributes : PropertyEntryImpl, ICommandHandler
     {
         IAttributeList attributeList;
         Filter filter;
@@ -186,7 +186,7 @@ namespace CADability.Attribute
         #endregion
     }
 
-    internal class CheckedList : IShowPropertyImpl, ICommandHandler
+    internal class CheckedList : PropertyEntryImpl, ICommandHandler
     {
         bool[] states;
         object[] assoziatedObjects;
@@ -388,7 +388,7 @@ namespace CADability.Attribute
     /// for filtering, e.g. the contents of <see cref="IGeoObject.UserData"/>.
     /// </summary>
     [Serializable]
-    public class Filter : IShowPropertyImpl, ISerializable, ICommandHandler
+    public class Filter : PropertyEntryImpl, ISerializable, ICommandHandler
     {
         // Die Daten für die Filter sind folgendermaßen organisiert:
         // für jedes AttributInterface (z.B. ILayer) gibt es eine 
@@ -530,9 +530,9 @@ namespace CADability.Attribute
             set
             {
                 isActive = value;
-                if (propertyTreeView != null)
+                if (propertyPage != null)
                 {
-                    propertyTreeView.Refresh(this);
+                    propertyPage.Refresh(this);
                 }
             }
         }
@@ -749,14 +749,14 @@ namespace CADability.Attribute
             }
         }
         /// <inheritdoc/>
-        public override void Added(IPropertyPage propertyTreeView)
+        public override void Added(IPropertyPage propertyPage)
         {
-            base.Added(propertyTreeView);
+            base.Added(propertyPage);
             base.LabelText = name;
             base.resourceIdInternal = "FilterName";
         }
         /// <inheritdoc/>
-        public override void LabelChanged(string NewText)
+        protected override void LabelChanged(string NewText)
         {
             try
             {
@@ -824,9 +824,9 @@ namespace CADability.Attribute
                     IsActive = true;
                     return true;
                 case "MenuId.Filter.Rename":
-                    if (propertyTreeView != null)
+                    if (propertyPage != null)
                     {
-                        propertyTreeView.StartEditLabel(this);
+                        propertyPage.StartEditLabel(this);
                     }
                     return true;
                 case "MenuId.Filter.Delete":

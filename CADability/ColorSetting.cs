@@ -10,7 +10,7 @@ namespace CADability
     /// with the <see cref="IPropertyEntry"/> interface.
     /// </summary>
     [Serializable()]
-    public class ColorSetting : IShowPropertyImpl, ISerializable, ISettingChanged
+    public class ColorSetting : PropertyEntryImpl, ISerializable, ISettingChanged
     {
         private Color color;
         private string settingName;
@@ -35,9 +35,7 @@ namespace CADability
         {
             return cs.color;
         }
-        #region IShowPropertyImpl Overrides
-        /// <inheritdoc/>
-        public override string Label { get => StringTable.GetString(resourceIdInternal); }
+        #region IPropertyEntry overrides
         /// <inheritdoc/>
         public override string Value
         {

@@ -5,17 +5,21 @@ using CADability.UserInterface;
 namespace CADability.Tests
 {
     /// <summary>
-    /// <see cref="IShowPropertyImpl"/> without the interface IShowProperty of version 1.x: the derived entries describe
-    /// themselves with <see cref="IPropertyEntry.Flags"/> and <see cref="IPropertyEntry.SubItems"/>, an edited label
-    /// reaches <see cref="IShowPropertyImpl.LabelChanged"/>, and handlers added through the interface get the events.
+    /// <see cref="PropertyEntryImpl"/> as the one base class of the property entries, since version 2.0 removed the
+    /// interface IShowProperty and its implementation IShowPropertyImpl: an edited label reaches
+    /// <c>LabelChanged</c>, handlers added through the interface get the events, and the label falls back to the
+    /// string table. The entries that derived from IShowPropertyImpl (e.g. the models of a project) keep their flags.
     /// </summary>
     [TestClass]
-    public class ShowPropertyImplTests
+    public class PropertyEntryImplTests
     {
-        private class Entry : IShowPropertyImpl
+        private class Entry : PropertyEntryImpl
         {
+            public Entry() { }
+            public Entry(string resourceId) : base(resourceId) { }
             public readonly List<string> Renamed = new List<string>();
-            public override void LabelChanged(string NewText) => Renamed.Add(NewText);
+            public override PropertyEntryType Flags => PropertyEntryType.Selectable | PropertyEntryType.LabelEditable;
+            protected override void LabelChanged(string newText) => Renamed.Add(newText);
         }
 
         [TestMethod]
@@ -38,7 +42,7 @@ namespace CADability.Tests
             pe.StartEdit(false);
             pe.EndEdit(false, false, "unchanged");
             pe.StartEdit(true);
-            pe.EndEdit(false, true, "a value");
+            pe.EndEdit(false, true, "a value"); // the default EndEdit no longer throws
             Assert.AreEqual(0, entry.Renamed.Count);
         }
 
@@ -71,11 +75,15 @@ namespace CADability.Tests
         }
 
         [TestMethod]
-        public void AnEntryWithoutValueAndSubItemsIsOnlySelectable()
+        public void TheLabelTextFallsBackToTheStringTable()
         {
-            IPropertyEntry pe = new Entry();
-            Assert.AreEqual(PropertyEntryType.Selectable, pe.Flags);
-            Assert.AreEqual(0, pe.SubItems.Length);
+            Entry entry = new Entry("Models");
+            Assert.AreEqual(StringTable.GetString("Models", StringTable.Category.label), entry.LabelText);
+            Assert.AreEqual(entry.LabelText, entry.Label);
+            entry.LabelText = "Own text";
+            Assert.AreEqual("Own text", entry.Label);
+            Assert.IsNull(new Entry().LabelText);
+            Assert.AreEqual("", new Entry().Label, "an entry without label text and resource id has an empty label");
         }
 
         [TestMethod]
@@ -85,9 +93,20 @@ namespace CADability.Tests
             IPropertyEntry models = new ModelsProperty(project);
             Assert.AreEqual(PropertyEntryType.Selectable | PropertyEntryType.ContextMenu | PropertyEntryType.GroupTitle | PropertyEntryType.HasSubEntries, models.Flags);
             Assert.IsTrue(models.SubItems.Contains(project.GetModel(0)));
+            Assert.IsFalse(string.IsNullOrEmpty(models.Label));
 
             IPropertyEntry model = project.GetModel(0);
             Assert.IsTrue(model.Flags.HasFlag(PropertyEntryType.LabelEditable), "a model can be renamed in the property page");
+        }
+
+        [TestMethod]
+        public void OpeningAnEntryWithoutSubItemsDoesNotThrow()
+        {
+            IPropertyEntry pe = new Entry();
+            Assert.AreEqual(0, pe.OpenOrCloseSubEntries());
+            Assert.IsTrue(pe.IsOpen);
+            Assert.AreEqual(0, pe.OpenOrCloseSubEntries());
+            Assert.IsFalse(pe.IsOpen);
         }
     }
 }

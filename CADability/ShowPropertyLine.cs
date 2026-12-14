@@ -94,7 +94,7 @@ namespace CADability.UserInterface
             }
         }
 
-        #region IShowPropertyImpl Overrides
+        #region IPropertyEntry overrides
         /// <inheritdoc/>
         public override void Added(IPropertyPage pp)
         {

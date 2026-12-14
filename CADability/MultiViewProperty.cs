@@ -7,7 +7,7 @@ namespace CADability.UserInterface
     /// title in the property grid and provides the context menu for managing the views ("MenuId.ViewProperty").
     /// </summary>
 
-    public class MultiViewProperty : IShowPropertyImpl
+    public class MultiViewProperty : PropertyEntryImpl
     {
         private IView[] condorViews;
         private IFrame frame;

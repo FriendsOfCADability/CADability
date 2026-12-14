@@ -8,7 +8,7 @@ namespace CADability
     /// The Grid settings, used only in class <see cref="Projection"/>.
     /// </summary>
     [Serializable]
-    public class Grid : IShowPropertyImpl, ISerializable
+    public class Grid : PropertyEntryImpl, ISerializable
     {
         private double dx;
         private double dy;
@@ -77,7 +77,7 @@ namespace CADability
                 show = value;
             }
         }
-        #region IShowPropertyImpl
+        #region IPropertyEntry
         /// <inheritdoc/>
         public override PropertyEntryType Flags
         {

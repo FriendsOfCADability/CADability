@@ -7,7 +7,7 @@ using System.Runtime.Serialization;
 
 namespace CADability.GeoObject
 {
-    internal class ShowPropertyBlockRef : IShowPropertyImpl, ICommandHandler, IGeoObjectShowProperty
+    internal class ShowPropertyBlockRef : PropertyEntryImpl, ICommandHandler, IGeoObjectShowProperty
     {
         private readonly BlockRef blockRef;
         private GeoPointProperty positionProp;
@@ -21,7 +21,7 @@ namespace CADability.GeoObject
             attributeProperties = blockRef.GetAttributeProperties(frame);
         }
 
-        #region IShowPropertyImpl overrides
+        #region IPropertyEntry overrides
         public override string LabelText
         {
             get
@@ -62,7 +62,7 @@ namespace CADability.GeoObject
         private void OnUserDataAdded(string name, object value)
         {
             attributeProperties = blockRef.GetAttributeProperties(frame);
-            propertyTreeView.Refresh(this);
+            propertyPage.Refresh(this);
         }
         public override IPropertyEntry[] SubItems
         {

@@ -413,7 +413,7 @@ namespace CADability
         GeoObjectList GetDataPresent(object data);
     }
 
-    internal class VisibleLayers : IShowPropertyImpl, ICommandHandler
+    internal class VisibleLayers : PropertyEntryImpl, ICommandHandler
     {
         LayerList layerList;
         public delegate void LayerVisibilityChangedDelegate(Layer l, bool isVisible);
@@ -500,10 +500,10 @@ namespace CADability
                         }
                     }
                     subEntries = null;
-                    if (propertyTreeView != null)
+                    if (propertyPage != null)
                     {
-                        propertyTreeView.Refresh(this);
-                        propertyTreeView.OpenSubEntries(this, true);
+                        propertyPage.Refresh(this);
+                        propertyPage.OpenSubEntries(this, true);
                     }
                     return true;
                 case "MenuId.VisibleLayer.SelectNone":
@@ -515,10 +515,10 @@ namespace CADability
                         }
                     }
                     subEntries = null;
-                    if (propertyTreeView != null)
+                    if (propertyPage != null)
                     {
-                        propertyTreeView.Refresh(this);
-                        propertyTreeView.OpenSubEntries(this, true);
+                        propertyPage.Refresh(this);
+                        propertyPage.OpenSubEntries(this, true);
                     }
                     return true;
             }
@@ -538,7 +538,7 @@ namespace CADability
         public override void Refresh()
         {
             subEntries = null;
-            if (propertyTreeView != null) propertyTreeView.Refresh(this);
+            if (propertyPage != null) propertyPage.Refresh(this);
         }
     }
 
@@ -546,7 +546,7 @@ namespace CADability
     /// The ModelView is the three-dimensional presentation of a single <see cref="Model"/>.
     /// </summary>
 
-    public class ModelView : IShowPropertyImpl, ICommandHandler, IView, IActionInputView
+    public class ModelView : PropertyEntryImpl, ICommandHandler, IView, IActionInputView
     {
         //public event RepaintView RepaintDrawingEvent;
         //public event RepaintView RepaintSelectEvent;
@@ -721,27 +721,27 @@ namespace CADability
         void OnLayerListDidModify(object sender, EventArgs args)
         {   // Name eines Layer geändert (z.B.)
             subEntries = null; // alle Properties wegmachen
-            if (propertyTreeView != null)
+            if (propertyPage != null)
             {
-                propertyTreeView.Refresh(this);
+                propertyPage.Refresh(this);
             }
         }
         void OnLayerListLayerRemoved(LayerList sender, Layer removed)
         {
             if (projectedModel != null) projectedModel.RemoveVisibleLayer(removed);
             subEntries = null; // alle Properties wegmachen
-            if (propertyTreeView != null)
+            if (propertyPage != null)
             {
-                propertyTreeView.Refresh(this);
+                propertyPage.Refresh(this);
             }
         }
         void OnLayerListLayerAdded(LayerList sender, Layer added)
         {
             if (projectedModel != null) projectedModel.AddVisibleLayer(added);
             subEntries = null; // alle Properties wegmachen
-            if (propertyTreeView != null)
+            if (propertyPage != null)
             {
-                propertyTreeView.Refresh(this);
+                propertyPage.Refresh(this);
             }
         }
         /// <summary>
@@ -789,9 +789,9 @@ namespace CADability
                 fixPoint = projectedModel.fixPoint;
                 distance = projectedModel.distance;
                 subEntries = null; // alle Properties wegmachen
-                if (propertyTreeView != null)
+                if (propertyPage != null)
                 {
-                    propertyTreeView.Refresh(this);
+                    propertyPage.Refresh(this);
                 }
             }
         }
@@ -1039,13 +1039,13 @@ namespace CADability
                     if (Frame.ActiveView != this) base.Frame.ActiveView = this;
                     return true;
                 case "MenuId.ModelView.Rename":
-                    propertyTreeView.StartEditLabel(this);
+                    propertyPage.StartEditLabel(this);
                     return true;
                 case "MenuId.ModelView.Remove":
                     project.RemoveModelView(this);
-                    if (propertyTreeView != null)
+                    if (propertyPage != null)
                     {
-                        propertyTreeView.Refresh((Parent as IPropertyEntry));
+                        propertyPage.Refresh((Parent as IPropertyEntry));
                     }
                     return true;
             }
@@ -1929,7 +1929,7 @@ namespace CADability
             }
         }
         /// <inheritdoc/>
-        public override void LabelChanged(string NewText)
+        protected override void LabelChanged(string NewText)
         {
             if (NewText == this.Name) return;
             if (!Frame.Project.RenameModelView(this, NewText))
@@ -2018,7 +2018,7 @@ namespace CADability
         void OnShowHiddenLinesChanged(object sender, bool newValue)
         {
             Projection.ShowFaces = newValue;
-            propertyTreeView.Refresh(this);
+            propertyPage.Refresh(this);
             projectedModel.ForceRecalc();
             canvas?.Invalidate();
         }
@@ -2035,7 +2035,7 @@ namespace CADability
             project.ModelsChangedEvent += OnModelsChanged;
         }
         /// <summary>
-        /// Overrides <see cref="IShowPropertyImpl.Removed(IPropertyPage)"/>
+        /// Overrides <see cref="PropertyEntryImpl.Removed(IPropertyPage)"/>
         /// </summary>
         /// <param name="page">the property page from which it was removed</param>
         public override void Removed(IPropertyPage page)
@@ -2079,7 +2079,7 @@ namespace CADability
                 this.Projection.UseLineWidth = !value;
                 projectedModel.ForceRecalc(); // setzt das dirty Flag
                 this.Model.ClearDisplayLists();
-                if (base.propertyTreeView != null && subEntries != null)
+                if (base.propertyPage != null && subEntries != null)
                 {
                     for (int i = 0; i < subEntries.Length; ++i)
                     {
@@ -2090,7 +2090,7 @@ namespace CADability
                             break;
                         }
                     }
-                    propertyTreeView.Refresh(this);
+                    propertyPage.Refresh(this);
                 }
             }
         }
@@ -3057,9 +3057,9 @@ namespace CADability
         private void OnModelsChanged(Project sender, Model model, bool added)
         {
             subEntries = null;
-            if (propertyTreeView != null)
+            if (propertyPage != null)
             {
-                propertyTreeView.Refresh(this);
+                propertyPage.Refresh(this);
             }
         }
         /// <summary>

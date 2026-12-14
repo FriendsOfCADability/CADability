@@ -316,7 +316,7 @@ namespace CADability.Attribute
             }
         }
         /// <summary>
-        /// Overrides <see cref="IShowPropertyImpl.Removed(IPropertyPage)"/>
+        /// Overrides <see cref="PropertyEntryImpl.Removed(IPropertyPage)"/>
         /// </summary>
         /// <param name="pp">the <see cref="IPropertyPage"/> from which it was removed</param>
         public override void Removed(IPropertyPage pp)

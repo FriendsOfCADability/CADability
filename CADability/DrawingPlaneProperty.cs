@@ -10,7 +10,7 @@ namespace CADability.UserInterface
     /// the plane by three points, by a curve or tangential to a surface, and to show or hide the plane.
     /// </summary>
 
-    public class DrawingPlaneProperty : IShowPropertyImpl, ICommandHandler
+    public class DrawingPlaneProperty : PropertyEntryImpl, ICommandHandler
     {
         private Projection projection;
         private IFrame frame;
@@ -248,7 +248,7 @@ namespace CADability.UserInterface
         {
             if (!success) return;
             frame.ShowPropertyDisplay("View");
-            if (propertyTreeView != null) propertyTreeView.SelectEntry(this);
+            if (propertyPage != null) propertyPage.SelectEntry(this);
             Plane pln = Plane.XYPlane;
             ConstructPlane cp = ca as ConstructPlane;
             if (ca is IConstructPlane icp)

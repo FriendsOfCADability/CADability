@@ -5,7 +5,7 @@
     /// label, nor a value, nor sub entries.
     /// </summary>
 
-    public class SeperatorProperty : IShowPropertyImpl
+    public class SeperatorProperty : PropertyEntryImpl
     {
         /// <summary>
         /// Creates the separator.

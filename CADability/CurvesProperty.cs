@@ -8,7 +8,7 @@ namespace CADability.UserInterface
     /// Selecting another sub entry raises <see cref="SelectionChangedEvent"/>, which lets the user choose among
     /// several candidate curves.
     /// </summary>
-    internal class CurvesProperty : IShowPropertyImpl
+    internal class CurvesProperty : PropertyEntryImpl
     {
         private IFrame frame;
         private ICurve[] curves;
@@ -30,10 +30,10 @@ namespace CADability.UserInterface
             this.curves = curves;
             this.selectedCurve = selectedCurve;
             subEntries = null; // weg damit, damit es neu gemacht wird
-            if (propertyTreeView != null)
+            if (propertyPage != null)
             {
-                propertyTreeView.Refresh(this);
-                if (curves.Length > 0) propertyTreeView.OpenSubEntries(this, true);
+                propertyPage.Refresh(this);
+                if (curves.Length > 0) propertyPage.OpenSubEntries(this, true);
             }
         }
         public void SetSelectedCurve(ICurve curve)
@@ -56,10 +56,10 @@ namespace CADability.UserInterface
             set
             {
                 highlight = value;
-                if (propertyTreeView != null) propertyTreeView.Refresh(this);
+                if (propertyPage != null) propertyPage.Refresh(this);
             }
         }
-        #region IShowPropertyImpl Overrides
+        #region IPropertyEntry overrides
         /// <inheritdoc/>
         public override PropertyEntryType Flags
         {

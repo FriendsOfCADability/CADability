@@ -181,14 +181,6 @@ namespace CADability.UserInterface
         }
         
         /// <summary>
-        /// Opens the subentries in the treeview.
-        /// </summary>
-        /// <param name="open">true: open, false: close</param>
-        public void ShowOpen(bool open)
-        {
-            if (propertyPage != null) propertyPage.OpenSubEntries(this, open);
-        }
-        /// <summary>
         /// Selects the sub entry of the point with the given index in the property page, provided this entry is displayed and
         /// expanded. The construction actions use it to move the focus to the point currently being entered.
         /// </summary>
@@ -204,7 +196,7 @@ namespace CADability.UserInterface
             }
         }
         
-#region IShowPropertyImpl Overrides
+#region IPropertyEntry overrides
         /// <inheritdoc/>
         public override void Added(IPropertyPage propertyPage)
         {

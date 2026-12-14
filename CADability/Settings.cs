@@ -184,7 +184,7 @@ namespace CADability
     /// the setting will be only available to programming code but not to the user in the ControlCenter.
     /// </summary>
     [Serializable()]
-    public class Settings : IShowPropertyImpl, ISerializable, ISettingChanged, IAttributeListContainer, IDeserializationCallback, IJsonSerialize, IJsonSerializeDone
+    public class Settings : PropertyEntryImpl, ISerializable, ISettingChanged, IAttributeListContainer, IDeserializationCallback, IJsonSerialize, IJsonSerializeDone
     {
         private Hashtable entries; // Zugriff auf die Settings über den Namen
         [Serializable()]
@@ -888,7 +888,7 @@ namespace CADability
 
         /// <summary>
         /// Creates an empty settings object with the given resource id, which determines the label and the tooltip when the
-        /// settings are shown in the control center (see <see cref="IShowPropertyImpl.resourceIdInternal"/>).
+        /// settings are shown in the control center (see <see cref="PropertyEntryImpl.resourceIdInternal"/>).
         /// </summary>
         /// <param name="ResourceID">The resource id for the <see cref="StringTable"/></param>
         public Settings(string ResourceID)
@@ -1359,23 +1359,12 @@ namespace CADability
         public void RefreshSubentries()
         {
             ShowProperties = null;
-            if (propertyTreeView != null)
-                propertyTreeView.Refresh(this);
+            if (propertyPage != null)
+                propertyPage.Refresh(this);
 
 
         }
-        #region IShowPropertyImpl Overrides
-        //		public override string LabelText
-        //		{
-        //			get
-        //			{
-        //				return StringTable.GetString(resourceId);
-        //			}
-        //			set
-        //			{
-        //				base.LabelText = value; // sollte nicht vorkommen
-        //			}
-        //		}
+        #region IPropertyEntry overrides
 
         /// <inheritdoc/>
         public override PropertyEntryType Flags
@@ -1416,7 +1405,7 @@ namespace CADability
             }
         }
         /// <inheritdoc/>
-        public override void Added(IPropertyPage propertyTreeView)
+        public override void Added(IPropertyPage propertyPage)
         {
             if (ShowProperties != null)
             {
@@ -1429,10 +1418,10 @@ namespace CADability
                     }
                 }
             }
-            base.Added(propertyTreeView);
+            base.Added(propertyPage);
         }
         /// <inheritdoc/>
-        public override void Removed(IPropertyPage propertyTreeView)
+        public override void Removed(IPropertyPage propertyPage)
         {
             if (ShowProperties != null)
             {
@@ -1444,7 +1433,7 @@ namespace CADability
                     }
                 }
             }
-            base.Removed(propertyTreeView);
+            base.Removed(propertyPage);
 
         }
         /// <summary>
@@ -1700,10 +1689,10 @@ namespace CADability
                 entries.Add(KeyName, ToAdd);
                 sortedEntries.Add(new Pair(KeyName, ToAdd));
                 ToAdd.Owner = this;
-                if (propertyTreeView != null)
+                if (propertyPage != null)
                 {
                     ShowProperties = null;
-                    propertyTreeView.Refresh(this);
+                    propertyPage.Refresh(this);
                 }
             }
         }

@@ -16,7 +16,7 @@ namespace CADability.Attribute
     /// and may be interactively manipulated.
     /// </summary>
     [Serializable]
-    public class FilterList : IShowPropertyImpl, ISerializable, ICommandHandler, INameChange, IDeserializationCallback
+    public class FilterList : PropertyEntryImpl, ISerializable, ICommandHandler, INameChange, IDeserializationCallback
     {
         private Filter[] unsortedEntries;
         private SortedList entries; // string(Name) -> Filter

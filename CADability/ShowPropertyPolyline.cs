@@ -371,7 +371,7 @@ namespace CADability.UserInterface
             }
         }
 
-        #region IShowPropertyImpl Overrides
+        #region IPropertyEntry overrides
         /// <inheritdoc/>
         public override PropertyEntryType Flags => PropertyEntryType.ContextMenu | PropertyEntryType.Selectable | PropertyEntryType.GroupTitle | PropertyEntryType.HasSubEntries;
         /// <inheritdoc/>

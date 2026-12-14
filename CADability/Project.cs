@@ -83,7 +83,7 @@ namespace CADability
     /// </summary>
     [Serializable]
     [JsonVersion(1)]
-    public class Project : IShowPropertyImpl, ISerializable, IAttributeListContainer,
+    public class Project : PropertyEntryImpl, ISerializable, IAttributeListContainer,
             ICommandHandler, IEnumerable, IDeserializationCallback, IJsonSerialize, IJsonSerializeDone
     {
         #region polymorph construction
@@ -293,7 +293,7 @@ namespace CADability
 
             // kann durch das Undo aufgerufen werden, deshalb hier ein Refresh an die etwas
             // versteckte ModelsProperty in den ShowProperties
-            if (propertyTreeView != null)
+            if (propertyPage != null)
             {
                 if (ShowProperties != null)
                 {
@@ -320,7 +320,7 @@ namespace CADability
                 //            ModelsProperty mp = ShowProperties[i] as ModelsProperty;
                 //            if (mp != null)
                 //            {
-                //                propertyTreeView.OpenSubEntries(mp, true);
+                //                propertyPage.OpenSubEntries(mp, true);
                 //                mp.Refresh();
                 //            }
                 //        }
@@ -1579,7 +1579,7 @@ namespace CADability
         {
             return ReadFromFile(FileName, Format, true);
         }
-        #region IShowPropertyImpl Overrides
+        #region IPropertyEntry overrides
         private IPropertyEntry[] ShowProperties; // die Anzeige wird hier lokal gehalten, um die TabIndizes setzen zu können
         /// <inheritdoc/>
         public override PropertyEntryType Flags
@@ -2078,20 +2078,20 @@ namespace CADability
         }
         void OnUserDataRemoved(string name, object value)
         {
-            if (propertyTreeView != null)
+            if (propertyPage != null)
             {
                 ShowProperties = null;
-                propertyTreeView.Refresh(this);
-                propertyTreeView.OpenSubEntries(this, true);
+                propertyPage.Refresh(this);
+                propertyPage.OpenSubEntries(this, true);
             }
         }
         void OnUserDataAdded(string name, object value)
         {
-            if (propertyTreeView != null)
+            if (propertyPage != null)
             {
                 ShowProperties = null;
-                propertyTreeView.Refresh(this);
-                propertyTreeView.OpenSubEntries(this, true);
+                propertyPage.Refresh(this);
+                propertyPage.OpenSubEntries(this, true);
             }
         }
         //private void UpdateModelViews()
@@ -2259,11 +2259,11 @@ namespace CADability
             // pr.PrependModOp(trn*scl);
             pr.SetPlacement(f, l.PaperWidth / 2.0 - f * ext.Width / 2.0, l.PaperHeight / 2.0 - f * ext.Height / 2.0);
             int ind = this.AddLayout(l);
-            if (propertyTreeView != null)
+            if (propertyPage != null)
             {
                 ShowProperties = null;
-                propertyTreeView.Refresh(this);
-                propertyTreeView.OpenSubEntries(this, true);
+                propertyPage.Refresh(this);
+                propertyPage.OpenSubEntries(this, true);
             }
             if (ViewChangedEvent != null) ViewChangedEvent(this, null);
         }
@@ -2309,11 +2309,11 @@ namespace CADability
             int ind = AddProjectedModel(name, m, new Projection(Projection.StandardProjection.FromTop));
             // komisch: die ProjectedModel und Layouts stehen nicht beim Projekt, spielen also hier keine Rolle
             // folgendes ist also unnötig:
-            if (propertyTreeView != null)
+            if (propertyPage != null)
             {
                 ShowProperties = null;
-                propertyTreeView.Refresh(this);
-                propertyTreeView.OpenSubEntries(this, true);
+                propertyPage.Refresh(this);
+                propertyPage.OpenSubEntries(this, true);
             }
             if (ViewChangedEvent != null) ViewChangedEvent(this, null);
         }

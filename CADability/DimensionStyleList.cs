@@ -12,7 +12,7 @@ namespace CADability.Attribute
     /// make it available in the tree voew of the control center.
     /// </summary>
     [Serializable]
-    public class DimensionStyleList : IShowPropertyImpl, ISerializable,
+    public class DimensionStyleList : PropertyEntryImpl, ISerializable,
         ICommandHandler, IAttributeList, IDeserializationCallback
     {
         private IAttributeListContainer owner;
@@ -84,10 +84,10 @@ namespace CADability.Attribute
             if (entries.Count == 1)
                 current = this[0];
             // if (DidModify!=null) DidModify(null,null);
-            if (base.propertyTreeView != null)
+            if (base.propertyPage != null)
             {
                 showProperties = null; // damit anschiließend neu erzeugt wird
-                base.propertyTreeView.Refresh(this);
+                base.propertyPage.Refresh(this);
             }
             if (DidModifyEvent != null) DidModifyEvent(this, null); // ist das ok? der Modelview brauchts
         }
@@ -129,7 +129,7 @@ namespace CADability.Attribute
                 }
                 entries.Remove(ToRemove.Name);
                 showProperties = null;
-                if (propertyTreeView != null) propertyTreeView.Refresh(this);
+                if (propertyPage != null) propertyPage.Refresh(this);
             }
             if (DidModifyEvent != null) DidModifyEvent(this, null); // ist das ok? der Modelview brauchts
         }
@@ -137,7 +137,7 @@ namespace CADability.Attribute
         {
             entries.Clear();
             showProperties = null;
-            if (propertyTreeView != null) propertyTreeView.OpenSubEntries(this, false); // zuklappen
+            if (propertyPage != null) propertyPage.OpenSubEntries(this, false); // zuklappen
         }
         /// <summary>
         /// Raised when a style has been added to the list (<see cref="Add(DimensionStyle)"/>) or after a call to <see cref="Remove(DimensionStyle)"/>, also when nothing
@@ -262,11 +262,11 @@ namespace CADability.Attribute
                     return true;
                 case "MenuId.DimStyleList.New":
                     ICommandHandler sub = (Current as ICommandHandler);
-                    if (sub != null && propertyTreeView != null)
+                    if (sub != null && propertyPage != null)
                     {
-                        propertyTreeView.OpenSubEntries(this, true);
+                        propertyPage.OpenSubEntries(this, true);
                         sub.OnCommand("MenuId.DimStyleEntry.Clone");
-                        propertyTreeView.SelectEntry(sub as IPropertyEntry);
+                        propertyPage.SelectEntry(sub as IPropertyEntry);
                     }
                     return true;
                 case "MenuId.DimStyleList.RemoveUnused":

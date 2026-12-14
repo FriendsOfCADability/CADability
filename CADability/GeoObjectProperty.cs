@@ -6,7 +6,7 @@ namespace CADability.UserInterface
     /// <summary>
     /// Display of a Brep object in the property grid. The object is represented by its display name, i.e. "vertex", "face" or "edge" and has no sub properties
     /// </summary>
-    internal class BRepObjectProperty : IShowPropertyImpl
+    internal class BRepObjectProperty : PropertyEntryImpl
     {
         private IFrame frame;
         private object[] brepObjects; // vertex, edge or face
@@ -26,13 +26,13 @@ namespace CADability.UserInterface
             this.brepObjects = geoObjects;
             this.selectedBrepObject = brepObject;
             subEntries = null; // weg damit, damit es neu gemacht wird
-            if (propertyTreeView != null)
+            if (propertyPage != null)
             {
                 this.Select();
-                propertyTreeView.Refresh(this);
-                if (geoObjects.Length > 0) propertyTreeView.OpenSubEntries(this, true);
+                propertyPage.Refresh(this);
+                if (geoObjects.Length > 0) propertyPage.OpenSubEntries(this, true);
                 SimpleNameProperty subEntry = GetObjectNameSubEntry(brepObject);
-                if (subEntry != null) propertyTreeView.SelectEntry(subEntry);
+                if (subEntry != null) propertyPage.SelectEntry(subEntry);
             }
         }
         public void SetSelectedBRepObject(object brepObject)
@@ -55,10 +55,10 @@ namespace CADability.UserInterface
             set
             {
                 highlight = value;
-                propertyTreeView?.Refresh(this);
+                propertyPage?.Refresh(this);
             }
         }
-        #region IShowPropertyImpl Overrides
+        #region IPropertyEntry overrides
         /// <inheritdoc/>
         public override PropertyEntryType Flags
         {
@@ -121,7 +121,7 @@ namespace CADability.UserInterface
     /// <summary>
     /// Darstellung eines GeoObjectInputs im ControlCenter
     /// </summary>
-    internal class GeoObjectProperty : IShowPropertyImpl
+    internal class GeoObjectProperty : PropertyEntryImpl
     {
         private IFrame frame;
         private IGeoObject[] geoObjects;
@@ -141,13 +141,13 @@ namespace CADability.UserInterface
             this.geoObjects = geoObjects;
             this.selectedGeoObject = selectedGeoObject;
             subEntries = null; // weg damit, damit es neu gemacht wird
-            if (propertyTreeView != null)
+            if (propertyPage != null)
             {
                 this.Select();
-                propertyTreeView.Refresh(this);
-                if (geoObjects.Length > 0) propertyTreeView.OpenSubEntries(this, true);
+                propertyPage.Refresh(this);
+                if (geoObjects.Length > 0) propertyPage.OpenSubEntries(this, true);
                 SimpleNameProperty subEntry = GetGeoObjectNameSubEntry(selectedGeoObject);
-                if (subEntry != null) propertyTreeView.SelectEntry(subEntry);
+                if (subEntry != null) propertyPage.SelectEntry(subEntry);
             }
         }
         public void SetSelectedGeoObject(IGeoObject geoObject)
@@ -170,10 +170,10 @@ namespace CADability.UserInterface
             set
             {
                 highlight = value;
-                if (propertyTreeView != null) propertyTreeView.Refresh(this);
+                if (propertyPage != null) propertyPage.Refresh(this);
             }
         }
-        #region IShowPropertyImpl Overrides
+        #region IPropertyEntry overrides
         /// <inheritdoc/>
         public override PropertyEntryType Flags
         {
@@ -234,7 +234,7 @@ namespace CADability.UserInterface
     /// entry; it is reported by the <see cref="SelectionChangedEvent"/> when the entry is selected. Optionally the entry has
     /// a context menu, whose commands are forwarded to the <see cref="OnCommandEvent"/>. Apart from that it has no function.
     /// </summary>
-    internal sealed class SimpleNameProperty : IShowPropertyImpl, ICommandHandler
+    internal sealed class SimpleNameProperty : PropertyEntryImpl, ICommandHandler
     {
         private readonly string name;
 
@@ -256,7 +256,7 @@ namespace CADability.UserInterface
 
         public delegate void SelectionChangedDelegate(SimpleNameProperty cp, object associatedObject);
         public event SelectionChangedDelegate SelectionChangedEvent;
-        #region IShowPropertyImpl Overrides
+        #region IPropertyEntry overrides
         public override MenuWithHandler[] ContextMenu => MenuResource.LoadMenuDefinition(contextMenuResourceId, false, this);
 
         /// <inheritdoc/>

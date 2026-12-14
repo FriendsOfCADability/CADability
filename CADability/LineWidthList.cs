@@ -15,7 +15,7 @@ namespace CADability.Attribute
     /// when it changes.
     /// </summary>
     [Serializable()]
-    public class LineWidthList : IShowPropertyImpl, IAttributeList, ISerializable, ICommandHandler, IDeserializationCallback
+    public class LineWidthList : PropertyEntryImpl, IAttributeList, ISerializable, ICommandHandler, IDeserializationCallback
     {
         private ArrayList entries; // alphabetisch oder nicht, das ist noch nicht geklärt
         private LineWidth current; // die aktuelle
@@ -76,10 +76,10 @@ namespace CADability.Attribute
                 else
                     current = null;
             }
-            if (propertyTreeView != null)
+            if (propertyPage != null)
             {   // d.h. es wird gerade angezeigt
                 subEntries = null;
-                propertyTreeView.Refresh(this);
+                propertyPage.Refresh(this);
             }
             if (DidModifyEvent != null) DidModifyEvent(this, null); // ist das ok? der Modelview brauchts
         }
@@ -87,7 +87,7 @@ namespace CADability.Attribute
         {
             entries.Clear();
             subEntries = null;
-            if (propertyTreeView != null) propertyTreeView.OpenSubEntries(this, false); // zuklappen
+            if (propertyPage != null) propertyPage.OpenSubEntries(this, false); // zuklappen
             if (DidModifyEvent != null) DidModifyEvent(this, null); // ist das ok? der Modelview brauchts
         }
         /// <summary>
@@ -107,9 +107,9 @@ namespace CADability.Attribute
             set
             {
                 current = value;
-                if (propertyTreeView != null)
+                if (propertyPage != null)
                 {   // d.h. es wird gerade angezeigt
-                    propertyTreeView.Refresh(this);
+                    propertyPage.Refresh(this);
                 }
             }
         }
@@ -270,7 +270,7 @@ namespace CADability.Attribute
         /// forwarded to the owner of the list (the project) instead.
         /// </summary>
         public event CADability.DidModifyDelegate DidModifyEvent;
-        #region IPropertyEntry Members (IShowPropertyImpl)
+        #region IPropertyEntry Members
         private IPropertyEntry[] subEntries;
         /// <inheritdoc/>
         public override PropertyEntryType Flags
@@ -284,7 +284,7 @@ namespace CADability.Attribute
             }
         }
         /// <summary>
-        /// Overrides <see cref="IShowPropertyImpl.Added(IPropertyPage)"/>
+        /// Overrides <see cref="PropertyEntryImpl.Added(IPropertyPage)"/>
         /// </summary>
         /// <param name="pp">the <see cref="IPropertyPage"/> to which it was added</param>
         public override void Added(IPropertyPage pp)
@@ -539,7 +539,7 @@ namespace CADability.Attribute
                 }
             }
             subEntries = null;
-            if (propertyTreeView != null) propertyTreeView.Refresh(this);
+            if (propertyPage != null) propertyPage.Refresh(this);
         }
         private void OnMakeGlobal()
         {
@@ -568,7 +568,7 @@ namespace CADability.Attribute
                 }
             }
             subEntries = null;
-            if (propertyTreeView != null) propertyTreeView.Refresh(this);
+            if (propertyPage != null) propertyPage.Refresh(this);
         }
         private void OnRemoveUnused()
         {
@@ -622,9 +622,9 @@ namespace CADability.Attribute
                         lw.Name = GetNewName();
                         Add(lw);
                         subEntries = null;
-                        propertyTreeView.Refresh(this);
-                        propertyTreeView.OpenSubEntries(this, true);
-                        propertyTreeView.StartEditLabel(SubItems[entries.Count - 1] as IPropertyEntry); // der letzte
+                        propertyPage.Refresh(this);
+                        propertyPage.OpenSubEntries(this, true);
+                        propertyPage.StartEditLabel(SubItems[entries.Count - 1] as IPropertyEntry); // der letzte
                         return true;
                     }
                 case "MenuId.LineWidthList.RemoveUnused":

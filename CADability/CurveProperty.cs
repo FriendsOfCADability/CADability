@@ -8,7 +8,7 @@ namespace CADability.UserInterface
     /// <see cref="CurvesProperty"/> to list the curves a curve input of a construction has found under the mouse.
     /// </summary>
 
-    public class CurveProperty : IShowPropertyImpl
+    public class CurveProperty : PropertyEntryImpl
     {
         private ICurve curve;
         private bool IsSelected;
@@ -44,7 +44,7 @@ namespace CADability.UserInterface
         /// Raised when the user selects this entry in the property page.
         /// </summary>
         public event SelectionChangedDelegate SelectionChangedEvent;
-        #region IShowPropertyImpl Overrides
+        #region IPropertyEntry overrides
         /// <inheritdoc/>
         public override PropertyEntryType Flags
         {

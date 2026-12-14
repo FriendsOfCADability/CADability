@@ -42,7 +42,7 @@ namespace CADability
     /// the layout and to print it with the print settings of the project.
     /// </summary>
 
-    public class LayoutView : IShowPropertyImpl, IView, ICommandHandler
+    public class LayoutView : PropertyEntryImpl, IView, ICommandHandler
     {
         //public event RepaintView RepaintDrawingEvent;
         //public event RepaintView RepaintSelectEvent;
@@ -151,9 +151,9 @@ namespace CADability
 
 #region IPropertyEntry
         /// <inheritdoc/>
-        public override void Added(IPropertyPage propertyTreeView)
+        public override void Added(IPropertyPage propertyPage)
         {
-            base.Added(propertyTreeView);
+            base.Added(propertyPage);
             for (int i = 0; i < layout.Patches.Length; ++i)
             {
                 LayoutPatch lp = layout.Patches[i];
@@ -163,15 +163,15 @@ namespace CADability
         /// <summary>
         /// Disconnects the patches of the layout, which <see cref="Added"/> connected.
         /// </summary>
-        /// <param name="propertyTreeView">the property page from which it was removed</param>
-        public override void Removed(IPropertyPage propertyTreeView)
+        /// <param name="propertyPage">the property page from which it was removed</param>
+        public override void Removed(IPropertyPage propertyPage)
         {
             for (int i = 0; i < layout.Patches.Length; ++i)
             {
                 LayoutPatch lp = layout.Patches[i];
                 lp.Disconnect(project);
             }
-            base.Removed(propertyTreeView);
+            base.Removed(propertyPage);
         }
         /// <inheritdoc/>
         public override PropertyEntryType Flags
@@ -189,7 +189,7 @@ namespace CADability
             }
         }
         /// <inheritdoc/>
-        public override void LabelChanged(string NewText)
+        protected override void LabelChanged(string NewText)
         {
             if (NewText == layout.Name) return;
             if (!Frame.Project.RenameLayout(layout, NewText))
@@ -802,16 +802,16 @@ namespace CADability
                 case "MenuId.LayoutView.AddPatch":
                     layout.AddPatch(project.GetActiveModel(), new Projection(Projection.StandardProjection.FromTop), null, this);
                     subEntries = null;
-                    if (propertyTreeView != null)
+                    if (propertyPage != null)
                     {
-                        propertyTreeView.OpenSubEntries(this, false);
-                        propertyTreeView.Refresh(this);
-                        propertyTreeView.OpenSubEntries(this, true);
-                        propertyTreeView.StartEditLabel(layout.Patches[layout.Patches.Length - 1]);
+                        propertyPage.OpenSubEntries(this, false);
+                        propertyPage.Refresh(this);
+                        propertyPage.OpenSubEntries(this, true);
+                        propertyPage.StartEditLabel(layout.Patches[layout.Patches.Length - 1]);
                     }
                     return true;
                 case "MenuId.LayoutView.Rename":
-                    propertyTreeView.StartEditLabel(this);
+                    propertyPage.StartEditLabel(this);
                     return true;
                 case "MenuId.LayoutView.Remove":
                     project.RemoveLayout(this.layout);
@@ -866,13 +866,13 @@ namespace CADability
         internal new void Refresh()
         {
             subEntries = null;
-            if (propertyTreeView != null)
+            if (propertyPage != null)
             {
                 bool isOpen = (this as IPropertyEntry).IsOpen;
-                propertyTreeView.OpenSubEntries(this, false);
-                propertyTreeView.Refresh(this);
-                if (isOpen) propertyTreeView.OpenSubEntries(this, true);
-                propertyTreeView.SelectEntry(this);
+                propertyPage.OpenSubEntries(this, false);
+                propertyPage.Refresh(this);
+                if (isOpen) propertyPage.OpenSubEntries(this, true);
+                propertyPage.SelectEntry(this);
             }
         }
     }

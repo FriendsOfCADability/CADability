@@ -6,7 +6,7 @@ using System.Collections.Generic;
 
 namespace CADability.UserInterface
 {
-    internal class GeoObjectListProperty : IShowPropertyImpl, ICommandHandler
+    internal class GeoObjectListProperty : PropertyEntryImpl, ICommandHandler
     {
         ListWithEvents<IGeoObject> list;
         string contextMenuId;
@@ -149,8 +149,8 @@ namespace CADability.UserInterface
         //            }
         //        }
         //        subEntries = null;
-        //        propertyTreeView.Refresh(this);
-        //        propertyTreeView.OpenSubEntries(this, true);
+        //        propertyPage.Refresh(this);
+        //        propertyPage.OpenSubEntries(this, true);
         //    }
         //}
         //public override void OnDragEnter(DragEventArgs drgevent)

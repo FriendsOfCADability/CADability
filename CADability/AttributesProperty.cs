@@ -10,7 +10,7 @@ namespace CADability.UserInterface
     /// the attributes of the object being constructed in the property grid.
     /// </summary>
 
-    public class AttributesProperty : IShowPropertyImpl
+    public class AttributesProperty : PropertyEntryImpl
     {
         private ColorSelectionProperty colorSelectProp;
         private LayerSelectionProperty layerSelectProp;

@@ -15,7 +15,7 @@ namespace CADability.Attribute
     /// group in the control center. A new project gets a clone of the global default list.
     /// </summary>
     [Serializable()]
-    public class LinePatternList : IShowPropertyImpl, IAttributeList, ISerializable, ICommandHandler, IDeserializationCallback
+    public class LinePatternList : PropertyEntryImpl, IAttributeList, ISerializable, ICommandHandler, IDeserializationCallback
     {
         private ArrayList entries; // alphabetisch oder nicht, das ist noch nicht geklärt
         private LinePattern current; // die aktuelle
@@ -72,10 +72,10 @@ namespace CADability.Attribute
                 else
                     current = null;
             }
-            if (propertyTreeView != null)
+            if (propertyPage != null)
             {	// d.h. es wird gerade angezeigt
                 subEntries = null;
-                propertyTreeView.Refresh(this);
+                propertyPage.Refresh(this);
             }
             if (DidModifyEvent != null) DidModifyEvent(this, null); // ist das ok? der Modelview brauchts
         }
@@ -83,7 +83,7 @@ namespace CADability.Attribute
         {
             entries.Clear();
             subEntries = null;
-            if (propertyTreeView != null) propertyTreeView.OpenSubEntries(this, false); // zuklappen
+            if (propertyPage != null) propertyPage.OpenSubEntries(this, false); // zuklappen
         }
         /// <summary>
         /// Gets or sets the current LinePattern. The current LinePattern is used when a new
@@ -102,9 +102,9 @@ namespace CADability.Attribute
             set
             {
                 current = value;
-                if (propertyTreeView != null)
+                if (propertyPage != null)
                 {	// d.h. es wird gerade angezeigt
-                    propertyTreeView.Refresh(this);
+                    propertyPage.Refresh(this);
                 }
             }
         }
@@ -270,7 +270,7 @@ namespace CADability.Attribute
             return res;
         }
 
-        #region IPropertyEntry Members (IShowPropertyImpl)
+        #region IPropertyEntry Members
         private IPropertyEntry[] subEntries;
         /// <inheritdoc/>
         public override PropertyEntryType Flags
@@ -551,7 +551,7 @@ namespace CADability.Attribute
                 }
             }
             subEntries = null;
-            if (propertyTreeView != null) propertyTreeView.Refresh(this);
+            if (propertyPage != null) propertyPage.Refresh(this);
         }
         private void OnMakeGlobal()
         {
@@ -580,7 +580,7 @@ namespace CADability.Attribute
                 }
             }
             subEntries = null;
-            if (propertyTreeView != null) propertyTreeView.Refresh(this);
+            if (propertyPage != null) propertyPage.Refresh(this);
         }
         private void OnRemoveUnused()
         {
@@ -634,9 +634,9 @@ namespace CADability.Attribute
                         lw.Name = GetNewName();
                         Add(lw);
                         subEntries = null;
-                        propertyTreeView.Refresh(this);
-                        propertyTreeView.OpenSubEntries(this, true);
-                        propertyTreeView.StartEditLabel(SubItems[entries.Count - 1] as IPropertyEntry); // der letzte
+                        propertyPage.Refresh(this);
+                        propertyPage.OpenSubEntries(this, true);
+                        propertyPage.StartEditLabel(SubItems[entries.Count - 1] as IPropertyEntry); // der letzte
                         return true;
                     }
                 case "MenuId.LinePatternList.RemoveUnused":

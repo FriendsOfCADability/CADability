@@ -2464,7 +2464,7 @@ namespace CADability.GeoObject
 
     }
 
-    // TODO: implement IPropertyEntry with GetPropertyEntry and protected virtual methods, remove IShowPropertyImpl
+    // TODO: implement IPropertyEntry with GetPropertyEntry and protected virtual methods
     /// <summary>
     /// Internal helper class for <see cref="ISurface"/> implementation.
     /// </summary>

@@ -9,7 +9,7 @@ namespace CADability.UserInterface
     /// line) and the optional square and circle around it, which can be combined with the basic symbol.
     /// </summary>
 
-    public class PointSymbolSelectionProperty : IShowPropertyImpl, ICommandHandler
+    public class PointSymbolSelectionProperty : PropertyEntryImpl, ICommandHandler
     {
         private GeoObject.Point point;
         private GeoObject.GeoObjectList multiPoint;

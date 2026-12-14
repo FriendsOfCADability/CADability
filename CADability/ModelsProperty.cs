@@ -4,7 +4,7 @@
     /// The <see cref="IPropertyEntry"/> implementation for the models contained in a <see cref="Project"/>.
     /// </summary>
 
-    public class ModelsProperty : IShowPropertyImpl, ICommandHandler
+    public class ModelsProperty : PropertyEntryImpl, ICommandHandler
     {
         private Project project;
         /// <summary>
@@ -66,9 +66,9 @@
         public override void Refresh()
         {
             subEntries = null;
-            if (propertyTreeView != null)
+            if (propertyPage != null)
             {
-                propertyTreeView.Refresh(this);
+                propertyPage.Refresh(this);
             }
         }
         #region ICommandHandler Members
@@ -85,10 +85,10 @@
             m.Name = name;
             project.AddModel(m);
             subEntries = null;
-            if (propertyTreeView != null)
+            if (propertyPage != null)
             {
-                propertyTreeView.Refresh(this);
-                propertyTreeView.OpenSubEntries(this, true);
+                propertyPage.Refresh(this);
+                propertyPage.OpenSubEntries(this, true);
             }
         }
         private void ImportModel()
@@ -111,10 +111,10 @@
                 }
             }
             subEntries = null;
-            if (propertyTreeView != null)
+            if (propertyPage != null)
             {
-                propertyTreeView.Refresh(this);
-                propertyTreeView.OpenSubEntries(this, true);
+                propertyPage.Refresh(this);
+                propertyPage.OpenSubEntries(this, true);
             }
         }
         bool ICommandHandler.OnCommand(string MenuId)

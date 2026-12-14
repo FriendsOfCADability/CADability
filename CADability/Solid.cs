@@ -24,7 +24,7 @@ namespace CADability.GeoObject
             resourceIdInternal = "Solid.Object";
             attributeProperties = solid.GetAttributeProperties(frame);
         }
-        #region IShowPropertyImpl overrides
+        #region IPropertyEntry overrides
         public override PropertyEntryType Flags => PropertyEntryType.ContextMenu | PropertyEntryType.Selectable | PropertyEntryType.GroupTitle | PropertyEntryType.HasSubEntries;
         private IPropertyEntry[] subEntries;
         public override IPropertyEntry[] SubItems

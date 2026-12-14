@@ -180,7 +180,7 @@ namespace CADability.GeoObject
             res.Add(new ShowPropertyFont(text));
             return res.ToArray();
         }
-        #region IShowPropertyImpl Overrides
+        #region IPropertyEntry overrides
         /// <inheritdoc/>
         public override PropertyEntryType Flags => PropertyEntryType.GroupTitle | PropertyEntryType.HasSubEntries | PropertyEntryType.ContextMenu | PropertyEntryType.Selectable;
         /// <inheritdoc/>

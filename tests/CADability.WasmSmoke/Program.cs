@@ -79,6 +79,8 @@ namespace CADability.WasmSmoke
                 Console.WriteLine($"      {renderer.Triangles} triangles, {renderer.Polylines} polylines, {renderer.TextCalls} text calls, {renderer.Bitmaps} bitmaps");
                 Expect(renderer.Triangles > 100, "the faces of the solid and the glyphs are triangulated");
                 Expect(renderer.Polylines > 10, "the edges are painted");
+                // the kernel decodes the PNG itself, so the picture is painted as an image and not as its outline
+                Expect(renderer.Bitmaps == 1, $"the picture painted as an image, got {renderer.Bitmaps} bitmaps");
                 Expect(renderer.Extent.Xmin < 1 && renderer.Extent.Xmax > 99 && renderer.Extent.Ymin < -49 && renderer.Extent.Ymax > 85, $"the painted extent, got {renderer.Extent}");
             });
 

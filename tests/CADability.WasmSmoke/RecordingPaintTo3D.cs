@@ -88,7 +88,12 @@ namespace CADability.WasmSmoke
         public void PrepareBitmap(RasterImage bitmap) { }
         public void RectangularBitmap(RasterImage bitmap, GeoPoint location, GeoVector directionWidth, GeoVector directionHeight)
         {
-            if (!IntoList(() => RectangularBitmap(bitmap, location, directionWidth, directionHeight))) ++Bitmaps;
+            if (IntoList(() => RectangularBitmap(bitmap, location, directionWidth, directionHeight))) return;
+            ++Bitmaps;
+            Record(location);
+            Record(location + directionWidth);
+            Record(location + directionHeight);
+            Record(location + directionWidth + directionHeight);
         }
         public void Text(GeoVector lineDirection, GeoVector glyphDirection, GeoPoint location, string fontName, string textString, CADability.Substitutes.FontStyle fontStyle, Text.AlignMode alignment, Text.LineAlignMode lineAlignment)
         {

@@ -965,9 +965,9 @@ namespace CADability.GeoObject
                 // itself at v = 0 = 1 and need a seam, and its boundary would come out as one closed edge,
                 // which SplitSingleOutlines above exists to prevent. Such a curve is split, the same way the
                 // single closed profile curve is split further up.
-                // Asked geometrically and NOT through ICurve.IsClosed: for a BSpline that property returns the
-                // "periodic" flag, and the clamped nine pole circle - poles repeating, so as closed as a curve
-                // gets - answers false to it.
+                // Asked geometrically and not through ICurve.IsClosed: up to CADability 1.x that property returned
+                // the "periodic" flag of a BSpline (issue 409), and a Polyline still answers with its closed flag
+                // even when its last vertex repeats the first.
                 List<ICurve> alongPartList = new List<ICurve>();
                 foreach (ICurve alongPart in along.Curves)
                 {

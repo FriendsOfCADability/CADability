@@ -245,8 +245,9 @@ None left: all of them have been fixed.
   clamped (the issue 173 file has flags 11, the export writes 9), and with the
   default knot and control point tolerances (42, 43). Neither follows from the
   curve, and `BSpline` has no place to keep them.
-- [ ] `BSpline.IsClosed` means periodic, so a closed spline with clamped knots
-  (start point equal to end point) counts as open.
+- [x] `BSpline.IsClosed` means periodic, so a closed spline with clamped knots
+  (start point equal to end point) counts as open. Fixed in 2.0 (#409), see
+  the 2.0 section.
 - [ ] The triangulation of a ruled surface between two splines
   (`Make3D.MakeRuledShell`) overestimates its area by up to 3.7 % at a
   precision of a thousandth of its size: long thin triangles along the rulings
@@ -1060,6 +1061,29 @@ marked "proposed" are candidates found on the way and still need a decision.
   `nuget.yml`; `PrintingGdiPackageTests` checks the version, the references
   and the registration by CadFrame (Windows). Before the first release check
   that the trusted-publishing login of `nuget.yml` may push a new package ID.
+- [x] #409, a closed spline is closed (2026-12-15). `ICurve.IsClosed` of a
+  `BSpline` is geometric now: periodic, or a clamped spline whose end point
+  equals its start point. The periodic flag is the new `BSpline.IsPeriodic`.
+  The public `BSpline.IsClosed` is removed instead of being flipped: LogiCAL,
+  like the property page of CADability, passes it to `ThroughPoints` as the
+  periodic flag, and a silent change would have made clamped closed splines
+  periodic when their points are edited. 1.11 marked nothing for it, so the
+  release notes name it in the migration table. Internal callers that meant
+  periodic (`ShowPropertyBSpline`, `ImportStep`, `SurfaceOfLinearExtrusion`,
+  the knot insertion) use `IsPeriodic`, the DXF export asks `ICurve.IsClosed`.
+  The checks of start and end point next to `IsClosed` in `NurbsSurface`,
+  `SurfaceOfLinearExtrusion`, `Surfaces` and `Make3D` stay: they also cover
+  a `Polyline`, whose `IsClosed` is its flag. The property page shows the
+  check box as "Periodic" (new string ids `BSpline.Periodic`, English and
+  German). With it: `ICurve.Split(double, double)` of a clamped closed spline
+  (new `SplitClampedClosed`, `JoinClamped` with matched weights) and
+  `ICurve.Trim` across the seam, which copied the part with `FromNurbs`
+  (3d helpers only, so a planar periodic spline was trimmed wrongly; removed,
+  the part is copied with `SetData`). `BSplineIsClosedTests` (16 cases).
+  Checked: CADability.Tests 1648 passed, ImportTests 113, WebAssembly smoke
+  test, boolean sweep 770 OK and 22 limitations as before (0 fixed, 0 broken
+  against the branch without the change). #408 (writing the declared
+  periodic flag back to DXF) can follow on this.
 
 ## Open discussions / feature requests (no action from triage)
 

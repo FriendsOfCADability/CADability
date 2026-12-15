@@ -1627,6 +1627,13 @@
 	<data name="Constr.BSpline.Mode.Values">
 		<label>|Closed|Open</label>
 	</data>
+	<data name="BSpline.Periodic">
+		<label>Periodic</label>
+		<info>A periodic spline closes on itself smoothly. A spline that is not periodic can be closed too, when it ends where it starts.</info>
+	</data>
+	<data name="BSpline.Periodic.Values">
+		<label>|Periodic|Not periodic</label>
+	</data>
 	<data name="BSpline.Object">
 		<label>Spline</label>
 		<info>Properties of the spline</info>

@@ -84,8 +84,8 @@ namespace CADability.UserInterface
                 List<GeoPoint> tp = new List<GeoPoint>(showPropertyBSpline.bSpline.ThroughPoint);
                 tp.Insert(Index, ThePoint);
                 int deg = showPropertyBSpline.bSpline.degree;
-                bool closed = showPropertyBSpline.bSpline.IsClosed;
-                showPropertyBSpline.bSpline.ThroughPoints(tp.ToArray(), deg, closed);
+                bool periodic = showPropertyBSpline.bSpline.IsPeriodic;
+                showPropertyBSpline.bSpline.ThroughPoints(tp.ToArray(), deg, periodic);
                 showPropertyBSpline.throughPointsProperty.Refresh();
             }
             public void RemoveGeoPoint(int Index)
@@ -93,8 +93,8 @@ namespace CADability.UserInterface
                 List<GeoPoint> tp = new List<GeoPoint>(showPropertyBSpline.bSpline.ThroughPoint);
                 tp.RemoveAt(Index);
                 int deg = showPropertyBSpline.bSpline.degree;
-                bool closed = showPropertyBSpline.bSpline.IsClosed;
-                showPropertyBSpline.bSpline.ThroughPoints(tp.ToArray(), deg, closed);
+                bool periodic = showPropertyBSpline.bSpline.IsPeriodic;
+                showPropertyBSpline.bSpline.ThroughPoints(tp.ToArray(), deg, periodic);
                 showPropertyBSpline.throughPointsProperty.Refresh();
             }
             public int GetGeoPointCount()
@@ -158,10 +158,11 @@ namespace CADability.UserInterface
                 closedProperty.GetBooleanEvent -= new CADability.UserInterface.BooleanProperty.GetBooleanDelegate(OnGetClosed);
                 closedProperty.SetBooleanEvent -= new CADability.UserInterface.BooleanProperty.SetBooleanDelegate(OnSetClosed);
             }
-            closedProperty = new BooleanProperty("Constr.BSpline.Mode", "Constr.BSpline.Mode.Values");
+            // the periodic state, not whether the curve ends where it starts: a clamped spline can be closed too (issue 409)
+            closedProperty = new BooleanProperty("BSpline.Periodic", "BSpline.Periodic.Values");
             closedProperty.GetBooleanEvent += new CADability.UserInterface.BooleanProperty.GetBooleanDelegate(OnGetClosed);
             closedProperty.SetBooleanEvent += new CADability.UserInterface.BooleanProperty.SetBooleanDelegate(OnSetClosed);
-            closedProperty.BooleanValue = bSpline.IsClosed;
+            closedProperty.BooleanValue = bSpline.IsPeriodic;
             attributeProperties = bSpline.GetAttributeProperties(Frame);
         }
         #region PropertyEntryImpl Overrides
@@ -424,12 +425,12 @@ namespace CADability.UserInterface
 
         private bool OnGetClosed()
         {
-            return bSpline.IsClosed;
+            return bSpline.IsPeriodic;
         }
 
         private void OnSetClosed(bool val)
         {
-            bSpline.IsClosed = val;
+            bSpline.IsPeriodic = val;
         }
         #region ICommandHandler Members
 

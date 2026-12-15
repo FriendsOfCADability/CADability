@@ -221,14 +221,16 @@ namespace CADability.Tests
         [TestMethod]
         public void periodicity_is_decided_by_the_geometry_and_not_by_a_flag()
         {
-            // The trap this pins: BSpline.IsClosed returns the "periodic" FLAG. A clamped nine pole NURBS
-            // circle - the classic exact circle, last pole repeating the first - answers false to it although
-            // it closes perfectly. Asking the flag would make the torus below non periodic in both directions.
+            // The trap this pins: a clamped nine pole NURBS circle - the classic exact circle, last pole
+            // repeating the first - is not periodic although it closes perfectly. Asking the periodic flag
+            // (what ICurve.IsClosed of a BSpline returned up to 1.x, issue 409) would make the torus below
+            // non periodic in both directions.
             BSpline profile = NurbsCircle(new Plane(new GeoPoint(MajorRadius, 0, 0), GeoVector.XAxis, GeoVector.ZAxis), MinorRadius);
             BSpline spine = NurbsCircle(Plane.XYPlane, MajorRadius);
-            Assert.IsFalse(((ICurve)profile).IsClosed, "the premise of this test: the flag says not closed");
-            Assert.IsFalse(((ICurve)spine).IsClosed);
+            Assert.IsFalse(profile.IsPeriodic, "the premise of this test: the flag says not periodic");
+            Assert.IsFalse(spine.IsPeriodic);
             Assert.IsTrue((((ICurve)profile).StartPoint | ((ICurve)profile).EndPoint) < Precision.eps, "...while the geometry closes");
+            Assert.IsTrue(((ICurve)profile).IsClosed, "and ICurve.IsClosed says so");
 
             SweptCurveSurface torus = new SweptCurveSurface(profile, spine);
             Assert.IsTrue(torus.IsUPeriodic, "the profile closes, so u is periodic");

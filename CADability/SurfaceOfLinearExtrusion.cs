@@ -87,7 +87,7 @@ namespace CADability.GeoObject
                         }
                     }
                     // there are some very special cases, where the weights are 0.99999999 instead of 1 and make calculation unnecessary difficult
-                    if (almostNoWeights) bsp.SetData(bsp.degree, bsp.Poles, null, bsp.Knots, bsp.Multiplicities, bsp.IsClosed);
+                    if (almostNoWeights) bsp.SetData(bsp.degree, bsp.Poles, null, bsp.Knots, bsp.Multiplicities, bsp.IsPeriodic);
                 }
             }
             if (basisCurve.GetPlanarState() != PlanarState.Planar)

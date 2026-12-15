@@ -1222,11 +1222,12 @@ namespace CADability.DXF
 
             var spline = new ACadSharp.Entities.Spline();
             spline.Degree = bspline.Degree;
-            // The flags are what follows from the curve: closed when it ends where it starts, planar (with the normal of
-            // its plane) or even linear, rational with weights. What the writing program merely declared, e.g. periodic
-            // for a spline with clamped knots, is not part of the curve and cannot be written back (issue 173).
+            // The flags are what follows from the curve: closed when it ends where it starts (ICurve.IsClosed, which also
+            // holds for a clamped spline, issue 409), planar (with the normal of its plane) or even linear, rational with
+            // weights. What the writing program merely declared, e.g. periodic for a spline with clamped knots, is not part
+            // of the curve and cannot be written back (issue 173).
             ICurve curve = bspline;
-            spline.IsClosed = bspline.IsClosed || Precision.IsEqual(curve.StartPoint, curve.EndPoint);
+            spline.IsClosed = curve.IsClosed;
             if (bspline.HasWeights) spline.Flags |= SplineFlags.Rational;
             switch (curve.GetPlanarState())
             {

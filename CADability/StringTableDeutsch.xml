@@ -1630,6 +1630,13 @@
 	<data name="Constr.BSpline.Mode.Values">
 		<label>|Geschlossen|Offen</label>
 	</data>
+	<data name="BSpline.Periodic">
+		<label>Periodisch</label>
+		<info>Ein periodischer Spline schließt sich glatt. Auch ein nicht periodischer Spline kann geschlossen sein, wenn er dort endet, wo er beginnt.</info>
+	</data>
+	<data name="BSpline.Periodic.Values">
+		<label>|Periodisch|Nicht periodisch</label>
+	</data>
 	<data name="BSpline.Object">
 		<label>Spline</label>
 		<info>Eigenschaften des Spline; Durchgangspunkte und Kontrollpunkte</info>

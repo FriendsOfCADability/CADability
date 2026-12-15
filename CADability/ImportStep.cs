@@ -5220,7 +5220,7 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
                         BSpline res = BSpline.Construct();
                         if (res.ThroughPoints(throughPoints, 3, closed)) return res;
                     }
-                    if (closed) bsp.IsClosed = true;
+                    if (closed) bsp.IsPeriodic = true;
                     return bsp;
             }
         }

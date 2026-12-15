@@ -3531,7 +3531,7 @@ namespace CADability.GeoObject
         }
         /// <summary>
         /// True when the curve ends where it starts: a periodic spline (<see cref="IsPeriodic"/>), or a clamped one whose end
-        /// point equals its start point. A spline without data yet (<see cref="Construct"/> before <see cref="ThroughPoints"/>
+        /// point equals its start point. A spline without data yet (<see cref="Construct"/> before <see cref="ThroughPoints(GeoPoint[], int, bool, double[])"/>
         /// or <see cref="SetData(int, GeoPoint[], double[], double[], int[], bool)"/>) is not evaluated.
         /// </summary>
         bool ICurve.IsClosed

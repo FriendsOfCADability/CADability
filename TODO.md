@@ -241,10 +241,13 @@ None left: all of them have been fixed.
   moving the block to another layer later leaves those contents on the old
   layer, and the DXF export writes them on that layer instead of layer 0. A
   complete solution needs a "layer from parent" counterpart to `CDfromParent`.
-- [ ] A DXF SPLINE comes back without the periodic flag when its knots are
+- [x] A DXF SPLINE comes back without the periodic flag when its knots are
   clamped (the issue 173 file has flags 11, the export writes 9), and with the
-  default knot and control point tolerances (42, 43). Neither follows from the
-  curve, and `BSpline` has no place to keep them.
+  default knot and control point tolerances (42, 43). Closed as working as
+  intended (#408): the file declares a periodic spline but its knots are
+  clamped, so the flag contradicts the curve; the export writes the flags that
+  follow from the curve, and the tolerances are not part of it. Reopen only if
+  another program treats such a spline differently because of the flag.
 - [x] `BSpline.IsClosed` means periodic, so a closed spline with clamped knots
   (start point equal to end point) counts as open. Fixed in 2.0 (#409), see
   the 2.0 section.
@@ -1083,7 +1086,7 @@ marked "proposed" are candidates found on the way and still need a decision.
   Checked: CADability.Tests 1648 passed, ImportTests 113, WebAssembly smoke
   test, boolean sweep 770 OK and 22 limitations as before (0 fixed, 0 broken
   against the branch without the change). #408 (writing the declared
-  periodic flag back to DXF) can follow on this.
+  periodic flag back to DXF) was closed as working as intended.
 
 ## Open discussions / feature requests (no action from triage)
 

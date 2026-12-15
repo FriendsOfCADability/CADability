@@ -2,7 +2,7 @@
 
 CADability 2.0.0 is on [nuget.org](https://www.nuget.org/packages/CADability/2.0.0). Major release: it cuts off what version 1.x only kept for history ([#256](https://github.com/FriendsOfCADability/CADability/issues/256)). The kernel no longer depends on GDI+ (`System.Drawing.Common`) and calls no native library, so `CADability.dll` runs on every platform .NET runs on, including Linux, macOS and WebAssembly ([#412](https://github.com/FriendsOfCADability/CADability/issues/412), [#561](https://github.com/FriendsOfCADability/CADability/issues/561)). Reading the binary file format of 1.x moves into the new package **CADability.LegacyBinary**, printing layouts with GDI+ into the new package **CADability.Printing.Gdi**. `BooleanOperation` is the only boolean engine; `BRepOperation` is gone. `BoundingCube` is renamed to `BoundingBox`, and the members marked `[Obsolete]` in 1.x are removed. Files stay exchangeable with 1.x.
 
-> **Recompilation required, and most applications need source changes.** 2.0.0 is neither source nor binary compatible with 1.10.x. What most applications run into:
+> **Recompilation required, and most applications need source changes.** 2.0.0 is neither source nor binary compatible with 1.x (1.10 and 1.11). What most applications run into:
 >
 > - **`BoundingCube` is `BoundingBox` now**, with its members and every method that returns or takes one (`GetBoundingCube()` → `GetBoundingBox()`, ...). A compiler error names the replacements (see *Migration*).
 > - **Binary `.cdb` files** are read only with the package `CADability.LegacyBinary` and a call of `BinaryProjectFormat.Register()`. Without it, `Project.ReadFromFile` throws `BinaryFormatNotSupportedException` for such a file. CADability writes only JSON.

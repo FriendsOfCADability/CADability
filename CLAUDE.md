@@ -27,7 +27,8 @@ and `ThePackageHasTheVersionOfCADability` in `LegacyBinaryPackageTests` and
    immutable — a broken release cannot be replaced, only superseded by a
    higher version.
 2. **Get that commit onto `master`.** The release is always cut from `master`,
-   so merge the feature branch (or its pull request) first.
+   so merge the feature branch (or its pull request) first. Pre-releases are
+   the one exception, see *Pre-releases* below.
 3. **Start the workflow.** Either trigger works and both do exactly the same
    thing:
    - push a tag: `git tag -a vX.Y.Z <commit> -m "Version X.Y.Z"` followed by
@@ -69,6 +70,31 @@ and `ThePackageHasTheVersionOfCADability` in `LegacyBinaryPackageTests` and
    release without notes is not finished. Claude Code cloud sessions cannot
    create the GitHub release themselves, so they prepare the text as a
    Markdown file for the person doing the release.
+
+### Pre-releases
+
+A major version can go out as a pre-release before its branch is merged, so
+that applications can try the migration against a real package (decided
+2026-12-15 for 2.0). Everything above applies, with these differences:
+
+- **Version:** the next version with a numbered suffix after a dot, e.g.
+  `2.0.0-preview.1`, then `preview.2`. The dot keeps the order right
+  (`preview.10` after `preview.9`). The other two packages take the suffix
+  from `CADability.csproj` like the number. NuGet shows a pre-release only to
+  those who ask for one, and floating versions such as `1.*` never pick it.
+- **Ref:** start the workflow by hand on the branch of the major version
+  (Actions → *Publish NuGet Package* → *Run workflow* → that branch) instead
+  of `master`. Before that, the commit must be pushed and its CI green.
+- **Tag and release:** tag the released commit `vX.Y.Z-preview.N` afterwards,
+  as in step 5, so it stays reachable when the branch moves on. The GitHub
+  release gets the title `CADability X.Y.Z-preview.N` and *Set as a
+  pre-release* checked.
+- **Release notes:** `RELEASE-NOTES-X.Y.Z-preview.N.md`, a snapshot of
+  `RELEASE-NOTES-X.Y.Z.md` at the time of the pre-release with a note on top
+  what a pre-release means. `RELEASE-NOTES-X.Y.Z.md` keeps growing for the
+  final release; a later pre-release names what changed since the one before.
+- **Immutable as well:** a broken pre-release is superseded by the next
+  number, not replaced.
 
 ## Known limitation: tags cannot be pushed and branches cannot be deleted from Claude Code cloud sessions
 

@@ -1087,6 +1087,13 @@ marked "proposed" are candidates found on the way and still need a decision.
   test, boolean sweep 770 OK and 22 limitations as before (0 fixed, 0 broken
   against the branch without the change). #408 (writing the declared
   periodic flag back to DXF) was closed as working as intended.
+- [ ] Pre-release `2.0.0-preview.1` from this branch, before #599 is merged,
+  so that LogiCAL can migrate against a real package. Prepared: version in
+  `CADability.csproj`, `RELEASE-NOTES-2.0.0-preview.1.md` (snapshot of the
+  2.0.0 notes with a pre-release note), section *Pre-releases* in
+  `CLAUDE.md`. To do by hand: start the workflow on this branch, check that
+  three packages are pushed, tag `v2.0.0-preview.1`, GitHub release marked as
+  pre-release. Before 2.0.0: set the version back to `2.0.0`.
 
 ## Open discussions / feature requests (no action from triage)
 

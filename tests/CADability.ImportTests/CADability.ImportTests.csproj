@@ -18,6 +18,10 @@
     <Content Include="..\CADability.Tests\Files\Fonts\LiberationSans-Regular.ttf" Link="Files\Fonts\LiberationSans-Regular.ttf">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
+    <!-- a sample drawing of ACadSharp with an ACAD_TABLE that has block cells, see TableBlockCellImportTest.cs -->
+    <Content Include="..\..\external\ACadSharp\samples\sample_AC1018.dwg" Link="Files\ACadSharp\sample_AC1018.dwg">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
   </ItemGroup>
 
   <ItemGroup>

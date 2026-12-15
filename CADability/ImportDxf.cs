@@ -2627,26 +2627,24 @@ namespace CADability.DXF
                 }
                 else if (value[i] == '{')
                 {
-                    // Find matching closing brace
+                    // Find the matching closing brace. An escaped brace ("\{", "\}") is text
+                    // and neither opens nor closes a group.
                     int depth = 1;
                     int j = i + 1;
                     while (j < value.Length && depth > 0)
                     {
-                        if (value[j] == '{') depth++;
+                        if (value[j] == '\\') j++;
+                        else if (value[j] == '{') depth++;
                         else if (value[j] == '}') depth--;
                         j++;
                     }
-                    if (i + 1 < value.Length && value[i + 1] == '}')
-                    {
-                        i = j; // empty group
-                    }
-                    else
-                    {
-                        // Always recurse — the format codes inside (e.g. \fArial|b0;, \H2.0;)
-                        // will be stripped, preserving any actual text content.
-                        sb.Append(StripMTextFormatCodes(value.Substring(i + 1, j - i - 2)));
-                        i = j;
-                    }
+                    if (j > value.Length) j = value.Length; // the text ends in a backslash
+                    // Without a closing brace the group runs to the end of the text.
+                    int innerEnd = depth == 0 ? j - 1 : j;
+                    // Always recurse — the format codes inside (e.g. \fArial|b0;, \H2.0;)
+                    // will be stripped, preserving any actual text content.
+                    sb.Append(StripMTextFormatCodes(value.Substring(i + 1, innerEnd - i - 1)));
+                    i = j;
                 }
                 else
                     sb.Append(value[i++]);

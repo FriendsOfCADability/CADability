@@ -236,17 +236,6 @@ namespace CADability.GeoObject
         /// </summary>
         public string Path { get; set; }
 
-        /// <summary>
-        /// Replaces the image without raising the change events and without an undo step, in contrast to setting
-        /// <see cref="ImageData"/>. For callers that record the undo themselves.
-        /// </summary>
-        /// <param name="imageData">the bytes of a PNG, JPEG, GIF or BMP file, or null</param>
-        /// <exception cref="ArgumentException">The data is not a PNG, JPEG, GIF or BMP file</exception>
-        public void SetImageDataNoUndo(byte[] imageData)
-        {
-            EncodedImage.Validate(imageData, nameof(imageData));
-            SetImage(imageData, null);
-        }
         #region IGeoObject override
         /// <inheritdoc/>
         public override void Modify(ModOp m)

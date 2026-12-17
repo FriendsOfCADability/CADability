@@ -832,6 +832,12 @@ marked "proposed" are candidates found on the way and still need a decision.
 - [x] Removed `Make3D.GetDtkFileType`, which always returned "error: dtk is
   not installed", the last remainder of an import through the external DTK
   library (presumably Datakit), which was never part of CADability.
+- [x] Removed `Picture.SetImageDataNoUndo` (2026-12-17), the byte[] successor
+  of `SetBitmapNoUndo` since 1.8.0. Its name hid that it also skipped the
+  change events, so views did not repaint the picture, nothing called it,
+  and it was the only public `...NoUndo` setter. The setter of `ImageData`
+  replaces it. The migration table of the release notes now names an
+  alternative for every removed member.
 - [x] Removed `BRepOperation` (2026-12-13): `BRepIntersection.cs` (about
   11,900 lines, with the public classes `BRepOperation`, `BRepItem`,
   `CollisionDetection` and `BRepTester`, all unused or only used by

@@ -26,21 +26,22 @@ CADability 2.0.0 is on [nuget.org](https://www.nuget.org/packages/CADability/2.0
 | `IPaintTo3D.PrepareText`, `Text` with `System.Drawing.FontStyle` | with `CADability.Substitutes.FontStyle` (same names and values) |
 | `IUIService.GetBitmap` returning `Bitmap` | returns `RasterImage` |
 | `IUIService.ShowPageSetupDlg(ref PrintDocument, PageSettings, ...)`, `ShowPrintDlg(ref PrintDocument)` | `PageSetup ShowPageSetupDlg(PageSetup)`, `PageSetup ShowPrintDlg(PageSetup)`: they return the chosen settings, or null when cancelled |
-| `IUIService.CreatePaintInterface(Bitmap, double)` | removed; the kernel asks the new `IUIService.Print(IView, PageSetup)` to print |
+| `IUIService.CreatePaintInterface(Bitmap, double)` | removed; the kernel asks the new `IUIService.Print(IView, PageSetup)` to print. An application that printed the patches of a layout as bitmaps sets `GdiPrinting.BitmapRenderer` of `CADability.Printing.Gdi` to a function that makes such a renderer |
 | `LayoutView.Print(PrintDocument)` | `LayoutView.Print()`, with the new property `LayoutView.PageSetup` |
 | `Layout.pageSettings` | `Layout.PageSetup` (and `Project.DefaultPageSetup` for the project) |
-| `Picture.Bitmap`, `Picture.Set(Bitmap, ...)`, `SetBitmapNoUndo` | `Picture.ImageData`, `Picture.Set(byte[], ...)`, `SetImageDataNoUndo` (the bytes of a PNG, JPEG, GIF or BMP file) |
+| `Picture.Bitmap`, `Picture.Set(Bitmap, ...)` | `Picture.ImageData`, `Picture.Set(byte[], ...)` (the bytes of a PNG, JPEG, GIF or BMP file); `GdiImages.ToGdiBitmap` and `ToRasterImage` of `CADability.Printing.Gdi` convert from and to GDI+ images |
+| `Picture.SetBitmapNoUndo`, and `SetImageDataNoUndo` of 1.8 to 1.11 | the setter of `Picture.ImageData`. It raises the change events, so views repaint the picture, and records an undo step; a picture that is not yet in a model records none |
 | `Icon.Set(Bitmap, ...)` | `Icon.Set(byte[], ...)` |
 | `ICurve2D.AddToGraphicsPath`, `Border.AddToGraphicsPath`, `SimpleShape.AddToGraphicsPath`, `CompoundShape.CreateGraphicsPath`, `ModOp2D.Matrix2D` | extension methods of `CADability.Printing.Gdi.GdiGeometry` (package `CADability.Printing.Gdi`) (the last one as `ToGdiMatrix()`) |
 | `Picture.Clip` | extension method `CADability.Printing.Gdi.GdiImages.Clip` (package `CADability.Printing.Gdi`); `GdiImages` also converts between `RasterImage` and GDI+ images (`ToGdiBitmap`, `ToRasterImage`) and reads other formats such as TIFF (`ReadImageFile`) |
 | `PrintToGDI` | `CADability.Printing.Gdi.PrintToGDI` (package `CADability.Printing.Gdi`); `GdiPrinting` of the same package prints a layout with it |
-| `CADability.Gl`, `Glu`, `Wgl`, `Gdi`, `User`, `Kernel` | internal types of CADability.Forms; no public replacement |
-| `OpenGlCustomize` (`SetProjectionEvent`, `PaintToBitmap`) | removed; the event was never raised, `PaintToBitmap` threw |
+| `CADability.Gl`, `Glu`, `Wgl`, `Gdi`, `User`, `Kernel` | internal types of CADability.Forms. Copy `OpenGL.cs` and `Gdi.cs` of CADability.Forms into the application (MIT license), or use an OpenGL binding package such as Silk.NET or OpenTK |
+| `OpenGlCustomize` (`SetProjectionEvent`, `PaintToBitmap`) | removed; the event was never raised, `PaintToBitmap` threw. To render objects into a bitmap: `PaintToOpenGL.PaintToBitmap(GeoObjectList, GeoVector, int, int, BoundingBox?)` or the class `PaintToBitmap` (GDI+) of CADability.Forms |
 | `BRepOperation`, `BRepItem`, `CollisionDetection`, `Extension.ContainsSameFace`, environment variable `CADABILITY_BOOLEAN_ENGINE` | `Solid.Unite`, `Intersect`, `Subtract`, `SplitByPlane`, or the static methods of `BooleanOperation` |
 | `GDI2DView`, `Project.GdiViews`, menu id `MenuId.View.NewGDIView` | `ModelView` |
 | `ParametricsDistanceActionOld` | `ParametricsDistanceAction` |
 | `BRepOpWith` | `Solid.Unite`, `Intersect`, `Subtract`, `SplitByPlane` (it belonged to a context menu of the solid that was never shown) |
-| `ISurface.GetContextMenuForParametrics` | removed; nothing called it. Surfaces outside CADability that implement it keep compiling; the method is just no longer part of the interface |
+| `ISurface.GetContextMenuForParametrics` | removed; nothing called it. Surfaces outside CADability that implement it keep compiling; the method is just no longer part of the interface. |
 | `ISurface.DerivationAt`, `Derivation2At` | `DerivativeAt`, `Derivative2At` (CADability no longer called the old names since 1.10.0) |
 | `Face.Intersect(Face)` | `Face.GetInnerIntersection` |
 | `Shell.GetOffset(double, bool, Dictionary<Edge, Edge>)` | `ShellExtensions.GetOffset(this Shell, double)` |
@@ -48,12 +49,20 @@ CADability 2.0.0 is on [nuget.org](https://www.nuget.org/packages/CADability/2.0
 | `InterpolatedDualSurfaceCurve.ProjectedCurve` | `ProjectedCurve` (the nested class is internal now; it is the format in which files stay readable by 1.9.x) |
 | `BSpline.IsClosed` (get and set), which was the periodic flag | `BSpline.IsPeriodic` with the same meaning, setter included; `((ICurve)spline).IsClosed` for "ends where it starts" ([#409](https://github.com/FriendsOfCADability/CADability/issues/409)). The property is removed rather than changed, so that code passing it to `ThroughPoints` or `SetData` as the periodic flag does not silently make clamped closed splines periodic |
 | `Make3D.ImportSTL(string)` | the class `ImportSTL` |
-| `Make3D.MakeOffset`, `Difference`, `Intersection(Shell, Solid)`, `PlaneIntersection`, `GetShape(s)`, `ImportDtk`, `GetDtkFileType`, `Curtail`, `MakePrismMiter` with a point array | removed; they were not implemented (they threw or returned nothing) |
+| `Make3D.MakeOffset(Solid, double)`, `MakeOffset(Shell, double)` | `ShellExtensions.GetOffset(this Shell, double)` (`solid.Shells[0].GetOffset(d)`, then `Solid.MakeSolid` of the result); a wall of a given thickness: `ShellExtensions.Thicken` and `MakeHollow`. The `Make3D` methods were not implemented and threw |
+| `Make3D.Difference(Solid, Face)` | `Solid.SplitByPlane` for a planar face, `BooleanOperation.SplitSolidByShell` for any shell. The method was not implemented and threw |
+| `Make3D.Difference(Shell, Solid)`, `Difference(Face, Solid)`, `Intersection(Shell, Solid)` | `BooleanOperation.SplitByFace` and `ClipFace` for faces and shells, `Solid.Subtract` and `Intersect` for two solids. The methods were not implemented and threw |
+| `Make3D.Intersection(Face, Face)` | `Face.GetInnerIntersection`. The method was not implemented and threw |
+| `Make3D.PlaneIntersection(Face[], Plane)` | `GetPlaneIntersection(PlaneSurface)` of `Face`, `Shell` or `Solid`. The method was not implemented and threw |
+| `Make3D.GetShape`, `GetShapes` | the static methods of `Make3D`; there was no way to create a `Make3D` instance |
+| `Make3D.MakePrismMiter` with a point array | `MakePrismMiter(SimpleShape, GeoPoint, GeoVector, GeoVector, GeoVector, GeoVector)` for each segment of the path; the overload with the array returned null |
+| `Make3D.ImportDtk`, `GetDtkFileType` | the imports of CADability: `ImportStep`, `ImportSTL`, DXF and DWG through `Project.ReadFromFile` or `CADability.DXF.Import`; the DTK library they needed was never part of CADability |
+| `Make3D.Curtail`, `RemoveBoundaryOffset` | removed without replacement; they threw (`Curtail` unless the path could not be made planar) |
 | `GeneralCurve.MakeTetraederHull()` | removed; the hull is built on demand |
-| `BoundingRect.InflateRelative` | removed |
+| `BoundingRect.InflateRelative` | `InflateRelativeToSize`, which does exactly the same: every side moves out by a share of width plus height, so the shorter axis grows much more than the longer one (a 1 x 0.001 rectangle inflated by 1.01 becomes twenty times as high). Usually `InflateRelativeToWidthHeight` is meant, which grows each axis in proportion to itself, like `InflateRelative` of ShapeIt. Both are there since 1.2.0; the old name is removed rather than changed, so that code using it does not silently compute something else |
 | `DoubleProperty`, `LengthProperty`, `AngleProperty`, `GeoPointProperty`, `GeoVectorProperty`, `StringProperty`: `Set...Event`, `Get...Event`, `LabelChangedEvent`, `LockedChangedEvent`, `ModifyWithMouseEvent`, `CheckMouseButton`, the constructors with a resource id only, `DoubleProperty.DoubleValue`, `NotifyOnLostFocusOnly`, ... | the constructors with get and set delegates (`EditableProperty<T>.GetValueDelegate`, `SetValueDelegate`) or with an object and a property name, and the fields `LockedChanged`, `LabelTextChanged`, `ModifyWithMouse` |
 | constructors of these properties with `autoModifyWithMouse` | the same without the parameter; it was not evaluated |
-| `ModelView.GetContentsAsBitmap()` | removed; it returned null |
+| `ModelView.GetContentsAsBitmap()` | removed; it returned null. To render a model into a bitmap: `PaintToOpenGL.PaintToBitmap` or the class `PaintToBitmap` (GDI+) of CADability.Forms |
 | `IPropertyTreeView`, `FocusChangedDelegate`, `EditingDelegate`, `IShowProperty.Added(IPropertyTreeView)`, `Removed(IPropertyTreeView)`, `OwnerDrawHeight`, `FrameImpl.FocusChanged` | `IPropertyPage` and `IPropertyEntry.Added(IPropertyPage)`, `Removed(IPropertyPage)`; no control implemented `IPropertyTreeView` any more, so these were never called |
 | `IShowProperty`, `StateChangedDelegate`, `StateChangedEvent` (also that of `PropertyEntryImpl`) | `IPropertyEntry`, `PropertyEntryChangedStateDelegate`, `PropertyEntryChangedStateEvent` |
 | `IShowPropertyImpl` as base class | `PropertyEntryImpl`, the one base class of the property entries now. `Flags` is abstract there; `LabelChanged` is `protected`; `propertyTreeView` is `propertyPage`, `labelTextInternal` is `LabelText`. All entries of CADability that derived from `IShowPropertyImpl` (`Project`, `Model`, `ModelView`, `Settings`, the lists of attributes and others) derive from `PropertyEntryImpl` now |
@@ -67,13 +76,13 @@ CADability 2.0.0 is on [nuget.org](https://www.nuget.org/packages/CADability/2.0
 | `ConstructAction.InputContainer.GetShowProperties()`, `SetShowProperties(...)` | `GetPropertyEntries()`, `SetPropertyEntries(...)` |
 | `SelectedObjectsProperty.ShowOpen`, `ShowSelected` with `IShowProperty` | the same with `IPropertyEntry` |
 | `IPropertyTreeView.SetFont`, `PaintEventArgs.Graphics`, `IShowPropertyImpl.SelectedBckgColor`, `SelectedTextColor`, `UnselectedBckgColor`, `UnselectedTextColor` | removed (remnants of the control centre of 1.x) |
-| `PaintTo3D.PointSymbol`, `PreparePointSymbol` | removed; they were not used |
+| `PaintTo3D.PointSymbol`, `PreparePointSymbol` | a `GeoObject.Point` with its `Symbol`, which paints itself with `IPaintTo3D.PreparePointSymbol` and `Points`; the static helpers were not used, and their bitmaps were missing |
 | `GaussNewtonMinimizer.ConeFitOld`, `CylinderFitOld`, `ISurfaceImpl.FitOld`, `NurbsSurface.GetCanonicalFormOld`, `SweptCircleSurface.UDirectionOld`, `Geometry.TangentCCOld`, `Plane.FromPointsOld`, `BoxedSurfaceExtension.QuadricFitOld` | the methods of the same name without `Old`; the old implementations were kept for reference and not called |
 | `FinishDeserialization`, `IFinishDeserialization` | removed (deprecated since the BinaryFormatter); JSON objects use `IJsonSerializeDone` |
 | `ImportCondor4Exception` | removed (the last remainder of the CONDOR 4 import) |
 | `HashSetExtensions` (`AddMany`, `RemoveMany`, `ContainsAll`, `IsEmpty`, `GetAny`, `GetAndRemoveAny`, `IsEqualTo`, `Intersection`, `Difference`, `SymmetricDifference` on `HashSet<T>`) | internal; it bridged the removal of PowerCollections. Use the methods of `HashSet<T>`: `UnionWith`, `ExceptWith`, `IsSupersetOf`, `Count == 0`, `SetEquals`, `IntersectWith`, `SymmetricExceptWith` |
-| `DebuggerContainer.SerializeAndDeserialize` | removed |
-| the action `Measure` | removed; it was a placeholder |
+| `DebuggerContainer.SerializeAndDeserialize` | a round trip through JSON: `new JsonSerialize().ToStream(stream, obj, false)`, then `new JsonSerialize().FromStream(stream)` from the start of the stream |
+| the action `Measure` | the construction actions of the menu `MenuId.Measure` (points, lengths, directions); `Measure` was a placeholder without input fields, and starting it threw |
 | settings `DontUse.WindowsForms`, `DontSave.System.Drawing` | removed; see *Behaviour changes* |
 
 `CADability.Forms`, the Windows Forms user interface, is not a NuGet package: the classes moved there come with the source code of this repository. The classes that need GDI+ and that an application of its own may want to use are in the package `CADability.Printing.Gdi`. In numbers, against 1.10.1: 58 public types are removed (the renamed `BoundingCube` not counted), most of them the Win32 and OpenGL bindings, the delegates of the obsolete property events and the interfaces and base class of the property tree of 1.x, and about 330 public members of other types are removed, renamed or changed, about 190 of them members of `IShowProperty`, their overrides in the entries of CADability and the methods named after it.

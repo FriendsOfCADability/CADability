@@ -1633,7 +1633,7 @@ namespace CADability.DXF
                 var row = table.Rows[r];
                 for (int c = 0; c < numCols && c < row.Cells.Count; c++)
                 {
-                    if (row.Cells[c].MergedValue != 0 && !mergedSpan.ContainsKey((r, c)))
+                    if (row.Cells[c].MergedValue && !mergedSpan.ContainsKey((r, c)))
                         mergedNonPrimary.Add((r, c));
                 }
             }
@@ -1728,7 +1728,9 @@ namespace CADability.DXF
                     if (content == null) continue;
 
                     string cellText = content.CadValue?.FormattedValue;
-                    if (string.IsNullOrEmpty(cellText))
+                    // A block cell holds its block record as the value; ToString() of a CadObject
+                    // gives its object name (e.g. "BLOCK_RECORD:my_block"), which is not cell text
+                    if (string.IsNullOrEmpty(cellText) && !(content.CadValue?.Value is ACadSharp.CadObject))
                         cellText = content.CadValue?.Value?.ToString();
                     if (string.IsNullOrWhiteSpace(cellText)) continue;
 
@@ -1741,7 +1743,10 @@ namespace CADability.DXF
                         rowEnd = span.BottomRowIndex + 1;
                     }
 
-                    double textHeight = content.Format?.TextHeight ?? 0;
+                    // ACadSharp fills a content format the file does not have with AutoCAD's defaults
+                    // (text height 0.18, the default text style); only a format read from the file counts
+                    var format = content.Format != null && content.Format.HasData ? content.Format : null;
+                    double textHeight = format?.TextHeight ?? 0;
                     if (textHeight <= 0)
                     {
                         // Fall back to half the height of the primary row — not of the whole
@@ -1765,8 +1770,8 @@ namespace CADability.DXF
                         HorizontalAlignment = TextHorizontalAlignment.Center,
                         VerticalAlignment = TextVerticalAlignmentType.Middle,
                     };
-                    if (content.Format?.TextStyle != null)
-                        txt.Style = content.Format.TextStyle;
+                    if (format?.TextStyle != null)
+                        txt.Style = format.TextStyle;
                     var geo = CreateText(txt, pointsInWcs: true);
                     if (geo != null)
                     {
@@ -2625,26 +2630,24 @@ namespace CADability.DXF
                 }
                 else if (value[i] == '{')
                 {
-                    // Find matching closing brace
+                    // Find the matching closing brace. An escaped brace ("\{", "\}") is text
+                    // and neither opens nor closes a group.
                     int depth = 1;
                     int j = i + 1;
                     while (j < value.Length && depth > 0)
                     {
-                        if (value[j] == '{') depth++;
+                        if (value[j] == '\\') j++;
+                        else if (value[j] == '{') depth++;
                         else if (value[j] == '}') depth--;
                         j++;
                     }
-                    if (i + 1 < value.Length && value[i + 1] == '}')
-                    {
-                        i = j; // empty group
-                    }
-                    else
-                    {
-                        // Always recurse — the format codes inside (e.g. \fArial|b0;, \H2.0;)
-                        // will be stripped, preserving any actual text content.
-                        sb.Append(StripMTextFormatCodes(value.Substring(i + 1, j - i - 2)));
-                        i = j;
-                    }
+                    if (j > value.Length) j = value.Length; // the text ends in a backslash
+                    // Without a closing brace the group runs to the end of the text.
+                    int innerEnd = depth == 0 ? j - 1 : j;
+                    // Always recurse — the format codes inside (e.g. \fArial|b0;, \H2.0;)
+                    // will be stripped, preserving any actual text content.
+                    sb.Append(StripMTextFormatCodes(value.Substring(i + 1, innerEnd - i - 1)));
+                    i = j;
                 }
                 else
                     sb.Append(value[i++]);

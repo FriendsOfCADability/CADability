@@ -727,8 +727,6 @@ namespace CADability.DXF
                 case GeoObject.Text.AlignMode.Center:   vAlign = TextVerticalAlignmentType.Middle; break;
                 case GeoObject.Text.AlignMode.Top:      vAlign = TextVerticalAlignmentType.Top; break;
             }
-            bool defaultAlign = hAlign == TextHorizontalAlignment.Left
-                             && vAlign == TextVerticalAlignmentType.Baseline;
 
             GeoVector lineDir = text.LineDirection.Normalized;
             GeoVector glyphDir = text.GlyphDirection.Normalized;
@@ -749,8 +747,8 @@ namespace CADability.DXF
 
             // Group 10 (InsertPoint) always holds the text anchor so viewers that ignore
             // group 11 still render text at the correct position.
-            // For non-default alignment, group 11 (AlignmentPoint) is also set to the
-            // same anchor — that is the convention real DXF writers use.
+            // Group 11 (AlignmentPoint) is set to the same anchor, for every alignment:
+            // ACadSharp writes group 11 in any case, see below.
             // Both points are read in the OCS that the normal spans, not in world coordinates.
             XYZ anchor = WcsToOcs(text.Location, normal);
             var res = new ACadSharp.Entities.TextEntity
@@ -768,10 +766,11 @@ namespace CADability.DXF
             // direction relative to its glyph direction.
             double widthFactor = text.LineDirection.Length / text.GlyphDirection.Length;
             if (widthFactor > 0.0 && Math.Abs(widthFactor - 1.0) > 1e-9) res.WidthFactor = widthFactor;
-            // Set group 11 whenever it is meaningful. Leaving it at its (0,0,0) default while
-            // groups 72/73 say it is authoritative would place the text at the origin.
-            if (!defaultAlign)
-                res.AlignmentPoint = anchor;
+            // With a non-default alignment (groups 72/73) group 11 is the authoritative point.
+            // With left/baseline alignment a reader has to ignore it, but ACadSharp writes it
+            // all the same, and a reader that takes its mere presence as authoritative would
+            // put the text at its (0,0,0) default. So it always repeats the anchor.
+            res.AlignmentPoint = anchor;
             return res;
         }
 

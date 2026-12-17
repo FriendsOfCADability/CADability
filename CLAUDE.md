@@ -170,8 +170,11 @@ changed in every session, before the first commit:
    e-mail address of their account.
 2. Set it as author in every public repository of the session:
    `git config author.name "<name>"` and `git config author.email "<address>"`.
-   These two settings change the author only, and they also cover merges and
-   cherry-picks. The committer stays as the session set it up.
+   These two settings change the author only, and they also cover merges.
+   The committer stays as the session set it up. A cherry-pick or a rebase
+   keeps the author of the original commit, whatever is configured: after
+   picking a commit that Claude authored, run
+   `git commit --amend --no-edit --reset-author`.
 3. Claude is named in the `Co-Authored-By` trailer of the commit message,
    nowhere else.
 4. Before every push, look at what goes out:

@@ -110,6 +110,11 @@ namespace CADability.ImportTests
                 Assert.AreEqual(-p.x, written.X, 1e-8, "OCS x of the insertion point");
                 Assert.AreEqual(p.y, written.Y, 1e-8, "OCS y of the insertion point");
                 Assert.AreEqual(-p.z, written.Z, 1e-8, "OCS z of the insertion point");
+                // group 11 repeats the anchor for every alignment: ACadSharp writes it even for
+                // left/baseline text, where it would otherwise be (0,0,0)
+                Assert.AreEqual(written.X, written.DirX, 1e-8, "group 11 x repeats the anchor");
+                Assert.AreEqual(written.Y, written.DirY, 1e-8, "group 11 y repeats the anchor");
+                Assert.AreEqual(written.Z, written.DirZ, 1e-8, "group 11 z repeats the anchor");
 
                 AssertSameText(text, ReimportSingle<Text>(file));
             }

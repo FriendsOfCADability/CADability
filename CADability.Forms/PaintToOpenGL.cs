@@ -41,8 +41,6 @@ namespace CADability.Forms
         bool triangulateText = true;
         bool selectMode;
         bool flatTextMode; // text glyph triangles are drawn unlit in the plain current color
-        bool delayText;
-        bool delayAll;
         bool dontRecalcTriangulation;
         bool isBitmap; // Bitmaps verhalten sich komisch in Bezug auf DisplayListen (zumindest auf meinem Rechner, G.)
         double lineWidthFactor;

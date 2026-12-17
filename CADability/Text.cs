@@ -104,21 +104,14 @@ namespace CADability.GeoObject
 
             glyphDirectionProperty = new GeoVectorProperty(text, "GlyphDirectionKeepSize", "Text.GlyphDirection", frame);
             glyphDirHotspot = new GeoVectorHotSpot(glyphDirectionProperty);
-            GeoVector vg = text.GlyphDirection;
-            GeoPoint gp = text.Location;
-            glyphDirHotspot.Position = new GeoPoint(gp, vg.x, vg.y, vg.z);
 
             lineDirectionProperty = new GeoVectorProperty(frame, "Text.LineDirection");
             lineDirectionProperty.IsNormedVector = true;
             lineDirHotspot = new GeoVectorHotSpot(lineDirectionProperty);
-            GeoVector vl = text.LineDirection;
-            vl.Length = text.Length;
-            lineDirHotspot.Position = new GeoPoint(gp, vl.x, vl.y, vl.z);
 
             sizeProp = new LengthProperty(text, "TextSize", "Text.TextSize", frame);
             sizeHotspot = new LengthHotSpot(sizeProp);
-            vl.Length = text.Length / 2.0;
-            sizeHotspot.Position = new GeoPoint(gp, vg.x + vl.x, vg.y + vl.y, vg.z + vl.z);
+            PlaceHotspots();
 
             glyphAngleProp = new AngleProperty(text, "GlyphAngle", "Text.GlyphAngle", frame);
             glyphAngleProp.PreferNegativeValues = true;
@@ -296,18 +289,22 @@ namespace CADability.GeoObject
         }
 
         #endregion
+        /// <summary>
+        /// Places the hotspots on the frame of the text, wherever the alignment puts the text relative to its location:
+        /// the glyph direction at the top left corner, the line direction at the bottom right corner and the size in the
+        /// middle of the top edge. They were placed as if every text started at its location and stood above it, so
+        /// with any other alignment they hung beside the text.
+        /// </summary>
+        private void PlaceHotspots()
+        {
+            GeoPoint[] box = text.FourPoints; // lower left, lower right, upper right, upper left
+            glyphDirHotspot.Position = box[3];
+            lineDirHotspot.Position = box[1];
+            sizeHotspot.Position = box[3] + 0.5 * (box[2] - box[3]);
+        }
         private void TextDidChange(IGeoObject sender, GeoObjectChange change)
         {
-            GeoPoint gp = text.Location;
-            GeoVector vg = text.GlyphDirection;
-            glyphDirHotspot.Position = new GeoPoint(gp, vg.x, vg.y, vg.z);
-            GeoVector vl = text.LineDirection;
-            vl.Length = text.Length;
-            lineDirHotspot.Position = new GeoPoint(gp, vl.x, vl.y, vl.z);
-
-            vl.Length = text.Length / 2.0;
-            GeoVector vs = vg + vl;
-            sizeHotspot.Position = new GeoPoint(gp, vs.x, vs.y, vs.z);
+            PlaceHotspots();
             glyphAngleProp.AngleChanged();
             sizeProp.LengthChanged();
             columnWidthProperty.LengthChanged();
@@ -323,17 +320,20 @@ namespace CADability.GeoObject
         }
         private void DirPropModifyWithMouse(IPropertyEntry sender, bool startModifying)
         {
-            GeneralGeoVectorAction gpa = new GeneralGeoVectorAction(sender as GeoVectorProperty, text.Location);
+            // The vector goes from a corner of the frame to the mouse, so that it starts as the direction it has: the
+            // glyph direction from the bottom of the first line up to its hotspot at the top left corner, the line
+            // direction from the bottom left corner to its hotspot at the bottom right corner.
+            GeoPoint[] box = text.FourPoints;
+            GeoPoint basePoint = sender == glyphDirectionProperty ? box[3] - text.GlyphDirection : box[0];
+            GeneralGeoVectorAction gpa = new GeneralGeoVectorAction(sender as GeoVectorProperty, basePoint);
             Frame.SetAction(gpa);
         }
         private void SizePropModifyWithMouse(IPropertyEntry sender, bool startModifying)
         {
-            GeoVector vl = text.LineDirection;
-            GeoVector vg = text.GlyphDirection;
-            GeoPoint gp = text.Location;
-            vl.Length = text.Length / 2.0;
-            vl += vg;
-            GeneralLengthAction gla = new GeneralLengthAction(sizeProp, new GeoPoint(gp, vl.x, vl.y, vl.z));
+            // The size is the distance of the mouse from the bottom of the first line, which is the text size at the
+            // hotspot on the top edge. Measured from the hotspot itself, the text shrank to nothing at the first move.
+            GeoPoint[] box = text.FourPoints;
+            GeneralLengthAction gla = new GeneralLengthAction(sizeProp, box[3] - text.GlyphDirection, text.LineDirection);
             Frame.SetAction(gla);
         }
 
@@ -2397,6 +2397,28 @@ namespace CADability.GeoObject
         /// convert with this factor (issue #506).
         /// </summary>
         internal double CapHeightFactor => GetCapHeightFactor(fontName, Bold, Italic);
+        /// <summary>
+        /// How far <see cref="Location"/> lies above the point where DXF and DWG anchor a text with the same vertical
+        /// alignment, as a fraction of <see cref="TextSize"/> in <see cref="GlyphDirection"/>. A DXF text aligned at the
+        /// top has the top of its capital letters at its anchor, one aligned in the middle the middle of its capital
+        /// letters; CADability puts the top of the em box there and the middle between ascent and descent. With the
+        /// top of the em box at the anchor the capital letters of Arial start a fifth of their height lower than in
+        /// AutoCAD. Bottom and baseline mean the same in both, the offset is 0 for them.
+        /// </summary>
+        internal double DxfAnchorOffset(AlignMode mode)
+        {
+            if (mode != AlignMode.Top && mode != AlignMode.Center) return 0.0;
+            int fs = 0;
+            if (Bold) fs |= (int)FontStyle.Bold;
+            if (Italic) fs |= (int)FontStyle.Italic;
+            FontFace face = FontCache.GlobalFontCache.TryGetFace(fontName, fs);
+            if (face == null || face.EmHeight <= 0) return 0.0;
+            double ascent = (double)face.CellAscent / face.EmHeight;
+            double descent = (double)face.CellDescent / face.EmHeight;
+            double capHeight = CapHeightFactor;
+            if (mode == AlignMode.Top) return ascent - capHeight;
+            return (ascent - descent) / 2.0 - capHeight / 2.0;
+        }
         /// <summary>
         /// The height of the capital letters of the font <paramref name="fontName"/> as a fraction of its em height, see
         /// <see cref="CapHeightFactor"/>. Dimensions use it for the text size of their style.

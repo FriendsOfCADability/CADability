@@ -731,11 +731,14 @@ namespace CADability.DXF
             GeoVector lineDir = text.LineDirection.Normalized;
             GeoVector glyphDir = text.GlyphDirection.Normalized;
             GeoVector normal = lineDir ^ glyphDir;
+            // DXF anchors a text aligned at the top or in the middle at its capital letters, see Text.DxfAnchorOffset;
+            // the import adds the same offset again.
+            GeoPoint location = text.Location - text.DxfAnchorOffset(text.Alignment) * text.TextSize * glyphDir;
 
             // Compute rotation in OCS using the Arbitrary Axis Algorithm.
             // ACadSharp stores angles in radians and converts them to degrees when writing
             // (DxfReferenceType.IsAngle), so hand it radians — not degrees.
-            Plane ocsPlane = Import.Plane(ToXYZ(text.Location), ToXYZ(normal));
+            Plane ocsPlane = Import.Plane(ToXYZ(location), ToXYZ(normal));
             GeoVector2D dir2D = ocsPlane.Project(lineDir);
             double rotation = Math.Atan2(dir2D.y, dir2D.x);
 
@@ -743,14 +746,14 @@ namespace CADability.DXF
             // an automatic wrapping width has to go out as MTEXT, otherwise the line structure
             // is lost and the remaining lines end up merged into the first one.
             if (textString.IndexOf('\n') >= 0 || text.ColumnWidth > 0)
-                return BuildMText(text, textString, height, textStyle, hAlign, vAlign, normal, lineDir);
+                return BuildMText(text, textString, height, textStyle, hAlign, vAlign, normal, lineDir, location);
 
             // Group 10 (InsertPoint) always holds the text anchor so viewers that ignore
             // group 11 still render text at the correct position.
             // Group 11 (AlignmentPoint) is set to the same anchor, for every alignment:
             // ACadSharp writes group 11 in any case, see below.
             // Both points are read in the OCS that the normal spans, not in world coordinates.
-            XYZ anchor = WcsToOcs(text.Location, normal);
+            XYZ anchor = WcsToOcs(location, normal);
             var res = new ACadSharp.Entities.TextEntity
             {
                 Value = textString,
@@ -780,7 +783,7 @@ namespace CADability.DXF
         /// </summary>
         private ACadSharp.Entities.MText BuildMText(GeoObject.Text text, string textString, double height,
             ACadSharp.Tables.TextStyle textStyle, TextHorizontalAlignment hAlign,
-            TextVerticalAlignmentType vAlign, GeoVector normal, GeoVector lineDir)
+            TextVerticalAlignmentType vAlign, GeoVector normal, GeoVector lineDir, GeoPoint location)
         {
             // MTEXT anchors the whole text block at one of nine attachment points, which is
             // exactly what CADability's Alignment/LineAlignment pair describes.
@@ -798,12 +801,18 @@ namespace CADability.DXF
                 case TextVerticalAlignmentType.Middle: row = 1; break;
                 default: row = 2; break; // Bottom and Baseline
             }
+            // MTEXT has no width factor of its own; a width code at the start stretches the whole text, and the
+            // import reads it from there.
+            string value = ToMTextValue(textString);
+            double widthFactor = text.LineDirection.Length / text.GlyphDirection.Length;
+            if (widthFactor > 0.0 && Math.Abs(widthFactor - 1.0) > 1e-9)
+                value = "\\W" + widthFactor.ToString("0.##########", System.Globalization.CultureInfo.InvariantCulture) + ";" + value;
             var res = new ACadSharp.Entities.MText
             {
-                Value = ToMTextValue(textString),
+                Value = value,
                 Height = height,
                 Style = textStyle,
-                InsertPoint = ToXYZ(text.Location),
+                InsertPoint = ToXYZ(location),
                 Normal = ToXYZ(normal),
                 AttachmentPoint = (AttachmentPointType)(row * 3 + column + 1),
             };

@@ -541,9 +541,13 @@ EOF
             File.WriteAllText(file, dxf);
             var model = Project.ReadFromFile(file, "dxf").GetActiveModel();
             var text = Assert.That.IsInstanceOfType<GeoObject.Text>(model.AllObjects[0]);
-            // Anchor is at (50, 30): location must stay at that point
+            // Anchor is at (50, 30): the text is centered on x=50, and the top of its capital
+            // letters is at y=30, as AutoCAD draws it. Location, the top of the em box, lies a
+            // little above.
             Assert.AreEqual(50.0, text.Location.x, 1e-4, "MTEXT TopCenter: Location.x must be anchor x");
-            Assert.AreEqual(30.0, text.Location.y, 1e-4, "MTEXT TopCenter: Location.y must be anchor y");
+            Assert.IsTrue(text.Location.y >= 30.0 && text.Location.y < 30.0 + 0.3 * text.TextSize, "MTEXT TopCenter: Location.y is the top of the em box, just above the anchor");
+            text.TextString = "H";
+            Assert.AreEqual(30.0, text.GetOutline().GetExtent().Ymax, 1e-6, "MTEXT TopCenter: the top of the capital letters is at the anchor");
             Assert.AreEqual(GeoObject.Text.LineAlignMode.Center, text.LineAlignment,
                 "MTEXT attach=2 (TopCenter) must import as LineAlignment=Center");
             Assert.AreEqual(GeoObject.Text.AlignMode.Top, text.Alignment,

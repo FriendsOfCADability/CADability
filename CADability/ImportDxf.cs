@@ -1743,7 +1743,10 @@ namespace CADability.DXF
                         rowEnd = span.BottomRowIndex + 1;
                     }
 
-                    double textHeight = content.Format?.TextHeight ?? 0;
+                    // ACadSharp fills a content format the file does not have with AutoCAD's defaults
+                    // (text height 0.18, the default text style); only a format read from the file counts
+                    var format = content.Format != null && content.Format.HasData ? content.Format : null;
+                    double textHeight = format?.TextHeight ?? 0;
                     if (textHeight <= 0)
                     {
                         // Fall back to half the height of the primary row — not of the whole
@@ -1767,8 +1770,8 @@ namespace CADability.DXF
                         HorizontalAlignment = TextHorizontalAlignment.Center,
                         VerticalAlignment = TextVerticalAlignmentType.Middle,
                     };
-                    if (content.Format?.TextStyle != null)
-                        txt.Style = content.Format.TextStyle;
+                    if (format?.TextStyle != null)
+                        txt.Style = format.TextStyle;
                     var geo = CreateText(txt, pointsInWcs: true);
                     if (geo != null)
                     {

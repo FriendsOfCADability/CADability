@@ -2085,6 +2085,11 @@ namespace CADability.DXF
                 case TextVerticalAlignmentType.Top: text.Alignment = GeoObject.Text.AlignMode.Top; break;
             }
             if (text.TextSize < 1e-5) return null;
+            // DXF puts the top or the middle of the capital letters at the anchor, Text the top of the em box or the
+            // middle between ascent and descent: move the location so that the letters end up where AutoCAD draws them.
+            double anchorOffset = text.DxfAnchorOffset(text.Alignment);
+            if (anchorOffset != 0.0 && !glyphdir.IsNullVector())
+                text.Location = text.Location + anchorOffset * text.TextSize * glyphdir.Normalized;
             return text;
         }
 
@@ -2671,8 +2676,34 @@ namespace CADability.DXF
             return i;
         }
 
+        /// <summary>
+        /// Reads a width code (\W, e.g. "\W0.7;") at the start of an MTEXT value, before any text, optionally inside
+        /// the opening brace of a group. It stretches the whole text, as the export writes it. A width code further on
+        /// changes only part of the text, which a <see cref="GeoObject.Text"/> cannot show; it is ignored.
+        /// </summary>
+        private static bool TryReadLeadingWidthFactor(string value, double styleWidth, out double widthFactor)
+        {
+            widthFactor = styleWidth;
+            if (string.IsNullOrEmpty(value)) return false;
+            int i = 0;
+            if (value[i] == '{') i++;
+            if (i + 2 >= value.Length || value[i] != '\\' || value[i + 1] != 'W') return false;
+            int end = value.IndexOf(';', i + 2);
+            if (end < 0) return false;
+            string number = value.Substring(i + 2, end - i - 2);
+            // a trailing "x" makes the factor relative to the current width, which is that of the style at the start
+            bool relative = number.EndsWith("x", StringComparison.OrdinalIgnoreCase);
+            if (relative) number = number.Substring(0, number.Length - 1);
+            if (!double.TryParse(number, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double w) || w <= 0.0) return false;
+            widthFactor = relative ? w * styleWidth : w;
+            return true;
+        }
+
         private IGeoObject CreateMText(ACadSharp.Entities.MText mText)
         {
+            // The width factor of an MTEXT is that of its text style, unless the text starts with a width code (\W)
+            double widthFactor = mText.Style?.Width > 0 ? mText.Style.Width : 1.0;
+            if (TryReadLeadingWidthFactor(mText.Value, widthFactor, out double leadingWidth)) widthFactor = leadingWidth;
             string plainText = StripMTextFormatCodes(mText.Value ?? "");
             // \P paragraph breaks arrive as '\n'; trim trailing empty lines (common when the
             // content ends with \P)
@@ -2727,7 +2758,7 @@ namespace CADability.DXF
             {
                 Value = string.Join("\n", lines, 0, numLines),
                 Height = mText.Height,
-                WidthFactor = 1.0,
+                WidthFactor = widthFactor,
                 Rotation = rotation,
                 Style = mText.Style,
                 InsertPoint = mText.InsertPoint,

@@ -63,7 +63,7 @@ namespace CADability.UserInterface
     public class MultiGeoPointProperty : PropertyEntryImpl
     {
         private readonly IIndexedGeoPoint controlledObject;
-        private MenuWithHandler[] prependContextMenue;
+        private MenuWithHandler[] prependContextMenu;
         private bool displayZComponent;
         private IPropertyEntry[] subEntries; 
         /// <summary>
@@ -82,7 +82,7 @@ namespace CADability.UserInterface
             this.Frame = frame;
             this.resourceIdInternal = resourceId;
             this.controlledObject = controlledObject;
-            prependContextMenue = null;
+            prependContextMenu = null;
             MultipleChoiceSetting formattingZValue = Settings.GlobalSettings.GetValue("Formatting.Coordinate.ZValue") as MultipleChoiceSetting;
             if (formattingZValue != null && formattingZValue.CurrentSelection >= 0)
             {
@@ -112,15 +112,15 @@ namespace CADability.UserInterface
         /// Additional menu items which are inserted at the beginning of the context menu of each point entry (passed on as
         /// <see cref="EditableProperty{T}.PrependContextMenu"/> to the sub entries when they are created), or null.
         /// </summary>
-        public MenuWithHandler[] PrependContextMenue
+        public MenuWithHandler[] PrependContextMenu
         {
             get
             {
-                return prependContextMenue;
+                return prependContextMenu;
             }
             set
             {
-                prependContextMenue = value;
+                prependContextMenu = value;
             }
         }
         /// <summary>
@@ -232,7 +232,7 @@ namespace CADability.UserInterface
                     gpp.SelectionChangedEvent += OnPointSelectionChanged;
                     gpp.FilterCommandEvent += OnFilterSinglePointCommand;
                     gpp.ContextMenuId = "MenuId.IndexedPoint";
-                    gpp.PrependContextMenu = prependContextMenue; // zusätzliches Menue
+                    gpp.PrependContextMenu = prependContextMenu; // zusätzliches Menue
                     gpp.DisplayZComponent = displayZComponent;
                     string lt = StringTable.GetString(resourceIdInternal + ".Point.Label");
                     if (lt.IndexOf("{0") >= 0)

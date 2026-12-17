@@ -1280,7 +1280,7 @@ namespace CADability
         /// Selects which intersection points <see cref="GetIntersectionParameters(ICurve, IntersectionMode)"/> returns:
         /// OnlyInside only the intersections within the parameter range of the curve; BothExtensions also the intersections
         /// on the extension of the curve beyond its start and its end (for curves that can be extended, see
-        /// <see cref="IExtentedableCurve"/>); StartExtension and EndExtension also use the extension, and for closed curves
+        /// <see cref="IExtendableCurve"/>); StartExtension and EndExtension also use the extension, and for closed curves
         /// (arcs) count an intersection outside the curve as lying before the start resp. behind the end;
         /// InsideAndSelfIntersection like OnlyInside plus the self intersections of the curve.
         /// </summary>
@@ -1320,11 +1320,11 @@ namespace CADability
                 GeoObjectList l = new GeoObjectList();
                 if (mode != IntersectionMode.OnlyInside && mode != IntersectionMode.InsideAndSelfIntersection)
                 {
-                    // Achtung, hier muss IExtentedableCurve implementiert werden
-                    if (Curve is IExtentedableCurve)
+                    // Achtung, hier muss IExtendableCurve implementiert werden
+                    if (Curve is IExtendableCurve)
                     {
                         // hier noch IntersectionMode genauer berücksichtigen, muss allerdings in Path und Polyline entsprechend implementiert werden
-                        l.AddRange(model.octTree.GetObjectsCloseTo((Curve as IExtentedableCurve).GetExtendedCurve(ExtentedableCurveDirection.both)));
+                        l.AddRange(model.octTree.GetObjectsCloseTo((Curve as IExtendableCurve).GetExtendedCurve(ExtendableCurveDirection.both)));
                     }
                     else
                     {

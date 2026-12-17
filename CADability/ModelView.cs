@@ -577,7 +577,7 @@ namespace CADability
         /// <summary>
         /// Which background paint tasks were handled by the PrePaintBackground event (flags, combine with "|")
         /// </summary>
-        public enum BackgroungTaskHandled
+        public enum BackgroundTaskHandled
         {
             /// <summary>
             /// Nothing handled
@@ -603,7 +603,7 @@ namespace CADability
         /// <param name="paintToBackground">Painting engine</param>
         /// <param name="modelView">ModelView issuing the event</param>
         /// <param name="handled">Set flags to indicate which tasks were handled</param>
-        public delegate void PaintBackgroundDelegate(IPaintTo3D paintToBackground, ModelView modelView, out BackgroungTaskHandled handled);
+        public delegate void PaintBackgroundDelegate(IPaintTo3D paintToBackground, ModelView modelView, out BackgroundTaskHandled handled);
         /// <summary>
         /// Event to modify backgroung painting
         /// </summary>
@@ -1135,12 +1135,12 @@ namespace CADability
         }
         private void PaintBackground(IPaintTo3D PaintToBackground)
         {
-            BackgroungTaskHandled bth = BackgroungTaskHandled.Nothing;
+            BackgroundTaskHandled bth = BackgroundTaskHandled.Nothing;
             if (PrePaintBackground != null) PrePaintBackground(PaintToBackground, this, out bth);
             Projection pr = this.Projection;
-            bool displayGrid = (bth & BackgroungTaskHandled.Grid) == 0;
-            bool displayDrawingPlane = (bth & BackgroungTaskHandled.DrawingPlane) == 0;
-            bool displayCoordCross = (bth & BackgroungTaskHandled.CoordCross) == 0;
+            bool displayGrid = (bth & BackgroundTaskHandled.Grid) == 0;
+            bool displayDrawingPlane = (bth & BackgroundTaskHandled.DrawingPlane) == 0;
+            bool displayCoordCross = (bth & BackgroundTaskHandled.CoordCross) == 0;
             ShowGrid(PaintToBackground, displayGrid, displayDrawingPlane);
             Color bckgnd = Color.AliceBlue;
             if (Frame != null)
@@ -2293,7 +2293,7 @@ namespace CADability
         /// If true, the display lists are not regenerated automatically when the user zooms in and a finer triangulation would be needed; the model
         /// is displayed with the precision of the existing display lists. Use it to keep the display responsive with large models. Setting it repaints the view.
         /// </summary>
-        public bool SupressAutoRegeneration
+        public bool SuppressAutoRegeneration
         {
             get
             {
@@ -3074,7 +3074,7 @@ namespace CADability
         /// Intended to display the model transparent while an action shows its feedback inside the model; currently it only repaints the view.
         /// </summary>
         /// <param name="transparent">Not evaluated</param>
-        public void MakeEverythingTranparent(bool transparent)
+        public void MakeEverythingTransparent(bool transparent)
         {
             Invalidate();
         }

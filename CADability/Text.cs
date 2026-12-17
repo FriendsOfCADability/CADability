@@ -256,8 +256,8 @@ namespace CADability.GeoObject
             get
             {
                 List<MenuWithHandler> items = new List<MenuWithHandler>(MenuResource.LoadMenuDefinition("MenuId.Object.Text", false, this));
-                CreateContextMenueEvent?.Invoke(this, items);
-                text.GetAdditionalContextMenue(this, Frame, items);
+                CreateContextMenuEvent?.Invoke(this, items);
+                text.GetAdditionalContextMenu(this, Frame, items);
                 return items.ToArray();
             }
         }
@@ -378,7 +378,7 @@ namespace CADability.GeoObject
         #endregion
         #region IGeoObjectShowProperty Members
         /// <inheritdoc/>
-        public event CreateContextMenueDelegate CreateContextMenueEvent;
+        public event CreateContextMenuDelegate CreateContextMenuEvent;
         IGeoObject IGeoObjectShowProperty.GetGeoObject()
         {
             return text;
@@ -463,7 +463,7 @@ namespace CADability.GeoObject
         }
         struct FontCharacteristics
         {
-            // in diesen Y-Bereichen darf keine Linie enden (für ShapeMiddelLine)
+            // in diesen Y-Bereichen darf keine Linie enden (für ShapeMiddleLine)
             public double baseLineMin, baseLineMax;
             public double middleLineMin, middleLineMax;
             public double topLineMin, topLineMax;
@@ -827,7 +827,7 @@ namespace CADability.GeoObject
                 }
 #endif
                 CompoundShape ccs = GlyphShapeBuilder.MakeShape(paths).Shape;
-                ShapeMiddelLine sm = new ShapeMiddelLine(ccs); // sm könnte hier noch einige Eigenschaften bekommen, die Größe des Zeichens ist 1!
+                ShapeMiddleLine sm = new ShapeMiddleLine(ccs); // sm könnte hier noch einige Eigenschaften bekommen, die Größe des Zeichens ist 1!
                 sm.pointSize = 0.2; // Gesamtgröße ist 1
                 FontCharacteristics fc;
                 if (!fontCharacteristicsCache.TryGetValue(new FontKey(font, fontStyle), out fc))
@@ -1606,7 +1606,7 @@ namespace CADability.GeoObject
         /// <summary>
         /// Returns the center lines of the characters of this text: for each character a <see cref="Block"/> containing the
         /// curves that run through the middle of the strokes of the glyph (computed from the outline with
-        /// <see cref="ShapeMiddelLine"/>), positioned in world coordinates like the text itself. Suited for single stroke
+        /// <see cref="ShapeMiddleLine"/>), positioned in world coordinates like the text itself. Suited for single stroke
         /// output such as engraving, where <see cref="GetOutline"/> would give the two sides of each stroke. Not used by
         /// CADability itself.
         /// </summary>
@@ -2719,7 +2719,7 @@ namespace CADability.GeoObject
         /// </summary>
         public static PaintTo3DDelegate OnPaintTo3D;
         /// <inheritdoc/>
-        public override void PaintTo3DList(IPaintTo3D paintTo3D, ICategorizedDislayLists lists)
+        public override void PaintTo3DList(IPaintTo3D paintTo3D, ICategorizedDisplayLists lists)
         {
             if (IsStrokeFont)
             {   // the glyphs are lines: painted with the curves, after the faces

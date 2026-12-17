@@ -302,7 +302,7 @@ namespace CADability.GeoObject
         {
         }
         /// <inheritdoc/>
-        public override void PaintTo3DList(IPaintTo3D paintTo3D, ICategorizedDislayLists lists)
+        public override void PaintTo3DList(IPaintTo3D paintTo3D, ICategorizedDisplayLists lists)
         {
             PrePaintTo3D(paintTo3D);
             lists.Add(this.Layer, true, false, this);
@@ -831,7 +831,7 @@ namespace CADability.GeoObject
         #endregion
         #region IGeoObjectShowProperty Members
         
-        event CreateContextMenueDelegate IGeoObjectShowProperty.CreateContextMenueEvent
+        event CreateContextMenuDelegate IGeoObjectShowProperty.CreateContextMenuEvent
         {
             add { }
             remove { }

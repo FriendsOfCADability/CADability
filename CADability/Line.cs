@@ -17,7 +17,7 @@ namespace CADability.GeoObject
     /// </summary>
     [Serializable()]
     public class Line : IGeoObjectImpl, IColorDef, ILineWidth, ILinePattern,
-        ISerializable, ICurve, IExtentedableCurve, ISimpleCurve, IExplicitPCurve3D, IJsonSerialize, IExportStep
+        ISerializable, ICurve, IExtendableCurve, ISimpleCurve, IExplicitPCurve3D, IJsonSerialize, IExportStep
     {
         private GeoPoint startPoint;
         private GeoPoint endPoint;
@@ -742,18 +742,18 @@ namespace CADability.GeoObject
         #region ICndHlp3DEdge Members
         #endregion
 
-        #region IExtentedableCurve Members
+        #region IExtendableCurve Members
 
-        IOctTreeInsertable IExtentedableCurve.GetExtendedCurve(ExtentedableCurveDirection direction)
+        IOctTreeInsertable IExtendableCurve.GetExtendedCurve(ExtendableCurveDirection direction)
         {
             switch (direction)
             {
                 default:
-                case ExtentedableCurveDirection.both:
+                case ExtendableCurveDirection.both:
                     return new InfiniteLine(startPoint, endPoint - startPoint);
-                case ExtentedableCurveDirection.forward:
+                case ExtendableCurveDirection.forward:
                     return new InfiniteRay(startPoint, endPoint - startPoint);
-                case ExtentedableCurveDirection.backward:
+                case ExtendableCurveDirection.backward:
                     return new InfiniteRay(endPoint, startPoint - endPoint);
             }
         }

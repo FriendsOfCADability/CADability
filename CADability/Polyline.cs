@@ -54,7 +54,7 @@ namespace CADability.GeoObject
     /// </summary>
     [Serializable()]
     public class Polyline : IGeoObjectImpl, IColorDef, ILineWidth, ILinePattern, ICurve,
-            ISerializable, IExtentedableCurve, IJsonSerialize, IExportStep
+            ISerializable, IExtendableCurve, IJsonSerialize, IExportStep
     {
         private ColorDef colorDef; // die Farbe.
         private GeoPoint[] vertex; // die Eckpunkte
@@ -1979,8 +1979,8 @@ namespace CADability.GeoObject
             }
         }
         #endregion
-        #region IExtentedableCurve Members
-        IOctTreeInsertable IExtentedableCurve.GetExtendedCurve(ExtentedableCurveDirection direction)
+        #region IExtendableCurve Members
+        IOctTreeInsertable IExtendableCurve.GetExtendedCurve(ExtendableCurveDirection direction)
         {
             return new InfinitePolyLine(vertex);
         }

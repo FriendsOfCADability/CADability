@@ -915,10 +915,10 @@ namespace CADability.Actions
             void IInputObject.Refresh()
             {
             }
-            SeperatorProperty sepprop;
+            SeparatorProperty sepprop;
             IPropertyEntry IInputObject.BuildShowProperty()
             {
-                sepprop = new SeperatorProperty(ResourceId);
+                sepprop = new SeparatorProperty(ResourceId);
                 return sepprop;
             }
 
@@ -7237,8 +7237,8 @@ namespace CADability.Actions
             CurrentMousePoint = new Point(e.X, e.Y);
             if (e.Button == MouseButtons.Right)
             {
-                bool useContextMenue = true;
-                if (vw is IActionInputView && !(vw as IActionInputView).AllowContextMenu) useContextMenue = false;
+                bool useContextMenu = true;
+                if (vw is IActionInputView && !(vw as IActionInputView).AllowContextMenu) useContextMenu = false;
                 IInputObject io = GetCurrentInputObject();
                 if (io != null)
                 {
@@ -7269,7 +7269,7 @@ namespace CADability.Actions
                                 ConstructRightButton.Add(menuitem);
                             }
                             ConstructRightButton.AddRange(cm);
-                            if (useContextMenue) vw.Canvas.ShowContextMenu(ConstructRightButton.ToArray(), e.Location);
+                            if (useContextMenu) vw.Canvas.ShowContextMenu(ConstructRightButton.ToArray(), e.Location);
                         }
                         else
                         {
@@ -7285,7 +7285,7 @@ namespace CADability.Actions
                                 mh.OnSelected = OnMenuItemSelected; // also sets the target to this
                                 ConstructRightButton.Add(mh);
                             }
-                            if (useContextMenue) vw.Canvas.ShowContextMenu(ConstructRightButton.ToArray(), e.Location);
+                            if (useContextMenu) vw.Canvas.ShowContextMenu(ConstructRightButton.ToArray(), e.Location);
                         }
                     }
                 }

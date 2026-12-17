@@ -139,7 +139,7 @@ namespace CADability.GeoObject
     /// </summary>
     [Serializable]
     public class Ellipse : IGeoObjectImpl, IColorDef, ILineWidth, ILinePattern, ICurve, ISerializable,
-        IExtentedableCurve, ISimpleCurve, IExplicitPCurve3D, IExportStep, IJsonSerialize
+        IExtendableCurve, ISimpleCurve, IExplicitPCurve3D, IExportStep, IJsonSerialize
     {
         private Plane
             plane; // die Ebene, in deren Ursprung die Ellipse liegt. Damit ist Mittelpunkt und Achsenwinkel gegeben
@@ -3426,9 +3426,9 @@ namespace CADability.GeoObject
 
         #endregion
 
-        #region IExtentedableCurve Members
+        #region IExtendableCurve Members
 
-        IOctTreeInsertable IExtentedableCurve.GetExtendedCurve(ExtentedableCurveDirection direction)
+        IOctTreeInsertable IExtendableCurve.GetExtendedCurve(ExtendableCurveDirection direction)
         {
             return new FullEllipse(this);
         }

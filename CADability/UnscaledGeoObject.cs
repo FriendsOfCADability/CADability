@@ -245,7 +245,7 @@ namespace CADability.GeoObject
             return Geometry.LinePar(fromHere, direction, location);
         }
         /// <inheritdoc/>
-        public override void PaintTo3DList(IPaintTo3D paintTo3D, ICategorizedDislayLists lists)
+        public override void PaintTo3DList(IPaintTo3D paintTo3D, ICategorizedDisplayLists lists)
         {
             lists.Add(Layer, false, false, this);
             // base.PaintTo3DList(paintTo3D, lists);
@@ -330,7 +330,7 @@ namespace CADability.GeoObject
 
         #region IGeoObjectShowProperty Members
 
-        event CreateContextMenueDelegate IGeoObjectShowProperty.CreateContextMenueEvent
+        event CreateContextMenuDelegate IGeoObjectShowProperty.CreateContextMenuEvent
         {
             add { }
             remove { }

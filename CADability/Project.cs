@@ -1618,7 +1618,7 @@ namespace CADability
                     res.Add(filterList);
                     // die Modelle
                     res.Add(new ModelsProperty(this));
-                    //					res.Add(new SeperatorProperty("Project.Models"));
+                    //					res.Add(new SeparatorProperty("Project.Models"));
                     //					foreach (Model m in models)
                     //					{
                     //						res.Add(m);

@@ -796,7 +796,7 @@ namespace CADability.Forms
                     bool counterclock = sweepParameter > 0.0;
                     //if (normal.z > 0.0) counterclock = !counterclock;
                     EllipseArc2D ea2d = EllipseArc2D.Create(center2d, maj2D, min2D, sp, ep, counterclock);
-                    ea2d.MakePositivOriented();
+                    ea2d.MakePositiveOriented();
                     GeoVector2D prmaj2D, prmin2D;
                     // Geometry.PrincipalAxis(maj2D, min2D, out prmaj2D, out prmin2D);
                     prmaj2D = ea2d.MajorAxis;

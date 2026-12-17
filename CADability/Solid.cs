@@ -91,15 +91,15 @@ namespace CADability.GeoObject
             get
             {
                 List<MenuWithHandler> items = new List<MenuWithHandler>(MenuResource.LoadMenuDefinition("MenuId.Object.Solid", false, this));
-                CreateContextMenueEvent?.Invoke(this, items);
-                solid.GetAdditionalContextMenue(this, Frame, items);
+                CreateContextMenuEvent?.Invoke(this, items);
+                solid.GetAdditionalContextMenu(this, Frame, items);
                 return items.ToArray();
             }
         }
         #endregion
         #region IGeoObjectShowProperty Members
 
-        public event CreateContextMenueDelegate CreateContextMenueEvent;
+        public event CreateContextMenuDelegate CreateContextMenuEvent;
         IGeoObject IGeoObjectShowProperty.GetGeoObject()
         {
             return solid;
@@ -557,7 +557,7 @@ namespace CADability.GeoObject
             return res;
         }
         /// <inheritdoc/>
-        public override void PaintTo3DList(IPaintTo3D paintTo3D, ICategorizedDislayLists lists)
+        public override void PaintTo3DList(IPaintTo3D paintTo3D, ICategorizedDisplayLists lists)
         {   // wenn einzelne Faces verschiedene layer haben, dann...?
             if (Layer != null && Layer.Transparency > 0)
                 lists.Add(Layer, false, false, this); // in PaintTo3D wirds dann richtig gemacht

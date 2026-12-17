@@ -181,7 +181,7 @@ namespace CADability.GeoObject
 
         }
         /// <inheritdoc/>
-        public override void PaintTo3DList(IPaintTo3D paintTo3D, ICategorizedDislayLists lists)
+        public override void PaintTo3DList(IPaintTo3D paintTo3D, ICategorizedDisplayLists lists)
         {   // zählt zu den linienartigen, damit kommt es etwas nach vorne
             // in der Basisklasse schon richtig implementiert
             base.PaintTo3DList(paintTo3D, lists);
@@ -296,7 +296,7 @@ namespace CADability.GeoObject
 
         #region IGeoObjectShowProperty Members
 
-        event CreateContextMenueDelegate IGeoObjectShowProperty.CreateContextMenueEvent
+        event CreateContextMenuDelegate IGeoObjectShowProperty.CreateContextMenuEvent
         {
             add { }
             remove { }

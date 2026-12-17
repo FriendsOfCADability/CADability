@@ -90,7 +90,7 @@ namespace CADability.UserInterface
             vertexProperty.ModifyWithMouseEvent += OnModifyVertexWithMouse;
             vertexProperty.GeoPointSelectionChangedEvent += OnPointsSelectionChanged;
             (vertexProperty as IPropertyEntry).PropertyEntryChangedStateEvent += OnVertexPropertyStateChanged;
-            vertexProperty.PrependContextMenue = MenuResource.LoadMenuDefinition("MenuId.Path.Vertex", false, this);
+            vertexProperty.PrependContextMenu = MenuResource.LoadMenuDefinition("MenuId.Path.Vertex", false, this);
 
             if (polyline.IsRectangle)
             {
@@ -380,8 +380,8 @@ namespace CADability.UserInterface
             get
             {
                 List<MenuWithHandler> items = new List<MenuWithHandler>(MenuResource.LoadMenuDefinition("MenuId.Object.Polyline", false, this));
-                CreateContextMenueEvent?.Invoke(this, items);
-                polyline.GetAdditionalContextMenue(this, Frame, items);
+                CreateContextMenuEvent?.Invoke(this, items);
+                polyline.GetAdditionalContextMenu(this, Frame, items);
                 return items.ToArray();
             }
         }
@@ -706,7 +706,7 @@ namespace CADability.UserInterface
         void ICommandHandler.OnSelected(MenuWithHandler selectedMenuItem, bool selected) { }
         #endregion
         #region IGeoObjectShowProperty Members
-        public event CADability.GeoObject.CreateContextMenueDelegate CreateContextMenueEvent;
+        public event CADability.GeoObject.CreateContextMenuDelegate CreateContextMenuEvent;
         IGeoObject IGeoObjectShowProperty.GetGeoObject()
         {
             return polyline;

@@ -70,14 +70,14 @@ namespace CADability.GeoObject
             get
             {
                 List<MenuWithHandler> items = new List<MenuWithHandler>(MenuResource.LoadMenuDefinition("MenuId.Object.Shell", false, this));
-                CreateContextMenueEvent?.Invoke(this, items);
-                shell.GetAdditionalContextMenue(this, Frame, items);
+                CreateContextMenuEvent?.Invoke(this, items);
+                shell.GetAdditionalContextMenu(this, Frame, items);
                 return items.ToArray();
             }
         }
         #region IGeoObjectShowProperty Members
 
-        public event CADability.GeoObject.CreateContextMenueDelegate CreateContextMenueEvent;
+        public event CADability.GeoObject.CreateContextMenuDelegate CreateContextMenuEvent;
 
         IGeoObject IGeoObjectShowProperty.GetGeoObject()
         {
@@ -1972,11 +1972,11 @@ namespace CADability.GeoObject
         }
 
         /// <summary>
-        /// Overrides <see cref="CADability.GeoObject.IGeoObjectImpl.PaintTo3DList (IPaintTo3D, ICategorizedDislayLists)"/>
+        /// Overrides <see cref="CADability.GeoObject.IGeoObjectImpl.PaintTo3DList (IPaintTo3D, ICategorizedDisplayLists)"/>
         /// </summary>
         /// <param name="paintTo3D"></param>
         /// <param name="lists"></param>
-        public override void PaintTo3DList(IPaintTo3D paintTo3D, ICategorizedDislayLists lists)
+        public override void PaintTo3DList(IPaintTo3D paintTo3D, ICategorizedDisplayLists lists)
         {   // verschiedene layer der Faces nicht berücksichtigt...
             if (Layer != null && Layer.Transparency > 0)
                 lists.Add(Layer, false, false, this); // in PaintTo3D wirds dann richtig gemacht

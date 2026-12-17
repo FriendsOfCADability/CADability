@@ -226,8 +226,8 @@ namespace CADability.UserInterface
             get
             {
                 List<MenuWithHandler> items = new List<MenuWithHandler>(MenuResource.LoadMenuDefinition("MenuId.Object.Ellipse", false, this));
-                CreateContextMenueEvent?.Invoke(this, items);
-                ellipse.GetAdditionalContextMenue(this, Frame, items);
+                CreateContextMenuEvent?.Invoke(this, items);
+                ellipse.GetAdditionalContextMenu(this, Frame, items);
                 return items.ToArray();
             }
         }
@@ -662,7 +662,7 @@ namespace CADability.UserInterface
 
         #endregion
         #region IGeoObjectShowProperty Members
-        public event CreateContextMenueDelegate CreateContextMenueEvent;
+        public event CreateContextMenuDelegate CreateContextMenuEvent;
         IGeoObject IGeoObjectShowProperty.GetGeoObject()
         {
             return ellipse;

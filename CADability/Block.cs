@@ -428,7 +428,7 @@ namespace CADability.GeoObject
             }
         }
         /// <inheritdoc/>
-        public override void PaintTo3DList(IPaintTo3D paintTo3D, ICategorizedDislayLists lists)
+        public override void PaintTo3DList(IPaintTo3D paintTo3D, ICategorizedDisplayLists lists)
         {
             SyncCDfromParent();
             lock (this)

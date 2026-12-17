@@ -1637,7 +1637,7 @@ namespace CADability
             {
                 if (objectCount > 0)
                 {
-                    Seperator();
+                    Separator();
                     // outStream.Write("\n"); // only very small difference in size, but much better readable
                 }
                 object obj = queue.Dequeue();
@@ -1680,7 +1680,7 @@ namespace CADability
             outStream.Write("]");
             firstEntry.Pop();
         }
-        private void Seperator()
+        private void Separator()
         {
             outStream.Write(",");
         }
@@ -1908,10 +1908,10 @@ namespace CADability
             //    foreach (DictionaryEntry item in value as Hashtable)
             //    {
             //        if (first) first = false;
-            //        else Seperator();
+            //        else Separator();
             //        BeginArray();
             //        WriteValue(item.Key);
-            //        Seperator();
+            //        Separator();
             //        WriteValue(item.Value);
             //        EndArray();
             //    }
@@ -1943,13 +1943,13 @@ namespace CADability
                     for (int i = 0; i < arr.GetLength(0); i++)
                     {
                         if (first) first = false;
-                        else Seperator();
+                        else Separator();
                         bool innerfirst = true;
                         BeginArray();
                         for (int j = 0; j < arr.GetLength(1); j++)
                         {
                             if (innerfirst) innerfirst = false;
-                            else Seperator();
+                            else Separator();
                             WriteValue(arr.GetValue(i, j));
                         }
                         EndArray();
@@ -1963,7 +1963,7 @@ namespace CADability
                     foreach (object sub in value as IEnumerable)
                     {
                         if (first) first = false;
-                        else Seperator();
+                        else Separator();
                         WriteValue(sub);
                     }
                     EndArray();
@@ -1996,7 +1996,7 @@ namespace CADability
             }
             else
             {
-                Seperator();
+                Separator();
             }
             WriteString(name, false);
             Colon();
@@ -2085,7 +2085,7 @@ namespace CADability
                     foreach (object sub in value as IEnumerable)
                     {
                         if (first) first = false;
-                        else Seperator();
+                        else Separator();
                         WriteValue(sub);
                     }
                     EndArray();
@@ -2098,13 +2098,13 @@ namespace CADability
                     for (int i = 0; i < arr.GetLength(0); i++)
                     {
                         if (first) first = false;
-                        else Seperator();
+                        else Separator();
                         bool innerfirst = true;
                         BeginArray();
                         for (int j = 0; j < arr.GetLength(1); j++)
                         {
                             if (innerfirst) innerfirst = false;
-                            else Seperator();
+                            else Separator();
                             WriteValue(arr.GetValue(i, j));
                         }
                         EndArray();
@@ -2120,7 +2120,7 @@ namespace CADability
                 foreach (object sub in value as IEnumerable)
                 {
                     if (first) first = false;
-                    else Seperator();
+                    else Separator();
                     WriteValue(sub);
                 }
                 EndArray();

@@ -41,7 +41,7 @@ namespace CADability
         private Model model;
         private Projection projection; // die gerade gülitge Projektion
         private IPaintTo3D paintToOpenGl; // die OpenGL Maschine
-        private Dictionary<IDrive, CategorizedDislayLists> displayLists;
+        private Dictionary<IDrive, CategorizedDisplayLists> displayLists;
         private CheckedLayerList visibleLayers;
         private GeoObjectList highlightedObjects;
         private Color highlightColor;
@@ -337,7 +337,7 @@ namespace CADability
         }
         private void PrepareDisplayLists()
         {
-            displayLists = new Dictionary<IDrive, CategorizedDislayLists>();
+            displayLists = new Dictionary<IDrive, CategorizedDisplayLists>();
             Dictionary<IDrive, List<IGeoObject>> clsssified = new Dictionary<IDrive, List<IGeoObject>>();
             List<IGeoObject> withNoDrive = new List<IGeoObject>();
             foreach (IGeoObject go in model)
@@ -354,13 +354,13 @@ namespace CADability
             }
             foreach (KeyValuePair<IDrive, List<IGeoObject>> kv in clsssified)
             {
-                CategorizedDislayLists categorizedDislayLists = new CategorizedDislayLists();
+                CategorizedDisplayLists categorizedDisplayLists = new CategorizedDisplayLists();
                 foreach (IGeoObject go in kv.Value)
                 {
-                    if (go.IsVisible) go.PaintTo3DList(paintToOpenGl, categorizedDislayLists);
+                    if (go.IsVisible) go.PaintTo3DList(paintToOpenGl, categorizedDisplayLists);
                 }
-                categorizedDislayLists.Finish(paintToOpenGl);
-                displayLists[kv.Key] = categorizedDislayLists;
+                categorizedDisplayLists.Finish(paintToOpenGl);
+                displayLists[kv.Key] = categorizedDisplayLists;
             }
         }
         /// <summary>
@@ -830,7 +830,7 @@ namespace CADability
 
             if (displayLists == null) PrepareDisplayLists();
 
-            foreach (KeyValuePair<IDrive, CategorizedDislayLists> kv in displayLists)
+            foreach (KeyValuePair<IDrive, CategorizedDisplayLists> kv in displayLists)
             {   // alle drives der Reihe nach
                 ModOp m = ModOp.Identity;
                 if (isRunning)

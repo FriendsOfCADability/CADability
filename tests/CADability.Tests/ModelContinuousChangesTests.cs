@@ -19,7 +19,7 @@ namespace CADability.Tests
     /// </para>
     /// </summary>
     [TestClass]
-    public class ModelContinousChangesTests
+    public class ModelContinuousChangesTests
     {
         /// <summary>
         /// Builds a model whose octree spans a large cube, so that moving an object around inside it
@@ -45,7 +45,7 @@ namespace CADability.Tests
         }
 
         [TestMethod]
-        public void DuringContinousChange_ObjectIsNotLeftIndexedAtThePositionItAlreadyLeft()
+        public void DuringContinuousChange_ObjectIsNotLeftIndexedAtThePositionItAlreadyLeft()
         {
             Model model = ModelWithWideOctree();
 
@@ -67,7 +67,7 @@ namespace CADability.Tests
         }
 
         [TestMethod]
-        public void AfterContinousChange_ObjectIsIndexedAtItsFinalPositionOnly()
+        public void AfterContinuousChange_ObjectIsIndexedAtItsFinalPositionOnly()
         {
             Model model = ModelWithWideOctree();
 

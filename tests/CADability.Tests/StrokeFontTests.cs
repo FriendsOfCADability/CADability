@@ -226,7 +226,7 @@ namespace CADability.Tests
                 return ret == typeof(void) || !ret.IsValueType ? null : System.Activator.CreateInstance(ret);
             }
         }
-        public class Lists : ICategorizedDislayLists
+        public class Lists : ICategorizedDisplayLists
         {
             public bool? Face, Linear;
             public void Add(Attribute.Layer layer, bool addToFace, bool addToLinear, IGeoObject go)

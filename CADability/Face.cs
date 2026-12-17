@@ -42,8 +42,8 @@ namespace CADability.GeoObject
             get
             {
                 List<MenuWithHandler> menuWithHandlers = new List<MenuWithHandler>();
-                CreateContextMenueEvent?.Invoke(this, menuWithHandlers);
-                face.GetAdditionalContextMenue(this, Frame, menuWithHandlers);
+                CreateContextMenuEvent?.Invoke(this, menuWithHandlers);
+                face.GetAdditionalContextMenu(this, Frame, menuWithHandlers);
                 return menuWithHandlers.ToArray();
             }
         }
@@ -87,7 +87,7 @@ namespace CADability.GeoObject
 
         #region IGeoObjectShowProperty Members
 
-        public event CreateContextMenueDelegate CreateContextMenueEvent;
+        public event CreateContextMenuDelegate CreateContextMenuEvent;
 
         public IGeoObject GetGeoObject()
         {
@@ -6331,11 +6331,11 @@ namespace CADability.GeoObject
         private double trianglePrecision;
         private BoundingBox triangleExtent;
         private BVHTree triangleBVH;
-        private class TraingleOctTree : IOctTreeInsertable
+        private class TriangleOctTree : IOctTreeInsertable
         {
             public int Index;
             public Face thisFace;   // Rückverweis
-            public TraingleOctTree(Face thisFace, int index)
+            public TriangleOctTree(Face thisFace, int index)
             {
                 this.thisFace = thisFace;
                 this.Index = index;
@@ -7388,10 +7388,10 @@ namespace CADability.GeoObject
                 //    {
                 //        triangleExtent.MinMax(trianglePoint[i]);
                 //    }
-                //    triangleOctTree = new OctTree<TraingleOctTree>(triangleExtent, precision);
+                //    triangleOctTree = new OctTree<TriangleOctTree>(triangleExtent, precision);
                 //    for (int i = 0; i < triangleIndex.Length; i = i + 3)
                 //    {
-                //        triangleOctTree.AddObject(new TraingleOctTree(this, i));
+                //        triangleOctTree.AddObject(new TriangleOctTree(this, i));
                 //    }
                 //}
                 return;
@@ -7590,7 +7590,7 @@ namespace CADability.GeoObject
             }
         }
         /// <inheritdoc/>
-        public override void PaintTo3DList(IPaintTo3D paintTo3D, ICategorizedDislayLists lists)
+        public override void PaintTo3DList(IPaintTo3D paintTo3D, ICategorizedDisplayLists lists)
         {
             if (Layer != null && Layer.Transparency > 0)
                 lists.Add(Layer, false, false, this); // so kommts in die transparentliste

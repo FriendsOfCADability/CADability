@@ -1044,7 +1044,7 @@ namespace CADability.GeoObject
             }
             return false;
         }
-        public bool SetDomainStrachfactor(double domainstretchfactor, double tolerancefactor)
+        public bool SetDomainStretchFactor(double domainstretchfactor, double tolerancefactor)
         {
             if ((domainstretchfactor) > 1 && (tolerancefactor > 1))
             {

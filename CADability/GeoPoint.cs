@@ -926,7 +926,7 @@ namespace CADability
         /// The squared length of this vector (x*x + y*y + z*z). Cheaper than <see cref="Length"/> because no square root is
         /// taken; use it when lengths are only compared.
         /// </summary>
-        public double LengthSqared
+        public double LengthSquared
         {
             get { return x * x + y * y + z * z; }
         }

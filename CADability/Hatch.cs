@@ -347,7 +347,7 @@ namespace CADability.GeoObject
         /// </summary>
         public new static PaintTo3DDelegate OnPaintTo3D;
         /// <inheritdoc/>
-        public override void PaintTo3DList(IPaintTo3D paintTo3D, ICategorizedDislayLists lists)
+        public override void PaintTo3DList(IPaintTo3D paintTo3D, ICategorizedDisplayLists lists)
         {
             if (this.compoundShape == null) return;
             if (needsRecalc) Recalc();

@@ -602,7 +602,7 @@ namespace CADability
         {
             public string Name;
             public int ArgCount;
-            public bool IsObjectMehtod;
+            public bool IsObjectMethod;
         }
 
         public static List<object> ToRpn(List<Token> tokens)
@@ -694,7 +694,7 @@ namespace CADability
                                 {
                                     Name = function.Value.Name,
                                     ArgCount = 1, // sobald wir in Klammern sind, erwarten wir mindestens 1 Argument
-                                    IsObjectMehtod = function.Value.IsProperty // there was a dot left of the name
+                                    IsObjectMethod = function.Value.IsProperty // there was a dot left of the name
                                 });
                                 if (function.Value.IsProperty && opStack.Count > 0 && opStack.Peek() is Token ptk && ptk.Type == TokenType.Dot) opStack.Pop(); // pop the dot operand, because it is not needed after the function call (usually it was already moved to the output, and the stack may be empty)
                                 paranIsFunc.Push(true);

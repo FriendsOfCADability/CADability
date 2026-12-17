@@ -91,8 +91,8 @@ namespace CADability.GeoObject
             get
             {
                 List<MenuWithHandler> items = new List<MenuWithHandler>(MenuResource.LoadMenuDefinition("MenuId.Object.BlockRef", false, this));
-                CreateContextMenueEvent?.Invoke(this, items);
-                blockRef.GetAdditionalContextMenue(this, Frame, items);
+                CreateContextMenuEvent?.Invoke(this, items);
+                blockRef.GetAdditionalContextMenu(this, Frame, items);
                 return items.ToArray();
             }
         }
@@ -153,7 +153,7 @@ namespace CADability.GeoObject
         #endregion
         #region IGeoObjectShowProperty Members
 
-        public event CADability.GeoObject.CreateContextMenueDelegate CreateContextMenueEvent;
+        public event CADability.GeoObject.CreateContextMenuDelegate CreateContextMenuEvent;
 
         IGeoObject IGeoObjectShowProperty.GetGeoObject()
         {
@@ -294,16 +294,16 @@ namespace CADability.GeoObject
             }
         }
         /// <inheritdoc/>
-        public override void PaintTo3DList(IPaintTo3D paintTo3D, ICategorizedDislayLists lists)
+        public override void PaintTo3DList(IPaintTo3D paintTo3D, ICategorizedDisplayLists lists)
         {
             // paintTo3D.PushMultModOp(insertion);
             //// TODO: Pass layer and color to paint3D for LayerByBlock or ColorByBlock
-            // CategorizedDislayLists tmp = new CategorizedDislayLists();
+            // CategorizedDisplayLists tmp = new CategorizedDisplayLists();
             // idea.PaintTo3DList(paintTo3D, tmp);
             // paintTo3D.PopModOp();
-            // tmp.AddToDislayLists(paintTo3D, UniqueId, lists);
+            // tmp.AddToDisplayLists(paintTo3D, UniqueId, lists);
             // Now draw on flattened, as all ModOps are already applied, making this easier
-            // A better but more complex solution might be to push and pop the ModOp in ICategorizedDislayLists
+            // A better but more complex solution might be to push and pop the ModOp in ICategorizedDisplayLists
             Block blk = Flattened;
             blk.PaintTo3DList(paintTo3D, lists);
         }

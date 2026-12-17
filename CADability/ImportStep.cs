@@ -5310,7 +5310,7 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
                             (double u0, double u1) = PeriodicDomain(uKnots, uMults, uDegree);
                             double v = (vKnots[0] + vKnots[vKnots.Length - 1]) / 2;
                             if (u1 > u0 && Precision.IsEqual(res.PointAt(new GeoPoint2D(u0, v)), res.PointAt(new GeoPoint2D(u1, v))))
-                                res = res.TrimmU(u0, u1);
+                                res = res.TrimU(u0, u1);
                         }
                     }
                     if (vClosed)
@@ -5320,7 +5320,7 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
                             (double v0, double v1) = PeriodicDomain(vKnots, vMults, vDegree);
                             double u = (res.UKnots[0] + res.UKnots[res.UKnots.Length - 1]) / 2;
                             if (v1 > v0 && Precision.IsEqual(res.PointAt(new GeoPoint2D(u, v0)), res.PointAt(new GeoPoint2D(u, v1))))
-                                res = res.TrimmV(v0, v1);
+                                res = res.TrimV(v0, v1);
                         }
                     }
                     res.SetPeriodic(uClosed, vClosed); // set periodic now for all closed surfaces, was only for non trimmed surfaces before

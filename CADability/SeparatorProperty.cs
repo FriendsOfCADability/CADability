@@ -5,13 +5,13 @@
     /// label, nor a value, nor sub entries.
     /// </summary>
 
-    public class SeperatorProperty : PropertyEntryImpl
+    public class SeparatorProperty : PropertyEntryImpl
     {
         /// <summary>
         /// Creates the separator.
         /// </summary>
         /// <param name="resourceId">Resource id identifying the entry; a separator normally displays no text</param>
-        public SeperatorProperty(string resourceId)
+        public SeparatorProperty(string resourceId)
         {
             base.resourceIdInternal = resourceId;
         }
@@ -22,7 +22,7 @@
             get
             {
                 PropertyEntryType flags = (PropertyEntryType)0;
-                flags |= PropertyEntryType.Seperator;
+                flags |= PropertyEntryType.Separator;
                 return flags;
             }
         }

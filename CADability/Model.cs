@@ -71,7 +71,7 @@ namespace CADability
     /// </summary>
     [Serializable]
     public class Model : PropertyEntryImpl, ISerializable, IGeoObjectOwner,
-            IEnumerable, ICommandHandler, ICategorizedDislayLists, IDeserializationCallback, IJsonSerialize, IJsonSerializeDone
+            IEnumerable, ICommandHandler, ICategorizedDisplayLists, IDeserializationCallback, IJsonSerialize, IJsonSerializeDone
     {
         private BoundingBox? extent; // Die Ausdehnung, noch nicht klar wie die benutzt werden soll
         private BoundingBox minExtend; // die Mindestausdehnung, die z.B. für das Raster oder für die leere Darstellung verwendet wird
@@ -837,14 +837,14 @@ namespace CADability
             {
                 if (undoRedoSystem != null)
                 {
-                    undoRedoSystem.BeginContinousChangesEvent -= OnBeginContinousChanges;
-                    undoRedoSystem.EndContinousChangesEvent -= OnEndContinousChanges;
+                    undoRedoSystem.BeginContinuousChangesEvent -= OnBeginContinuousChanges;
+                    undoRedoSystem.EndContinuousChangesEvent -= OnEndContinuousChanges;
                 }
                 undoRedoSystem = value;
                 if (undoRedoSystem != null)
                 {
-                    undoRedoSystem.BeginContinousChangesEvent += OnBeginContinousChanges;
-                    undoRedoSystem.EndContinousChangesEvent += OnEndContinousChanges;
+                    undoRedoSystem.BeginContinuousChangesEvent += OnBeginContinuousChanges;
+                    undoRedoSystem.EndContinuousChangesEvent += OnEndContinuousChanges;
                 }
             }
         }
@@ -859,9 +859,9 @@ namespace CADability
                 return octTree;
             }
         }
-        void OnEndContinousChanges(object source)
+        void OnEndContinuousChanges(object source)
         {
-            // System.Diagnostics.Trace.WriteLine("OnEndContinousChanges " + source.ToString());
+            // System.Diagnostics.Trace.WriteLine("OnEndContinuousChanges " + source.ToString());
             if (continousChanges != null)
             {
                 foreach (IGeoObject go in continousChanges)
@@ -872,9 +872,9 @@ namespace CADability
             }
             continousChanges = null;
         }
-        void OnBeginContinousChanges(object source)
+        void OnBeginContinuousChanges(object source)
         {
-            // System.Diagnostics.Trace.WriteLine("OnBeginContinousChanges " + source.ToString());
+            // System.Diagnostics.Trace.WriteLine("OnBeginContinuousChanges " + source.ToString());
             continousChanges = new HashSet<IGeoObject>();
         }
 
@@ -1718,7 +1718,7 @@ namespace CADability
             {
 				// Add returns true when Sender was not yet in the set, i.e. this is the first change of
 				// this object within the current continuous change. Only then it has to be taken out of
-				// the octree; OnEndContinousChanges puts everything collected here back in.
+				// the octree; OnEndContinuousChanges puts everything collected here back in.
 				// Note: this used to read "!continousChanges.Add(Sender)" because PowerCollections'
 				// Set<T>.Add returned true when the item was ALREADY present - the inverse of HashSet<T>.Add.
 				if (!Change.OnlyAttributeChanged && continousChanges.Add(Sender))
@@ -1851,8 +1851,8 @@ namespace CADability
         }
         void ICommandHandler.OnSelected(MenuWithHandler selectedMenuItem, bool selected) { }
         #endregion
-        #region ICategorizedDislayLists Members
-        void ICategorizedDislayLists.Add(Layer layer, bool addToFace, bool addToLinear, IGeoObject go)
+        #region ICategorizedDisplayLists Members
+        void ICategorizedDisplayLists.Add(Layer layer, bool addToFace, bool addToLinear, IGeoObject go)
         {
             if (layer == null) layer = nullLayer;
             if (go is UnscaledGeoObject)

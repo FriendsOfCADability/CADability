@@ -288,7 +288,7 @@ namespace CADability.Forms
                 else
                     graphics.DrawString(labelText, Font, SystemBrushes.HighlightText, labelRect, stringFormat);
             }
-            else if (entries[index].Flags.HasFlag(PropertyEntryType.Seperator))
+            else if (entries[index].Flags.HasFlag(PropertyEntryType.Separator))
             {
                 int ym = (labelRect.Top + labelRect.Bottom) / 2;
                 labelRect.Width -= buttonWidth;

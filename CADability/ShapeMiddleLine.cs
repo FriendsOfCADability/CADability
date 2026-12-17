@@ -15,7 +15,7 @@ namespace CADability
     /// connected to polylines, and these are merged and cleaned up. Used by <see cref="Text"/> to produce single stroke center
     /// lines of characters, e.g. for engraving.
     /// </summary>
-    public class ShapeMiddelLine
+    public class ShapeMiddleLine
     {
         class ParallelInfo // class, damit es manipulierbar ist
         {
@@ -61,7 +61,7 @@ namespace CADability
         HatchStyleLines[] grid;
         List<Polyline2D> allPolyLines;
 
-        public ShapeMiddelLine(CompoundShape shape)
+        public ShapeMiddleLine(CompoundShape shape)
         {
             this.shape = shape;
             extent = shape.GetExtent();

@@ -3754,7 +3754,7 @@ namespace CADability
         /// <returns>The coordinates of <paramref name="toRebase"/> with respect to the three axes.</returns>
         public static GeoVector ReBase(GeoVector toRebase, GeoVector sysDirx, GeoVector sysDiry, GeoVector sysDirz)
         {
-            return new GeoVector(toRebase * sysDirx / sysDirx.LengthSqared, toRebase * sysDiry / sysDiry.LengthSqared, toRebase * sysDirz / sysDirz.LengthSqared);
+            return new GeoVector(toRebase * sysDirx / sysDirx.LengthSquared, toRebase * sysDiry / sysDiry.LengthSquared, toRebase * sysDirz / sysDirz.LengthSquared);
             //Matrix m = new Matrix(sysDirx, sysDiry, sysDirz);
             //Matrix s = m.SaveSolveTranspose(new Matrix(toRebase));
             //if (s != null)
@@ -4171,7 +4171,7 @@ namespace CADability
         /// <param name="axisPnt"></param>
         /// <param name="axisDir"></param>
         /// <returns>true if a solution could be found</returns>
-        public static bool AxisThrouoghFourLines(GeoPoint[] p, GeoVector[] v, out GeoPoint[] axisPnt, out GeoVector[] axisDir)
+        public static bool AxisThroughFourLines(GeoPoint[] p, GeoVector[] v, out GeoPoint[] axisPnt, out GeoVector[] axisDir)
         {
             axisPnt = null; // preset for return false
             axisDir = null;

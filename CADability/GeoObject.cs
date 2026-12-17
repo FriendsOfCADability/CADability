@@ -28,7 +28,7 @@ namespace CADability.GeoObject
     /// be applied to all of its objects at once. Implemented by <see cref="Model"/>; not intended to be implemented by
     /// user code.
     /// </summary>
-    public interface ICategorizedDislayLists
+    public interface ICategorizedDisplayLists
     {
         /// <summary>
         /// Adds <paramref name="go"/> to the display lists of <paramref name="layer"/>. With <paramref name="addToFace"/>
@@ -65,7 +65,7 @@ namespace CADability.GeoObject
             base.Clear();
         }
     }
-    internal class CategorizedDislayLists : ICategorizedDislayLists
+    internal class CategorizedDisplayLists : ICategorizedDisplayLists
     {
         internal LayerToDisplayListDictionary layerFaceDisplayList; // Alle Faces, geordnet nach Layern
         internal LayerToDisplayListDictionary layerCurveDisplayList; // alle Curves etc. geordnet nach Layern
@@ -75,7 +75,7 @@ namespace CADability.GeoObject
         internal Dictionary<Layer, List<IGeoObject>> layerCurveObjects; // temporär alle Curves etc. geordnet nach Layern
         internal Dictionary<Layer, List<IGeoObject>> layerTransparentObjects; // temporär Alle transparenten, geordnet nach Layern
         public Layer NullLayer;
-        public CategorizedDislayLists()
+        public CategorizedDisplayLists()
         {
             layerFaceDisplayList = new LayerToDisplayListDictionary();
             layerCurveDisplayList = new LayerToDisplayListDictionary();
@@ -125,8 +125,8 @@ namespace CADability.GeoObject
             layerCurveObjects.Clear();
             layerTransparentObjects.Clear();
         }
-        #region ICategorizedDislayLists Members
-        void ICategorizedDislayLists.Add(Layer layer, bool addToFace, bool addToLinear, IGeoObject go)
+        #region ICategorizedDisplayLists Members
+        void ICategorizedDisplayLists.Add(Layer layer, bool addToFace, bool addToLinear, IGeoObject go)
         {
             if (layer == null) layer = NullLayer;
             if (go is UnscaledGeoObject)
@@ -464,7 +464,7 @@ namespace CADability.GeoObject
         /// </summary>
         /// <param name="paintTo3D">the paint interface of the view</param>
         /// <param name="lists">the display lists to add to</param>
-        void PaintTo3DList(IPaintTo3D paintTo3D, ICategorizedDislayLists lists);
+        void PaintTo3DList(IPaintTo3D paintTo3D, ICategorizedDisplayLists lists);
         /// <summary>
         /// This method will be called from a background thread when a higher precision
         /// displaylist is needed. The object should do all the necessary calculation
@@ -1570,7 +1570,7 @@ namespace CADability.GeoObject
         {
             List<IPropertyEntry> res = new List<IPropertyEntry>();
             // zuerst seperator, evtl. durch boolen steuern?
-            res.Add(new SeperatorProperty("GeoObject.Attributes"));
+            res.Add(new SeparatorProperty("GeoObject.Attributes"));
             res.Add(new StyleSelectionProperty(this, "StyleSelection", Frame.Project.StyleList));
             res.Add(new LayerSelectionProperty(this, "LayerSelection", Frame.Project.LayerList));
             if (this is IColorDef)
@@ -1856,7 +1856,7 @@ namespace CADability.GeoObject
         /// </summary>
         /// <param name="paintTo3D">the paint interface of the view</param>
         /// <param name="lists">the display lists to add to</param>
-        public virtual void PaintTo3DList(IPaintTo3D paintTo3D, ICategorizedDislayLists lists)
+        public virtual void PaintTo3DList(IPaintTo3D paintTo3D, ICategorizedDisplayLists lists)
         {   // muss von komplexen Objekten überschrieben werden, hier nur für linienartige
             PrePaintTo3D(paintTo3D);
             lists.Add(layer, false, true, this);
@@ -2179,24 +2179,24 @@ namespace CADability.GeoObject
             return 0;
         }
         /// <summary>
-        /// Handler for <see cref="GetAdditionalContextMenueEvent"/>.
+        /// Handler for <see cref="GetAdditionalContextMenuEvent"/>.
         /// </summary>
         /// <param name="sender">the object whose context menu is being built</param>
         /// <returns>the id of a menu definition in the menu resources whose items are appended to the context menu, or null
         /// or an empty string for none</returns>
-        public delegate string GetAdditionalContextMenueDelegate(IGeoObject sender);
+        public delegate string GetAdditionalContextMenuDelegate(IGeoObject sender);
         /// <summary>
         /// Raised for any GeoObject when the context menu of its entry in the property grid is built. An application can
         /// return the id of a menu definition of its own to add commands for the object; the items are loaded with
         /// <see cref="MenuResource.LoadMenuDefinition(string, bool, ICommandHandler)"/> and appended to the menu. The event
         /// is static, so one handler serves all objects.
         /// </summary>
-        public static event GetAdditionalContextMenueDelegate GetAdditionalContextMenueEvent;
-        internal virtual void GetAdditionalContextMenue(IPropertyEntry sender, IFrame frame, List<MenuWithHandler> toManipulate)
+        public static event GetAdditionalContextMenuDelegate GetAdditionalContextMenuEvent;
+        internal virtual void GetAdditionalContextMenu(IPropertyEntry sender, IFrame frame, List<MenuWithHandler> toManipulate)
         {
-            if (GetAdditionalContextMenueEvent != null)
+            if (GetAdditionalContextMenuEvent != null)
             {
-                string menuId = GetAdditionalContextMenueEvent(this);
+                string menuId = GetAdditionalContextMenuEvent(this);
                 if (menuId != null && menuId.Length > 0)
                 {
                     frame.ContextMenuSource = sender as IPropertyEntry;
@@ -2269,12 +2269,12 @@ namespace CADability.GeoObject
 #endif
     }
     /// <summary>
-    /// Handler for <see cref="IGeoObjectShowProperty.CreateContextMenueEvent"/>.
+    /// Handler for <see cref="IGeoObjectShowProperty.CreateContextMenuEvent"/>.
     /// </summary>
     /// <param name="sender">the property entry whose context menu is being built; <see cref="IGeoObjectShowProperty.GetGeoObject"/>
     /// gives the object it shows</param>
     /// <param name="toManipulate">the items of the context menu so far; the handler may add, remove or reorder items</param>
-    public delegate void CreateContextMenueDelegate(IGeoObjectShowProperty sender, List<MenuWithHandler> toManipulate);
+    public delegate void CreateContextMenuDelegate(IGeoObjectShowProperty sender, List<MenuWithHandler> toManipulate);
 
 
     /// <summary>
@@ -2289,7 +2289,7 @@ namespace CADability.GeoObject
         /// Raised when the context menu of this entry is built, after the default items of the object have been loaded. The
         /// handler gets the list of items and may add, remove or reorder them.
         /// </summary>
-        event CreateContextMenueDelegate CreateContextMenueEvent;
+        event CreateContextMenuDelegate CreateContextMenuEvent;
         /// <summary>
         /// Returns the GeoObject this property entry shows.
         /// </summary>

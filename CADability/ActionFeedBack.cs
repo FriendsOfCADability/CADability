@@ -191,7 +191,7 @@ namespace CADability.Actions
                     if (!ext.IsEmpty && vw is IActionInputView)
                     {
                         (vw as IActionInputView).SetAdditionalExtent(ext);
-                        (vw as IActionInputView).MakeEverythingTranparent(makeTransparent);
+                        (vw as IActionInputView).MakeEverythingTransparent(makeTransparent);
                     }
                     vw.InvalidateAll();
                 }

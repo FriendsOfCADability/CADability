@@ -269,7 +269,7 @@ namespace CADability.Shapes
                 if (quadTree == null)
                 {
                     quadTree = new QuadTree(Extent);
-                    quadTree.MaxDeepth = -1; // dynamic quadTree
+                    quadTree.MaxDepth = -1; // dynamic quadTree
                     for (int i = 0; i < segment.Length; ++i) quadTree.AddObject(segment[i]);
                 }
                 return quadTree;

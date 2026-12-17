@@ -53,7 +53,7 @@ namespace CADability.UserInterface
                             IPropertyEntry sp = block.Item(i).GetPropertyEntry(Frame);
                             if (sp is IGeoObjectShowProperty)
                             {
-                                (sp as IGeoObjectShowProperty).CreateContextMenueEvent += OnCreateContextMenueChild;
+                                (sp as IGeoObjectShowProperty).CreateContextMenuEvent += OnCreateContextMenuChild;
                             }
                             spg.AddSubEntry(sp);
                         }
@@ -66,7 +66,7 @@ namespace CADability.UserInterface
             }
         }
 
-        void OnCreateContextMenueChild(IGeoObjectShowProperty sender, List<MenuWithHandler> toManipulate)
+        void OnCreateContextMenuChild(IGeoObjectShowProperty sender, List<MenuWithHandler> toManipulate)
         {
             contextMenuSource = sender.GetGeoObject();
             MenuWithHandler[] toAdd = MenuResource.LoadMenuDefinition("MenuId.SelectedObject", false, Frame.CommandHandler);
@@ -77,8 +77,8 @@ namespace CADability.UserInterface
             get
             {
                 List<MenuWithHandler> items = new List<MenuWithHandler>(MenuResource.LoadMenuDefinition("MenuId.Object.Block", false, this));
-                CreateContextMenueEvent?.Invoke(this, items);
-                block.GetAdditionalContextMenue(this, Frame, items);
+                CreateContextMenuEvent?.Invoke(this, items);
+                block.GetAdditionalContextMenu(this, Frame, items);
                 return items.ToArray();
             }
         }
@@ -162,7 +162,7 @@ namespace CADability.UserInterface
         void ICommandHandler.OnSelected(MenuWithHandler selectedMenuItem, bool selected) { }
         #endregion
         #region IGeoObjectShowProperty Members
-        public event CADability.GeoObject.CreateContextMenueDelegate CreateContextMenueEvent;
+        public event CADability.GeoObject.CreateContextMenuDelegate CreateContextMenuEvent;
         IGeoObject IGeoObjectShowProperty.GetGeoObject()
         {
             return block;

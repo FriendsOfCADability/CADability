@@ -1327,8 +1327,8 @@ namespace CADability.GeoObject
                         //double v2 = c.z;
                         //ICurve e1 = FixedV(v1, 0.0, Math.PI * 2.0);
                         //ICurve e2 = cyl2.FixedV(v2, 0.0, Math.PI * 2.0);
-                        //this.Intersect(e2, BoundingRect.InfinitBoundingRect, out GeoPoint[] ips1, out GeoPoint2D[] uv1, out double[] u1);
-                        //cyl2.Intersect(e1, BoundingRect.InfinitBoundingRect, out GeoPoint[] ips2, out GeoPoint2D[] uv2, out double[] u2);
+                        //this.Intersect(e2, BoundingRect.InfiniteBoundingRect, out GeoPoint[] ips1, out GeoPoint2D[] uv1, out double[] u1);
+                        //cyl2.Intersect(e1, BoundingRect.InfiniteBoundingRect, out GeoPoint[] ips2, out GeoPoint2D[] uv2, out double[] u2);
                         //if (ips1.Length == 2 && ips2.Length == 2)
                         //{
                         //    GeoPoint[] pnts = new GeoPoint[5];

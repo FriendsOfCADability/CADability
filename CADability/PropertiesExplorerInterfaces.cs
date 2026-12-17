@@ -238,7 +238,7 @@ namespace CADability.UserInterface
         /// <summary>
         /// This entry is a separator
         /// </summary>
-        Seperator = 1 << 12,
+        Separator = 1 << 12,
         /// <summary>
         /// This entry ha a drop down list for its selection
         /// </summary>
@@ -347,7 +347,7 @@ namespace CADability.UserInterface
         /// </summary>
         IPropertyEntry[] SubItems { get; }
         /// <summary>
-        /// Gets a ContextMenue for this entry
+        /// Gets a ContextMenu for this entry
         /// </summary>
         /// <returns></returns>
         MenuWithHandler[] ContextMenu { get; }

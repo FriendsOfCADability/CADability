@@ -46,7 +46,7 @@ namespace CADability.Attribute
         /// <summary>
         /// Intended to chain the arguments of a preceding event. It is never set by CADability and is always null.
         /// </summary>
-        public ChangeEventArgs PreviuosEvent;
+        public ChangeEventArgs PreviousEvent;
     }
 
     /// <summary>

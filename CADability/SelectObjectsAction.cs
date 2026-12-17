@@ -1944,7 +1944,7 @@ namespace CADability.Actions
             switch (MenuId)
             {
                 case "MenuId.SelectedObject.Delete":
-                    // kommt von einem ContextMenue eines markierten Objektes
+                    // kommt von einem ContextMenu eines markierten Objektes
                     if (selectedObjectsProperty.ContextMenuSource != null)
                     {
                         GeoObjectList sel = selectedObjects.Clone();

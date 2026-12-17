@@ -35,14 +35,14 @@ namespace CADability.GeoObject
         /// <summary>
         /// Cause of this exception
         /// </summary>
-        public Mode ExeptionMode;
+        public Mode ExceptionMode;
         internal CurveException(string msg, Mode m) : base(msg)
         {
-            ExeptionMode = m;
+            ExceptionMode = m;
         }
         internal CurveException(Mode m)
         {
-            ExeptionMode = m;
+            ExceptionMode = m;
         }
     }
 
@@ -361,7 +361,7 @@ namespace CADability.GeoObject
     /// <summary>
     /// Enumeration for direction of curve extension
     /// </summary>
-    public enum ExtentedableCurveDirection
+    public enum ExtendableCurveDirection
     {
         /// <summary>
         /// Extend only forward
@@ -380,7 +380,7 @@ namespace CADability.GeoObject
     /// Interface for ICurve implementing objects that can be extended in one or two directions
     /// </summary>
 
-    public interface IExtentedableCurve
+    public interface IExtendableCurve
     {
         /// <summary>
         /// Returns the IOctTreeInsertable object categorizing this curve. Usually used to search
@@ -388,7 +388,7 @@ namespace CADability.GeoObject
         /// </summary>
         /// <param name="direction">Extend direction</param>
         /// <returns>Interface for OctTree access</returns>
-        IOctTreeInsertable GetExtendedCurve(ExtentedableCurveDirection direction);
+        IOctTreeInsertable GetExtendedCurve(ExtendableCurveDirection direction);
 
     }
 

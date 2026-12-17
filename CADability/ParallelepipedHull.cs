@@ -590,7 +590,7 @@ namespace CADability.GeoObject
             quadtreeExtent = extent;
             octtree = new OctTree<ParEpi>(octtreeExtent, 0.0);
             quadtree = new QuadTree<ParEpi>(extent);
-            quadtree.MaxDeepth = -1; // dynamic
+            quadtree.MaxDepth = -1; // dynamic
             for (int i = 0; i < usteps.Length - 1; ++i)
             {
                 for (int j = 0; j < vsteps.Length - 1; ++j)
@@ -681,7 +681,7 @@ namespace CADability.GeoObject
             }
             octtree = new OctTree<ParEpi>(octtreeExtent, 0.0);
             quadtree = new QuadTree<ParEpi>(quadtreeExtent);
-            quadtree.MaxDeepth = -1; // dynamic
+            quadtree.MaxDepth = -1; // dynamic
             // GetAllObjects comes from a HashSet: sort the patches, so the trees of the copy do not depend on its order
             Array.Sort(cubes, (a, b) =>
             {
@@ -3532,9 +3532,9 @@ namespace CADability.GeoObject
             if (curve is IDualSurfaceCurve)
             {
                 IDualSurfaceCurve dsc = (curve as IDualSurfaceCurve);
-                BoundingRect ext1 = BoundingRect.InfinitBoundingRect;
+                BoundingRect ext1 = BoundingRect.InfiniteBoundingRect;
                 dsc.Surface1.GetNaturalBounds(out ext1.Left, out ext1.Right, out ext1.Bottom, out ext1.Top);
-                BoundingRect ext2 = BoundingRect.InfinitBoundingRect;
+                BoundingRect ext2 = BoundingRect.InfiniteBoundingRect;
                 dsc.Surface2.GetNaturalBounds(out ext2.Left, out ext2.Right, out ext2.Bottom, out ext2.Top);
                 // the ext are not used at all
                 // if there are several intersection points of the surface between spar and epar, then we have a problem here:

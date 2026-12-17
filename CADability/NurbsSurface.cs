@@ -1288,7 +1288,7 @@ namespace CADability.GeoObject
         /// <param name="u0">The new start of the u parameter range</param>
         /// <param name="u1">The new end of the u parameter range</param>
         /// <returns>The trimmed surface, or null when this surface is not initialized</returns>
-        public NurbsSurface TrimmU(double u0, double u1)
+        public NurbsSurface TrimU(double u0, double u1)
         {
             if (nubs == null && nurbs == null) Init(); // made on demand, see FixedU
             if (nubs != null)
@@ -1312,8 +1312,8 @@ namespace CADability.GeoObject
         /// <param name="v0">The new start of the v parameter range</param>
         /// <param name="v1">The new end of the v parameter range</param>
         /// <returns>The trimmed surface, or null when this surface is not initialized</returns>
-        public NurbsSurface TrimmV(double v0, double v1)
-        {   // it is easier to exchange u and v and use TrimmU than implementing Nurbs.TrimmV
+        public NurbsSurface TrimV(double v0, double v1)
+        {   // it is easier to exchange u and v and use TrimU than implementing Nurbs.TrimV
             GeoPoint[,] rpoles = new GeoPoint[poles.GetLength(1), poles.GetLength(0)];
             for (int i = 0; i < poles.GetLength(0); i++)
             {
@@ -1335,7 +1335,7 @@ namespace CADability.GeoObject
                 }
             }
             NurbsSurface rsurf = new NurbsSurface(rpoles, rweights, VKnots, UKnots, vDegree, UDegree, vPeriodic, uPeriodic);
-            rsurf = rsurf.TrimmU(v0, v1);
+            rsurf = rsurf.TrimU(v0, v1);
             rpoles = new GeoPoint[rsurf.poles.GetLength(1), rsurf.poles.GetLength(0)];
             for (int i = 0; i < rsurf.poles.GetLength(0); i++)
             {

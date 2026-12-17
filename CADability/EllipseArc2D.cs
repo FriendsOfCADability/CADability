@@ -194,7 +194,7 @@ namespace CADability.Curve2D
         /// axis is flipped and the parametric start and sweep angles are adapted so that the arc itself, including its direction,
         /// stays the same. Needed before drawing with GDI+, which assumes right-handed axes.
         /// </summary>
-        public void MakePositivOriented()
+        public void MakePositiveOriented()
         {   // stellt sicher, dass die majorAxis und minorAxis ein rechtssystem bilden
             if (GeoVector2D.Orientation(majorAxis, minorAxis) < 0)
             {

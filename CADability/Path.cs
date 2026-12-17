@@ -48,7 +48,7 @@ namespace CADability.GeoObject
     /// </summary>
     [Serializable()]
     public class Path : IGeoObjectImpl, IColorDef, ILinePattern, ILineWidth, ICurve,
-        IGeoObjectOwner, ISerializable, IDeserializationCallback, IExtentedableCurve, IJsonSerialize, IJsonSerializeDone
+        IGeoObjectOwner, ISerializable, IDeserializationCallback, IExtendableCurve, IJsonSerialize, IJsonSerializeDone
     {
         /// <summary>
         /// Intended to select how <see cref="SetPoint(int, GeoPoint, ModificationMode)"/> adapts the two curves that meet in the
@@ -2512,9 +2512,9 @@ namespace CADability.GeoObject
             }
         }
 
-        #region IExtentedableCurve Members
+        #region IExtendableCurve Members
 
-        IOctTreeInsertable IExtentedableCurve.GetExtendedCurve(ExtentedableCurveDirection direction)
+        IOctTreeInsertable IExtendableCurve.GetExtendedCurve(ExtendableCurveDirection direction)
         {
             return new InfinitePath(this);
         }
@@ -2562,7 +2562,7 @@ namespace CADability.GeoObject
     }
     /// <summary>
     /// The infinitely extended version of a <see cref="Path"/>, as returned by
-    /// <see cref="IExtentedableCurve.GetExtendedCurve(ExtentedableCurveDirection)"/>. It is only used to filter the
+    /// <see cref="IExtendableCurve.GetExtendedCurve(ExtendableCurveDirection)"/>. It is only used to filter the
     /// objects of an octree that are close to the extended path: the first and the last segment of an open path are
     /// replaced by their infinite extensions (if the segments can be extended), the other segments are used as they
     /// are. Since the extensions reach in both directions, more objects than needed may be found, which only costs
@@ -2583,15 +2583,15 @@ namespace CADability.GeoObject
             {
                 subCurves[i] = this.thePath.Curve(i);
             }
-            if (this.thePath.Curve(0) is IExtentedableCurve && !this.thePath.IsClosed)
+            if (this.thePath.Curve(0) is IExtendableCurve && !this.thePath.IsClosed)
             {
-                subCurves[0] = (this.thePath.Curve(0) as IExtentedableCurve).GetExtendedCurve(ExtentedableCurveDirection.forward);
+                subCurves[0] = (this.thePath.Curve(0) as IExtendableCurve).GetExtendedCurve(ExtendableCurveDirection.forward);
                 infinite = true;
             }
             int l = this.thePath.CurveCount - 1;
-            if (this.thePath.Curve(l) is IExtentedableCurve && !this.thePath.IsClosed)
+            if (this.thePath.Curve(l) is IExtendableCurve && !this.thePath.IsClosed)
             {
-                subCurves[l] = (this.thePath.Curve(l) as IExtentedableCurve).GetExtendedCurve(ExtentedableCurveDirection.backward);
+                subCurves[l] = (this.thePath.Curve(l) as IExtendableCurve).GetExtendedCurve(ExtendableCurveDirection.backward);
                 infinite = true;
             }
         }

@@ -1538,7 +1538,7 @@ namespace CADability.Printing.Gdi
             currentCollectionQuad = new QuadTree<IPrintItemImpl>(new BoundingRect(model.Extent.Xmin, model.Extent.Ymin, model.Extent.Xmax, model.Extent.Ymax));
             // Sorgt nicht fuer eine Verbesserung
 
-            //currentCollectionQuad.MaxDeepth = 9;
+            //currentCollectionQuad.MaxDepth = 9;
             //currentCollectionQuad.MaxListLen = 9;
             // System.Diagnostics.Trace.WriteLine("Beginn: Zeitmessung der QuadTreeErstellung");
             DateTime starttime = DateTime.Now;
@@ -1643,7 +1643,7 @@ namespace CADability.Printing.Gdi
                         currentCollectionQuad = new QuadTree<IPrintItemImpl>(new BoundingRect(lp.Model.Extent.Xmin, lp.Model.Extent.Ymin, lp.Model.Extent.Xmax, lp.Model.Extent.Ymax));
                         // Sorgt nicht fuer eine Verbesserung
 
-                        //currentCollectionQuad.MaxDeepth = 9;
+                        //currentCollectionQuad.MaxDepth = 9;
                         //currentCollectionQuad.MaxListLen = 9;
                         // System.Diagnostics.Trace.WriteLine("Beginn: Zeitmessung der QuadTreeErstellung");
                         DateTime starttime = DateTime.Now;
@@ -2541,7 +2541,7 @@ namespace CADability.Printing.Gdi
                     bool counterclock = sweepParameter > 0.0;
                     //if (normal.z > 0.0) counterclock = !counterclock;
                     EllipseArc2D ea2d = EllipseArc2D.Create(center2d, maj2D, min2D, sp, ep, counterclock);
-                    ea2d.MakePositivOriented();
+                    ea2d.MakePositiveOriented();
                     GeoVector2D prmaj2D, prmin2D;
                     // Geometry.PrincipalAxis(maj2D, min2D, out prmaj2D, out prmin2D);
                     prmaj2D = ea2d.majorAxis;

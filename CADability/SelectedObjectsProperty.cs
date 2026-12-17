@@ -537,7 +537,7 @@ namespace CADability.UserInterface
                     IGeoObjectShowProperty gsp = showProperties[i] as IGeoObjectShowProperty;
                     if (gsp != null)
                     {
-                        gsp.CreateContextMenueEvent -= new CreateContextMenueDelegate(OnCreateSubContextMenue);
+                        gsp.CreateContextMenuEvent -= new CreateContextMenuDelegate(OnCreateSubContextMenu);
                     }
                 }
             }
@@ -591,13 +591,13 @@ namespace CADability.UserInterface
                             IGeoObjectShowProperty gsp = sp as IGeoObjectShowProperty;
                             if (gsp != null)
                             {
-                                gsp.CreateContextMenueEvent += new CreateContextMenueDelegate(OnCreateSubContextMenue);
+                                gsp.CreateContextMenuEvent += new CreateContextMenuDelegate(OnCreateSubContextMenu);
                             }
                         }
                     }
                     else
                     {
-                        SeperatorProperty sp = new SeperatorProperty("Select.TooManyObjects");
+                        SeparatorProperty sp = new SeparatorProperty("Select.TooManyObjects");
                         sp.LabelText = StringTable.GetFormattedString("Select.TooManyObjects", selectedObjects.Count);
                         items.Add(sp);
                     }
@@ -737,7 +737,7 @@ namespace CADability.UserInterface
         /// </summary>
         /// <param name="sender">The ControlCenter entry that has its context menu created</param>
         /// <param name="toManipulate">The context menu, which may be manipulated</param>
-        protected void OnCreateSubContextMenue(IGeoObjectShowProperty sender, List<MenuWithHandler> toManipulate)
+        protected void OnCreateSubContextMenu(IGeoObjectShowProperty sender, List<MenuWithHandler> toManipulate)
         {
             ContextMenuSource = sender.GetGeoObject();
             toManipulate.Add(MenuWithHandler.Separator);

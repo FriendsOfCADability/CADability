@@ -1103,7 +1103,13 @@ marked "proposed" are candidates found on the way and still need a decision.
   10.0.0 or later instead of 10.0.16 or later (preview.1 forced LogiCAL,
   which pins 10.0.12, to raise it and `Microsoft.Win32.SystemEvents`);
   MTEXT width factor, top/middle anchor of DXF texts and the hotspots of a
-  text (branch `claude/dxf-mtext-width-and-top`, for master as well).
+  text (branch `claude/dxf-mtext-width-and-top`, for master as well);
+  stroke fonts from the Hershey fonts for the SHX fonts of DXF and DWG
+  files (`StrokeFonts`, only in 2.0).
+- [ ] LogiCAL turns texts into Hershey strokes for marking with its own copy
+  of the Hershey data (`LogiCal/CADModule/HersheyFont`, ASCII only). After
+  the next pre-release it can use `Text.GetOutline` of a text in a stroke
+  font instead, which also knows umlauts and accents.
 
 ## Open discussions / feature requests (no action from triage)
 

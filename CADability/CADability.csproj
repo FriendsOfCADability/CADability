@@ -78,12 +78,14 @@
 
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="" />
+    <None Include="StrokeFonts\HERSHEY-FONTS.txt" Pack="true" PackagePath="" />
   </ItemGroup>
 
   <ItemGroup>
     <EmbeddedResource Include="MenuResource.xml" />
     <EmbeddedResource Include="StringTableDeutsch.xml" />
     <EmbeddedResource Include="StringTableEnglish.xml" />
+    <EmbeddedResource Include="StrokeFonts\*.jhf" LogicalName="CADability.StrokeFonts.%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

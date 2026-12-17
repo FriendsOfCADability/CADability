@@ -707,7 +707,9 @@ namespace CADability.DXF
                     if (string.Equals(existing.Name, fontName, StringComparison.OrdinalIgnoreCase)) { textStyle = existing; break; }
                 if (textStyle == null)
                 {
-                    textStyle = new ACadSharp.Tables.TextStyle(fontName) { Filename = fontName + ".ttf" };
+                    // a stroke font names the SHX font it stands for (txt, romans, ...), which every DXF program has
+                    string shx = text.IsStrokeFont ? StrokeFonts.ShxFileName(fontName) : null;
+                    textStyle = new ACadSharp.Tables.TextStyle(fontName) { Filename = shx != null ? shx + ".shx" : fontName + ".ttf" };
                     doc.TextStyles.Add(textStyle);
                 }
                 createdTextStyles[fontName] = textStyle;

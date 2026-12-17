@@ -36,8 +36,7 @@ namespace CADability.GeoObject
 
         private MultipleChoiceProperty InitFontList()
         {
-            string[] choices = FontProvider.Current.GetFamilyNames().OrderBy(n => n, StringComparer.CurrentCultureIgnoreCase).ToArray();
-            MultipleChoiceProperty res = new MultipleChoiceProperty("Text.Font", choices, text.Font);
+            MultipleChoiceProperty res = new MultipleChoiceProperty("Text.Font", Text.FontChoices(), text.Font);
             res.ValueChangedEvent += FontChanged;
             return res;
         }
@@ -488,8 +487,8 @@ namespace CADability.GeoObject
         }
         /// <summary>
         /// Returns the face of <see cref="FontProvider.Current"/> for a font name and a font style (the flags of
-        /// System.Drawing.FontStyle: 1 bold, 2 italic, 4 underline, 8 strikeout). An unknown font name gives the default face of
-        /// the provider.
+        /// System.Drawing.FontStyle: 1 bold, 2 italic, 4 underline, 8 strikeout). A name the provider does not know may be a
+        /// stroke font (<see cref="StrokeFonts"/>, e.g. "txt"), any other unknown font name gives the default face of the provider.
         /// </summary>
         /// <exception cref="InvalidOperationException">when the provider has no font at all</exception>
         internal FontFace GetFace(string fontName, int fontStyle)
@@ -500,7 +499,7 @@ namespace CADability.GeoObject
             {
                 if (faces.TryGetValue(key, out FontFace face)) return face;
                 FontProvider provider = FontProvider.Current;
-                face = provider.GetFace(fontName, bold, italic) ?? provider.GetDefaultFace(bold, italic);
+                face = provider.GetFace(fontName, bold, italic) ?? StrokeFonts.GetFace(fontName, bold, italic) ?? provider.GetDefaultFace(bold, italic);
                 if (face == null) throw new InvalidOperationException("No font is available for texts. Install TrueType fonts, add font files to a ManagedFontProvider or set FontProvider.Current.");
                 faces[key] = face;
                 return face;
@@ -577,7 +576,9 @@ namespace CADability.GeoObject
                 {
                     found = new DictVal();
                     Path2D[] paths = GetOutline2D(font, fontStyle, c, out width);
-                    found.shape = GlyphShapeBuilder.MakeShape(paths).Shape;
+                    // the lines of a stroke font enclose no area, even where they are closed (like "O")
+                    if (GetFace(font, fontStyle).IsStrokeGlyph(c)) found.shape = new CompoundShape();
+                    else found.shape = GlyphShapeBuilder.MakeShape(paths).Shape;
                     double extwidth = found.shape.GetExtent().GetWidth();
                     if (width < extwidth * 0.9) width = extwidth * 1.1;
                     found.width = width; // hier könnte man mit TextRenderer.MeasureText arbeiten, wenns so nicht passt
@@ -635,7 +636,12 @@ namespace CADability.GeoObject
                     if (paintTo3D != null)
                     {
                         bool painted = false;
-                        if (!displayAsPath)
+                        if (TryGetFace(font, fontStyle)?.IsStrokeGlyph(c) == true)
+                        {   // a glyph of a stroke font consists of lines, which are not filled
+                            PaintGlyphOutline(paths, paintTo3D);
+                            painted = true;
+                        }
+                        else if (!displayAsPath)
                         {
                             try
                             {
@@ -805,6 +811,14 @@ namespace CADability.GeoObject
             {
                 found = new CenterLineVal();
                 Path2D[] paths = GetOutline2D(font, fontStyle, c, out width);
+                if (GetFace(font, fontStyle).IsStrokeGlyph(c))
+                {   // the strokes are the center lines
+                    found.list = new GeoObjectList();
+                    for (int i = 0; i < paths.Length; i++) found.list.Add(paths[i].MakeGeoObject(Plane.XYPlane));
+                    found.width = width;
+                    centerLineCache[new DictKey(font, fontStyle, c)] = found;
+                    return found.list;
+                }
 #if DEBUG
                 DebuggerContainer dc = new DebuggerContainer();
                 for (int i = 0; i < paths.Length; i++)
@@ -982,6 +996,27 @@ namespace CADability.GeoObject
         internal static void ResetFontFamilyNames()
         {
             fontFamilyNames = null;
+        }
+        /// <summary>
+        /// The fonts to choose from: the font families of <see cref="FontProvider.Current"/> and the stroke fonts
+        /// (<see cref="StrokeFonts.FamilyNames"/>), sorted.
+        /// </summary>
+        internal static string[] FontChoices()
+        {
+            return FontProvider.Current.GetFamilyNames().Concat(StrokeFonts.FamilyNames).Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(n => n, StringComparer.CurrentCultureIgnoreCase).ToArray();
+        }
+        /// <summary>
+        /// True if this text is shown with a stroke font (see <see cref="StrokeFonts"/>): its glyphs are lines, not areas.
+        /// </summary>
+        public bool IsStrokeFont
+        {
+            get
+            {
+                int fs = Bold ? (int)FontStyle.Bold : 0;
+                if (Italic) fs |= (int)FontStyle.Italic;
+                return FontCache.GlobalFontCache.TryGetFace(fontName, fs)?.IsStrokeFont == true;
+            }
         }
 
         #region polymorph construction
@@ -1413,6 +1448,10 @@ namespace CADability.GeoObject
                     for (int j = 0; j < path2d.Length; ++j)
                     {
                         IGeoObject go = path2d[j].MakeGeoObject(Plane.XYPlane);
+                        if (go is Path stroke && stroke.CurveCount == 1 && (stroke.Curves[0] is Polyline || stroke.Curves[0] is Line))
+                        {   // a stroke of a stroke font: a polyline (or line), which is easier to use than a path of one polyline
+                            go = ((IGeoObject)stroke.Curves[0]).Clone();
+                        }
                         go.Modify(toWorld * ModOp.Translate(dx, dy, 0));
                         res.Add(go);
                     }
@@ -2656,8 +2695,8 @@ namespace CADability.GeoObject
                         FontCache.GlobalFontCache.Get(fontName, fs, c, out double width, paintTo3D);
                     }
                 }
-                else
-                {
+                else if (!IsStrokeFont)
+                {   // a stroke font is painted with lines, see PaintTo3D
 #if WEBASSEMBLY
                     paintTo3D.PrepareText(fontName, textString, CADability.WebDrawing.FontStyle.Regular);
 #else
@@ -2682,9 +2721,13 @@ namespace CADability.GeoObject
         /// <inheritdoc/>
         public override void PaintTo3DList(IPaintTo3D paintTo3D, ICategorizedDislayLists lists)
         {
-            if (paintTo3D.TriangulateText)
+            if (IsStrokeFont)
+            {   // the glyphs are lines: painted with the curves, after the faces
+                lists.Add(Layer, false, true, this);
+            }
+            else if (paintTo3D.TriangulateText)
             {
-                lists.Add(Layer, true, false, this); // nur Faces, wenn auch linienartige Schriften kommen, dann ist blöd
+                lists.Add(Layer, true, false, this); // only faces
             }
             else
             {
@@ -2699,7 +2742,17 @@ namespace CADability.GeoObject
             {
                 if (colorDef != null) paintTo3D.SetColor(colorDef.Color);
             }
-            if (paintTo3D.TriangulateText)
+            bool strokeFont = IsStrokeFont;
+            if (strokeFont)
+            {   // thin lines, whatever was painted before
+                paintTo3D.SetLineWidth(null);
+                paintTo3D.SetLinePattern(null);
+            }
+            if (strokeFont && !paintTo3D.TriangulateText)
+            {   // the renderer would draw the text with a font of its own, which knows no stroke fonts: paint the lines
+                foreach (IGeoObject go in GetOutline()) go.PaintTo3D(paintTo3D);
+            }
+            else if (paintTo3D.TriangulateText)
             {
                 int fs = 0; // das ist regular
                 if (Underline) fs |= (int)FontStyle.Underline;
@@ -2717,7 +2770,6 @@ namespace CADability.GeoObject
                 int ac = ff.CellAscent;
                 double lsp = ls / em;
                 if (lineSpacing > 0.0) lsp = lineSpacing; // explicit baseline distance as factor of the text size
-            if (lineSpacing > 0.0) lsp = lineSpacing; // explicit baseline distance as factor of the text size
                 double dx = 0.0;
                 double dy = 0.0;
                 double totwidth = 0.0;

@@ -261,6 +261,10 @@ namespace CADability.GeoObject
     /// <summary>
     /// IGeoObject is the interface that all geometric entities must support.
     /// </summary>
+    /// <remarks>
+    /// Implement this interface only by deriving from <see cref="IGeoObjectImpl"/>. Members may be added to it in a minor release; the base
+    /// class then provides them, so that classes derived from it keep working.
+    /// </remarks>
 
     public interface IGeoObject : ILayer, IStyle, IOctTreeInsertable, IComparable
     {

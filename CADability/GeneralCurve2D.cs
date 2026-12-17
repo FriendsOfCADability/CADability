@@ -175,6 +175,10 @@ namespace CADability.Curve2D
     /// as projections of 3-dimensional curves on a plane.
     /// There is a normalized parametric system for the curve that starts at 0.0 and ends at 1.0
     /// </summary>
+    /// <remarks>
+    /// Implement this interface only by deriving from <see cref="GeneralCurve2D"/>. Members may be added to it in a minor release; the base
+    /// class then provides them, so that classes derived from it keep working.
+    /// </remarks>
 
     public interface ICurve2D : IQuadTreeInsertable
     {

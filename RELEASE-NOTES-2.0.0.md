@@ -94,6 +94,8 @@ CADability 2.0.0 is on [nuget.org](https://www.nuget.org/packages/CADability/2.0
 | `SurfaceIntersectionFootPoint` (in the global namespace) | internal, in the namespace `CADability`; it is a helper of the rounding and blending of edges |
 | `new DXF.Export(ACadVersion)` | `new DXF.Export(DxfVersion)`, e.g. `DxfVersion.AutoCad2018`; the default is still AutoCAD 2000. CADability's public API no longer names types of ACadSharp |
 | members typed with MathNet.Numerics: `Matrix4.hm`, `Matrix4.Matrix`, `new Matrix4(Matrix<double>)`, `ModOp.ToMatrix()`, `new GeoPoint(Vector)`, the operators `Matrix * GeoPoint` and `Matrix * GeoVector`, `GaussNewtonMinimizer`, `MultiCurveIntersectionResult.ReasonForExit`, `RowVector`, `ColumnVector`, `IsValid(Matrix)`, `IsValid(Vector)` | internal, so that CADability can update or replace MathNet.Numerics without breaking applications. Use `new Matrix4(double[,])`, `new Matrix4(ModOp)`, `(double[,])matrix4`, `ModOp.Matrix` and `MultiCurveIntersectionResult.Converged` |
+| an `IView` of your own | implement `Plane IView.LastSnapPlane`; a view that does not snap to faces returns `Plane.Invalid`. Constructions read it from every view, not only from `ModelView` |
+| an `ISurface` of your own that does not derive from `ISurfaceImpl` | implement `MayIntersectSegment(a, b)`, a fast test that may return true when in doubt; better derive from `ISurfaceImpl`, see *Implementing the geometry interfaces* |
 
 `CADability.Forms`, the Windows Forms user interface, is not a NuGet package: the classes moved there come with the source code of this repository. The classes that need GDI+ and that an application of its own may want to use are in the package `CADability.Printing.Gdi`. In numbers, against 1.10.1: 58 public types are removed (the renamed `BoundingCube` not counted), most of them the Win32 and OpenGL bindings, the delegates of the obsolete property events and the interfaces and base class of the property tree of 1.x, and about 330 public members of other types are removed, renamed or changed, about 190 of them members of `IShowProperty`, their overrides in the entries of CADability and the methods named after it.
 
@@ -108,6 +110,10 @@ Applications with their own `IPaintTo3D` or `IUIService` (a GDI+ or OpenGL rende
 - **OpenGL and Win32 bindings.** `OpenGL.cs` and `Gdi.cs` of CADability.Forms can be copied into the application (MIT license) and put into its own namespace.
 - **Binary files.** An application that read binary files with a `BinaryFormatter` and a binder of its own can leave both to `BinaryProjectFormat.Read(stream)`, which binds the types to the loaded CADability whatever version the file names.
 - **.NET Framework.** Binding redirects of `CADability` in `app.config` have to name the new assembly version, `2.0.0.0`.
+
+### Implementing the geometry interfaces
+
+`ISurface`, `ICurve`, `ICurve2D` and `IGeoObject` are implemented by deriving from `ISurfaceImpl`, `GeneralCurve` (or one of the curves of CADability), `GeneralCurve2D` and `IGeoObjectImpl`. From 2.0 on, a minor release may add members to these interfaces, and the base classes then provide them, so that classes derived from them keep working without changes. A class that implements one of the interfaces directly may have to be extended after a minor release.
 
 ## What's new
 

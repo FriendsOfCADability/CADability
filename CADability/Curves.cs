@@ -88,6 +88,11 @@ namespace CADability.GeoObject
     /// Interface implemented by one-dimensional geometric objects (eg. line, circle, bspline etc.).
     /// The curve may be open or closed.
     /// </summary>
+    /// <remarks>
+    /// Implement this interface only by deriving from <see cref="GeneralCurve"/> or from one of the curves of CADability.
+    /// Members may be added to it in a minor release; the base class then provides them, so that classes derived from it
+    /// keep working.
+    /// </remarks>
     public interface ICurve : IGeoObject
     {
         /// <summary>

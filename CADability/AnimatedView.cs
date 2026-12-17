@@ -753,6 +753,7 @@ namespace CADability
                 return SnapPointFinder.DidSnapModes.DidNotSnap;
             }
         }
+        Plane IView.LastSnapPlane => Plane.Invalid;
 
 #pragma warning disable 67 // Suppress "event is never used" warning
         //TODO: Use this event e.g. in RecalcScrollPosition() like other views did

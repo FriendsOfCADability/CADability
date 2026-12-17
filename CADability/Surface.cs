@@ -48,6 +48,10 @@ namespace CADability.GeoObject
     /// <see cref="Face"/> object. The surface has a well defined 2-dimensional coordinate system, usually referred to
     /// as the u/v system.
     /// </summary>
+    /// <remarks>
+    /// Implement this interface only by deriving from <see cref="ISurfaceImpl"/>. Members may be added to it in a minor release; the base
+    /// class then provides them, so that classes derived from it keep working.
+    /// </remarks>
 
     public interface ISurface
     {
@@ -568,6 +572,14 @@ namespace CADability.GeoObject
         /// <returns>The sum of the squared errors</returns>
         double Fit(IEnumerable<GeoPoint> toPoints);
         bool IsCurveOnSurface(ICurve curve);
+        /// <summary>
+        /// Performs a fast conservative test whether the line segment from <paramref name="a"/> to <paramref name="b"/>
+        /// may intersect this surface. Returns false only if an intersection can be safely excluded.
+        /// </summary>
+        /// <param name="a">start point of the segment</param>
+        /// <param name="b">end point of the segment</param>
+        /// <returns>false when the segment certainly does not intersect the surface</returns>
+        bool MayIntersectSegment(GeoPoint a, GeoPoint b);
         /// <summary>
         /// Sets <see cref="Domain"/> to <paramref name="boundingRect"/>; the same as setting <see cref="Domain"/>,
         /// kept for compatibility with version 1.9.

@@ -246,6 +246,12 @@ namespace CADability
         /// The kind of snapping that took place in the last call to <see cref="AdjustPoint(Point, out GeoPoint, GeoObjectList)"/>.
         /// </summary>
         SnapPointFinder.DidSnapModes LastSnapMode { get; }
+        /// <summary>
+        /// The plane of the face surface the last call to <see cref="AdjustPoint(Point, out GeoPoint, GeoObjectList)"/> snapped to
+        /// (<see cref="LastSnapMode"/> is <see cref="SnapPointFinder.DidSnapModes.DidSnapToFaceSurface"/>), otherwise
+        /// <see cref="Plane.Invalid"/>. Constructions use it to draw on the face the mouse is on.
+        /// </summary>
+        Plane LastSnapPlane { get; }
 
         /// <summary>
         /// Returns the entry that represents this view in the property page (the control center), through which the user changes the settings of
@@ -1891,12 +1897,7 @@ namespace CADability
                 return lastSnapMode;
             }
         }
-        /// <summary>
-        /// The plane of the face surface the last call to <see cref="IView.AdjustPoint(Point, out GeoPoint, GeoObjectList)"/>
-        /// snapped to, or an invalid plane (<see cref="Plane.IsValid"/>). Not part of <see cref="IView"/>, so that
-        /// implementations of that interface outside CADability need not provide it; other views never snap to a face surface.
-        /// </summary>
-        internal Plane LastSnapPlane => lastSnapPlane;
+        Plane IView.LastSnapPlane => lastSnapPlane;
         #endregion
         #region IPropertyEntry
         private bool viewDirectionModified;

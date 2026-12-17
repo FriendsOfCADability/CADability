@@ -112,6 +112,30 @@ namespace CADability.Tests
         }
 
         [TestMethod]
+        public void the_symbols_of_geometric_tolerancing_are_strokes_about_as_high_as_the_capitals()
+        {
+            // the symbols the SHX font gdt shows for a to z
+            string symbols = "\u2220\u27C2\u23E5\u2313\u25CB\u2225\u232D\u2197\u232F\u2316\u2312\u24C1\u24C2\u2300\u25A1\u24C5\u2104\u25CE\u24C8\u2330\u23E4\u2334\u2335\u21A7\u2332\u2333";
+            foreach (string family in StrokeFonts.FamilyNames)
+            {
+                FontFace face = StrokeFonts.GetFace(family, false, false);
+                double baseline = (double)face.CellAscent / face.EmHeight;
+                double middle = baseline - capHeight / 2;
+                foreach (char c in symbols)
+                {
+                    string what = family + " U+" + ((int)c).ToString("X4");
+                    Assert.IsTrue(face.IsStrokeGlyph(c), what);
+                    face.GetGlyphPath(c, false, false, out PointF[] points, out byte[] _);
+                    Assert.IsTrue(points.Length > 1, what);
+                    double top = points.Min(p => p.Y), bottom = points.Max(p => p.Y);
+                    Assert.IsTrue(bottom - top < 1.1 * capHeight, what + " not higher than the capitals");
+                    Assert.AreEqual(middle, (top + bottom) / 2, 0.15 * capHeight, what + " around the middle of the capitals");
+                    Assert.IsTrue(face.GetAdvanceWidth(c) > 0.3 * capHeight, what);
+                }
+            }
+        }
+
+        [TestMethod]
         public void a_letter_with_a_mark_is_its_base_letter_and_the_mark_above_or_below()
         {
             FontFace face = StrokeFonts.GetFace(StrokeFonts.Simplex, false, false);

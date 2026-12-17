@@ -2022,8 +2022,11 @@ namespace CADability.DXF
         /// Creates a Text from a DXF TEXT. Its points (groups 10 and 11) are read in the OCS
         /// that the normal spans; callers that build a TextEntity from points they already hold
         /// in world coordinates (MTEXT, table cells, tolerances) pass <paramref name="pointsInWcs"/>.
+        /// A text in the SHX font gdt shows symbols for the small letters: they become those symbols, and the text gets
+        /// the stroke font <see cref="StrokeFonts.Simplex"/>, which draws them. Callers that have already replaced
+        /// the letters, as they knew where the font changes, pass <paramref name="gdtDone"/>.
         /// </summary>
-        private IGeoObject CreateText(ACadSharp.Entities.TextEntity txt, bool pointsInWcs = false)
+        private IGeoObject CreateText(ACadSharp.Entities.TextEntity txt, bool pointsInWcs = false, bool gdtDone = false)
         {
             GeoObject.Text text = GeoObject.Text.Construct();
             string txtstring = processAcadString(txt.Value ?? "");
@@ -2032,6 +2035,11 @@ namespace CADability.DXF
             long trueType = (long)(txt.Style?.TrueType ?? 0);
             TryGetTrueTypeFace(txt.Style, out _, out bool xdataBold, out bool xdataItalic);
             text.Font = FontNameFromStyle(txt.Style);
+            if (StrokeFonts.IsGdtFont(text.Font))
+            {
+                if (!gdtDone) txtstring = StrokeFonts.FromGdtFont(txtstring);
+                text.Font = StrokeFonts.Simplex;
+            }
             text.Bold = (trueType & 2L) != 0 || xdataBold;
             text.Italic = (trueType & 1L) != 0 || xdataItalic;
             text.TextString = txtstring;
@@ -2595,7 +2603,12 @@ namespace CADability.DXF
             dim.SetPostfix(0, text.Substring(placeholder + 2));
         }
 
-        private string StripMTextFormatCodes(string value)
+        /// <summary>
+        /// The text of an MTEXT value without its format codes. Where a font code (\f or \F) switches to the SHX font gdt,
+        /// or <paramref name="gdt"/> says that the text starts in it, the small letters become the symbols that gdt shows
+        /// for them (<see cref="StrokeFonts.FromGdtFont"/>), up to the next font code or the end of the group.
+        /// </summary>
+        private string StripMTextFormatCodes(string value, bool gdt = false)
         {
             if (string.IsNullOrEmpty(value)) return value;
             var sb = new StringBuilder();
@@ -2630,6 +2643,13 @@ namespace CADability.DXF
                         // parameters. Skip up to and including the terminating semicolon when
                         // present; otherwise skip just the two-char sequence.
                         int semi = value.IndexOf(';', i + 2);
+                        if (semi >= 0 && semi - (i + 2) <= 64 && (next == 'f' || next == 'F'))
+                        {
+                            // \fArial|b0|i0;, \Fgdt; or \Fgdt.shx; the font is the part before the first '|'
+                            string font = value.Substring(i + 2, semi - i - 2);
+                            int bar = font.IndexOf('|');
+                            gdt = StrokeFonts.IsGdtFont(bar >= 0 ? font.Substring(0, bar) : font);
+                        }
                         i = semi >= 0 && semi - (i + 2) <= 64 ? semi + 1 : i + 2;
                     }
                 }
@@ -2651,9 +2671,12 @@ namespace CADability.DXF
                     int innerEnd = depth == 0 ? j - 1 : j;
                     // Always recurse — the format codes inside (e.g. \fArial|b0;, \H2.0;)
                     // will be stripped, preserving any actual text content.
-                    sb.Append(StripMTextFormatCodes(value.Substring(i + 1, innerEnd - i - 1)));
+                    // A font code inside the group ends with it.
+                    sb.Append(StripMTextFormatCodes(value.Substring(i + 1, innerEnd - i - 1), gdt));
                     i = j;
                 }
+                else if (gdt)
+                    sb.Append(StrokeFonts.FromGdtFont(value[i++].ToString()));
                 else
                     sb.Append(value[i++]);
             }
@@ -2704,7 +2727,7 @@ namespace CADability.DXF
             // The width factor of an MTEXT is that of its text style, unless the text starts with a width code (\W)
             double widthFactor = mText.Style?.Width > 0 ? mText.Style.Width : 1.0;
             if (TryReadLeadingWidthFactor(mText.Value, widthFactor, out double leadingWidth)) widthFactor = leadingWidth;
-            string plainText = StripMTextFormatCodes(mText.Value ?? "");
+            string plainText = StripMTextFormatCodes(mText.Value ?? "", StrokeFonts.IsGdtFont(FontNameFromStyle(mText.Style)));
             // \P paragraph breaks arrive as '\n'; trim trailing empty lines (common when the
             // content ends with \P)
             string[] lines = plainText.Split('\n');
@@ -2770,7 +2793,7 @@ namespace CADability.DXF
                 VerticalAlignment = vAlign,
             };
             // Unlike TEXT, the MTEXT insertion point is a world point.
-            IGeoObject geo = CreateText(txt, pointsInWcs: true);
+            IGeoObject geo = CreateText(txt, pointsInWcs: true, gdtDone: true);
             if (geo is GeoObject.Text text)
             {
                 // Automatic word wrap at the MTEXT column width (DXF group code 41)
@@ -2790,8 +2813,9 @@ namespace CADability.DXF
             // The text uses GDT-font characters and %%v cell separators. Convert to a
             // readable plain-text string and import as a Text object at the insertion point.
             string raw = tolerance.Text ?? "";
-            string plain = ExtractFcfText(raw);
-            plain = plain.Trim('|', ' ');
+            string plain = ExtractFcfText(raw, StrokeFonts.IsGdtFont(FontNameFromStyle(tolerance.Style?.Style)));
+            // the empty cells at the end of each line of the frame, and the empty last line after ^J
+            plain = string.Join("\n", plain.Split('\n').Select(line => line.Trim('|', ' ')).Where(line => line.Length > 0));
             if (string.IsNullOrWhiteSpace(plain)) return null;
 
             double height = (tolerance.Style?.TextHeight ?? 0) > 0 ? tolerance.Style.TextHeight : 2.5;
@@ -2807,13 +2831,13 @@ namespace CADability.DXF
                 Rotation = rotation,
                 Style = tolerance.Style?.Style,   // DimensionStyle.Style is the TextStyle
             };
-            return CreateText(txt, pointsInWcs: true);
+            return CreateText(txt, pointsInWcs: true, gdtDone: true);
         }
 
-        private static string ExtractFcfText(string text)
+        private static string ExtractFcfText(string text, bool gdt = false)
         {
             // Convert FCF (Feature Control Frame) encoding to plain text:
-            //   {\Fgdt;X}  → X  (GDT font character — keep the letter as-is)
+            //   {\Fgdt;x}  → the symbol gdt.shx shows for x, e.g. ⏥ for c (flatness)
             //   %%v        → |  (cell separator)
             //   %%d / %%D  → °
             //   %%p / %%P  → ±
@@ -2836,15 +2860,22 @@ namespace CADability.DXF
                         j++;
                     }
                     string inner = text.Substring(i + 1, j - i - 2);
-                    // Strip leading format codes of the form \X...;
+                    // Strip leading format codes of the form \X...; a font code (\Fgdt;) sets the font of the group
                     int k = 0;
+                    bool innerGdt = gdt;
                     while (k < inner.Length && inner[k] == '\\')
                     {
                         int semi = inner.IndexOf(';', k + 1);
                         if (semi < 0) { k = inner.Length; break; }
+                        if (k + 1 < semi && (inner[k + 1] == 'F' || inner[k + 1] == 'f'))
+                        {
+                            string font = inner.Substring(k + 2, semi - k - 2);
+                            int bar = font.IndexOf('|');
+                            innerGdt = StrokeFonts.IsGdtFont(bar >= 0 ? font.Substring(0, bar) : font);
+                        }
                         k = semi + 1;
                     }
-                    sb.Append(ExtractFcfText(inner.Substring(k)));
+                    sb.Append(ExtractFcfText(inner.Substring(k), innerGdt));
                     i = j;
                 }
                 else if (c == '%' && i + 2 < text.Length && text[i + 1] == '%')
@@ -2868,7 +2899,7 @@ namespace CADability.DXF
                 }
                 else
                 {
-                    sb.Append(c); i++;
+                    sb.Append(gdt && c >= 'a' && c <= 'z' ? StrokeFonts.FromGdtFont(c.ToString()) : c.ToString()); i++;
                 }
             }
             return sb.ToString();

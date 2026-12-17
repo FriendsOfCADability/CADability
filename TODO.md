@@ -1111,10 +1111,23 @@ marked "proposed" are candidates found on the way and still need a decision.
   (`StrokeFonts`, only in 2.0). Open: the GitHub release, marked as
   pre-release. A further pre-release is `preview.3`; before 2.0.0: set the
   version to `2.0.0`.
-- [ ] LogiCAL turns texts into Hershey strokes for marking with its own copy
+- [x] LogiCAL turns texts into Hershey strokes for marking with its own copy
   of the Hershey data (`LogiCal/CADModule/HersheyFont`, ASCII only). After
   the next pre-release it can use `Text.GetOutline` of a text in a stroke
-  font instead, which also knows umlauts and accents.
+  font instead, which also knows umlauts and accents. Done 2026-12-17 in
+  LogiCAL against preview.2; its copy of the Hershey data is gone.
+- [x] Symbols of the SHX font gdt (2026-12-17): the DXF import replaces the
+  small letters of a text in gdt (MTEXT and dimension font groups
+  `{\fGDT;x}`, TOLERANCE, styles with gdt.shx) with the Unicode characters
+  of the symbols (`StrokeFonts.FromGdtFont`), and the stroke fonts draw them
+  (`StrokeFontData.DrawingSymbol`). Found with a SolidWorks drawing whose
+  hole callouts showed "x" for the depth. Its dimension blocks draw the
+  symbols as blocks of lines, so only the texts of dimensions rebuilt as
+  `Dimension` (`DxfDwg.ImportDimension`) and the feature control frames
+  were affected.
+- [ ] The DXF export writes these symbols as Unicode characters in the font
+  of the text. AutoCAD shows them only if its font has them; writing them
+  back as `{\Fgdt;x}` in an MTEXT would show them everywhere.
 
 ## Open discussions / feature requests (no action from triage)
 

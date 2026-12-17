@@ -196,6 +196,35 @@ namespace CADability
             if (name.EndsWith(".shx", StringComparison.OrdinalIgnoreCase)) name = name.Substring(0, name.Length - 4);
             return name;
         }
+
+        // The symbol the SHX font gdt shows for each small letter a to z
+        private const string gdtSymbols = "\u2220\u27C2\u23E5\u2313\u25CB\u2225\u232D\u2197\u232F\u2316\u2312\u24C1\u24C2\u2300\u25A1\u24C5\u2104\u25CE\u24C8\u2330\u23E4\u2334\u2335\u21A7\u2332\u2333";
+        /// <summary>
+        /// True if <paramref name="name"/> is the SHX font gdt (or one of its variants gdt_iv25 and gdt_iv50), which
+        /// shows the symbols of geometric tolerancing instead of the small letters, see <see cref="FromGdtFont"/>.
+        /// </summary>
+        internal static bool IsGdtFont(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name)) return false;
+            string key = WithoutShx(name);
+            return key.Equals("gdt", StringComparison.OrdinalIgnoreCase)
+                || key.StartsWith("gdt_", StringComparison.OrdinalIgnoreCase);
+        }
+        /// <summary>
+        /// A text written in the SHX font gdt with the symbols it shows as Unicode characters: "a" is angularity (∠), "n"
+        /// the diameter (⌀), "x" the depth (↧) and so on. The stroke fonts draw these characters. Capitals, digits and
+        /// all other characters are the same in gdt.
+        /// </summary>
+        internal static string FromGdtFont(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return text;
+            char[] res = text.ToCharArray();
+            for (int i = 0; i < res.Length; ++i)
+            {
+                if (res[i] >= 'a' && res[i] <= 'z') res[i] = gdtSymbols[res[i] - 'a'];
+            }
+            return new string(res);
+        }
     }
 
     /// <summary>
@@ -620,6 +649,63 @@ namespace CADability
                         return new StrokeGlyph(ss.Left, ss.Right, ss.Mapped((x, y) => (x, Baseline + (y - Baseline) * f)));
                     }
             }
+            return DrawingSymbol(c, mid);
+        }
+
+        /// <summary>
+        /// The symbols of geometric tolerancing and of holes in technical drawings (ISO 1101, ASME Y14.5), which the
+        /// SHX font gdt shows for its small letters, see <see cref="StrokeFonts.FromGdtFont"/>. They are about as high as
+        /// the capitals and centered on their middle <paramref name="mid"/>.
+        /// </summary>
+        private StrokeGlyph DrawingSymbol(int c, double mid)
+        {
+            switch (c)
+            {
+                case 0x23E4: return new StrokeGlyph(-11, 11, new[] { L(-9, mid, 9, mid) }); // straightness
+                case 0x23E5: return new StrokeGlyph(-11, 11, new[] { P(-9, mid + 4, -4.4, mid - 4, 9, mid - 4, 4.4, mid + 4, -9, mid + 4) }); // flatness
+                case 0x25CB: return new StrokeGlyph(-10, 10, new[] { Circle(0, mid, 8) }); // circularity
+                case 0x232D: // cylindricity: a circle between two tangents at 60°
+                    {
+                        double r = 5, ux = 0.5, uy = -Math.Sqrt(3) / 2, l = 9;
+                        double nx = -uy * r, ny = ux * r;
+                        return new StrokeGlyph(-12, 12, new[] { Circle(0, mid, r),
+                            L(nx - l * ux, mid + ny - l * uy, nx + l * ux, mid + ny + l * uy),
+                            L(-nx - l * ux, mid - ny - l * uy, -nx + l * ux, mid - ny + l * uy) });
+                    }
+                case 0x2312: return new StrokeGlyph(-11, 11, new[] { Arc(0, mid + 4, 9, Math.PI, 2 * Math.PI) }); // profile of a line
+                case 0x2313: // profile of a surface: the arc closed by its chord
+                    {
+                        double[] arc = Arc(0, mid + 4, 9, Math.PI, 2 * Math.PI);
+                        return new StrokeGlyph(-11, 11, new[] { arc.Concat(P(arc[0], arc[1])).ToArray() });
+                    }
+                case 0x2225: return new StrokeGlyph(-10, 10, new[] { L(-7.6, mid + 8, 1.6, mid - 8), L(-1.6, mid + 8, 7.6, mid - 8) }); // parallelism
+                case 0x27C2: return new StrokeGlyph(-10, 10, new[] { L(0, mid - 8, 0, mid + 8), L(-8, mid + 8, 8, mid + 8) }); // perpendicularity
+                case 0x2220: return new StrokeGlyph(-10, 10, new[] { P(8, mid - 4.6, -8, mid + 4.6, 8, mid + 4.6) }); // angularity, 30°
+                case 0x2316: return new StrokeGlyph(-11, 11, new[] { Circle(0, mid, 5.5), L(-9, mid, 9, mid), L(0, mid - 9, 0, mid + 9) }); // position
+                case 0x25CE: return new StrokeGlyph(-10, 10, new[] { Circle(0, mid, 8), Circle(0, mid, 4.5) }); // concentricity
+                case 0x232F: return new StrokeGlyph(-11, 11, new[] { L(-9, mid, 9, mid), L(-5.5, mid - 4.5, 5.5, mid - 4.5), L(-5.5, mid + 4.5, 5.5, mid + 4.5) }); // symmetry
+                case 0x2197: return new StrokeGlyph(-10, 10, new[] { L(-7, mid + 7, 7, mid - 7), ArrowHead(7, mid - 7, 1, -1) }); // circular runout
+                case 0x2330: // total runout: two arrows standing on a line
+                    return new StrokeGlyph(-13, 12, new[] { L(-11, mid + 7, -4, mid + 7),
+                        L(-11, mid + 7, 3, mid - 7), ArrowHead(3, mid - 7, 1, -1),
+                        L(-4, mid + 7, 10, mid - 7), ArrowHead(10, mid - 7, 1, -1) });
+                case 0x24C1: return Circled(A('L')); // least material condition
+                case 0x24C2: return Circled(A('M')); // maximum material condition
+                case 0x24C5: return Circled(A('P')); // projected tolerance zone
+                case 0x24C8: return Circled(A('S')); // regardless of feature size
+                case 0x25A1: return new StrokeGlyph(-9, 9, new[] { P(-7, mid - 7, 7, mid - 7, 7, mid + 7, -7, mid + 7, -7, mid - 7) }); // square
+                case 0x2104: // centerline: C and L, the stem of the L through the middle of the C
+                    {
+                        StrokeGlyph cc = A('C'), ll = A('L');
+                        double dx = cc.CenterX - ll.MinX;
+                        return new StrokeGlyph(cc.Left, Math.Max(cc.Right, ll.Right + dx), cc.Strokes.Concat(ll.Moved(dx, 0)));
+                    }
+                case 0x2334: return new StrokeGlyph(-10, 10, new[] { P(-8, mid - 6, -8, mid + 6, 8, mid + 6, 8, mid - 6) }); // counterbore
+                case 0x2335: return new StrokeGlyph(-10, 10, new[] { P(-8, mid - 4, 0, mid + 4, 8, mid - 4) }); // countersink, 90°
+                case 0x21A7: return new StrokeGlyph(-7, 7, new[] { L(-5, mid - 8, 5, mid - 8), L(0, mid - 8, 0, mid + 8), ArrowHead(0, mid + 8, 0, 1) }); // depth
+                case 0x2332: return new StrokeGlyph(-11, 11, new[] { P(-7, mid - 5, 7, mid, -7, mid + 5, -7, mid - 5), L(-9, mid, 9, mid) }); // conical taper
+                case 0x2333: return new StrokeGlyph(-10, 10, new[] { P(-8, mid - 6, -8, mid + 6, 8, mid + 6, -8, mid - 6) }); // slope
+            }
             return null;
         }
 
@@ -642,6 +728,35 @@ namespace CADability
                 res[2 * i + 1] = cy + r * Math.Sin(a);
             }
             return res;
+        }
+        /// <summary>
+        /// An arc from angle <paramref name="a0"/> to <paramref name="a1"/>; with y pointing down, angles between π and 2π
+        /// are the upper half.
+        /// </summary>
+        private static double[] Arc(double cx, double cy, double r, double a0, double a1)
+        {
+            int n = Math.Max(4, (int)Math.Ceiling(Math.Abs(a1 - a0) / (2.0 * Math.PI) * 20));
+            double[] res = new double[2 * (n + 1)];
+            for (int i = 0; i <= n; ++i)
+            {
+                double a = a0 + (a1 - a0) * i / n;
+                res[2 * i] = cx + r * Math.Cos(a);
+                res[2 * i + 1] = cy + r * Math.Sin(a);
+            }
+            return res;
+        }
+        /// <summary>
+        /// The closed head of an arrow whose tip is at (<paramref name="x"/>, <paramref name="y"/>) and which points in
+        /// the direction (<paramref name="dx"/>, <paramref name="dy"/>).
+        /// </summary>
+        private static double[] ArrowHead(double x, double y, double dx, double dy)
+        {
+            const double length = 4.5, halfWidth = 1.6;
+            double d = Math.Sqrt(dx * dx + dy * dy);
+            dx /= d;
+            dy /= d;
+            double bx = x - length * dx, by = y - length * dy;
+            return P(x, y, bx - halfWidth * dy, by + halfWidth * dx, bx + halfWidth * dy, by - halfWidth * dx, x, y);
         }
         private static double[] Chevron(double cx, double cy, int direction)
         {

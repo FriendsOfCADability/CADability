@@ -61,5 +61,56 @@ namespace CADability.ImportTests
                 Assert.AreEqual(3.2, back.TextSize, 1e-9, font);
             }
         }
+
+        private Text[] Import(ACadSharp.CadDocument doc)
+        {
+            string file = TestContext.TestName + ".dxf";
+            using (ACadSharp.IO.DxfWriter writer = new ACadSharp.IO.DxfWriter(file, doc, false)) writer.Write();
+            return Project.ReadFromFile(file, "dxf").GetActiveModel().AllObjects.OfType<Text>().ToArray();
+        }
+
+        [TestMethod]
+        public void the_small_letters_of_the_font_gdt_in_an_mtext_are_the_symbols_it_shows()
+        {
+            // as SolidWorks writes the depth of a hole: the symbol in a group with the font gdt, the rest in the style font
+            ACadSharp.CadDocument doc = new ACadSharp.CadDocument();
+            TextStyle style = new TextStyle("SLDTEXTSTYLE0") { Filename = "txt.shx" };
+            doc.TextStyles.Add(style);
+            doc.Entities.Add(new ACadSharp.Entities.MText { Value = @"%%c6.6 {\fGDT;x} 10\P{\Fgdt.shx;v}%%c11 {\fArial|b0|i0;x}", Height = 2.5, Style = style });
+
+            Text text = Import(doc).Single();
+            Assert.AreEqual("\u00D86.6 \u21A7 10\n\u2334\u00D811 x", text.TextString, "depth and counterbore; a letter after another font is a letter");
+            Assert.AreEqual("txt", text.Font);
+            Assert.IsTrue(text.IsStrokeFont);
+        }
+
+        [TestMethod]
+        public void a_text_whose_style_has_the_font_gdt_shows_symbols_for_its_small_letters()
+        {
+            ACadSharp.CadDocument doc = new ACadSharp.CadDocument();
+            TextStyle style = new TextStyle("GDT") { Filename = "gdt.shx" };
+            doc.TextStyles.Add(style);
+            doc.Entities.Add(new ACadSharp.Entities.TextEntity { Value = "n12 A", Height = 2.5, Style = style });
+
+            Text text = Import(doc).Single();
+            Assert.AreEqual("\u230012 A", text.TextString, "capitals and digits are the same in gdt");
+            Assert.AreEqual(StrokeFonts.Simplex, text.Font, "a stroke font that draws the symbols");
+        }
+
+        [TestMethod]
+        public void the_symbols_of_a_feature_control_frame_are_imported()
+        {
+            ACadSharp.CadDocument doc = new ACadSharp.CadDocument();
+            doc.Entities.Add(new ACadSharp.Entities.Tolerance
+            {
+                // as SolidWorks writes it, with empty cells at the end of the lines; the line break is written as ^J
+                Text = @"{\Fgdt;f}%%v0.05%%v%%vA%%v%%v%%v" + "\n" + @"{\Fgdt;j}%%v{\Fgdt;n}0.1{\Fgdt;m}%%vB%%v%%v" + "\n",
+                InsertionPoint = new CSMath.XYZ(10, 20, 0),
+                Direction = CSMath.XYZ.AxisX,
+            });
+
+            Text text = Import(doc).Single();
+            Assert.AreEqual("\u2225|0.05||A\n\u2316|\u23000.1\u24C2|B", text.TextString, "parallelism; position, diameter and maximum material condition");
+        }
     }
 }

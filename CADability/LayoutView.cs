@@ -504,37 +504,6 @@ namespace CADability
         {
             // TODO:  Add LayoutView.OnDragOver implementation
         }
-        /// <summary>
-        /// Remnant of a former tooltip interface of the views, no longer called; always returns 0.
-        /// </summary>
-        /// <param name="ScreenCursorPosition">Not evaluated</param>
-        /// <returns>0</returns>
-        public int GetInfoProviderIndex(System.Drawing.Point ScreenCursorPosition)
-        {
-            // TODO:  Add LayoutView.GetInfoProviderIndex implementation
-            return 0;
-        }
-        /// <summary>
-        /// Remnant of a former tooltip interface of the views, no longer called; always returns null.
-        /// </summary>
-        /// <param name="Index">Not evaluated</param>
-        /// <param name="Level">Not evaluated</param>
-        /// <returns>null</returns>
-        public string GetInfoProviderText(int Index, CADability.UserInterface.InfoLevelMode Level)
-        {
-            // TODO:  Add LayoutView.GetInfoProviderText implementation
-            return null;
-        }
-        /// <summary>
-        /// Remnant of a former tooltip interface of the views, no longer called; always returns 0.
-        /// </summary>
-        /// <param name="Index">Not evaluated</param>
-        /// <returns>0</returns>
-        public int GetInfoProviderVerticalPosition(int Index)
-        {
-            // TODO:  Add LayoutView.GetInfoProviderVerticalPosition implementation
-            return 0;
-        }
 #endregion
 #region IView Members
         ProjectedModel IView.ProjectedModel

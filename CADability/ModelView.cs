@@ -981,31 +981,6 @@ namespace CADability
             canvas?.Invalidate();
         }
         /// <summary>
-        /// DEPRECATED, use <see cref="ZoomTotal(double)"/> instead.
-        /// </summary>
-        /// <param name="ClientRect"></param>
-        /// <param name="Factor"></param>
-        public void ZoomToModelExtent(Rectangle ClientRect, double Factor)
-        {
-            Rectangle clientRect = canvas.ClientRectangle;
-            projectedModel.ZoomToModelExtent(ClientRect, Factor);
-            canvas?.Invalidate();
-            RecalcScrollPosition();
-        }
-        /// <summary>
-        /// DEPRECATED, use <see cref="ZoomTotal(double)"/> instead.
-        /// </summary>
-        /// <param name="ClientRect"></param>
-        /// <param name="Factor"></param>
-        public void ZoomTotal(Rectangle ClientRect, double Factor)
-        {
-            Rectangle clientRect = canvas.ClientRectangle;
-            if (clientRect.Width == 0 && clientRect.Height == 0) return;
-            projectedModel.ZoomToModelExtent(ClientRect, Factor);
-            canvas.Invalidate();
-            RecalcScrollPosition();
-        }
-        /// <summary>
         /// Zoom to the extent of the displayed model. Use 1.1 as a factor to leave some small amound of border
         /// area blank. Use 1.0 to exactely fit into the window
         /// </summary>

@@ -3004,7 +3004,7 @@ namespace CADability
             set => dontCombineConnectedFaces = value;
         }
 #if DEBUG
-        public DebuggerContainer dbgFaceHashCodes
+        internal DebuggerContainer dbgFaceHashCodes
         {
             get
             {

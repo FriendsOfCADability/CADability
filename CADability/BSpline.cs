@@ -1068,21 +1068,6 @@ namespace CADability.GeoObject
                 return false;
             }
         }
-        /// <summary>
-        /// Not implemented: always returns false and leaves the spline unchanged. Convert the points and directions with
-        /// <see cref="Plane.ToGlobal(GeoPoint2D)"/> and <see cref="Plane.ToGlobal(GeoVector2D)"/> and use
-        /// <see cref="ThroughPoints(GeoPoint[], GeoVector[], int, bool)"/> instead.
-        /// </summary>
-        /// <param name="p">The plane of the points</param>
-        /// <param name="points">The points to interpolate, in <paramref name="p"/></param>
-        /// <param name="directions">The tangent direction at each point, in <paramref name="p"/></param>
-        /// <param name="maxDegree">The degree of the spline</param>
-        /// <param name="closed">true for a closed spline</param>
-        /// <returns>Always false</returns>
-        public bool ThroughPoints(Plane p, GeoPoint2D[] points, GeoVector2D[] directions, int maxDegree, bool closed)
-        {
-            return false;
-        }
         // not a good implementaion:
         //public BSpline Extend(double atStart=0.1, double atEnd=0.1)
         //{

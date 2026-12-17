@@ -553,7 +553,7 @@ namespace CADability
         }
 
 #if DEBUG
-        public DebuggerContainer DebugAffected
+        internal DebuggerContainer DebugAffected
         {
             get
             {
@@ -701,7 +701,7 @@ namespace CADability
         }
 
 #if DEBUG
-        public DebuggerContainer DebugAffected
+        internal DebuggerContainer DebugAffected
         {
             get
             {
@@ -935,7 +935,7 @@ namespace CADability
         }
 
 #if DEBUG
-        public DebuggerContainer DebugAffected
+        internal DebuggerContainer DebugAffected
         {
             get
             {
@@ -1089,7 +1089,7 @@ namespace CADability
         }
 
 #if DEBUG
-        public DebuggerContainer DebugAffected
+        internal DebuggerContainer DebugAffected
         {
             get
             {

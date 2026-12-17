@@ -375,13 +375,6 @@ namespace CADability
             }
             AddMissingSettings();
         }
-        /// <summary>
-        /// Obsolete, does nothing. It remains from the time when CADability used OpenCascade as its geometry kernel.
-        /// </summary>
-        /// <param name="allow">Not used</param>
-        public static void AllowOpenCascadeMultiThreading(bool allow)
-        {
-        }
         internal static void AddMissingSettings()
         {
 

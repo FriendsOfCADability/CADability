@@ -20,7 +20,7 @@ namespace CADability
     /// <c>??DebuggerContainer.Show(array)</c> in the immediate window of the debugger.
     /// </summary>
     [Serializable()]
-    public class DebuggerContainer : IDebuggerVisualizer
+    internal class DebuggerContainer : IDebuggerVisualizer
     {
         public static System.Drawing.Color FromInt(int c)
         {

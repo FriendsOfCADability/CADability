@@ -53,15 +53,6 @@ namespace CADability
             System.Threading.Interlocked.Decrement(ref activeOverrides);
         }
         /// <summary>
-        /// Intended to derive <see cref="eps"/> from the size of a model. Not implemented: the call has no effect, the
-        /// precision values stay as they are.
-        /// </summary>
-        /// <param name="m">the model, not used</param>
-        public static void SetFromModel(Model m)
-        {
-            // TODO: size ist maximale Modellgröße, eps = size *1e-9
-        }
-        /// <summary>
         /// Determins, whether the given points are almost identical, i.e. the distance
         /// of the points is less than eps.
         /// </summary>

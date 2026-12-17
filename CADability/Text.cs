@@ -1033,7 +1033,7 @@ namespace CADability.GeoObject
         /// Releases the display lists of the text glyphs, which are shared by all texts and all views, and empties the
         /// font cache. Call it when the <see cref="IPaintTo3D"/> that recorded the glyphs can no longer be used, i.e. when the
         /// renderer is switched or its graphics device was lost. The glyph lists are disposed with
-        /// <see cref="IPaintTo3DList.Dispose"/>, so call it while the old renderer can still handle that (e.g. with its OpenGL
+        /// <see cref="IDisposable.Dispose"/>, so call it while the old renderer can still handle that (e.g. with its OpenGL
         /// context current), or make its lists ignore a lost device.
         /// The display lists of the models contain the glyph lists, so they must be rebuilt as well, see
         /// <see cref="ProjectedModel.InvalidateDisplayLists"/>.

@@ -2758,16 +2758,6 @@ namespace CADability.GeoObject
             return OpenEdges.Length == 0;
         }
         /// <summary>
-        /// Not implemented: does nothing and returns false. Use
-        /// <see cref="AddAndRemoveFaces(IEnumerable{Face}, IEnumerable{Face})"/> to add faces to a shell.
-        /// </summary>
-        /// <param name="faces">ignored</param>
-        /// <returns>always false</returns>
-        public bool AddFaces(IEnumerable<Face> faces)
-        {
-            return false;
-        }
-        /// <summary>
         /// Takes a (closed) loop of edges of this shell as parameter <paramref name="sortedEdges"/> and tries to create a shell, which connects the edges.
         /// It heals the hole, described by <paramref name="sortedEdges"/>. The edges are sorted so that following the edges they go clockwise around the hole to fix.
         /// </summary>

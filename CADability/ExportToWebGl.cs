@@ -16,7 +16,7 @@ namespace CADability
     /// <summary>
     /// A triangle mesh with a single colour, as <see cref="IConvertForWebGL"/> objects provide it to <see cref="ExportToWebGl"/>.
     /// </summary>
-    public struct WebGLData
+    internal struct WebGLData
     {
         /// <summary>
         /// The vertices of the mesh in model coordinates.
@@ -40,7 +40,7 @@ namespace CADability
     /// want to take part in the export: the exporter first asks for <see cref="Data"/> and uses the meshes when there are any,
     /// otherwise it exports <see cref="Conversion"/> in place of the object.
     /// </summary>
-    public interface IConvertForWebGL
+    internal interface IConvertForWebGL
     {
         /// <summary>
         /// A standard object (solid, shell, face, curve, text, block...) that represents this object in the export; used when
@@ -57,7 +57,7 @@ namespace CADability
     /// <summary>
     /// Export a Model as a WebGl based html file.
     /// </summary>
-    public class ExportToWebGl
+    internal class ExportToWebGl
     {
         [DataContract]
         class GenData : IComparer<Color>

@@ -291,16 +291,6 @@ namespace CADability
             recalcVisibility = true;
             model.InvalidateDisplayLists(); // raises NewDisplaylistAvailableEvent: OnNewDisplaylistAvailable requests the repaint
         }
-        /// <summary>
-        /// Obsolete, does nothing. It remains from the former GDI based display via a <see cref="PaintBuffer"/>; the
-        /// current display is connected with <see cref="Connect(IPaintTo3D)"/>.
-        /// </summary>
-        /// <param name="paintBuffer">Not used</param>
-        public void Connect(PaintBuffer paintBuffer)
-        {
-            // sollte nicht mehr drankommen
-            // paintBuffer.RepaintDrawingEvent += new CADability.PaintBuffer.Repaint(RepaintDrawing);
-        }
         private IPaintTo3D paintTo3D;
         /// <summary>
         /// Connects this projected model with the paint interface of a canvas; <see cref="ModelView"/> calls it when it gets
@@ -356,16 +346,6 @@ namespace CADability
             allUnscaled.Clear();
             dirty = true; // the cached display lists have been disposed, they must be rebuilt if this ProjectedModel is connected again
             this.paintTo3D = null;
-            Settings.GlobalSettings.SettingChangedEvent -= new SettingChangedDelegate(OnSettingChanged);
-        }
-        /// <summary>
-        /// Obsolete counterpart of <see cref="Connect(PaintBuffer)"/>, it only unsubscribes from the global settings.
-        /// </summary>
-        /// <param name="paintBuffer">Not used</param>
-        public void Disconnect(PaintBuffer paintBuffer)
-        {
-            // sollte nicht mehr drankommen
-            //paintBuffer.RepaintDrawingEvent -= new CADability.PaintBuffer.Repaint(RepaintDrawing);
             Settings.GlobalSettings.SettingChangedEvent -= new SettingChangedDelegate(OnSettingChanged);
         }
         internal event NeedsRepaintDelegate NeedsRepaintEvent;

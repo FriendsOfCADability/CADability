@@ -73,7 +73,7 @@ namespace CADability
     /// Internal helper, not an entry point of the API.
     /// </summary>
     /// <typeparam name="T">Element type</typeparam>
-    public class CombinedEnumerable<T> : IEnumerable<T>, IEnumerator<T>, IEnumerator
+    internal class CombinedEnumerable<T> : IEnumerable<T>, IEnumerator<T>, IEnumerator
     {
         IEnumerable<T>[] toEnumerate;
         int currentIndex;
@@ -151,7 +151,7 @@ namespace CADability
     /// <see cref="Extensions.LookUp{T}"/>. Internal helper, not an entry point of the API.
     /// </summary>
     /// <typeparam name="T">Element type</typeparam>
-    public class LookedUpEnumerable<T> : IEnumerable<T>, IEnumerator<T>, IEnumerator
+    internal class LookedUpEnumerable<T> : IEnumerable<T>, IEnumerator<T>, IEnumerator
     {
         IEnumerable<T> toEnumerate;
         IEnumerator<T> currentEnumerator;
@@ -440,7 +440,7 @@ namespace CADability
         }
 
     }
-    public static class SortedListSearchExtensions
+    internal static class SortedListSearchExtensions
     {
         // Erstes Index >= key (LowerBound), oder list.Count wenn alle < key
         public static int LowerBound<TKey, TValue>(this SortedList<TKey, TValue> list, TKey key)

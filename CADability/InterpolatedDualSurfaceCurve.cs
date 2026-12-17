@@ -971,7 +971,7 @@ namespace CADability
                 return res;
             }
         }
-        public DebuggerContainer DebugFaces
+        internal DebuggerContainer DebugFaces
         {
             get
             {

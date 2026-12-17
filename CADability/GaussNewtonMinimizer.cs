@@ -14,7 +14,7 @@ namespace CADability
     /// arrays as <see cref="IArray{T}"/> (<see cref="Row{T}"/>, <see cref="Column{T}"/>, <see cref="Linear{T}"/>,
     /// <see cref="ToIArray{T}"/>). Internal helper, not an entry point of the API.
     /// </summary>
-    public static class MyExtensions
+    internal static class MyExtensions
     {
         public static double[] Add(this double[] a, double[] b)
         {

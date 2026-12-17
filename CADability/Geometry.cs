@@ -4140,30 +4140,6 @@ namespace CADability
         }
 
         /// <summary>
-        /// Unfinished experiment: was intended to find an implicit polynomial f(x,y,z)=0 of the given degree that approximates
-        /// the surface in the given parameter range. The method computes nothing and has no effect; do not use it.
-        /// </summary>
-        /// <param name="uv">parameter range of the surface</param>
-        /// <param name="surface">the surface to approximate</param>
-        /// <param name="maxDegree">maximum degree of the polynomial</param>
-        public static void FindImplicitPolynomialForm(BoundingRect uv, ISurface surface, int maxDegree)
-        {
-            // maxDegree==6: 89 Koeffizienten, 2: 11 Koeffizienten
-            List<Tripel<int, int, int>> coeff = GetCoeff(maxDegree);
-
-            Matrix m = new DenseMatrix(coeff.Count, coeff.Count);
-            // suche coeff.Count viele gleichverteilte Punkte auf der surface
-            // für jeden Punkt gibt es eine zeile in der matrix, die mit GetPolyFormCoeff bestimmt wird.
-            // der vektor B ist 0
-            // die Lösung sind die Koeffizienten des Polynoms in x, y, und z
-
-
-            // Wenn wir später den Schnitt einer solchen Form mit einer Linie suchen, dann  muss die Linie in die Form
-            // x = a*u, y = b*u, z = c*u, Dann können wir aus den Koeffizienten mit LinearCoeff u^n, u^(n-1) .. u, const herausholen und das Polynom in u^n lösen
-
-        }
-
-        /// <summary>
         /// Returns the smallest double that is greater than <paramref name="value"/>, i.e. the next representable floating
         /// point number in positive direction. Used to round limits up, e.g. for the cubes of an <see cref="OctTree{T}"/>,
         /// so that adjacent intervals have no gaps.

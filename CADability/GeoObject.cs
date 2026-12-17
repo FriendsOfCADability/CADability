@@ -2249,16 +2249,8 @@ namespace CADability.GeoObject
             actuator = data.GetPropertyOrDefault<IDrive>("Actuator");
         }
 
-        /// <summary>
-        /// Not implemented: throws a <see cref="NotImplementedException"/> and is not called anywhere. An object that needs
-        /// a callback when the JSON deserialization is complete implements <see cref="IJsonSerializeDone"/> instead.
-        /// </summary>
-        protected void JsonSerializationDone()
-        {
-            throw new NotImplementedException();
-        }
 #if DEBUG
-        public DebuggerContainer Debug
+        internal DebuggerContainer Debug
         {
             get
             {

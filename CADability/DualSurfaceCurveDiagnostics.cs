@@ -33,7 +33,7 @@ namespace CADability
     /// for the regression baselines are made with the measurement switched off.
     /// </para>
     /// </summary>
-    public static class DualSurfaceCurveDiagnostics
+    internal static class DualSurfaceCurveDiagnostics
     {
         /// <summary>
         /// Name of the environment variable. Set it to a file path to switch the measurement on, e.g.

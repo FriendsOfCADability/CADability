@@ -2358,16 +2358,6 @@ namespace CADability
         void ICommandHandler.OnSelected(MenuWithHandler selectedMenuItem, bool selected) { }
         #endregion
         #region IEnumerable
-        /// <summary>
-        /// Not implemented, always throws a <see cref="NotImplementedException"/>. It exists only beside the
-        /// <see cref="IEnumerable"/> implementation, which enumerates the models; add models with <see cref="AddModel(Model)"/>.
-        /// </summary>
-        /// <param name="toAdd">Not used</param>
-        /// <exception cref="NotImplementedException">always</exception>
-        public void Add(object toAdd)
-        {
-            throw new NotImplementedException();
-        }
         IEnumerator IEnumerable.GetEnumerator()
         {
             return models.GetEnumerator();

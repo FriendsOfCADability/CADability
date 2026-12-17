@@ -1098,6 +1098,10 @@ marked "proposed" are candidates found on the way and still need a decision.
   to be `2.0.0-preview.2` (the workflow pushes with `--skip-duplicate` and
   would silently publish nothing), and its notes name what changed since
   preview.1. Before 2.0.0: set the version to `2.0.0`.
+  Changed since preview.1 so far: ACadSharp 3.8.94 and the DXF fixes of
+  master; `CADability.Printing.Gdi` depends on `System.Drawing.Common`
+  10.0.0 or later instead of 10.0.16 or later (preview.1 forced LogiCAL,
+  which pins 10.0.12, to raise it and `Microsoft.Win32.SystemEvents`).
 
 ## Open discussions / feature requests (no action from triage)
 

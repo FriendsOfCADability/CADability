@@ -17,6 +17,8 @@ namespace CADability.Forms
         private MenuStrip mainMenuStrip;
         public CadForm(string[] args)
         {
+            // a desktop application keeps the settings of the control center, unless it has chosen a file itself
+            if (!Settings.GlobalSettingsFileChosen) Settings.UseGlobalSettingsFile(Settings.DefaultGlobalSettingsFileName);
             InitializeComponent(); // makes the cadCanvas and the propertiesExplorer
             KeyPreview = true; // used to filter the escape key (and maybe some more?)
             cadFrame = new CadFrame(propertiesExplorer, cadCanvas, this);

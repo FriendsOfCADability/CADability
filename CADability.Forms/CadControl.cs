@@ -30,6 +30,8 @@ namespace CADability.Forms
         /// </summary>
         public CadControl()
         {
+            // a desktop application keeps the settings of the control center, unless it has chosen a file itself
+            if (!Settings.GlobalSettingsFileChosen) Settings.UseGlobalSettingsFile(Settings.DefaultGlobalSettingsFileName);
             InitializeComponent(); // makes the cadCanvas and the propertiesExplorer
 
             cadFrame = new CadFrame(propertiesExplorer, cadCanvas, this);

@@ -188,6 +188,74 @@ namespace CADability
         /// Return null, if you don't handle this type name (but another event consumer does)
         /// </summary>
         public static event ResolveTypeDelegate ResolveType;
+
+        private static readonly object allowedSync = new object();
+        private static readonly HashSet<Type> registeredTypes = new HashSet<Type>();
+        private static readonly HashSet<Assembly> registeredAssemblies = new HashSet<Assembly>();
+        /// <summary>
+        /// Allows a file to create objects of <paramref name="type"/> although it implements neither
+        /// <see cref="IJsonSerialize"/> nor belongs to CADability, e.g. a type of the application that implements
+        /// <see cref="ISerializable"/> and is kept in <see cref="UserData"/>. See <see cref="RegisterAssembly"/> for all
+        /// types of an assembly.
+        /// </summary>
+        /// <remarks>
+        /// A file names the types of its objects, and reading it calls the constructors of these types. So that a file
+        /// cannot make the reader create any type of any loaded assembly, it creates only the types that are meant to be
+        /// read: those that implement <see cref="IJsonSerialize"/>, those of the assemblies of CADability, the primitive
+        /// types, enums, strings and the collections of System.Collections, arrays and generic types made of these, the
+        /// types returned by a handler of <see cref="ResolveType"/>, and the types registered here. An object of any other
+        /// type is read as an unknown object and its file entry is kept, as for a type that no longer exists.
+        /// </remarks>
+        public static void RegisterType(Type type)
+        {
+            if (type == null) throw new ArgumentNullException(nameof(type));
+            lock (allowedSync) registeredTypes.Add(type);
+        }
+        /// <summary>
+        /// Allows a file to create objects of every type of <paramref name="assembly"/>, see <see cref="RegisterType"/>.
+        /// </summary>
+        public static void RegisterAssembly(Assembly assembly)
+        {
+            if (assembly == null) throw new ArgumentNullException(nameof(assembly));
+            lock (allowedSync) registeredAssemblies.Add(assembly);
+        }
+        /// <summary>
+        /// True if a file may create objects of <paramref name="type"/>, see <see cref="RegisterType"/>.
+        /// </summary>
+        internal static bool IsTypeAllowed(Type type)
+        {
+            if (type == null) return false;
+            if (type.HasElementType) return IsTypeAllowed(type.GetElementType()); // arrays
+            if (type.IsGenericType && !type.IsGenericTypeDefinition)
+                return IsTypeAllowed(type.GetGenericTypeDefinition()) && type.GetGenericArguments().All(IsTypeAllowed);
+            if (type.IsPrimitive || type.IsEnum || type == typeof(object) || type == typeof(string) || type == typeof(decimal)
+                || type == typeof(DateTime) || type == typeof(DateTimeOffset) || type == typeof(TimeSpan) || type == typeof(Guid)
+                || type == typeof(Nullable<>)) return true;
+            if (typeof(IJsonSerialize).IsAssignableFrom(type)) return true;
+            Assembly assembly = type.Assembly;
+            if (assembly == typeof(JsonSerialize).Assembly || IsSignedLikeCADability(assembly)) return true;
+            string assemblyName = assembly.GetName().Name;
+            if ((type.Namespace == "System.Collections" || type.Namespace == "System.Collections.Generic")
+                && (assembly == typeof(object).Assembly || assemblyName == "System.Collections" || assemblyName == "System"
+                    || assemblyName == "mscorlib" || assemblyName == "netstandard")) return true;
+            lock (allowedSync) return registeredTypes.Contains(type) || registeredAssemblies.Contains(assembly);
+        }
+        private static readonly byte[] cadabilityKeyToken = typeof(JsonSerialize).Assembly.GetName().GetPublicKeyToken();
+        /// <summary>
+        /// The packages of CADability (CADability.Forms, CADability.LegacyBinary, CADability.Printing.Gdi) are signed with
+        /// the key of CADability, other assemblies are not, whatever they are called.
+        /// </summary>
+        private static bool IsSignedLikeCADability(Assembly assembly)
+        {
+            byte[] token = assembly.GetName().GetPublicKeyToken();
+            return cadabilityKeyToken != null && cadabilityKeyToken.Length > 0 && token != null && token.SequenceEqual(cadabilityKeyToken);
+        }
+        private void ReportNotAllowed(string typeName)
+        {
+            SerializationException error = new SerializationException("The type " + typeName + " is not read from a file unless it is registered with JsonSerialize.RegisterType or RegisterAssembly; the object is read as an unknown object.");
+            ReadErrors.Add(error);
+            if (System.Diagnostics.Debugger.IsLogging()) System.Diagnostics.Debugger.Log(0, nameof(JsonSerialize), error.Message + Environment.NewLine);
+        }
         /// <summary>
         /// Name of the application that uses CADability (e.g. "ShapeIt"). When set together with
         /// <see cref="ApplicationVersion"/>, every saved file gets an "Application" block next to the
@@ -720,7 +788,7 @@ namespace CADability
             if (string.IsNullOrEmpty(name)) return null;
             name = RenamedTypes.Resolve(name);
             Type res = Type.GetType(name, false);
-            if (res != null) return res;
+            if (res != null) return IsTypeAllowed(res) ? res : null;
             Assembly[] loaded = AppDomain.CurrentDomain.GetAssemblies();
             Type FindInLoaded(string typeName, bool ignoreCase) => loaded.Select(a => a.GetType(typeName, false, ignoreCase)).FirstOrDefault(t => t != null);
             try
@@ -734,7 +802,9 @@ namespace CADability
             {
                 res = null;
             }
-            return res ?? FindInLoaded(name, false);
+            res = res ?? FindInLoaded(name, false);
+            // a type a file may not create is treated like one that cannot be found, see RegisterType
+            return IsTypeAllowed(res) ? res : null;
         }
         /// <summary>
         /// Replaces references ("#n", read as ulong) in a json array and all its nested arrays by the created objects.
@@ -1149,6 +1219,11 @@ namespace CADability
                     else
                     {
                         Type tpe = Type.GetType(RenamedTypes.Resolve(typename));
+                        if (tpe == null || !IsTypeAllowed(tpe))
+                        {   // left out: the constructor of the object finds the value missing and the object is read as null
+                            ReportNotAllowed(typename);
+                            continue;
+                        }
                         if (tpe.IsEnum)
                         {
                             string[] names = Enum.GetNames(tpe);
@@ -1363,12 +1438,18 @@ namespace CADability
 
                 // a GDI+ bitmap or the page settings in a file of CADability 1.x are read without GDI+ (issue #412)
                 Type tp = RenamedTypes.LegacySubstitute(null, typeName);
+                bool substitute = tp != null;
                 if (tp == null && assemblyName == null && typeName.StartsWith("System.Drawing.")) assemblyName = "System.Drawing"; // this is for old files, where System.Drawing objects where handled different
                 if (tp == null && assemblyName == null) tp = Type.GetType(typeName);
                 if (tp == null && assemblyName != null)
                 {   // without an assembly name the type was looked for in CADability above: a type that no longer exists there
                     // (e.g. GDI2DView, removed in 2.0) is left to ResolveType or becomes a JsonProxyType
                     if (loadedAssemblies.TryGetValue(assemblyName, out Assembly assembly)) tp = assembly.GetType(typeName);
+                }
+                if (tp != null && !substitute && !IsTypeAllowed(tp))
+                {   // the file must not decide which constructors are called, see RegisterType
+                    ReportNotAllowed(tp.AssemblyQualifiedName);
+                    tp = typeof(JsonProxyType);
                 }
                 if (tp == null)
                 {

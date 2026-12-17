@@ -58,6 +58,29 @@ namespace CADability.Tests
         }
 
         [TestMethod]
+        public void AFileCreatesOnlyTypesThatAreMeantToBeRead()
+        {
+            // ArgumentException implements ISerializable, but it is no type of CADability and no collection: a file that
+            // names it must not get its constructor called, unless the application registers the type
+            string json = JsonSerialize.ToString(new Hashtable { ["error"] = new ArgumentException("from a file"), ["intact"] = "still here" });
+            StringAssert.Contains(json, "System.ArgumentException", "test setup: written in the ISerializable form");
+
+            JsonSerialize js = Read(json, out object read);
+            Hashtable table = read as Hashtable;
+            Assert.IsNotNull(table, "the rest of the file is still read");
+            Assert.AreEqual("still here", table["intact"]);
+            Assert.IsNotInstanceOfType(table["error"], typeof(ArgumentException), "read as an unknown object");
+            Assert.AreEqual(1, js.ReadErrors.Count);
+            StringAssert.Contains(js.ReadErrors[0].Message, "System.ArgumentException");
+            StringAssert.Contains(js.ReadErrors[0].Message, "RegisterType");
+
+            JsonSerialize.RegisterType(typeof(ArgumentException));
+            js = Read(json, out read);
+            Assert.AreEqual(0, js.ReadErrors.Count);
+            Assert.AreEqual("from a file", ((read as Hashtable)["error"] as ArgumentException)?.Message, "a registered type is read");
+        }
+
+        [TestMethod]
         public void ReadErrorsAreResetForEveryRead()
         {
             JsonSerialize js = new JsonSerialize();

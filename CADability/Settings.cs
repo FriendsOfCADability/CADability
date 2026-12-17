@@ -132,47 +132,6 @@ namespace CADability
 
 
     /// <summary>
-    /// Lets the application control where the global settings (<see cref="Settings.GlobalSettings"/>) are stored: attach a
-    /// handler to <see cref="GetGlobalSettingsFileName"/> before the settings are first used to provide the file name,
-    /// set <see cref="neverSaveGlobalSettings"/> to suppress saving, or set <see cref="neverLoadGlobalSettings"/> to start
-    /// with default settings instead of reading the file, e.g. when the application stores the settings itself. Without a
-    /// handler the file "CADability.GlobalSettings.json" in the current directory is used if it exists there and the
-    /// directory is writable, otherwise the same file in the local application data folder (or in "My Documents" if that
-    /// is not available). The active language of the user interface is one of the global settings, unless the application
-    /// sets <see cref="StringTable.LanguageFromGlobalSettings"/> to false to determine it itself.
-    /// </summary>
-    public class SettingsGlobalFileName
-    {
-        /// <summary>
-        /// Delegate for <see cref="GetGlobalSettingsFileName"/>.
-        /// </summary>
-        /// <returns>The full path of the global settings file, or null to use the default location</returns>
-        public delegate string GetGlobalSettingsFileNameDelegate();
-        /// <summary>
-        /// Queried for the name of the global settings file when the global settings are loaded or saved. Attach a handler
-        /// before <see cref="Settings"/> is first used (the first access loads the settings), e.g. at application start. If no
-        /// handler is attached or it returns null, the default location is used (see the class description).
-        /// </summary>
-        static public event GetGlobalSettingsFileNameDelegate GetGlobalSettingsFileName;
-        /// <summary>
-        /// When true, <see cref="Settings.SaveGlobalSettings()"/> does nothing, so the global settings are never written to
-        /// disk, e.g. for tests or when running from a read-only location. Default is false.
-        /// </summary>
-        static public bool neverSaveGlobalSettings = false;
-        /// <summary>
-        /// When true, the global settings are not read from the global settings file when <see cref="Settings"/> is first
-        /// used; it starts with default settings instead. Set it before the first access to <see cref="Settings"/>,
-        /// because that access loads the settings. Default is false.
-        /// </summary>
-        static public bool neverLoadGlobalSettings = false;
-        internal static string GetName()
-        {
-            if (GetGlobalSettingsFileName != null) return GetGlobalSettingsFileName();
-            return null;
-        }
-    }
-
-    /// <summary>
     /// This class is used to give access and store information that influences global behavior of the
     /// CADability system.
     /// There is a static variable <see cref="Settings.GlobalSettings"/>. This is the only use of settings in CADability.
@@ -229,7 +188,7 @@ namespace CADability
         /// Loading them sets <see cref="StringTable.ActiveLanguage"/> from the "Language" setting, which the user chooses
         /// in the control center. An application that determines the language itself sets
         /// <see cref="StringTable.LanguageFromGlobalSettings"/> to false before the first access; see
-        /// <see cref="SettingsGlobalFileName"/> for where the settings are stored.
+        /// <see cref="UseGlobalSettingsFile"/> for where the settings are stored.
         /// </summary>
         public static Settings GlobalSettings
         {
@@ -256,27 +215,66 @@ namespace CADability
             stream.Close();
         }
         /// <summary>
-        /// Writes the global settings to the global settings file (see <see cref="SettingsGlobalFileName"/>), unless
-        /// <see cref="SettingsGlobalFileName.neverSaveGlobalSettings"/> is set. The frame calls it when it is disposed, so
-        /// that changes made in the control center persist.
+        /// Writes the global settings to the file set with <see cref="UseGlobalSettingsFile"/>. Without such a file it does
+        /// nothing. The frame calls it when it is disposed, so that changes made in the control center persist.
         /// </summary>
         public static void SaveGlobalSettings()
         {
-            //Assembly ThisAssembly = Assembly.GetExecutingAssembly();
-            //int lastSlash = ThisAssembly.Location.LastIndexOf('\\');
-            //SaveGlobalSettings(ThisAssembly.Location.Substring(0, lastSlash + 1) + "CADability.GlobalSettings.bin");
-            if (SettingsGlobalFileName.neverSaveGlobalSettings) return;
-            InitGlobalSettingsFileName();
-            SaveGlobalSettings(GlobalSettingsFileName);
+            string fileName = GlobalSettingsFileName;
+            if (fileName == null) return;
+            string directory = System.IO.Path.GetDirectoryName(fileName);
+            if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
+            SaveGlobalSettings(fileName);
+        }
+        /// <summary>
+        /// The file the global settings are read from and written to, set with <see cref="UseGlobalSettingsFile"/>. Null,
+        /// the default, means that they are neither read nor written: CADability starts with default settings and does
+        /// not touch the file system on its own.
+        /// </summary>
+        public static string GlobalSettingsFileName { get; private set; }
+        /// <summary>
+        /// True once the application has called <see cref="UseGlobalSettingsFile"/>, also with null. CADability.Forms then
+        /// leaves the choice to it instead of using <see cref="DefaultGlobalSettingsFileName"/>.
+        /// </summary>
+        internal static bool GlobalSettingsFileChosen { get; private set; }
+        /// <summary>
+        /// The usual place of the global settings file of a desktop application: "CADability.GlobalSettings.json" in the
+        /// local application data folder of the user, or in the documents folder if there is none. CADability.Forms uses it.
+        /// </summary>
+        public static string DefaultGlobalSettingsFileName
+        {
+            get
+            {
+                string path = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                if (string.IsNullOrEmpty(path)) path = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+                return System.IO.Path.Combine(path, "CADability.GlobalSettings.json");
+            }
+        }
+        /// <summary>
+        /// Reads the global settings from <paramref name="fileName"/> from now on and writes them there with
+        /// <see cref="SaveGlobalSettings()"/>, e.g. <see cref="DefaultGlobalSettingsFileName"/>. Null stops reading and
+        /// writing. Global settings that are already loaded are released, and the next access to <see cref="GlobalSettings"/>
+        /// reads the file; settings it does not have get their default values, and if it does not exist or cannot be read,
+        /// all settings start with their defaults. Call it at the start of the application, before the settings are used,
+        /// because objects that were made with the previous settings keep them.
+        /// </summary>
+        /// <param name="fileName">The full path of the file, or null</param>
+        public static void UseGlobalSettingsFile(string fileName)
+        {
+            GlobalSettingsFileChosen = true;
+            GlobalSettingsFileName = string.IsNullOrWhiteSpace(fileName) ? null : fileName;
+            globalSettings?.Dispose();
+            globalSettings = null;
         }
         /// <summary>
         /// Reads the global settings from the given JSON file and makes them the <see cref="GlobalSettings"/>, disposing the
         /// previous ones. The active language of the <see cref="StringTable"/> is set from the "Language" setting of the file
         /// before the file is read a second time, so that language dependent choices are built correctly; if
         /// <see cref="StringTable.LanguageFromGlobalSettings"/> is false, the active language is left as it is. Exceptions (file
-        /// not found, invalid content) are propagated. Normally the settings are loaded automatically when
-        /// <see cref="GlobalSettings"/> is first used, which falls back to default settings if the file cannot be read and
-        /// adds settings that are missing in the file; this method alone does not add them.
+        /// not found, invalid content) are propagated. Usually an application calls <see cref="UseGlobalSettingsFile"/>
+        /// instead: then the settings are read when <see cref="GlobalSettings"/> is first used, with default settings if the
+        /// file cannot be read and with the settings added that are missing in the file; this method alone does not add
+        /// them, and <see cref="SaveGlobalSettings()"/> does not write to <paramref name="FileName"/>.
         /// </summary>
         /// <param name="FileName">The name of the file to read</param>
         public static void LoadGlobalSettings(string FileName)
@@ -309,28 +307,6 @@ namespace CADability
                 stream?.Close();
             }
         }
-        static string GlobalSettingsFileName;
-        static void InitGlobalSettingsFileName()
-        {
-            string filename = "\\CADability.GlobalSettings.json";
-            GlobalSettingsFileName = SettingsGlobalFileName.GetName();
-            if (GlobalSettingsFileName == null)
-            {
-                string path = Directory.GetCurrentDirectory();
-                FileInfo fi = new FileInfo(path + filename);
-                DirectoryInfo di = new DirectoryInfo(path);
-                if (!fi.Exists || (di.Attributes & FileAttributes.ReadOnly) != 0)
-                {   // wenns ihn noch nicht gibt, dann bei LocalApplicationData machen
-                    path = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-                    di = new DirectoryInfo(path);
-                    if (!di.Exists || (di.Attributes & FileAttributes.ReadOnly) != 0)
-                    {
-                        path = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
-                    }
-                }
-                GlobalSettingsFileName = path + filename;
-            }
-        }
         static Settings()
         {
             try
@@ -346,11 +322,8 @@ namespace CADability
         {
             try
             {
-                if (!SettingsGlobalFileName.neverLoadGlobalSettings)
-                {
-                    InitGlobalSettingsFileName();
-                    LoadGlobalSettings(GlobalSettingsFileName);
-                }
+                // without a file chosen by the application the settings start with their defaults
+                if (GlobalSettingsFileName != null && File.Exists(GlobalSettingsFileName)) LoadGlobalSettings(GlobalSettingsFileName);
             }
             catch(Exception ex)
             {

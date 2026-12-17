@@ -162,6 +162,17 @@ None left: all of them have been fixed.
 
 ## Found while fixing (not yet addressed)
 
+- [ ] In the Debug configuration nine tests of `CADability.Tests` fail on a
+  `Debug.Assert` or `Debug.Fail` of the kernel, which MSTest turns into a
+  failure (found 2026-12-17, the same on a0f4634f before the last 2.0
+  changes): `TinyBoxOnABigBox (10000, 0.0001)`, four cases of
+  `a_small_cube_at_an_imprecise_edge_of_an_imported_part`,
+  `make_hollow_with_a_fillet_at_the_open_face` ("loops.Count should never be
+  0"), `import_step_issue153_succeeds` and `SlowCaseMatchesBaseline`
+  (`DifferenceTest3`, `UniteBug25`). Most stop at
+  `Debug.Assert(shell.CheckConsistency())` in `BooleanOperation.Result`. In
+  Release, which the CI runs, they pass. Either the results are inconsistent
+  and the Release tests do not see it, or the assertions are too strict.
 - [ ] Boolean operations in near-coincident configurations. The sweep of 267
   configurations made for #168, with 71 wrong results and 2 crashes, was
   never part of the repository; `tests/CADability.BooleanSweep` (#453)
@@ -1131,6 +1142,43 @@ marked "proposed" are candidates found on the way and still need a decision.
   ⌀ goes out as `%%c`. The import reads `%%c` as "Ø" (U+00D8), as before,
   because the TrueType fonts mostly lack "⌀" (U+2300); a text with ⌀ comes
   back with Ø.
+- [x] Review of what else has to go into 2.0 as a breaking change, so that it
+  need not wait for 3.0 (2026-12-17). Seven points, all done:
+  1. A JSON file creates only the types meant to be read
+     (`JsonSerialize.IsTypeAllowed`, `RegisterType`, `RegisterAssembly`).
+  2. The global settings file is read and written only after
+     `Settings.UseGlobalSettingsFile`; CADability.Forms chooses
+     `DefaultGlobalSettingsFileName` when the application did not.
+  3. `IPaintTo3D` without the members CADability never calls; both paint
+     interfaces derive from `IDisposable`.
+  4. No foreign types in the public API: `MathNet.Numerics.Trig` and
+     `CdlToCSharp.Input` removed, `DXF.Export(DxfVersion)`, MathNet-typed
+     members internal.
+  5. Shared static values (`BoundingRect.EmptyBoundingRect`,
+     `GeoPoint2D.Origin`, `SweepAngle.Full`, ...) are `readonly`.
+  6. The geometry interfaces are implemented by deriving from their base
+     classes, so minor releases may add members; `ISurface` got
+     `MayIntersectSegment`, `IView` got `LastSnapPlane` (as in ShapeIt).
+  7. Members that did nothing removed, helper types internal.
+  Also done on request: the assembly version of all three packages stays
+  `2.0.0.0` for every 2.x release, `CADability.Printing.Gdi` depends on
+  exactly the same version of `CADability` (`[2.0.0]`, it uses internals),
+  and public names with typos are corrected (`InfinitBoundingRect`,
+  `SeperatorProperty`, `ShapeMiddelLine`, `ContextMenue`, `Continous`,
+  `Extentedable`, `DislayLists`, `MaxDeepth`, `LengthSqared`, ...; list in
+  the migration table). `ConstructTangetialPlane`, an unused copy of
+  `ConstructTangentialPlane`, is removed.
+  Left for later on purpose: `BoundingRect.Empty`/`Infinite` names like
+  `BoundingBox` (only a rename), `polynom`/`monom` (`Polynom` enumerates
+  `monom` publicly), the DEBUG-only counters, German or British names that
+  are no typos (`Tetraeder`, `Kruemmung`, `Neighbour`, `Splitted`), and the
+  global state (`FrameImpl.MainFrame`, `Settings.GlobalSettings`), which
+  would need an instance passed through the whole kernel.
+- [ ] LogiCAL with the next pre-release: call
+  `Settings.UseGlobalSettingsFile(Settings.DefaultGlobalSettingsFileName)` at
+  start-up (it relied on the automatic loading), adapt `CadLanguageTest`
+  (uses `SettingsGlobalFileName`), and delete the removed `IPaintTo3D`
+  members from its renderers.
 
 ## Open discussions / feature requests (no action from triage)
 

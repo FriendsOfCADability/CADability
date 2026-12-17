@@ -5,6 +5,9 @@
     <PackageId>CADability</PackageId>
     <Version>2.0.0-preview.2</Version>
     <!-- Update this for each publish -->
+    <!-- The assembly version changes only with the major version, so that an application on .NET Framework needs no new
+         binding redirect for a minor or patch release. The file version and the package version follow Version. -->
+    <AssemblyVersion>2.0.0.0</AssemblyVersion>
     <Authors>FriendsOfCADability</Authors>
     <Description>CAD functionality for .NET</Description>
     <RepositoryUrl>https://github.com/FriendsOfCADability/CADability</RepositoryUrl>

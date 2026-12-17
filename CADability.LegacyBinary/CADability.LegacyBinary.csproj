@@ -12,6 +12,7 @@
     <!-- The version is the one of CADability.csproj, the single place where a release sets it, so that both
          packages always go out with the same number. -->
     <Version>$([System.Text.RegularExpressions.Regex]::Replace($([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)../CADability/CADability.csproj')), '(?s)^.*?&lt;Version&gt;\s*([^&lt;\s]+)\s*&lt;/Version&gt;.*$', '$1'))</Version>
+    <AssemblyVersion>$([System.Text.RegularExpressions.Regex]::Replace($([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)../CADability/CADability.csproj')), '(?s)^.*?&lt;AssemblyVersion&gt;\s*([^&lt;\s]+)\s*&lt;/AssemblyVersion&gt;.*$', '$1'))</AssemblyVersion>
     <Authors>FriendsOfCADability</Authors>
     <Description>Reads project files (cdb) in the binary format of CADability 1.x, which used the BinaryFormatter. Call CADability.LegacyBinary.BinaryProjectFormat.Register() once, then Project.ReadFromFile opens such files again. Needs a runtime with the BinaryFormatter: .NET Framework, or .NET 5 to 8 and .NET 10 or later (where it brings the BinaryFormatter along through System.Runtime.Serialization.Formatters) with EnableUnsafeBinaryFormatterSerialization set to true. Read only files you trust.</Description>
     <RepositoryUrl>https://github.com/FriendsOfCADability/CADability</RepositoryUrl>
@@ -52,6 +53,7 @@
 
   <Target Name="CheckVersionFromCADability" BeforeTargets="BeforeBuild">
     <Error Condition="'$(Version)' == '' Or $(Version.Contains('&lt;'))" Text="The version could not be taken from CADability.csproj ('$(Version)')." />
+    <Error Condition="'$(AssemblyVersion)' == '' Or $(AssemblyVersion.Contains('&lt;'))" Text="The assembly version could not be taken from CADability.csproj ('$(AssemblyVersion)')." />
   </Target>
 
 </Project>

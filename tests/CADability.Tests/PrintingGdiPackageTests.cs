@@ -14,7 +14,25 @@ namespace CADability.Tests
         [TestMethod]
         public void ThePackageHasTheVersionOfCADability()
         {
-            Assert.AreEqual(typeof(Project).Assembly.GetName().Version, typeof(GdiPrinting).Assembly.GetName().Version);
+            // the file version follows the package version, the assembly version changes only with the major version
+            System.Reflection.Assembly kernel = typeof(Project).Assembly, package = typeof(GdiPrinting).Assembly;
+            Assert.AreEqual(FileVersion(kernel), FileVersion(package));
+            Assert.AreEqual(kernel.GetName().Version, package.GetName().Version);
+        }
+
+        [TestMethod]
+        public void TheAssemblyVersionChangesOnlyWithTheMajorVersion()
+        {
+            // .NET Framework applications then need no new binding redirect for a minor or patch release
+            System.Version file = FileVersion(typeof(Project).Assembly);
+            Assert.AreEqual(new System.Version(file.Major, 0, 0, 0), typeof(Project).Assembly.GetName().Version);
+            Assert.AreEqual(new System.Version(file.Major, 0, 0, 0), typeof(GdiPrinting).Assembly.GetName().Version);
+        }
+
+        private static System.Version FileVersion(System.Reflection.Assembly assembly)
+        {
+            return new System.Version(((System.Reflection.AssemblyFileVersionAttribute)System.Attribute.GetCustomAttribute(assembly,
+                typeof(System.Reflection.AssemblyFileVersionAttribute))).Version);
         }
 
         [TestMethod]

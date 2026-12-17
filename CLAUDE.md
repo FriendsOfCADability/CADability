@@ -13,7 +13,12 @@ CADability 1.x) and `CADability.Printing.Gdi` (printing of layouts with GDI+)
 have no version of their own: their csproj reads `<Version>` from
 `CADability.csproj`, so all three packages always go out with the same number,
 and `ThePackageHasTheVersionOfCADability` in `LegacyBinaryPackageTests` and
-`PrintingGdiPackageTests` checks it.
+`PrintingGdiPackageTests` checks it. The assembly version (`<AssemblyVersion>` in
+`CADability.csproj`, read by the other two the same way) is `X.0.0.0` and
+changes only with a major version, so that applications on .NET Framework need
+no new binding redirect for a minor or patch release; set it when the major
+version changes. `CADability.Printing.Gdi` uses internals of the kernel and
+therefore depends on exactly the same version of `CADability` (`[X.Y.Z]`).
 
 1. **Bump the version.** Edit `<Version>` in `CADability/CADability.csproj`
    (near the top of the first `<PropertyGroup>`). Follow SemVer, and read it

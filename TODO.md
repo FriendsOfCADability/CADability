@@ -1101,7 +1101,9 @@ marked "proposed" are candidates found on the way and still need a decision.
   Changed since preview.1 so far: ACadSharp 3.8.94 and the DXF fixes of
   master; `CADability.Printing.Gdi` depends on `System.Drawing.Common`
   10.0.0 or later instead of 10.0.16 or later (preview.1 forced LogiCAL,
-  which pins 10.0.12, to raise it and `Microsoft.Win32.SystemEvents`).
+  which pins 10.0.12, to raise it and `Microsoft.Win32.SystemEvents`);
+  MTEXT width factor, top/middle anchor of DXF texts and the hotspots of a
+  text (branch `claude/dxf-mtext-width-and-top`, for master as well).
 
 ## Open discussions / feature requests (no action from triage)
 

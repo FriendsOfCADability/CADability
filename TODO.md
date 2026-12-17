@@ -1087,13 +1087,17 @@ marked "proposed" are candidates found on the way and still need a decision.
   test, boolean sweep 770 OK and 22 limitations as before (0 fixed, 0 broken
   against the branch without the change). #408 (writing the declared
   periodic flag back to DXF) was closed as working as intended.
-- [ ] Pre-release `2.0.0-preview.1` from this branch, before #599 is merged,
-  so that LogiCAL can migrate against a real package. Prepared: version in
-  `CADability.csproj`, `RELEASE-NOTES-2.0.0-preview.1.md` (snapshot of the
-  2.0.0 notes with a pre-release note), section *Pre-releases* in
-  `CLAUDE.md`. To do by hand: start the workflow on this branch, check that
-  three packages are pushed, tag `v2.0.0-preview.1`, GitHub release marked as
-  pre-release. Before 2.0.0: set the version back to `2.0.0`.
+- [x] Pre-release `2.0.0-preview.1` from this branch, before #599 is merged,
+  so that LogiCAL can migrate against a real package: published 2026-12-17
+  from 0c521e2f (ACadSharp 3.8.49), all three packages on nuget.org, tag
+  `v2.0.0-preview.1`, GitHub release marked as pre-release.
+  `RELEASE-NOTES-2.0.0-preview.1.md` is its snapshot of the 2.0.0 notes,
+  section *Pre-releases* in `CLAUDE.md`.
+- [ ] After preview.1, master was merged (ACadSharp 3.8.94, DXF fixes #603 to
+  #605). The csproj still says `2.0.0-preview.1`: a further pre-release has
+  to be `2.0.0-preview.2` (the workflow pushes with `--skip-duplicate` and
+  would silently publish nothing), and its notes name what changed since
+  preview.1. Before 2.0.0: set the version to `2.0.0`.
 
 ## Open discussions / feature requests (no action from triage)
 

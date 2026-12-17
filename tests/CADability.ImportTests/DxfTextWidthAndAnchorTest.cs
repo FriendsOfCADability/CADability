@@ -130,7 +130,9 @@ namespace CADability.ImportTests
         private Text ImportSingle(ACadSharp.Entities.Entity entity, double styleWidth)
         {
             ACadSharp.CadDocument doc = new ACadSharp.CadDocument();
-            ACadSharp.Tables.TextStyle style = new ACadSharp.Tables.TextStyle("NARROW") { Filename = Font + ".ttf", Width = styleWidth };
+            // named like the font: the import takes the name of a TrueType style as the font, and an unknown name would
+            // be the default font, which is another one on Windows than on Linux
+            ACadSharp.Tables.TextStyle style = new ACadSharp.Tables.TextStyle(Font) { Filename = Font + ".ttf", Width = styleWidth };
             doc.TextStyles.Add(style);
             if (entity is ACadSharp.Entities.MText mText) mText.Style = style;
             if (entity is ACadSharp.Entities.TextEntity textEntity) textEntity.Style = style;
@@ -154,7 +156,7 @@ namespace CADability.ImportTests
             Project project = Project.ReadFromFile(file, "dxf");
             Assert.IsNotNull(project);
             Text text = project.GetActiveModel().AllObjects.OfType<Text>().Single();
-            text.Font = Font; // the style is called NARROW, its file is the test font
+            Assert.AreEqual(Font, text.Font, "the import measured the text with the test font");
             return text;
         }
     }

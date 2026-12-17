@@ -1797,7 +1797,7 @@ namespace CADability.GeoObject
                                 Matrix m = (Matrix)DenseMatrix.OfColumnArrays(new double[][] { v1, v2, v3 }).Inverse();
                                 if (m != null && m.IsValid())
                                 {
-                                    GeoPoint trans = m * t1;
+                                    GeoPoint trans = GeoPoint.Multiply(m, t1);
                                     toUnit.SetData(m, new GeoPoint(-trans.x, -trans.y, -trans.z));
                                 }
                                 else
@@ -1814,7 +1814,7 @@ namespace CADability.GeoObject
                             GeoVector v2 = t3 - t1;
                             GeoVector v3 = t4 - t1;
                             Matrix m = (Matrix)DenseMatrix.OfColumnArrays(new double[][] { v1, v2, v3 }).Inverse();
-                            GeoPoint trans = m * t1;
+                            GeoPoint trans = GeoPoint.Multiply(m, t1);
                             toUnit.SetData(m, new GeoPoint(-trans.x, -trans.y, -trans.z));
                         }
                     }

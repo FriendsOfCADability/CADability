@@ -1570,7 +1570,7 @@ namespace CADability
                 Matrix Sinv = (Matrix)S.Inverse();
                 for (int i = 0; i < points.Length; i++)
                 {
-                    dbgp[i] = Sinv * (points[i] - new GeoVector(translate[0], translate[1], translate[2]));
+                    dbgp[i] = GeoPoint.Multiply(Sinv, (points[i] - new GeoVector(translate[0], translate[1], translate[2])));
                 }
                 ModOp mtoOrigin = new ModOp(Sinv.ToArray(), new GeoVector(0, 0, 0)) * ModOp.Translate(-new GeoVector(translate[0], translate[1], translate[2]));
                 for (int i = 0; i < points.Length; i++)

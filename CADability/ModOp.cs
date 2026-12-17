@@ -774,13 +774,13 @@ namespace CADability
         /// invalid (see <see cref="IsValid"/>); multiplying a point or vector with an invalid Matrix4 returns it unchanged.
         /// Exposed for direct access, the usual way is to use the operators and <see cref="Matrix"/>.
         /// </summary>
-        public Matrix<double> hm;
+        internal Matrix<double> hm;
         /// <summary>
         /// Creates a Matrix4 as a copy of the given 4*4 matrix. Null yields the identity matrix. Throws an
         /// <see cref="ApplicationException"/> when the matrix does not have 4 rows and 4 columns.
         /// </summary>
         /// <param name="hm">the 4*4 matrix to copy, or null for the identity</param>
-        public Matrix4(Matrix<double> hm)
+        internal Matrix4(Matrix<double> hm)
         {
             if (hm == null)
             {
@@ -876,7 +876,7 @@ namespace CADability
         /// <summary>
         /// The underlying 4*4 matrix as a MathNet dense matrix, e.g. to combine it with other matrices.
         /// </summary>
-        public Matrix Matrix
+        internal Matrix Matrix
         {
             get
             {
@@ -1038,7 +1038,7 @@ namespace CADability
         /// (0,0,0,1). Used to combine the modification with a perspective matrix (see <see cref="Matrix4"/>).
         /// </summary>
         /// <returns>the 4*4 matrix</returns>
-        public Matrix ToMatrix()
+        internal Matrix ToMatrix()
         {
             double[,] A = new double[4, 4];
             double[,] mm = Matrix;

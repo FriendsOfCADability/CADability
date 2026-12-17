@@ -918,7 +918,7 @@ namespace CADability.GeoObject
                 if (m.IsValid())
                 {
                     // first we use a cube, since the minima/maxima are easier to determine here
-                    BoundingBox bc = new BoundingBox(m * pll, m * plr, m * pul, m * pur);
+                    BoundingBox bc = new BoundingBox(GeoPoint.Multiply(m, pll), GeoPoint.Multiply(m, plr), GeoPoint.Multiply(m, pul), GeoPoint.Multiply(m, pur));
                     // determine minima and maxima in all 6 directions
                     GeoVector[] dirs = new GeoVector[6];
                     dirs[0] = normal;
@@ -935,24 +935,24 @@ namespace CADability.GeoObject
                         // maximum on the surface
                         if (dm.GetNewtonRect(dirs[i], uvpatch, out uv, out mx))
                         {
-                            bc.MinMax(m * mx);
+                            bc.MinMax(GeoPoint.Multiply(m, mx));
                         }
                         // maximum on the boundary curve
                         if (dm.GetNewtonLine(dirs[i], uvpatch.GetLowerLeft(), uvpatch.GetLowerRight(), out uv, out mx))
                         {
-                            bc.MinMax(m * mx);
+                            bc.MinMax(GeoPoint.Multiply(m, mx));
                         }
                         if (dm.GetNewtonLine(dirs[i], uvpatch.GetLowerRight(), uvpatch.GetUpperRight(), out uv, out mx))
                         {
-                            bc.MinMax(m * mx);
+                            bc.MinMax(GeoPoint.Multiply(m, mx));
                         }
                         if (dm.GetNewtonLine(dirs[i], uvpatch.GetUpperLeft(), uvpatch.GetUpperRight(), out uv, out mx))
                         {
-                            bc.MinMax(m * mx);
+                            bc.MinMax(GeoPoint.Multiply(m, mx));
                         }
                         if (dm.GetNewtonLine(dirs[i], uvpatch.GetLowerLeft(), uvpatch.GetUpperLeft(), out uv, out mx))
                         {
-                            bc.MinMax(m * mx);
+                            bc.MinMax(GeoPoint.Multiply(m, mx));
                         }
                     }
                     loc = GeoPoint.Origin + bc.Xmin * diru + bc.Ymin * dirv + bc.Zmin * normal;
@@ -1032,8 +1032,8 @@ namespace CADability.GeoObject
                 else if (surface is NurbsSurface nurbsSurface && nurbsSurface.GetPatchHullPoints(cube.uvPatch, hullPoints))
                 {   // a NURBS patch lies in the convex hull of its Bézier control points: enclose them (and the corners)
                     m = (Matrix)m.Inverse();
-                    BoundingBox bc = new BoundingBox(m * cube.pll, m * cube.plr, m * cube.pul, m * cube.pur);
-                    for (int i = 0; i < hullPoints.Count; i++) bc.MinMax(m * hullPoints[i]);
+                    BoundingBox bc = new BoundingBox(GeoPoint.Multiply(m, cube.pll), GeoPoint.Multiply(m, cube.plr), GeoPoint.Multiply(m, cube.pul), GeoPoint.Multiply(m, cube.pur));
+                    for (int i = 0; i < hullPoints.Count; i++) bc.MinMax(GeoPoint.Multiply(m, hullPoints[i]));
                     if (bc.XDiff == 0.0) bc.Xmax = bc.Xmin + Precision.eps;
                     if (bc.YDiff == 0.0) bc.Ymax = bc.Ymin + Precision.eps;
                     if (bc.ZDiff == 0.0) bc.Zmax = bc.Zmin + Precision.eps;
@@ -1042,15 +1042,15 @@ namespace CADability.GeoObject
                     cube.dirv = bc.YDiff * cube.dirv;
                     cube.normal = bc.ZDiff * cube.normal;
                     m = (Matrix)DenseMatrix.OfColumnArrays(cube.diru, cube.dirv, cube.normal).Inverse();
-                    cube.toUnit.SetData(m, m * (-cube.loc));
+                    cube.toUnit.SetData(m, GeoPoint.Multiply(m, -cube.loc));
                 }
                 else
                 {
                     m = (Matrix)m.Inverse();
-                    GeoPoint mpll = m * cube.pll;
-                    GeoPoint mplr = m * cube.plr;
-                    GeoPoint mpul = m * cube.pul;
-                    GeoPoint mpur = m * cube.pur;
+                    GeoPoint mpll = GeoPoint.Multiply(m, cube.pll);
+                    GeoPoint mplr = GeoPoint.Multiply(m, cube.plr);
+                    GeoPoint mpul = GeoPoint.Multiply(m, cube.pul);
+                    GeoPoint mpur = GeoPoint.Multiply(m, cube.pur);
                     GeoPoint loc = new GeoPoint(Math.Min(Math.Min(mpll.x, mplr.x), Math.Min(mpul.x, mpur.x)), Math.Min(Math.Min(mpll.y, mplr.y), Math.Min(mpul.y, mpur.y)), Math.Min(Math.Min(mpll.z, mplr.z), Math.Min(mpul.z, mpur.z)));
 
                     cube.toUnit.SetData(m, -loc);
@@ -1067,7 +1067,7 @@ namespace CADability.GeoObject
                 try
                 {
                     Matrix m = (Matrix)DenseMatrix.OfColumnArrays(cube.diru, cube.dirv, cube.normal).Inverse();
-                    BoundingBox bc = new BoundingBox(m * cube.pll, m * cube.plr, m * cube.pul, m * cube.pur);
+                    BoundingBox bc = new BoundingBox(GeoPoint.Multiply(m, cube.pll), GeoPoint.Multiply(m, cube.plr), GeoPoint.Multiply(m, cube.pul), GeoPoint.Multiply(m, cube.pur));
                     // for the new method (7.7.2016)
                     //                GeoPoint2D found;
                     //                bool innerMaximum = false;
@@ -1107,26 +1107,26 @@ namespace CADability.GeoObject
                     if (!IsVSingularity(cube.uvPatch.Bottom))
                     {
                         TetraederHull.GetTetraederPoints(cube.pll, cube.plr, surface.UDirection(cube.uvPatch.GetLowerLeft()), surface.UDirection(cube.uvPatch.GetLowerRight()), out tv1, out tv2);
-                        bc.MinMax(m * tv1);
-                        bc.MinMax(m * tv2);
+                        bc.MinMax(GeoPoint.Multiply(m, tv1));
+                        bc.MinMax(GeoPoint.Multiply(m, tv2));
                     }
                     if (!IsVSingularity(cube.uvPatch.Top))
                     {
                         TetraederHull.GetTetraederPoints(cube.pul, cube.pur, surface.UDirection(cube.uvPatch.GetUpperLeft()), surface.UDirection(cube.uvPatch.GetUpperRight()), out tv1, out tv2);
-                        bc.MinMax(m * tv1);
-                        bc.MinMax(m * tv2);
+                        bc.MinMax(GeoPoint.Multiply(m, tv1));
+                        bc.MinMax(GeoPoint.Multiply(m, tv2));
                     }
                     if (!IsUSingularity(cube.uvPatch.Left))
                     {
                         TetraederHull.GetTetraederPoints(cube.pll, cube.pul, surface.VDirection(cube.uvPatch.GetLowerLeft()), surface.VDirection(cube.uvPatch.GetUpperLeft()), out tv1, out tv2);
-                        bc.MinMax(m * tv1);
-                        bc.MinMax(m * tv2);
+                        bc.MinMax(GeoPoint.Multiply(m, tv1));
+                        bc.MinMax(GeoPoint.Multiply(m, tv2));
                     }
                     if (!IsUSingularity(cube.uvPatch.Right))
                     {
                         TetraederHull.GetTetraederPoints(cube.plr, cube.pur, surface.VDirection(cube.uvPatch.GetLowerRight()), surface.VDirection(cube.uvPatch.GetUpperRight()), out tv1, out tv2);
-                        bc.MinMax(m * tv1);
-                        bc.MinMax(m * tv2);
+                        bc.MinMax(GeoPoint.Multiply(m, tv1));
+                        bc.MinMax(GeoPoint.Multiply(m, tv2));
                     }
                     // The points above only estimate the extent from the border of the patch: a bump inside the patch (e.g. on
                     // an interpolated relief, where corners and borders are low) would stick out of the parallelepiped, and
@@ -1137,14 +1137,14 @@ namespace CADability.GeoObject
                         List<GeoPoint> hullPoints = new List<GeoPoint>();
                         if (nurbsSurface.GetPatchHullPoints(cube.uvPatch, hullPoints))
                         {
-                            for (int i = 0; i < hullPoints.Count; i++) bc.MinMax(m * hullPoints[i]);
+                            for (int i = 0; i < hullPoints.Count; i++) bc.MinMax(GeoPoint.Multiply(m, hullPoints[i]));
                         }
                     }
                     // intersect the 4 tangent planes at the corner points and add these points
                     GeoPoint ip;
                     if (Plane.Intersect3Planes(cube.pll, cube.nll, cube.plr, cube.nlr, cube.pul, cube.nul, out ip))
                     {
-                        GeoPoint mip = m * ip;
+                        GeoPoint mip = GeoPoint.Multiply(m, ip);
                         if (mip.x >= bc.Xmin && mip.x <= bc.Xmax && mip.y >= bc.Ymin && mip.y <= bc.Ymax)
                         {   // may only affect z; intersection points outside do not count (saddle surfaces or such)
                             bc.Zmin = Math.Min(bc.Zmin, mip.z);
@@ -1153,7 +1153,7 @@ namespace CADability.GeoObject
                     }
                     if (Plane.Intersect3Planes(cube.pll, cube.nll, cube.plr, cube.nlr, cube.pur, cube.nur, out ip))
                     {
-                        GeoPoint mip = m * ip;
+                        GeoPoint mip = GeoPoint.Multiply(m, ip);
                         if (mip.x >= bc.Xmin && mip.x <= bc.Xmax && mip.y >= bc.Ymin && mip.y <= bc.Ymax)
                         {   // may only affect z; intersection points outside do not count (saddle surfaces or such)
                             bc.Zmin = Math.Min(bc.Zmin, mip.z);
@@ -1162,7 +1162,7 @@ namespace CADability.GeoObject
                     }
                     if (Plane.Intersect3Planes(cube.pll, cube.nll, cube.pul, cube.nul, cube.pur, cube.nur, out ip))
                     {
-                        GeoPoint mip = m * ip;
+                        GeoPoint mip = GeoPoint.Multiply(m, ip);
                         if (mip.x >= bc.Xmin && mip.x <= bc.Xmax && mip.y >= bc.Ymin && mip.y <= bc.Ymax)
                         {   // may only affect z; intersection points outside do not count (saddle surfaces or such)
                             bc.Zmin = Math.Min(bc.Zmin, mip.z);
@@ -1171,7 +1171,7 @@ namespace CADability.GeoObject
                     }
                     if (Plane.Intersect3Planes(cube.plr, cube.nlr, cube.pul, cube.nul, cube.pur, cube.nur, out ip))
                     {
-                        GeoPoint mip = m * ip;
+                        GeoPoint mip = GeoPoint.Multiply(m, ip);
                         if (mip.x >= bc.Xmin && mip.x <= bc.Xmax && mip.y >= bc.Ymin && mip.y <= bc.Ymax)
                         {   // may only affect z; intersection points outside do not count (saddle surfaces or such)
                             bc.Zmin = Math.Min(bc.Zmin, mip.z);
@@ -1195,7 +1195,7 @@ namespace CADability.GeoObject
                     }
 
                     m = (Matrix)DenseMatrix.OfColumnArrays(cube.diru, cube.dirv, cube.normal).Inverse();
-                    cube.toUnit.SetData(m, m * (-cube.loc));
+                    cube.toUnit.SetData(m, GeoPoint.Multiply(m, -cube.loc));
 
 #if DEBUGx
                     BoundingBox dbgext = new BoundingBox(cube.pll, cube.plr, cube.pul, cube.pur);
@@ -1247,7 +1247,7 @@ namespace CADability.GeoObject
                     else
                     {
                         m = (Matrix)m.Inverse();
-                        cube.toUnit.SetData(m, m * (-cube.loc));
+                        cube.toUnit.SetData(m, GeoPoint.Multiply(m, -cube.loc));
                     }
                     // System.Diagnostics.Debug.Assert(false, "inavlid Patch in ParallelEpiped");
                 }

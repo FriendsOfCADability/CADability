@@ -20,6 +20,30 @@ using PlaneSurface = CADability.GeoObject.PlaneSurface;
 namespace CADability.DXF
 {
     /// <summary>
+    /// The AutoCAD version of a DXF or DWG file that <see cref="Export"/> writes. The names are the AutoCAD releases that
+    /// introduced the format; each format is read by that release and all later ones.
+    /// </summary>
+    public enum DxfVersion
+    {
+        /// <summary>AutoCAD Release 13 (AC1012).</summary>
+        R13,
+        /// <summary>AutoCAD Release 14 (AC1014).</summary>
+        R14,
+        /// <summary>AutoCAD 2000, 2000i and 2002 (AC1015): the default and the most widely readable format.</summary>
+        AutoCad2000,
+        /// <summary>AutoCAD 2004 to 2006 (AC1018).</summary>
+        AutoCad2004,
+        /// <summary>AutoCAD 2007 to 2009 (AC1021).</summary>
+        AutoCad2007,
+        /// <summary>AutoCAD 2010 to 2012 (AC1024).</summary>
+        AutoCad2010,
+        /// <summary>AutoCAD 2013 to 2017 (AC1027).</summary>
+        AutoCad2013,
+        /// <summary>AutoCAD 2018 and later (AC1032).</summary>
+        AutoCad2018,
+    }
+
+    /// <summary>
     /// Writes the model space of a <see cref="Project"/> to a DXF or DWG file with ACadSharp. Points, lines, ellipses,
     /// polylines, splines, paths, text, dimensions, hatches and blocks become the corresponding DXF entities; faces, shells and
     /// solids are written as polyface meshes (or as MESH entities when the setting "DxfImport.UseMesh" is set). Layers, line
@@ -51,9 +75,12 @@ namespace CADability.DXF
         /// setting "DxfDwg.ExportDimension" is read here; it decides whether dimensions are written as DIMENSION entities or as
         /// blocks.
         /// </summary>
-        /// <param name="version">the AutoCAD version of the file; AC1015 (AutoCAD 2000) is the default and the most widely readable</param>
-        [CLSCompliant(false)] // ACadVersion comes from ACadSharp, which is not CLS compliant
-        public Export(ACadVersion version = ACadVersion.AC1015)
+        /// <param name="version">the AutoCAD version of the file; <see cref="DxfVersion.AutoCad2000"/> is the default and the most widely readable</param>
+        public Export(DxfVersion version = DxfVersion.AutoCad2000) : this(ToACadVersion(version))
+        {
+        }
+
+        internal Export(ACadVersion version)
         {
             doc = new CadDocument(version);
             doc.Header.AngularDirection = AngularDirection.CounterClockWise;
@@ -66,6 +93,22 @@ namespace CADability.DXF
             dimensionsAsDimension = Settings.GlobalSettings.GetIntValue("DxfDwg.ExportDimension", 0) == 1;
             if (version <= ACadVersion.AC1015)
                 RemovePostR2000Objects();
+        }
+
+        private static ACadVersion ToACadVersion(DxfVersion version)
+        {
+            switch (version)
+            {
+                case DxfVersion.R13: return ACadVersion.AC1012;
+                case DxfVersion.R14: return ACadVersion.AC1014;
+                case DxfVersion.AutoCad2000: return ACadVersion.AC1015;
+                case DxfVersion.AutoCad2004: return ACadVersion.AC1018;
+                case DxfVersion.AutoCad2007: return ACadVersion.AC1021;
+                case DxfVersion.AutoCad2010: return ACadVersion.AC1024;
+                case DxfVersion.AutoCad2013: return ACadVersion.AC1027;
+                case DxfVersion.AutoCad2018: return ACadVersion.AC1032;
+                default: throw new ArgumentOutOfRangeException(nameof(version));
+            }
         }
 
         /// <summary>

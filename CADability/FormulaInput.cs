@@ -1,7 +1,6 @@
 ﻿using CADability.Curve2D;
 using CADability.GeoObject;
 using CADability.Shapes;
-using CdlToCSharp;
 using MathNet.Numerics;
 using System;
 using System.Collections.Generic;

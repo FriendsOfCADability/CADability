@@ -1282,7 +1282,7 @@ namespace CADability.GeoObject
             /// <summary>Number of iterations performed by the LM minimizer.</summary>
             public int Iterations;
             /// <summary>Exit condition reported by MathNet's Levenberg-Marquardt minimizer.</summary>
-            public ExitCondition ReasonForExit;
+            internal ExitCondition ReasonForExit;
             /// <summary>
             /// Convenience flag: true for "reasonably successful" exits (not InvalidValues / ExceedIterations).
             /// </summary>

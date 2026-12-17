@@ -50,7 +50,7 @@ namespace CADability
     /// <see cref="SphereFit"/>, <see cref="TorusFit"/>, <see cref="QuadricFit"/>) and to compute extrema and intersections of curves and
     /// surfaces, e.g. when a shell is reconstructed from a triangulation. Internal numerical helper, not an entry point of the API.
     /// </summary>
-    public class GaussNewtonMinimizer
+    internal class GaussNewtonMinimizer
     {
         /// <summary>
         /// The residual function of the problem: computes for the given parameters the vector of error values whose sum of squares is

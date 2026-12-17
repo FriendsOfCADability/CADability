@@ -157,7 +157,7 @@ namespace CADability
         /// solution of a linear system. Throws an <see cref="ApplicationException"/> when the vector has a different length.
         /// </summary>
         /// <param name="d">vector with the three components</param>
-        public GeoPoint(Vector d)
+        internal GeoPoint(Vector d)
         {
             if (d.Count == 3)
             {
@@ -351,7 +351,7 @@ namespace CADability
         /// <param name="m">the 3x3 matrix</param>
         /// <param name="p">the point</param>
         /// <returns>the transformed point</returns>
-        public static GeoPoint operator *(Matrix m, GeoPoint p)
+        internal static GeoPoint Multiply(Matrix m, GeoPoint p)
         {
             System.Diagnostics.Debug.Assert(m.ColumnCount == 3 && m.RowCount == 3);
             return new GeoPoint(m[0, 0] * p.x + m[0, 1] * p.y + m[0, 2] * p.z, m[1, 0] * p.x + m[1, 1] * p.y + m[1, 2] * p.z, m[2, 0] * p.x + m[2, 1] * p.y + m[2, 2] * p.z);
@@ -828,7 +828,7 @@ namespace CADability
         /// <param name="m">the 3x3 matrix</param>
         /// <param name="v">the vector</param>
         /// <returns>the transformed vector</returns>
-        public static GeoVector operator *(Matrix m, GeoVector v)
+        internal static GeoVector Multiply(Matrix m, GeoVector v)
         {
             System.Diagnostics.Debug.Assert(m.ColumnCount == 3 && m.RowCount == 3);
             return new GeoVector(m[0, 0] * v.x + m[0, 1] * v.y + m[0, 2] * v.z, m[1, 0] * v.x + m[1, 1] * v.y + m[1, 2] * v.z, m[2, 0] * v.x + m[2, 1] * v.y + m[2, 2] * v.z);

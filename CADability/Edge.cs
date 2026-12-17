@@ -33,7 +33,7 @@ namespace CADability
     /// </summary>
     internal class EdgeReference : IManageUserData
     {
-        public static string UserDataName = "CADability.EdgeReference"; // mit diesem Namen wird es in der UserData Liste gehalten
+        public static readonly string UserDataName = "CADability.EdgeReference"; // mit diesem Namen wird es in der UserData Liste gehalten
         public Edge referencedEdge;
         public EdgeReference previous; // gehörte vorher zu dieser Edge
         public EdgeReference(Edge referencedEdge)

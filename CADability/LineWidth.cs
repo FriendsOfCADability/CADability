@@ -111,7 +111,7 @@ namespace CADability.Attribute
         /// printed). It is a shared instance without a name that does not belong to any list; CADability itself no longer
         /// uses it.
         /// </summary>
-        static public LineWidth ThinLine = new LineWidth();
+        public static readonly LineWidth ThinLine = new LineWidth();
         private void FireDidChange(string propertyName, object propertyOldValue)
         {   // Eine Eigenschaft hat sich geändert.
             // Wird an parent weitergeleitet

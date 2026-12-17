@@ -1687,13 +1687,13 @@ namespace CADability
         /// <summary>
         /// The origin (0.0, 0.0). This is a static field rather than a property for speed; do not assign to it.
         /// </summary>
-        public static GeoPoint2D Origin = new GeoPoint2D(0.0, 0.0);
+        public static readonly GeoPoint2D Origin = new GeoPoint2D(0.0, 0.0);
         /// <summary>
         /// A point marked as invalid, both components are NaN. Returned by methods that could not compute a point; test
         /// with <see cref="IsValid"/>, because comparisons with NaN are always false. This is a static field rather than a
         /// property for speed; do not assign to it.
         /// </summary>
-        public static GeoPoint2D Invalid = new GeoPoint2D(double.NaN, double.NaN); // changed from maxvalue to nan, hopefully with no side effects!
+        public static readonly GeoPoint2D Invalid = new GeoPoint2D(double.NaN, double.NaN); // changed from maxvalue to nan, hopefully with no side effects!
         /// <summary>
         /// True, when neither component is NaN, false for <see cref="Invalid"/> and for points that could not be computed.
         /// Infinite components are not detected, unlike <see cref="GeoPoint.IsValid"/>.
@@ -1743,7 +1743,7 @@ namespace CADability
         /// A non-generic <see cref="IComparer"/> that orders points by their x-component only, for use with
         /// <see cref="Array.Sort(Array, IComparer)"/>. <see cref="GeoPoint2DICompareX"/> is the generic counterpart.
         /// </summary>
-        public static IComparer CompareX = new GeoPoint2DCompareX();
+        public static readonly IComparer CompareX = new GeoPoint2DCompareX();
         /// <summary>
         /// Comparer that orders <see cref="GeoPoint2D"/> objects by their x-component only; points with equal x-components
         /// are considered equal regardless of y. Use with <see cref="List{T}.Sort(IComparer{T})"/>. <see cref="CompareX"/>

@@ -127,19 +127,19 @@ namespace CADability
         /// <summary>
         /// Returns an empty BoundingRect which is convenient as a start for the <see cref="MinMax(GeoPoint2D)"/> method.
         /// </summary>
-        static public BoundingRect EmptyBoundingRect = new BoundingRect(System.Double.MaxValue, System.Double.MaxValue, System.Double.MinValue, System.Double.MinValue);
+        public static readonly BoundingRect EmptyBoundingRect = new BoundingRect(System.Double.MaxValue, System.Double.MaxValue, System.Double.MinValue, System.Double.MinValue);
         /// <summary>
         /// A rectangle that contains everything: its limits are <see cref="double.MinValue"/> and <see cref="double.MaxValue"/>.
         /// <see cref="Width"/> and <see cref="Height"/> overflow to infinity, so use it only as a "no restriction" marker,
         /// not in computations (see <see cref="HalfInfinitBoundingRect"/>).
         /// </summary>
-        static public BoundingRect InfinitBoundingRect = new BoundingRect(System.Double.MinValue, System.Double.MinValue, System.Double.MaxValue, System.Double.MaxValue);
+        public static readonly BoundingRect InfinitBoundingRect = new BoundingRect(System.Double.MinValue, System.Double.MinValue, System.Double.MaxValue, System.Double.MaxValue);
         /// <summary>
         /// A rectangle that practically contains everything but, unlike <see cref="InfinitBoundingRect"/>, has finite
         /// <see cref="Width"/> and <see cref="Height"/>: its limits are half of <see cref="double.MinValue"/> and
         /// <see cref="double.MaxValue"/>. Use it where an unrestricted domain takes part in computations.
         /// </summary>
-        static public BoundingRect HalfInfinitBoundingRect = new BoundingRect(System.Double.MinValue / 2.0, System.Double.MinValue / 2.0, System.Double.MaxValue / 2.0, System.Double.MaxValue / 2.0);
+        public static readonly BoundingRect HalfInfinitBoundingRect = new BoundingRect(System.Double.MinValue / 2.0, System.Double.MinValue / 2.0, System.Double.MaxValue / 2.0, System.Double.MaxValue / 2.0);
 
         /// <summary>
         /// Returns an BoundingRect form 0 to 1 in both directions

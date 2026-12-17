@@ -113,7 +113,7 @@ namespace CADability.Attribute
         /// <summary>
         /// A shared instance of <see cref="CADability.Attribute.LayerComparer"/>, which compares layers by name only.
         /// </summary>
-        public static LayerComparer LayerComparer = new LayerComparer();
+        public static readonly LayerComparer LayerComparer = new LayerComparer();
 
         /// <summary>
         /// The name of the layer, which identifies it within its <see cref="LayerList"/> and is shown in the control center.

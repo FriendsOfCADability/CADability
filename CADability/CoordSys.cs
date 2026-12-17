@@ -50,7 +50,7 @@ namespace CADability
         /// The global coordinate system: origin (0, 0, 0), x-axis (1, 0, 0), y-axis (0, 1, 0) and hence the normal (0, 0, 1).
         /// This is a static field rather than a property for speed; do not assign to it.
         /// </summary>
-        public static CoordSys StandardCoordSys = new CoordSys(new GeoPoint(0.0, 0.0, 0.0), new GeoVector(1.0, 0.0, 0.0), new GeoVector(0.0, 1.0, 0.0));
+        public static readonly CoordSys StandardCoordSys = new CoordSys(new GeoPoint(0.0, 0.0, 0.0), new GeoVector(1.0, 0.0, 0.0), new GeoVector(0.0, 1.0, 0.0));
 
         /// <summary>
         /// Creates a normalized, right handed coordinate system with the given origin and axes. <paramref name="DirectionX"/>

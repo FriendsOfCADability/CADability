@@ -1093,19 +1093,19 @@ marked "proposed" are candidates found on the way and still need a decision.
   `v2.0.0-preview.1`, GitHub release marked as pre-release.
   `RELEASE-NOTES-2.0.0-preview.1.md` is its snapshot of the 2.0.0 notes,
   section *Pre-releases* in `CLAUDE.md`.
-- [ ] After preview.1, master was merged (ACadSharp 3.8.94, DXF fixes #603 to
-  #605). The csproj still says `2.0.0-preview.1`: a further pre-release has
-  to be `2.0.0-preview.2` (the workflow pushes with `--skip-duplicate` and
-  would silently publish nothing), and its notes name what changed since
-  preview.1. Before 2.0.0: set the version to `2.0.0`.
-  Changed since preview.1 so far: ACadSharp 3.8.94 and the DXF fixes of
-  master; `CADability.Printing.Gdi` depends on `System.Drawing.Common`
-  10.0.0 or later instead of 10.0.16 or later (preview.1 forced LogiCAL,
-  which pins 10.0.12, to raise it and `Microsoft.Win32.SystemEvents`);
-  MTEXT width factor, top/middle anchor of DXF texts and the hotspots of a
-  text (branch `claude/dxf-mtext-width-and-top`, for master as well);
-  stroke fonts from the Hershey fonts for the SHX fonts of DXF and DWG
-  files (`StrokeFonts`, only in 2.0).
+- [ ] Pre-release `2.0.0-preview.2`: prepared, version set in the csproj,
+  notes in `RELEASE-NOTES-2.0.0-preview.2.md` (snapshot of the 2.0.0 notes
+  with *Changes since 2.0.0-preview.1*). Changed since preview.1: ACadSharp
+  3.8.94 and the DXF fixes of master (#603 to #605); `CADability.Printing.Gdi`
+  depends on `System.Drawing.Common` 10.0.0 or later instead of 10.0.16 or
+  later; MTEXT width factor, top/middle anchor of DXF texts and the hotspots
+  of a text (branch `claude/dxf-mtext-width-and-top`, for master as well);
+  stroke fonts from the Hershey fonts for the SHX fonts of DXF and DWG files
+  (`StrokeFonts`, only in 2.0). Still to do by a person: start *Publish NuGet
+  Package* by hand on this branch once its CI is green, check the log for
+  three `Your package was pushed.`, tag the commit `v2.0.0-preview.2` and
+  create the GitHub release from the notes, marked as pre-release. A further
+  pre-release is `preview.3`; before 2.0.0: set the version to `2.0.0`.
 - [ ] LogiCAL turns texts into Hershey strokes for marking with its own copy
   of the Hershey data (`LogiCal/CADModule/HersheyFont`, ASCII only). After
   the next pre-release it can use `Text.GetOutline` of a text in a stroke

@@ -1514,6 +1514,28 @@ AcDbArcDimension
         private Model ImportAsDimensions(string dxf) => ImportProjectAsDimensions(dxf).GetActiveModel();
 
         /// <summary>Exports with "DxfDwg.ExportDimension" set to "As Dimension".</summary>
+        /// <summary>
+        /// The text of a DIMENSION is formatted like an MTEXT: the depth of a hole goes out in the
+        /// font gdt, the diameter as %%c, a line break as \P, and the import reads them back.
+        /// </summary>
+        [TestMethod]
+        public void the_symbols_in_the_text_of_a_dimension_are_written_in_the_font_gdt()
+        {
+            Project project = MakeProjectWithDimension(new GeoPoint(0, 0, 0), new GeoPoint(100, 0, 0));
+            Dimension dim = (Dimension)project.GetActiveModel()[0];
+            dim.SetPrefix(0, "4 x \u2300");
+            dim.SetPostfix(0, " \u21A7 16\nM8");
+            string number = dim.GetDimText(0);
+
+            ACadSharp.CadDocument doc = ExportAndReadAsDimensions(project);
+            ACadSharp.Entities.DimensionLinear linear = doc.Entities.OfType<ACadSharp.Entities.DimensionLinear>().Single();
+            Assert.AreEqual("4 x %%c" + number + @" {\Fgdt;x} 16\PM8", linear.Text);
+
+            Dimension back = SingleDimensionObject(ExportAndImportAsDimensions(project));
+            string shown = back.GetPrefix(0) + back.GetDimText(0) + back.GetPostfix(0);
+            StringAssert.Contains(shown, " \u21A7 16\nM8", "the depth comes back");
+        }
+
         private ACadSharp.CadDocument ExportAndReadAsDimensions(Project project)
         {
             return WithChoice("DxfDwg.ExportDimension", 1, () => ExportAndRead(project));

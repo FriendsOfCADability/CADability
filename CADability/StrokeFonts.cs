@@ -225,6 +225,17 @@ namespace CADability
             }
             return new string(res);
         }
+        /// <summary>
+        /// The small letter for which the SHX font gdt shows <paramref name="symbol"/>, the reverse of
+        /// <see cref="FromGdtFont"/>.
+        /// </summary>
+        /// <returns>false if gdt has no such symbol</returns>
+        internal static bool TryGetGdtLetter(char symbol, out char letter)
+        {
+            int index = gdtSymbols.IndexOf(symbol);
+            letter = index >= 0 ? (char)('a' + index) : '\0';
+            return index >= 0;
+        }
     }
 
     /// <summary>

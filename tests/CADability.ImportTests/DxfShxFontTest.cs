@@ -98,6 +98,44 @@ namespace CADability.ImportTests
         }
 
         [TestMethod]
+        public void the_symbols_of_geometric_tolerancing_are_written_in_the_font_gdt()
+        {
+            ACadSharp.CadDocument doc = Export(("\u2334\u230018 \u21A7 10.6", "txt"), ("\u2316\u24C2 A", "Arial"), ("\u230012", "txt"));
+
+            ACadSharp.Entities.MText[] mtexts = doc.Entities.OfType<ACadSharp.Entities.MText>().ToArray();
+            Assert.AreEqual(2, mtexts.Length, "only an MTEXT can switch the font");
+            Assert.AreEqual(@"{\Fgdt;v}%%c18 {\Fgdt;x} 10.6", mtexts[0].Value, "counterbore and depth; the diameter is %%c in every font");
+            Assert.AreEqual(@"{\Fgdt;jm} A", mtexts[1].Value, "one group for symbols that follow each other");
+            Assert.AreEqual("%%c12", doc.Entities.OfType<ACadSharp.Entities.TextEntity>().Single().Value, "the diameter alone needs no MTEXT");
+
+            Text[] back = Project.ReadFromFile(TestContext.TestName + ".dxf", "dxf").GetActiveModel().AllObjects.OfType<Text>().ToArray();
+            CollectionAssert.AreEquivalent(new[] { "\u2334\u00D818 \u21A7 10.6", "\u2316\u24C2 A", "\u00D812" }, back.Select(t => t.TextString).ToArray(),
+                "the symbols come back; %%c is read as \u00D8 as always");
+            Assert.AreEqual("txt", back.Single(t => t.TextString.StartsWith("\u2334")).Font, "the font of the text stays");
+        }
+
+        private ACadSharp.CadDocument Export(params (string text, string font)[] texts)
+        {
+            Project project = Project.CreateSimpleProject();
+            double y = 0;
+            foreach ((string s, string font) in texts)
+            {
+                Text text = Text.Construct();
+                text.Font = font;
+                text.TextString = s;
+                text.Location = new GeoPoint(0, y, 0);
+                text.LineDirection = GeoVector.XAxis;
+                text.GlyphDirection = GeoVector.YAxis;
+                text.TextSize = 3.5;
+                project.GetModel(0).Add(text);
+                y += 10;
+            }
+            string file = TestContext.TestName + ".dxf";
+            Assert.IsTrue(project.Export(file, "dxf"));
+            using (ACadSharp.IO.DxfReader reader = new ACadSharp.IO.DxfReader(file)) return reader.Read();
+        }
+
+        [TestMethod]
         public void the_symbols_of_a_feature_control_frame_are_imported()
         {
             ACadSharp.CadDocument doc = new ACadSharp.CadDocument();

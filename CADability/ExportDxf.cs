@@ -746,9 +746,12 @@ namespace CADability.DXF
 
             // A DXF TEXT is single-line by definition. Anything with explicit line breaks or
             // an automatic wrapping width has to go out as MTEXT, otherwise the line structure
-            // is lost and the remaining lines end up merged into the first one.
-            if (textString.IndexOf('\n') >= 0 || text.ColumnWidth > 0)
+            // is lost and the remaining lines end up merged into the first one. So does a text
+            // with symbols of geometric tolerancing, which only an MTEXT can switch to the font
+            // gdt for, see ToMTextValue.
+            if (textString.IndexOf('\n') >= 0 || text.ColumnWidth > 0 || HasGdtSymbol(textString))
                 return BuildMText(text, textString, height, textStyle, hAlign, vAlign, normal, lineDir, location);
+            textString = textString.Replace(DiameterSign, "%%c");
 
             // Group 10 (InsertPoint) always holds the text anchor so viewers that ignore
             // group 11 still render text at the correct position.
@@ -839,15 +842,48 @@ namespace CADability.DXF
             return res;
         }
 
+        // The diameter sign, which AutoCAD writes as the control code %%c and draws in every font
+        private const string DiameterSign = "\u2300";
+
+        /// <summary>
+        /// True if <paramref name="value"/> has a symbol of geometric tolerancing other than the diameter sign: the
+        /// fonts of other programs mostly lack these characters, the SHX font gdt has them, see
+        /// <see cref="StrokeFonts.TryGetGdtLetter"/>.
+        /// </summary>
+        private static bool HasGdtSymbol(string value)
+        {
+            foreach (char c in value)
+            {
+                if (c != DiameterSign[0] && StrokeFonts.TryGetGdtLetter(c, out _)) return true;
+            }
+            return false;
+        }
+
         /// <summary>
         /// Escapes a plain string for use as an MTEXT value: the MTEXT format characters have
-        /// to be escaped and line breaks become the paragraph code "\P".
+        /// to be escaped and line breaks become the paragraph code "\P". The diameter sign becomes
+        /// the control code %%c, and the other symbols of geometric tolerancing the letters for
+        /// which the SHX font gdt shows them, in a group with that font: "{\Fgdt;x}" for the depth
+        /// (↧). The import turns them back into the symbols.
         /// </summary>
         private static string ToMTextValue(string value)
         {
             var sb = new System.Text.StringBuilder(value.Length + 8);
-            foreach (char c in value)
+            for (int i = 0; i < value.Length; ++i)
             {
+                char c = value[i];
+                if (c != DiameterSign[0] && StrokeFonts.TryGetGdtLetter(c, out char letter))
+                {
+                    // one group for symbols that follow each other
+                    sb.Append("{\\Fgdt;").Append(letter);
+                    while (i + 1 < value.Length && value[i + 1] != DiameterSign[0] && StrokeFonts.TryGetGdtLetter(value[i + 1], out letter))
+                    {
+                        sb.Append(letter);
+                        ++i;
+                    }
+                    sb.Append('}');
+                    continue;
+                }
                 switch (c)
                 {
                     case '\\': sb.Append("\\\\"); break;
@@ -855,6 +891,7 @@ namespace CADability.DXF
                     case '}': sb.Append("\\}"); break;
                     case '\n': sb.Append("\\P"); break;
                     case '\r': break;
+                    case '\u2300': sb.Append("%%c"); break;
                     default: sb.Append(c); break;
                 }
             }
@@ -1055,7 +1092,8 @@ namespace CADability.DXF
                 && prefix.StartsWith(DXF.Import.ArcLengthSymbol, StringComparison.Ordinal))
                 prefix = prefix.Substring(DXF.Import.ArcLengthSymbol.Length);
             string text = prefix + dim.GetDimText(0) + dim.GetPostfix(0);
-            if (!string.IsNullOrEmpty(text)) entity.Text = text;
+            // the text of a DIMENSION is formatted like an MTEXT
+            if (!string.IsNullOrEmpty(text)) entity.Text = ToMTextValue(text);
             try
             {
                 // group 11 is a point in the OCS

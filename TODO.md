@@ -1125,9 +1125,12 @@ marked "proposed" are candidates found on the way and still need a decision.
   symbols as blocks of lines, so only the texts of dimensions rebuilt as
   `Dimension` (`DxfDwg.ImportDimension`) and the feature control frames
   were affected.
-- [ ] The DXF export writes these symbols as Unicode characters in the font
-  of the text. AutoCAD shows them only if its font has them; writing them
-  back as `{\Fgdt;x}` in an MTEXT would show them everywhere.
+- [x] The DXF export writes these symbols back as `{\Fgdt;x}` (2026-12-17):
+  a TEXT with one becomes an MTEXT, the text of a DIMENSION is escaped like
+  an MTEXT now (braces, backslashes and line breaks were written raw), and
+  ⌀ goes out as `%%c`. The import reads `%%c` as "Ø" (U+00D8), as before,
+  because the TrueType fonts mostly lack "⌀" (U+2300); a text with ⌀ comes
+  back with Ø.
 
 ## Open discussions / feature requests (no action from triage)
 

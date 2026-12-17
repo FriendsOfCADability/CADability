@@ -2175,30 +2175,6 @@ namespace CADability.Printing.Gdi
             }
         }
 
-        bool IPaintTo3D.DelayText
-        {
-            get
-            {
-                throw new NotImplementedException("The method or operation is not implemented.");
-            }
-            set
-            {
-                throw new NotImplementedException("The method or operation is not implemented.");
-            }
-        }
-
-        bool IPaintTo3D.DelayAll
-        {
-            get
-            {
-                throw new NotImplementedException("The method or operation is not implemented.");
-            }
-            set
-            {
-                throw new NotImplementedException("The method or operation is not implemented.");
-            }
-        }
-
         bool IPaintTo3D.TriangulateText
         {
             get { return false; }
@@ -2292,11 +2268,6 @@ namespace CADability.Printing.Gdi
                     currentCollectionQuad.AddObject(pl);
                 }
             }
-        }
-
-        void IPaintTo3D.FilledPolyline(GeoPoint[] points)
-        {
-            throw new NotImplementedException("The method or operation is not implemented.");
         }
 
         void IPaintTo3D.Points(GeoPoint[] points, float size, PointSymbol pointSymbol)
@@ -2436,27 +2407,12 @@ namespace CADability.Printing.Gdi
             throw new NotImplementedException("The method or operation is not implemented.");
         }
 
-        void IPaintTo3D.Nurbs(GeoPoint[] poles, double[] weights, double[] knots, int degree)
-        {
-            throw new NotImplementedException("The method or operation is not implemented.");
-        }
-
         void IPaintTo3D.Line2D(int sx, int sy, int ex, int ey)
         {
             throw new NotImplementedException("The method or operation is not implemented.");
         }
 
-        void IPaintTo3D.Line2D(System.Drawing.PointF p1, System.Drawing.PointF p2)
-        {
-            throw new NotImplementedException("The method or operation is not implemented.");
-        }
-
         void IPaintTo3D.FillRect2D(System.Drawing.PointF p1, System.Drawing.PointF p2)
-        {
-            throw new NotImplementedException("The method or operation is not implemented.");
-        }
-
-        void IPaintTo3D.Point2D(int x, int y)
         {
             throw new NotImplementedException("The method or operation is not implemented.");
         }
@@ -2670,9 +2626,8 @@ namespace CADability.Printing.Gdi
             get { throw new NotImplementedException("The method or operation is not implemented."); }
         }
 
-        void IPaintTo3D.Dispose()
-        {
-            throw new NotImplementedException("The method or operation is not implemented.");
+        void IDisposable.Dispose()
+        {   // nothing to release: the printing is done in the print page handler
         }
 
         void IPaintTo3D.PushState()

@@ -23,6 +23,9 @@ CADability 2.0.0 is on [nuget.org](https://www.nuget.org/packages/CADability/2.0
 | `Project.BindToTypeEvent` | `BinaryProjectFormat.BindToType` |
 | `Project.WriteToStream`, `SerializeObject`, `DeserializeObject` | none: write JSON (`Project.WriteToFile`, `WriteToJson`) |
 | `IPaintTo3D.PrepareIcon`, `PrepareBitmap`, `DisplayIcon`, `DisplayBitmap`, `RectangularBitmap` with `Bitmap` | the same methods with `RasterImage` |
+| `IPaintTo3D.DelayText`, `DelayAll`, `FilledPolyline`, `Nurbs`, `Line2D(PointF, PointF)`, `Point2D` | removed; CADability never called them. Delete them from an implementation of your own (`Line2D(int, int, int, int)` stays) |
+| `IPaintTo3D.Dispose()`, `IPaintTo3DList.Dispose()` declared on the interfaces | both interfaces derive from `IDisposable`: an explicit `void IPaintTo3D.Dispose()` becomes `void IDisposable.Dispose()`, a public `Dispose()` stays as it is |
+| `IPaintTo3DList.containedSubLists` | removed; it served only the OpenGL renderer of CADability.Forms, which keeps the lists of a combined list itself now |
 | `IPaintTo3D.PrepareText`, `Text` with `System.Drawing.FontStyle` | with `CADability.Substitutes.FontStyle` (same names and values) |
 | `IUIService.GetBitmap` returning `Bitmap` | returns `RasterImage` |
 | `IUIService.ShowPageSetupDlg(ref PrintDocument, PageSettings, ...)`, `ShowPrintDlg(ref PrintDocument)` | `PageSetup ShowPageSetupDlg(PageSetup)`, `PageSetup ShowPrintDlg(PageSetup)`: they return the chosen settings, or null when cancelled |

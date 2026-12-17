@@ -101,30 +101,6 @@ namespace CADability
             }
         }
 
-        bool IPaintTo3D.DelayText
-        {
-            get
-            {
-                return false;
-            }
-            set
-            {
-                throw new NotImplementedException();
-            }
-        }
-
-        bool IPaintTo3D.DelayAll
-        {
-            get
-            {
-                return false;
-            }
-            set
-            {
-                throw new NotImplementedException();
-            }
-        }
-
         bool IPaintTo3D.TriangulateText
         {
             get { return false; }
@@ -181,11 +157,6 @@ namespace CADability
         }
 
         void IPaintTo3D.Polyline(GeoPoint[] points)
-        {
-
-        }
-
-        void IPaintTo3D.FilledPolyline(GeoPoint[] points)
         {
 
         }
@@ -258,27 +229,12 @@ namespace CADability
 
         }
 
-        void IPaintTo3D.Nurbs(GeoPoint[] poles, double[] weights, double[] knots, int degree)
-        {
-
-        }
-
         void IPaintTo3D.Line2D(int sx, int sy, int ex, int ey)
         {
 
         }
 
-        void IPaintTo3D.Line2D(PointF p1, PointF p2)
-        {
-
-        }
-
         void IPaintTo3D.FillRect2D(PointF p1, PointF p2)
-        {
-
-        }
-
-        void IPaintTo3D.Point2D(int x, int y)
         {
 
         }
@@ -374,12 +330,6 @@ namespace CADability
         }
 
         bool IPaintTo3D.IsBitmap => throw new NotImplementedException();
-
-        void IPaintTo3D.Dispose()
-        {
-            stream.WriteLine("endsolid +" + fileName);
-            stream.Close();
-        }
 
         void IPaintTo3D.PushState()
         {

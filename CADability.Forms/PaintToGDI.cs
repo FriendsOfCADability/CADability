@@ -44,10 +44,6 @@ namespace CADability.Forms
                     name = value;
                 }
             }
-            System.Collections.Generic.List<IPaintTo3DList> IPaintTo3DList.containedSubLists
-            {
-                set { }
-            }
             public void Dispose()
             {
                 bitmap.Dispose();
@@ -288,30 +284,6 @@ namespace CADability.Forms
             }
         }
 
-        bool IPaintTo3D.DelayText
-        {
-            get
-            {
-                throw new Exception("The method or operation is not implemented.");
-            }
-            set
-            {
-                throw new Exception("The method or operation is not implemented.");
-            }
-        }
-
-        bool IPaintTo3D.DelayAll
-        {
-            get
-            {
-                throw new Exception("The method or operation is not implemented.");
-            }
-            set
-            {
-                throw new Exception("The method or operation is not implemented.");
-            }
-        }
-
         bool IPaintTo3D.TriangulateText
         {
             get { return false; }
@@ -476,10 +448,6 @@ namespace CADability.Forms
             res.StartCap = LineCap.Round;
             res.EndCap = LineCap.Round;
             return res;
-        }
-
-        void IPaintTo3D.FilledPolyline(GeoPoint[] points)
-        {
         }
 
         void IPaintTo3D.Points(GeoPoint[] points, float size, PointSymbol pointSymbol)
@@ -651,11 +619,6 @@ namespace CADability.Forms
             // dl.bitmap.Save("tmp.jpg", System.Drawing.Imaging.ImageFormat.Jpeg); 
         }
 
-        void IPaintTo3D.Nurbs(GeoPoint[] poles, double[] weights, double[] knots, int degree)
-        {
-            throw new Exception("The method or operation is not implemented.");
-        }
-
         void IPaintTo3D.Line2D(int sx, int sy, int ex, int ey)
         {
             using (new Transform(graphics, new Matrix())) // Identität 
@@ -664,23 +627,6 @@ namespace CADability.Forms
                 {
                     Pen pen = MakePen(); // ein besonderes MakePen mit 1 pixel
                     graphics.DrawLine(pen, sx, sy, ex, ey);
-                    pen.Dispose();
-                }
-                catch (System.OverflowException)
-                {
-                    // kann nicht dargestellt werden, da irgndwas zu groß ist
-                }
-            }
-        }
-
-        void IPaintTo3D.Line2D(PointF p1, PointF p2)
-        {
-            using (new Transform(graphics, new Matrix())) // Identität 
-            {
-                try
-                {
-                    Pen pen = MakePen(); // ein besonderes MakePen mit 1 pixel
-                    graphics.DrawLine(pen, p1, p2);
                     pen.Dispose();
                 }
                 catch (System.OverflowException)
@@ -707,11 +653,6 @@ namespace CADability.Forms
                 }
 
             }
-        }
-
-        void IPaintTo3D.Point2D(int x, int y)
-        {
-            throw new Exception("The method or operation is not implemented.");
         }
 
         void IPaintTo3D.DisplayIcon(GeoPoint p, RasterImage image)
@@ -1123,11 +1064,6 @@ namespace CADability.Forms
         }
 
         bool IPaintTo3D.IsBitmap => false;
-
-        void IPaintTo3D.Dispose()
-        {
-            throw new Exception("The method or operation is not implemented.");
-        }
 
         void IPaintTo3D.PushState()
         {

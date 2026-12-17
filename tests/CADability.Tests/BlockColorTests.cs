@@ -654,8 +654,6 @@ namespace CADability.Tests
             public double PixelToWorld => 1.0;
             public bool SelectMode { get; set; }
             public Color SelectColor { get; set; }
-            public bool DelayText { get; set; }
-            public bool DelayAll { get; set; }
             public bool TriangulateText { get; set; }
             public bool DontRecalcTriangulation { get; set; }
             public PaintCapabilities Capabilities => PaintCapabilities.Standard;
@@ -666,7 +664,6 @@ namespace CADability.Tests
             public void AvoidColor(Color color) { }
             public void SetLineWidth(LineWidth lineWidth) { }
             public void SetLinePattern(LinePattern pattern) { }
-            public void FilledPolyline(GeoPoint[] points) { }
             public void Points(GeoPoint[] points, float size, PointSymbol pointSymbol) { }
             public void PrepareText(string fontName, string textString, CADability.Substitutes.FontStyle fontStyle) { }
             public void PreparePointSymbol(PointSymbol pointSymbol) { }
@@ -677,11 +674,8 @@ namespace CADability.Tests
             public void Text(GeoVector lineDirection, GeoVector glyphDirection, GeoPoint location, string fontName, string textString, CADability.Substitutes.FontStyle fontStyle, CADability.GeoObject.Text.AlignMode alignment, CADability.GeoObject.Text.LineAlignMode lineAlignment) { }
             public void List(IPaintTo3DList paintThisList) { }
             public void SelectedList(IPaintTo3DList paintThisList, int wobbleRadius) { }
-            public void Nurbs(GeoPoint[] poles, double[] weights, double[] knots, int degree) { }
             public void Line2D(int sx, int sy, int ex, int ey) { }
-            public void Line2D(PointF p1, PointF p2) { }
             public void FillRect2D(PointF p1, PointF p2) { }
-            public void Point2D(int x, int y) { }
             public void DisplayIcon(GeoPoint p, RasterImage icon) { }
             public void DisplayBitmap(GeoPoint p, RasterImage bitmap) { }
             public void SetProjection(Projection projection, BoundingBox boundingBox) { }

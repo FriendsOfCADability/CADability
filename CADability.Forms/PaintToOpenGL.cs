@@ -555,16 +555,6 @@ namespace CADability.Forms
             get { return selectColor; }
             set { selectColor = value; }
         }
-        bool IPaintTo3D.DelayText
-        {
-            get { return delayText; }
-            set { delayText = value; }
-        }
-        bool IPaintTo3D.DelayAll
-        {
-            get { return delayAll; }
-            set { delayAll = value; }
-        }
         bool IPaintTo3D.TriangulateText
         {
             get { return triangulateText; }
@@ -724,7 +714,7 @@ namespace CADability.Forms
             }
 
         }
-        void IPaintTo3D.Dispose()
+        void IDisposable.Dispose()
         {
             if (graphics != null)
             {
@@ -1004,18 +994,6 @@ namespace CADability.Forms
             if (currentList != null) currentList.SetHasContents();
             Gl.glDisable(Gl.GL_LIGHTING);
             Gl.glBegin(Gl.GL_LINE_STRIP);
-            for (int i = 0; i < points.Length; ++i)
-            {
-                Gl.glVertex3d(points[i].x, points[i].y, points[i].z);
-            }
-            Gl.glEnd();
-            CheckError();
-        }
-        void IPaintTo3D.FilledPolyline(GeoPoint[] points)
-        {
-            if (currentList != null) currentList.SetHasContents();
-            Gl.glEnable(Gl.GL_LIGHTING);
-            Gl.glBegin(Gl.GL_POLYGON);
             for (int i = 0; i < points.Length; ++i)
             {
                 Gl.glVertex3d(points[i].x, points[i].y, points[i].z);
@@ -1512,28 +1490,6 @@ namespace CADability.Forms
             Gl.glPopMatrix();
             CheckError();
         }
-        void IPaintTo3D.Nurbs(GeoPoint[] poles, double[] weights, double[] knots, int degree)
-        {   // sollte nicht verwendet werden
-            //if (currentList != null) currentList.SetHasContents();
-            //Gl.glDisable(Gl.GL_LIGHTING);
-            //Glu.gluBeginCurve(nurbsRenderer);
-            //float[] fknots = new float[knots.Length];
-            //for (int i = 0; i < knots.Length; ++i)
-            //{
-            //    fknots[i] = (float)knots[i];
-            //}
-            //float[] controlpoints = new float[poles.Length * 4];
-            //    for (int i = 0; i < poles.Length; ++i)
-            //    {
-            //        controlpoints[i * 4 + 0] = (float)(poles[i].x * weights[i]);
-            //        controlpoints[i * 4 + 1] = (float)(poles[i].y * weights[i]);
-            //        controlpoints[i * 4 + 2] = (float)(poles[i].z * weights[i]);
-            //        controlpoints[i * 4 + 3] = (float)weights[i];
-            //    }
-            //Glu.gluNurbsCurve(nurbsRenderer, fknots.Length, fknots, 4, controlpoints, degree + 1, Gl.GL_MAP1_VERTEX_4);
-            //Glu.gluEndCurve(nurbsRenderer);
-            //CheckError();
-        }
         void IPaintTo3D.Line2D(int sx, int sy, int ex, int ey)
         {
             Gl.glMatrixMode(Gl.GL_PROJECTION); // ModelView Matrix ist und bleibt immer Identität
@@ -1567,40 +1523,6 @@ namespace CADability.Forms
             Gl.glVertex2f(p2.X, p1.Y);
             Gl.glEnd();
             Gl.glPopMatrix();
-            CheckError();
-        }
-        void IPaintTo3D.Point2D(int x, int y)
-        {
-            Gl.glMatrixMode(Gl.GL_PROJECTION); // ModelView Matrix ist und bleibt immer Identität
-            Gl.glPushMatrix();
-            Gl.glLoadIdentity();
-            // die Windows-Koordinaten gehen von links unten nach rechts oben...
-            Glu.gluOrtho2D(0, clientwidth, clientheight, 0);
-            Gl.glDisable(Gl.GL_LIGHTING);
-            Gl.glDisable(Gl.GL_LINE_SMOOTH);
-            Gl.glBegin(Gl.GL_POINTS);
-            Gl.glVertex2i(x, y);
-            Gl.glEnd();
-            Gl.glPopMatrix();
-            if (useLineWidth) Gl.glEnable(Gl.GL_LINE_SMOOTH);
-            CheckError();
-        }
-        void IPaintTo3D.Line2D(PointF p1, PointF p2)
-        {
-            Gl.glMatrixMode(Gl.GL_PROJECTION); // ModelView Matrix ist und bleibt immer Identität
-            Gl.glPushMatrix();
-            Gl.glLoadIdentity();
-            // die Windows-Koordinaten gehen von links unten nach rechts oben...
-            Glu.gluOrtho2D(0, clientwidth, clientheight, 0);
-            Gl.glDisable(Gl.GL_LIGHTING);
-            Gl.glDisable(Gl.GL_LINE_SMOOTH);
-            Gl.glLineWidth(1.0f);
-            Gl.glBegin(Gl.GL_LINE_STRIP);
-            Gl.glVertex2f(p1.X, p1.Y);
-            Gl.glVertex2f(p2.X, p2.Y);
-            Gl.glEnd();
-            Gl.glPopMatrix();
-            if (useLineWidth) Gl.glEnable(Gl.GL_LINE_SMOOTH);
             CheckError();
         }
         void IPaintTo3D.DisplayIcon(GeoPoint p, RasterImage icon)
@@ -1903,7 +1825,7 @@ namespace CADability.Forms
                 }
             }
             res.Close();
-            (res as IPaintTo3DList).containedSubLists = sublists;
+            res.KeepAlive(sublists);
             if (!res.hasContents) res.Delete();
             CheckError();
             //System.Diagnostics.Trace.WriteLine("make list: " + res.ListNumber.ToString());
@@ -2295,17 +2217,13 @@ namespace CADability.Forms
             }
         }
         private List<IPaintTo3DList> keepAlive;
-        List<IPaintTo3DList> IPaintTo3DList.containedSubLists
+        /// <summary>
+        /// Keeps the lists that this list calls with glCallList: OpenGL refers to them only by their numbers, so they
+        /// must not be released while this list exists (e.g. the lists of the parts of a block).
+        /// </summary>
+        internal void KeepAlive(List<IPaintTo3DList> subLists)
         {
-            // das Problem mit den SubLists ist so:
-            // Es werden meherere OpenGlList objekte generiert (z.B. Block)
-            // dann werden diese Listen durch "glCallList" in eine zusammengeführt. Aber gl
-            // merkt sich nur die Nummern. deshalb müssen diese Listen am Leben bleiben
-            // und dürfen nicht freigegeben werden. Hier ist der Platz sie zu erhalten.
-            set
-            {
-                keepAlive = value;
-            }
+            keepAlive = subLists;
         }
         public void Dispose()
         {

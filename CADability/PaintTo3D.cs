@@ -65,7 +65,7 @@ namespace CADability
     /// it is provided for informational purposes only.
     /// </summary>
 
-    public interface IPaintTo3D
+    public interface IPaintTo3D : IDisposable
     {
         /// <summary>
         /// Determins whether surfaces (triangles) are included in painting
@@ -100,19 +100,13 @@ namespace CADability
         /// </summary>
         Color SelectColor { get; set; }
         /// <summary>
-        /// Depricated, not implemented in any current paint interface
-        /// </summary>
-        bool DelayText { get; set; } // Text nicht in die DisplayListen, da out of Memory
-        /// <summary>
-        /// Depricated, not implemented in any current paint interface
-        /// </summary>
-        bool DelayAll { get; set; } // kein Objekt in die DisplayListen, da out of Memory
-        /// <summary>
         /// Will text objects be tesselated
         /// </summary>
         bool TriangulateText { get; set; }
         /// <summary>
-        /// Deprecated, currently not used
+        /// Set while a view shows the model without recalculating it (e.g. while it is animated or its automatic
+        /// regeneration is suppressed): faces are painted with the triangulation they have, even if it is coarser than
+        /// <see cref="Precision"/> asks for.
         /// </summary>
         bool DontRecalcTriangulation { get; set; }
         /// <summary>
@@ -152,11 +146,6 @@ namespace CADability
         /// </summary>
         /// <param name="points">The points to connect</param>
         void Polyline(GeoPoint[] points);
-        /// <summary>
-        /// Deprecated, will not be used from within CADability.
-        /// </summary>
-        /// <param name="points"></param>
-        void FilledPolyline(GeoPoint[] points);
         /// <summary>
         /// Draws simple pixel based points e.g. for background grid display.
         /// </summary>
@@ -238,14 +227,6 @@ namespace CADability
         /// <param name="wobbleRadius">Wobble radius to paint the same list multiple times with small offsets</param>
         void SelectedList(IPaintTo3DList paintThisList, int wobbleRadius);
         /// <summary>
-        /// Deprecated, not used anymore and not implemented by the CADability display drivers.
-        /// </summary>
-        /// <param name="poles"></param>
-        /// <param name="weights"></param>
-        /// <param name="knots"></param>
-        /// <param name="degree"></param>
-        void Nurbs(GeoPoint[] poles, double[] weights, double[] knots, int degree);
-        /// <summary>
         /// Paint a 2D line in the pixel coordinates system of the display. Usually used for background painting.
         /// </summary>
         /// <param name="sx">Start x-coordinate</param>
@@ -254,24 +235,11 @@ namespace CADability
         /// <param name="ey">End y-coordinate</param>
         void Line2D(int sx, int sy, int ex, int ey);
         /// <summary>
-        /// Paint a 2D line in the pixel coordinates system of the display. Usually used for background painting.
-        /// Currently not used.
-        /// </summary>
-        /// <param name="p1">Start point</param>
-        /// <param name="p2">End point</param>
-        void Line2D(PointF p1, PointF p2);
-        /// <summary>
         /// Fill the axis oriented rectangle with the current color. Usually used for background painting.
         /// </summary>
         /// <param name="p1">Lower left point of the rectangle</param>
         /// <param name="p2">Upper right point of the rectangle</param>
         void FillRect2D(PointF p1, PointF p2);
-        /// <summary>
-        /// Deprecated, currently not used and not implemented
-        /// </summary>
-        /// <param name="x"></param>
-        /// <param name="y"></param>
-        void Point2D(int x, int y);
         /// <summary>
         /// Displays the provided icon at the provided position. <see cref="PrepareIcon"/> has been called or must be called
         /// before this method is called. The icon aleasy faces the viewer, no perspective of the projection is applied.
@@ -306,7 +274,7 @@ namespace CADability
         /// <summary>
         /// Opens a new display list. All subsequent calls to paint methods will be stred in the list. When
         /// <see cref="CloseList"/> will be called the object resembling the list will be returned. Only the following 
-        /// method calls are allowed while a displaylist is open: <see cref="Polyline"/>, <see cref="FilledPolyline"/>,
+        /// method calls are allowed while a displaylist is open: <see cref="Polyline"/>,
         /// <see cref="Points"/>, <see cref="Triangle"/>, <see cref="RectangularBitmap"/>, <see cref="Text"/>,
         /// <see cref="DisplayIcon"/>, <see cref="DisplayBitmap"/>, <see cref="List"/>
         /// </summary>
@@ -377,10 +345,6 @@ namespace CADability
         /// Internal use only.
         /// </summary>
         IDisposable FacesBehindEdgesOffset { get; }
-        /// <summary>
-        /// Will be called when the assoziated control is closed.
-        /// </summary>
-        void Dispose();
         /// <summary>
         /// Saves the current state.
         /// </summary>
@@ -484,11 +448,12 @@ namespace CADability
     /// <see cref="IPaintTo3D.MakeList"/>; the model keeps one list per layer for its faces and one for its curves. Dispose it when it is
     /// no longer needed to free the resources of the graphics system.
     /// </summary>
-    public interface IPaintTo3DList
+    public interface IPaintTo3DList : IDisposable
     {
+        /// <summary>
+        /// The name of the list, for debugging
+        /// </summary>
         string Name { get; set; }
-        List<IPaintTo3DList> containedSubLists { set; }
-        void Dispose();
     }
 
     /// <summary>

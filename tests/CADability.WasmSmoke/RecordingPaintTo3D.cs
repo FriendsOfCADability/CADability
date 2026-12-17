@@ -18,7 +18,6 @@ namespace CADability.WasmSmoke
         {
             public readonly List<Action> Calls = new List<Action>();
             public string Name { get; set; }
-            public List<IPaintTo3DList> containedSubLists { set { } }
             public void Dispose() { }
         }
         private readonly Stack<DisplayList> openLists = new Stack<DisplayList>();
@@ -48,8 +47,6 @@ namespace CADability.WasmSmoke
         public double PixelToWorld => 0.1;
         public bool SelectMode { get; set; }
         public Color SelectColor { get; set; }
-        public bool DelayText { get; set; }
-        public bool DelayAll { get; set; }
         public bool TriangulateText { get; set; } = true;
         public bool DontRecalcTriangulation { get; set; }
         public PaintCapabilities Capabilities => PaintCapabilities.Standard;
@@ -68,7 +65,6 @@ namespace CADability.WasmSmoke
             PolylinePoints += points.Length;
             foreach (GeoPoint p in points) Record(p);
         }
-        public void FilledPolyline(GeoPoint[] points) => Polyline(points);
         public void Points(GeoPoint[] points, float size, PointSymbol pointSymbol)
         {
             if (IntoList(() => Points(points, size, pointSymbol))) return;
@@ -107,16 +103,8 @@ namespace CADability.WasmSmoke
             if (paintThisList is DisplayList list) foreach (Action call in list.Calls) call();
         }
         public void SelectedList(IPaintTo3DList paintThisList, int wobbleRadius) { }
-        public void Nurbs(GeoPoint[] poles, double[] weights, double[] knots, int degree)
-        {
-            if (IntoList(() => Nurbs(poles, weights, knots, degree))) return;
-            ++NurbsCalls;
-            foreach (GeoPoint p in poles) Record(p);
-        }
         public void Line2D(int sx, int sy, int ex, int ey) { }
-        public void Line2D(PointF p1, PointF p2) { }
         public void FillRect2D(PointF p1, PointF p2) { }
-        public void Point2D(int x, int y) { }
         public void DisplayIcon(GeoPoint p, RasterImage icon) { if (!IntoList(() => DisplayIcon(p, icon))) ++Bitmaps; }
         public void DisplayBitmap(GeoPoint p, RasterImage bitmap) { if (!IntoList(() => DisplayBitmap(p, bitmap))) ++Bitmaps; }
         public void SetProjection(Projection projection, BoundingBox boundingBox) { }

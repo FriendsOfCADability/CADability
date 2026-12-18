@@ -779,6 +779,12 @@ namespace CADability.GeoObject
             if (zmin != 0.0) AddUWhereGIs(dist / zmin);
             if (zmax != 0.0) AddUWhereGIs(dist / zmax);
             breaks.Sort();
+            // A curve which lies on a v bound (e.g. a plane through the circular edge of a face, issue #606) must not get lost
+            // because of rounding errors, so the bounds are checked with the precision converted to the z of the unit system.
+            // z is the distance along the surface lines, scaled by the length of a surface line in the unit system.
+            double lineLength = Math.Min(Math.Min((toCone * new GeoVector(1, 0, 1)).Length, (toCone * new GeoVector(0, 1, 1)).Length),
+                Math.Min((toCone * new GeoVector(-1, 0, 1)).Length, (toCone * new GeoVector(0, -1, 1)).Length));
+            double zTolerance = lineLength > 0.0 ? precision / lineLength : 0.0;
             List<(double from, double to)> inside = new List<(double, double)>();
             for (int i = 0; i < breaks.Count - 1; i++)
             {
@@ -787,7 +793,7 @@ namespace CADability.GeoObject
                 double g = G((ua + ub) / 2.0);
                 if (g == 0.0) continue;
                 double z = dist / g;
-                if (z < zmin || z > zmax) continue; // this part of the curve is outside the bounds
+                if (z < zmin - zTolerance || z > zmax + zTolerance) continue; // this part of the curve is outside the bounds
                 if (inside.Count > 0 && inside[inside.Count - 1].to == ua) inside[inside.Count - 1] = (inside[inside.Count - 1].from, ub);
                 else inside.Add((ua, ub)); // the curve only touches the bounds here, no need to split it
             }

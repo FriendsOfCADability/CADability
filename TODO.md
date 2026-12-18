@@ -1315,6 +1315,15 @@ marked "proposed" are candidates found on the way and still need a decision.
   in any release), and the
   global state (`FrameImpl.MainFrame`, `Settings.GlobalSettings`), which
   would need an instance passed through the whole kernel.
+  - [ ] German names of internal members, decided 2026-12-18: no commit of
+    their own. `Tetraeder` (`TetraederHull`, `CurveTetraeder`,
+    `MakeTetraeder`, ...; 238 uses in 16 files) stays as long as ShapeIt
+    keeps the name: the same 16 files are in ShapeIt's kernel, and fixes of
+    the curve intersections are ported from there regularly (last
+    `TetraederHull.Position`), which a rename would turn into manual work.
+    `ArcLineFitting2D`/`ArcLineFitting3D` are German throughout
+    (`kruemmung`, `anzahlGitter`, comments): translate names and comments
+    of that file together the next time it is changed anyway.
 - [x] LogiCAL with preview.3: call
   `Settings.UseGlobalSettingsFile(Settings.DefaultGlobalSettingsFileName)` at
   start-up (it relied on the automatic loading), adapt `CadLanguageTest`

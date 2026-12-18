@@ -1467,7 +1467,7 @@ AcDbArcDimension
         [TestMethod]
         public void export_dxf_version_setting_selects_the_version()
         {
-            string[] choices = CADability.UserInterface.StringTable.GetSplittedStrings("DxfDwg.Version.Values");
+            string[] choices = CADability.UserInterface.StringTable.GetSplitStrings("DxfDwg.Version.Values");
             CollectionAssert.AreEqual(
                 new[] { "2.5", "2.6", "9", "10", "11/12", "13", "14", "2000", "2004", "2007", "2010", "2013", "2018" },
                 choices, "the choices of the setting");

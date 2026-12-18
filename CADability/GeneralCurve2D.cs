@@ -1062,7 +1062,7 @@ namespace CADability.Curve2D
                     else epos = explicitPCurve2D.PositionOf(p, out dist);
                     if (dist < double.MaxValue)
                     {
-                        explicitRes = explicitPCurve2D.NormaliseParameter(epos);
+                        explicitRes = explicitPCurve2D.NormalizeParameter(epos);
                         explicitDist = PointAt(explicitRes) | p;
                         if (explicitDist == 0.0) return explicitRes;
                     }

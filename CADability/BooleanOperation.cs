@@ -3101,7 +3101,7 @@ namespace CADability
         /// After <see cref="Execute"/>: maps each cloned face which has been split to the new faces made from it.
         /// Together with <see cref="OriginalToClonedFaces"/> this tells which faces of the result come from which original face.
         /// </summary>
-        public Dictionary<Face, List<Face>> SplittedFaces => splittedFaces;
+        public Dictionary<Face, List<Face>> SplitFaces => splittedFaces;
 
         /// <summary>
         /// The second part of <see cref="Execute"/>, which calls this method: it relies on the intersection edges (faceToIntersectionEdges)

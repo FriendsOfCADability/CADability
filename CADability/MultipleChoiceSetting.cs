@@ -27,7 +27,7 @@ namespace CADability
             this.settingName = settingName;
             base.propertyLabelText = StringTable.GetString(this.resourceIdInternal);
             string SelText = StringTable.GetString(resourceId + ".Values");
-            base.choices = StringTable.GetSplittedStrings(resourceId + ".Values");
+            base.choices = StringTable.GetSplitStrings(resourceId + ".Values");
             selected = -1;
         }
         /// <summary>
@@ -74,7 +74,7 @@ namespace CADability
             settingName = (string)info.GetValue("SettingName", typeof(string));
 
             base.propertyLabelText = StringTable.GetString(this.resourceIdInternal);
-            base.choices = StringTable.GetSplittedStrings(resourceIdInternal + ".Values");
+            base.choices = StringTable.GetSplitStrings(resourceIdInternal + ".Values");
             if (selected >= 0 && selected < base.choices.Length) base.SelectedText = base.choices[selected];
         }
         /// <summary>
@@ -102,7 +102,7 @@ namespace CADability
             settingName = data.GetProperty<string>("SettingName");
 
             base.propertyLabelText = StringTable.GetString(this.resourceIdInternal);
-            base.choices = StringTable.GetSplittedStrings(resourceIdInternal + ".Values");
+            base.choices = StringTable.GetSplitStrings(resourceIdInternal + ".Values");
             if (selected >= 0 && selected < base.choices.Length) base.SelectedText = base.choices[selected];
         }
         protected MultipleChoiceSetting() { }

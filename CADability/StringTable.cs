@@ -377,7 +377,7 @@ namespace CADability.UserInterface
         /// </summary>
         /// <param name="Name">Name or ID of the string</param>
         /// <returns>The exploded string</returns>
-        public static string[] GetSplittedStrings(string Name)
+        public static string[] GetSplitStrings(string Name)
         {
             string org = GetString(Name);
             string[] spl = org.Split(org[0]); // der erste string ist leer

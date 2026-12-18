@@ -7,12 +7,12 @@ namespace CADability.Tests
 {
     /// <summary>
     /// A border that consists of a single closed curve (e.g. a circle) is split into two halves when a
-    /// <see cref="SimpleShape"/> is built, and the original curve is kept in <see cref="Border.UnsplittedOutline"/>.
+    /// <see cref="SimpleShape"/> is built, and the original curve is kept in <see cref="Border.UnsplitOutline"/>.
     /// <see cref="CompoundShape.CreateFromList"/> reduces the shapes before it returns them, which must not lose that curve
     /// (issue #194).
     /// </summary>
     [TestClass]
-    public class CompoundShapeUnsplittedOutlineTests
+    public class CompoundShapeUnsplitOutlineTests
     {
         private static string DxfFile(string name, [CallerFilePath] string thisFile = "")
             => System.IO.Path.Combine(System.IO.Path.GetDirectoryName(thisFile), "Files", "Dxf", name);
@@ -26,10 +26,10 @@ namespace CADability.Tests
 
         private static void AssertIsCircle(ICurve2D outline, GeoPoint2D center, double radius, string what)
         {
-            Assert.IsNotNull(outline, what + ": UnsplittedOutline must not be null");
+            Assert.IsNotNull(outline, what + ": UnsplitOutline must not be null");
             Circle2D circle = outline as Circle2D;
-            Assert.IsNotNull(circle, what + ": UnsplittedOutline must be a circle, but is " + outline.GetType().Name);
-            Assert.IsTrue(circle.IsClosed, what + ": UnsplittedOutline must be a full circle");
+            Assert.IsNotNull(circle, what + ": UnsplitOutline must be a circle, but is " + outline.GetType().Name);
+            Assert.IsTrue(circle.IsClosed, what + ": UnsplitOutline must be a full circle");
             Assert.AreEqual(center.x, circle.Center.x, 1e-6, what + ": center x");
             Assert.AreEqual(center.y, circle.Center.y, 1e-6, what + ": center y");
             Assert.AreEqual(radius, circle.Radius, 1e-6, what + ": radius");
@@ -37,24 +37,24 @@ namespace CADability.Tests
 
         /// <summary>
         /// Checks that <paramref name="shape"/> has a hole around the projection of <paramref name="center"/> whose
-        /// UnsplittedOutline is the circle with <paramref name="radius"/>.
+        /// UnsplitOutline is the circle with <paramref name="radius"/>.
         /// </summary>
         private static void AssertHasCircularHole(SimpleShape shape, Plane plane, GeoPoint center, double radius)
         {
             GeoPoint2D center2d = plane.Project(center);
             Border hole = shape.Holes.OrderBy(h => h.Extent.GetCenter() | center2d).First();
-            AssertIsCircle(hole.UnsplittedOutline, center2d, radius, "hole at " + center.ToString());
+            AssertIsCircle(hole.UnsplitOutline, center2d, radius, "hole at " + center.ToString());
         }
 
         /// <summary>
-        /// A border made of the circle, split into two halves, with the circle in UnsplittedOutline.
+        /// A border made of the circle, split into two halves, with the circle in UnsplitOutline.
         /// </summary>
         private static Border SplitCircle(GeoPoint2D center, double radius)
         {
             Border border = new Border(new Circle2D(center, radius));
             border.SplitSingleCurve();
             Assert.AreEqual(2, border.Segments.Length);
-            AssertIsCircle(border.UnsplittedOutline, center, radius, "split circle");
+            AssertIsCircle(border.UnsplitOutline, center, radius, "split circle");
             return border;
         }
 
@@ -64,8 +64,8 @@ namespace CADability.Tests
         /// </summary>
         private static void AssertIsCircular(ICurve2D outline, GeoPoint2D center, double radius, string what)
         {
-            Assert.IsNotNull(outline, what + ": UnsplittedOutline must not be null");
-            Assert.IsTrue(outline.IsClosed, what + ": UnsplittedOutline must be closed");
+            Assert.IsNotNull(outline, what + ": UnsplitOutline must not be null");
+            Assert.IsTrue(outline.IsClosed, what + ": UnsplitOutline must be closed");
             for (int i = 0; i < 16; i++)
             {
                 Assert.AreEqual(radius, outline.PointAt(i / 16.0) | center, 1e-6, what + ": distance from the center");
@@ -94,8 +94,8 @@ namespace CADability.Tests
 
         private static void AssertOrientedLikeTheBorder(Border border, string what)
         {
-            Assert.AreEqual(Math.Sign(SampledArea(border.Segments)), Math.Sign(SampledArea(new[] { border.UnsplittedOutline })),
-                what + ": UnsplittedOutline must run like the segments");
+            Assert.AreEqual(Math.Sign(SampledArea(border.Segments)), Math.Sign(SampledArea(new[] { border.UnsplitOutline })),
+                what + ": UnsplitOutline must run like the segments");
         }
 
         [TestMethod]
@@ -106,7 +106,7 @@ namespace CADability.Tests
             GeoPoint2D secondStart = border.Segments[1].StartPoint;
             border.ChangeCyclicalStart(1);
             Assert.AreEqual(0.0, border.Segments[0].StartPoint | secondStart, 1e-12, "the border starts with the second half");
-            AssertIsCircle(border.UnsplittedOutline, center, 3, "after ChangeCyclicalStart");
+            AssertIsCircle(border.UnsplitOutline, center, 3, "after ChangeCyclicalStart");
             AssertOrientedLikeTheBorder(border, "after ChangeCyclicalStart");
         }
 
@@ -117,16 +117,16 @@ namespace CADability.Tests
             Border border = SplitCircle(center, 3);
             Border read = (Border)JsonSerialize.FromString(JsonSerialize.ToString(border));
             Assert.AreEqual(2, read.Segments.Length);
-            AssertIsCircle(read.UnsplittedOutline, center, 3, "read");
+            AssertIsCircle(read.UnsplitOutline, center, 3, "read");
             AssertOrientedLikeTheBorder(read, "read");
 
             Border plain = (Border)JsonSerialize.FromString(JsonSerialize.ToString(Border.MakeRectangle(0, 10, 0, 5)));
-            Assert.IsNull(plain.UnsplittedOutline, "a border without UnsplittedOutline");
+            Assert.IsNull(plain.UnsplitOutline, "a border without UnsplitOutline");
 
             // the hole of a hatch, the way a CompoundShape stores it in a project
             SimpleShape withHole = new SimpleShape(Border.MakeRectangle(0, 20, 0, 20), SplitCircle(new GeoPoint2D(10, 10), 4));
             CompoundShape shape = (CompoundShape)JsonSerialize.FromString(JsonSerialize.ToString(new CompoundShape(withHole)));
-            AssertIsCircle(shape.SimpleShapes[0].Holes[0].UnsplittedOutline, new GeoPoint2D(10, 10), 4, "hole of a compound shape");
+            AssertIsCircle(shape.SimpleShapes[0].Holes[0].UnsplitOutline, new GeoPoint2D(10, 10), 4, "hole of a compound shape");
         }
 
         [TestMethod]
@@ -135,11 +135,11 @@ namespace CADability.Tests
             GeoPoint2D center = new GeoPoint2D(5, 7);
             Border border = SplitCircle(center, 3);
             Border clone = border.Clone();
-            AssertIsCircle(clone.UnsplittedOutline, center, 3, "clone");
+            AssertIsCircle(clone.UnsplitOutline, center, 3, "clone");
             AssertOrientedLikeTheBorder(clone, "clone");
-            Assert.AreNotSame(border.UnsplittedOutline, clone.UnsplittedOutline, "the clone must not share the curve");
+            Assert.AreNotSame(border.UnsplitOutline, clone.UnsplitOutline, "the clone must not share the curve");
             clone.Move(1, 1);
-            AssertIsCircle(border.UnsplittedOutline, center, 3, "original after moving the clone");
+            AssertIsCircle(border.UnsplitOutline, center, 3, "original after moving the clone");
         }
 
         [TestMethod]
@@ -147,7 +147,7 @@ namespace CADability.Tests
         {
             Border border = SplitCircle(new GeoPoint2D(5, 7), 3);
             border.Move(10, -2);
-            AssertIsCircle(border.UnsplittedOutline, new GeoPoint2D(15, 5), 3, "after Move");
+            AssertIsCircle(border.UnsplitOutline, new GeoPoint2D(15, 5), 3, "after Move");
         }
 
         [TestMethod]
@@ -156,22 +156,22 @@ namespace CADability.Tests
             Border border = SplitCircle(new GeoPoint2D(5, 7), 3);
 
             Border scaled = border.GetModified(ModOp2D.Translate(10, -4) * ModOp2D.Scale(2));
-            AssertIsCircular(scaled.UnsplittedOutline, new GeoPoint2D(20, 10), 6, "scaled");
+            AssertIsCircular(scaled.UnsplitOutline, new GeoPoint2D(20, 10), 6, "scaled");
             AssertOrientedLikeTheBorder(scaled, "scaled");
 
             Border mirrored = border.GetModified(ModOp2D.Scale(-1, 1));
-            AssertIsCircular(mirrored.UnsplittedOutline, new GeoPoint2D(-5, 7), 3, "mirrored");
+            AssertIsCircular(mirrored.UnsplitOutline, new GeoPoint2D(-5, 7), 3, "mirrored");
             AssertOrientedLikeTheBorder(mirrored, "mirrored");
 
             // stretched in one direction the circle becomes an ellipse, as the segments do
             Border stretched = border.GetModified(ModOp2D.Scale(2, 1));
-            Ellipse2D ellipse = stretched.UnsplittedOutline as Ellipse2D;
-            Assert.IsNotNull(ellipse, "stretched: UnsplittedOutline must be an ellipse");
-            Assert.IsTrue(ellipse.IsClosed, "stretched: UnsplittedOutline must be closed");
+            Ellipse2D ellipse = stretched.UnsplitOutline as Ellipse2D;
+            Assert.IsNotNull(ellipse, "stretched: UnsplitOutline must be an ellipse");
+            Assert.IsTrue(ellipse.IsClosed, "stretched: UnsplitOutline must be closed");
             Assert.AreEqual(Math.PI * 6 * 3, Math.Abs(ellipse.GetArea()), 1e-9, "stretched: area");
             AssertOrientedLikeTheBorder(stretched, "stretched");
 
-            AssertIsCircle(border.UnsplittedOutline, new GeoPoint2D(5, 7), 3, "original");
+            AssertIsCircle(border.UnsplitOutline, new GeoPoint2D(5, 7), 3, "original");
         }
 
         [TestMethod]
@@ -181,18 +181,18 @@ namespace CADability.Tests
             BSpline2D spline = new BSpline2D(new[] { new GeoPoint2D(0, 0), new GeoPoint2D(10, 1), new GeoPoint2D(12, 8), new GeoPoint2D(3, 9), new GeoPoint2D(-2, 5) }, 3, true);
             Border border = new Border(spline.Clone());
             border.SplitSingleCurve();
-            Assert.IsNotNull(border.UnsplittedOutline);
+            Assert.IsNotNull(border.UnsplitOutline);
             AssertOrientedLikeTheBorder(border, "split spline");
 
             ModOp2D m = ModOp2D.Rotate(SweepAngle.Deg(30)) * ModOp2D.Scale(-2, 1);
             Border mirrored = border.GetModified(m);
-            ICurve2D outline = mirrored.UnsplittedOutline;
-            Assert.IsNotNull(outline, "UnsplittedOutline must not be null");
-            Assert.IsTrue(outline.IsClosed, "UnsplittedOutline must be closed");
+            ICurve2D outline = mirrored.UnsplitOutline;
+            Assert.IsNotNull(outline, "UnsplitOutline must not be null");
+            Assert.IsTrue(outline.IsClosed, "UnsplitOutline must be closed");
             ModOp2D inverse = m.GetInverse();
             for (int i = 0; i < 16; i++)
             {
-                Assert.AreEqual(0.0, spline.MinDistance(inverse * outline.PointAt(i / 16.0)), 1e-6, "UnsplittedOutline must be the modified spline");
+                Assert.AreEqual(0.0, spline.MinDistance(inverse * outline.PointAt(i / 16.0)), 1e-6, "UnsplitOutline must be the modified spline");
             }
             AssertOrientedLikeTheBorder(mirrored, "mirrored spline");
         }
@@ -208,10 +208,10 @@ namespace CADability.Tests
             GeoPoint2D center = plane.Project(new GeoPoint(25, 25, 0));
 
             SimpleShape clone = Assert.That.Single(cs.Clone().SimpleShapes);
-            AssertIsCircle(Assert.That.Single(clone.Holes).UnsplittedOutline, center, 10, "hole of the cloned shape");
+            AssertIsCircle(Assert.That.Single(clone.Holes).UnsplitOutline, center, 10, "hole of the cloned shape");
 
             SimpleShape moved = Assert.That.Single(cs.GetModified(ModOp2D.Translate(1, 2)).SimpleShapes);
-            AssertIsCircular(Assert.That.Single(moved.Holes).UnsplittedOutline, center + new GeoVector2D(1, 2), 10, "hole of the modified shape");
+            AssertIsCircular(Assert.That.Single(moved.Holes).UnsplitOutline, center + new GeoVector2D(1, 2), 10, "hole of the modified shape");
         }
 
         [TestMethod]
@@ -231,7 +231,7 @@ namespace CADability.Tests
             AssertHasCircularHole(ss, plane, new GeoPoint(2.3125, 1.5, 0.0), 0.2655);
             AssertHasCircularHole(ss, plane, new GeoPoint(6.3125, 1.5, 0.0), 0.2655);
             // the slot consists of several curves, it never was a single curve
-            Assert.IsNull(ss.Outline.UnsplittedOutline);
+            Assert.IsNull(ss.Outline.UnsplitOutline);
         }
 
         [TestMethod]
@@ -257,7 +257,7 @@ namespace CADability.Tests
             CompoundShape cs = CompoundShape.CreateFromList(objects, 0.001, out Plane plane, false);
             Assert.IsNotNull(cs);
             SimpleShape ss = Assert.That.Single(cs.SimpleShapes);
-            AssertIsCircle(ss.Outline.UnsplittedOutline, plane.Project(new GeoPoint(300, 0, 0)), 40, "outline");
+            AssertIsCircle(ss.Outline.UnsplitOutline, plane.Project(new GeoPoint(300, 0, 0)), 40, "outline");
             Assert.AreEqual(1, ss.Holes.Length);
             AssertHasCircularHole(ss, plane, new GeoPoint(300, 0, 0), 10);
         }

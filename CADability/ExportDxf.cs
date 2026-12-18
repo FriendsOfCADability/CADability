@@ -1417,7 +1417,7 @@ namespace CADability.DXF
                     GeoVector normal = elli.Plane.Normal;
                     Plane dxfPlane = Import.Plane(ToXYZ(elli.Center), ToXYZ(normal));
                     GeoObject.Ellipse aligned = GeoObject.Ellipse.Construct();
-                    if (elli.CounterClockWise)
+                    if (elli.CounterClockwise)
                     {
                         aligned.SetArcPlaneCenterStartEndPoint(dxfPlane, dxfPlane.Project(elli.Center),
                             dxfPlane.Project(elli.StartPoint), dxfPlane.Project(elli.EndPoint), dxfPlane, true);

@@ -54,7 +54,7 @@ namespace CADability.Forms
             toolTip = new ToolTip();
             toolTip.InitialDelay = 500;
             propertiesExplorer = propExplorer;
-            string[] keyboardModifierStrings = StringTable.GetSplittedStrings("Shortcuts.Modifier");
+            string[] keyboardModifierStrings = StringTable.GetSplitStrings("Shortcuts.Modifier");
             if (keyboardModifierStrings.Length < 3) keyboardModifierStrings = new string[] { "Ctrl", "Alt", "Shift" };
             keyboardModifier = new Dictionary<char, string>();
             keyboardModifier['c'] = keyboardModifierStrings[0];

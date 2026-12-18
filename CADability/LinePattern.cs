@@ -243,7 +243,7 @@ namespace CADability.Attribute
                 if (subEntries == null)
                 {
                     subEntries = new IPropertyEntry[pattern.Length + 1];
-                    string[] choices = StringTable.GetSplittedStrings("LinePattern.Scaling");
+                    string[] choices = StringTable.GetSplitStrings("LinePattern.Scaling");
                     string choice = "";
                     if ((int)scale < choices.Length)
                     {

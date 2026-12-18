@@ -4127,7 +4127,7 @@ namespace CADability.Actions
             public void SetChoices(string[] choices)
             {
                 if (choices == null || choices.Length == 0) throw new ArgumentException("at least one choice is required", nameof(choices));
-                string[] oldChoices = directValues ?? StringTable.GetSplittedStrings(resourceIdValues);
+                string[] oldChoices = directValues ?? StringTable.GetSplitStrings(resourceIdValues);
                 string selected = (oldChoices != null && choice >= 0 && choice < oldChoices.Length) ? oldChoices[choice] : null;
                 directValues = (string[])choices.Clone();
                 int newChoice = selected != null ? Array.IndexOf(directValues, selected) : -1;
@@ -4264,7 +4264,7 @@ namespace CADability.Actions
             {
                 string[] values;
                 if (directValues != null) values = directValues;
-                else values = StringTable.GetSplittedStrings(resourceIdValues);
+                else values = StringTable.GetSplitStrings(resourceIdValues);
                 multipleChoiceProperty = new MultipleChoiceProperty(ResourceId, values, Choice >= 0 && Choice < values.Length ? values[Choice] : null);
                 if (UnselectedText != null) multipleChoiceProperty.SetUnselectedText(UnselectedText);
                 // multipleChoiceProperty.BooleanChanged += new BooleanChangedDelegate(BooleanChanged);

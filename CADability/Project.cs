@@ -1068,7 +1068,7 @@ namespace CADability
             res.AddModel(m);
             res.SetActiveModel(0);
             // Settings.GlobalSettings.GetBoolValue("... wenn man folgendes nicht will, dann über globalsettings abschalten
-            string[] names = StringTable.GetSplittedStrings("Projection.Default");
+            string[] names = StringTable.GetSplitStrings("Projection.Default");
             for (int i = 0; i < names.Length; ++i)
             {
                 Projection pr;

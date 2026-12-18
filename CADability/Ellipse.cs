@@ -2370,12 +2370,12 @@ namespace CADability.GeoObject
         /// points to. Setting it reverses the sign of the sweep when necessary, keeping the start point: an arc then becomes its
         /// complementary arc. The change is undoable and raises the change events.
         /// </summary>
-        public bool CounterClockWise
+        public bool CounterClockwise
         {
             get { return sweepParameter > 0.0; }
             set
             {
-                using (new Changing(this, "CounterClockWise"))
+                using (new Changing(this, "CounterClockwise"))
                 {
                     if (value)
                     {
@@ -2437,7 +2437,7 @@ namespace CADability.GeoObject
             Angle a = startParameter + Position * sweepParameter;
             GeoVector2D dir = new GeoVector2D(-majorRadius * Math.Sin(a), minorRadius * Math.Cos(a));
             GeoVector res = plane.ToGlobal(dir);
-            // if (!CounterClockWise) res = -res;
+            // if (!CounterClockwise) res = -res;
             res = sweepParameter * res; // Achtung, wir brauchen eine Ableitung mit echter Länge
             // sonst funktionieren die Newton Algorithmen nicht, z.B. bei RuledSurface!
             // Wie weit das für die echte Ellipse stimmt, ist noch nicht geklärt

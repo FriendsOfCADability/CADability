@@ -1372,7 +1372,7 @@ namespace CADability
         /// <param name="node">The node which neighbours are requested</param>
         /// <param name="filter">A optinal filter or null if unfiltered</param>
         /// <returns>The neighbours</returns>
-        protected T[][] GetNeighbours(Node<T> node, Filter filter)
+        protected T[][] GetNeighbors(Node<T> node, Filter filter)
         {
             BoundingBox bc = node.cube;
             T[][] res = new T[6][]; // alle Seiten
@@ -1409,7 +1409,7 @@ namespace CADability
         /// <param name="node">The node which neighbours are requested</param>
         /// <param name="filter">A optinal filter or null if unfiltered</param>
         /// <returns>The neighbour nodes</returns>
-        protected Node<T>[][] GetNeighbourNodes(Node<T> node, FilterNode filter)
+        protected Node<T>[][] GetNeighborNodes(Node<T> node, FilterNode filter)
         {
             BoundingBox bc = node.cube;
             Node<T>[][] res = new Node<T>[6][]; // alle Seiten

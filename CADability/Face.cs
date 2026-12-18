@@ -11919,7 +11919,7 @@ namespace CADability.GeoObject
                         // die gleiche Fläche, aber möglicherweise verschiedene uv-Systeme
                         SimpleShape fc2m = fc2.Area.GetModified(firstToSecond);
                         ModOp2D xTo1;
-                        if (fc2m.isCongruent(fc1.Area, sig1, out xTo1, precision))
+                        if (fc2m.IsCongruent(fc1.Area, sig1, out xTo1, precision))
                         {
                             if (Math.Abs(xTo1.Factor - 1.0) < 1e-6)
                             {
@@ -11941,7 +11941,7 @@ namespace CADability.GeoObject
                 // die gleiche Fläche, aber möglicherweise verschiedene uv-Systeme
                 SimpleShape fc2m = other.Area.GetModified(firstToSecond);
                 ModOp2D xTo1;
-                if (fc2m.isCongruent(this.Area, signature, out xTo1, precision))
+                if (fc2m.IsCongruent(this.Area, signature, out xTo1, precision))
                 {
                     if (Math.Abs(xTo1.Factor - 1.0) < 1e-6)
                     {

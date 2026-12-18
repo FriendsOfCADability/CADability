@@ -3282,7 +3282,7 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
                                         {
                                             srf = new ToroidalSurface(loc, fcs.DirectionX, fcs.DirectionY, fcs.DirectionZ, d, elli.Radius);
                                             GeoVector toCenter = elli.Center - loc;
-                                            if (!elli.CounterClockWise) toCenter = -toCenter;
+                                            if (!elli.CounterClockwise) toCenter = -toCenter;
                                             if ((fcs.DirectionZ ^ elli.Plane.Normal) * toCenter > 0)
                                             {
                                                 srf.ReverseOrientation();

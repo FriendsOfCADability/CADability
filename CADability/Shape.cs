@@ -1513,7 +1513,7 @@ namespace CADability.Shapes
         /// <param name="thisToOther">The transformation mapping this shape onto <paramref name="other"/>, <see cref="ModOp2D.Null"/> if not congruent</param>
         /// <param name="precision">Maximum distance for points to be considered identical</param>
         /// <returns>true if the shapes are congruent</returns>
-        public bool isCongruent(SimpleShape other, CompoundShape.Signature otherSig, out ModOp2D thisToOther, double precision)
+        public bool IsCongruent(SimpleShape other, CompoundShape.Signature otherSig, out ModOp2D thisToOther, double precision)
         {
             List<int> longestSides = new List<int>(); // es kann ja mehrere von der gleichen Länge geben
             double maxSide = 0.0;
@@ -1577,7 +1577,7 @@ namespace CADability.Shapes
         /// (see <see cref="CompoundShape.Signature.isEqual"/>): the shape is rotated so that its longest outline segment is
         /// horizontal and cut with two horizontal and four vertical lines at fixed relative positions; the parameter
         /// intervals inside the shape on these lines and the total length of all borders make up the signature. Used by
-        /// <see cref="isCongruent"/> to compare many shapes cheaply before verifying congruence.
+        /// <see cref="IsCongruent"/> to compare many shapes cheaply before verifying congruence.
         /// </summary>
         /// <returns>The signature of this shape</returns>
         public CompoundShape.Signature CalculateSignature()
@@ -1825,7 +1825,7 @@ namespace CADability.Shapes
         /// find congruent shapes quickly: the shape is rotated so that its longest outline segment is horizontal and cut with
         /// a few horizontal and vertical lines; the parameter intervals inside the shape on these lines, the rotation angle
         /// and the total length of the borders are stored. Created by <see cref="SimpleShape.CalculateSignature()"/>, compared
-        /// with <see cref="isEqual"/> and verified with <see cref="SimpleShape.isCongruent"/>.
+        /// with <see cref="isEqual"/> and verified with <see cref="SimpleShape.IsCongruent"/>.
         /// </summary>
         [Serializable()]
         public class Signature : ISerializable
@@ -1960,7 +1960,7 @@ namespace CADability.Shapes
             /// Compares two signatures: all cut intervals must agree within <paramref name="precision"/> (relative values, 0 to
             /// 1) and the total lengths within twice that. The cuts are also compared mirrored, so a reflected shape matches as
             /// well; <paramref name="reflect"/> then reports that a reflection is needed. Equal signatures do not guarantee
-            /// congruent shapes, they only make it likely; <see cref="SimpleShape.isCongruent"/> verifies it.
+            /// congruent shapes, they only make it likely; <see cref="SimpleShape.IsCongruent"/> verifies it.
             /// </summary>
             /// <param name="other">The signature to compare with</param>
             /// <param name="reflect">true if the shapes match only with a reflection</param>

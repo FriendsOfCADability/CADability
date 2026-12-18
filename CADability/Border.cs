@@ -809,8 +809,8 @@ namespace CADability.Shapes
 
                 segment = value;
 
-                //Reset UnsplittedOutline to null if the segments changed
-                UnsplittedOutline = null;
+                //Reset UnsplitOutline to null if the segments changed
+                UnsplitOutline = null;
             }
         }
         internal GeoPoint2D[] Vertices
@@ -1067,7 +1067,7 @@ namespace CADability.Shapes
         /// <param name="newStartIndex">Index (0 to <see cref="Count"/>-1) of the segment that becomes the first one</param>
         public void ChangeCyclicalStart(int newStartIndex)
         {
-            ICurve2D unsplittedOutline = UnsplittedOutline;
+            ICurve2D unsplitOutline = UnsplitOutline;
             ICurve2D[] newsegment = new ICurve2D[segment.Length];
             Array.Copy(segment, newStartIndex, newsegment, 0, segment.Length - newStartIndex);
             Array.Copy(segment, 0, newsegment, segment.Length - newStartIndex, newStartIndex);
@@ -1080,11 +1080,11 @@ namespace CADability.Shapes
             bool reversed;
             Recalc(out reversed);
             // only the start moved, the border is still the same closed curve
-            KeepUnsplittedOutline(unsplittedOutline);
+            KeepUnsplitOutline(unsplitOutline);
         }
         /// <summary>
         /// Returns a deep copy of this border: the segments are cloned, so the copy can be modified (e.g. with
-        /// <see cref="RemoveSmallSegments"/>) without affecting this border. <see cref="UnsplittedOutline"/> is cloned too.
+        /// <see cref="RemoveSmallSegments"/>) without affecting this border. <see cref="UnsplitOutline"/> is cloned too.
         /// </summary>
         /// <returns>The cloned border</returns>
         public Border Clone()
@@ -1095,20 +1095,20 @@ namespace CADability.Shapes
                 cloned[i] = segment[i].Clone();
             }
             Border res = new Border(cloned);
-            res.KeepUnsplittedOutline(UnsplittedOutline?.Clone());
+            res.KeepUnsplitOutline(UnsplitOutline?.Clone());
             return res;
         }
         /// <summary>
-        /// Sets <see cref="UnsplittedOutline"/> after an operation that kept the geometry of this border, because the
+        /// Sets <see cref="UnsplitOutline"/> after an operation that kept the geometry of this border, because the
         /// setter of <see cref="Segments"/> resets it (issue #194). The curve is turned to run like the segments:
         /// <see cref="Recalc"/> may have reversed them, and <see cref="GetModified"/> reverses them for a reflection,
         /// while a modified BSpline2D keeps its direction and a modified Circle2D always runs counterclockwise.
         /// </summary>
-        private void KeepUnsplittedOutline(ICurve2D outline)
+        private void KeepUnsplitOutline(ICurve2D outline)
         {
             if (outline == null) return;
             if (Math.Sign(outline.GetArea()) != Math.Sign(RecalcArea())) outline.Reverse();
-            UnsplittedOutline = outline;
+            UnsplitOutline = outline;
         }
         /// <summary>
         /// Returns copies of the segments of this border in their order and orientation. Modifying the returned curves
@@ -1196,7 +1196,7 @@ namespace CADability.Shapes
                 }
             }
             bool wasClosed = isClosed;
-            ICurve2D unsplittedOutline = UnsplittedOutline;
+            ICurve2D unsplitOutline = UnsplitOutline;
             Segments = red.ToArray();
             if (wasClosed) forceClosed();
             Recalc(out _);
@@ -1204,7 +1204,7 @@ namespace CADability.Shapes
             // same curve. So the unsplitted original curve (e.g. the circle of a hole) remains valid, while the
             // setter of Segments has reset it (issue #194). Recalc may have reversed the segments, so it is turned like them,
             // as the other operations that keep it do.
-            if (wasClosed) KeepUnsplittedOutline(unsplittedOutline);
+            if (wasClosed) KeepUnsplitOutline(unsplitOutline);
         }
         internal bool ReduceDeadEnd()
         {
@@ -1268,7 +1268,7 @@ namespace CADability.Shapes
                 }
             }
             // segments are only ever removed. If none was removed, the border is unchanged and must keep its
-            // UnsplittedOutline, which the setter of Segments would reset (issue #194)
+            // UnsplitOutline, which the setter of Segments would reset (issue #194)
             if (red.Count < segment.Length) Segments = red.ToArray();
             if (segment.Length == 0)
             {
@@ -1296,14 +1296,15 @@ namespace CADability.Shapes
                 item?.UserData.Add(orgSegment.UserData);
 
             Recalc(out _);
-            UnsplittedOutline = orgSegment;
+            UnsplitOutline = orgSegment;
         }
 
         /// <summary>
         /// In case of a border with a single outline like circles or closed bsplines
-        /// this property will contain a cloned unsplitted outline. While GetClonedSegments() will return the splitted one.
+        /// this property will contain a cloned unsplit outline. While GetClonedSegments() will return the split one.
+        /// Files keep the key "UnsplittedOutline" of the former name, so that 1.x and 2.0 read each other's files.
         /// </summary>
-        public ICurve2D UnsplittedOutline { get; private set; }
+        public ICurve2D UnsplitOutline { get; private set; }
 
         //public void RemoveSegmentsSmaller(double prec)
         //{
@@ -3774,7 +3775,7 @@ namespace CADability.Shapes
         /// <summary>
         /// Returns a copy of this border transformed by <paramref name="m"/>; this border stays unchanged. For a reflection
         /// (negative determinant) the segments are reversed, so a closed border remains counterclockwise. The
-        /// <see cref="UnsplittedOutline"/> is transformed along with the segments.
+        /// <see cref="UnsplitOutline"/> is transformed along with the segments.
         /// </summary>
         /// <param name="m">The transformation to apply</param>
         /// <returns>The transformed border</returns>
@@ -3798,9 +3799,9 @@ namespace CADability.Shapes
             }
             Border res = new Border(segs.ToArray(), isClosed);
             // the modified border is the modified single curve, unless the modification degenerates it
-            if (UnsplittedOutline != null && segs.Count == segment.Length && m.Determinant != 0.0)
+            if (UnsplitOutline != null && segs.Count == segment.Length && m.Determinant != 0.0)
             {
-                res.KeepUnsplittedOutline(UnsplittedOutline.GetModified(m));
+                res.KeepUnsplitOutline(UnsplitOutline.GetModified(m));
             }
             return res;
         }
@@ -4378,7 +4379,7 @@ namespace CADability.Shapes
         protected Border(SerializationInfo info, StreamingContext context) : this()
         {
             Segments = (ICurve2D[])InfoReader.Read(info, "Segments", typeof(ICurve2D[]));
-            UnsplittedOutline = (ICurve2D)InfoReader.Read(info, "UnsplittedOutline", typeof(ICurve2D)); // after Segments, which resets it
+            UnsplitOutline = (ICurve2D)InfoReader.Read(info, "UnsplittedOutline", typeof(ICurve2D)); // after Segments, which resets it
         }
         /// <summary>
         /// Writes the data of this object for the legacy binary serialization (<see cref="System.Runtime.Serialization.ISerializable"/>).
@@ -4389,7 +4390,7 @@ namespace CADability.Shapes
         public void GetObjectData(SerializationInfo info, StreamingContext context)
         {
             info.AddValue("Segments", segment, typeof(ICurve2D[]));
-            if (UnsplittedOutline != null) info.AddValue("UnsplittedOutline", UnsplittedOutline, typeof(ICurve2D));
+            if (UnsplitOutline != null) info.AddValue("UnsplittedOutline", UnsplitOutline, typeof(ICurve2D));
         }
         #endregion
         #region IDeserializationCallback Members
@@ -4422,7 +4423,7 @@ namespace CADability.Shapes
             {
                 segment[i].Move(dx, dy);
             }
-            UnsplittedOutline?.Move(dx, dy);
+            UnsplitOutline?.Move(dx, dy);
             bool reversed;
             Recalc(out reversed);
         }
@@ -4955,14 +4956,14 @@ namespace CADability.Shapes
         }
 
         /// <summary>
-        /// Writes the segments (and the <see cref="UnsplittedOutline"/>, if any) for the JSON serialization
+        /// Writes the segments (and the <see cref="UnsplitOutline"/>, if any) for the JSON serialization
         /// (<see cref="IJsonSerialize"/>).
         /// </summary>
         /// <param name="data">Receives the properties of this border</param>
         public void GetObjectData(IJsonWriteData data)
         {
             data.AddProperty("Segments", segment);
-            if (UnsplittedOutline != null) data.AddProperty("UnsplittedOutline", UnsplittedOutline);
+            if (UnsplitOutline != null) data.AddProperty("UnsplittedOutline", UnsplitOutline);
         }
 
         /// <summary>
@@ -4973,7 +4974,7 @@ namespace CADability.Shapes
         public void SetObjectData(IJsonReadData data)
         {
             segment = data.GetProperty<ICurve2D[]>("Segments");
-            UnsplittedOutline = data.GetPropertyOrDefault<ICurve2D>("UnsplittedOutline"); // missing in older files
+            UnsplitOutline = data.GetPropertyOrDefault<ICurve2D>("UnsplittedOutline"); // missing in older files
             data.RegisterForSerializationDoneCallback(this);
         }
         void IJsonSerializeDone.SerializationDone(CADability.JsonSerialize jsonSerialize)
@@ -4982,7 +4983,7 @@ namespace CADability.Shapes
             {
                 jsonSerialize.InvokeSerializationDoneCallback(segment[i]);
             }
-            if (UnsplittedOutline != null) jsonSerialize.InvokeSerializationDoneCallback(UnsplittedOutline);
+            if (UnsplitOutline != null) jsonSerialize.InvokeSerializationDoneCallback(UnsplitOutline);
             bool reversed;
             Recalc(out reversed); // this also calculates the extent
         }

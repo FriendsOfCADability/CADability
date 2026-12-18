@@ -648,8 +648,8 @@ two new limitations are a sphere touching the bottom of a box from inside within
   first object is the one the cursor is closer to, in "all corners" the segment before each corner. The corner tools
   (fillet and chamfer) also find corners of two curves that cross, of a curve ending on another one, and of two lines
   that would meet when extended again, as the old tools did. Tests: `ChamferMethodTests`, `CornerCurvesActionTests`.
-  - [ ] Make `ChamferMethod` and the two overloads public in the next minor release (internal in 1.10.1 to keep it
-    a patch release; `ChamferMethodTests` reaches them by reflection and then can call them directly).
+  - [x] Make `ChamferMethod` and the two overloads public in the next minor release (internal in 1.10.1 to keep it
+    a patch release). Done in 2.0 (2026-12-18); `ChamferMethodTests` calls them directly now.
   - [ ] ShapeIt (develop 1853b8c) has the same `CornerCurvesAction` and `CornerGeometry` without these; port them
     there.
   - [ ] Not taken over from the old tools: picking the second curve in a second step (the corner is found from the
@@ -1253,7 +1253,15 @@ marked "proposed" are candidates found on the way and still need a decision.
   depth of curves behind a solid, pasting faces copied out of a solid,
   background tasks of construct actions without `Thread.Abort`, and Newton's
   method for the foot points of pipes and helical sweeps. They are in the
-  *Fixes* and *Behaviour changes* of `RELEASE-NOTES-2.0.0.md`.
+  *Fixes* and *Behaviour changes* of `RELEASE-NOTES-2.0.0.md`. German and
+  British spellings in public names are American English now (2026-12-18):
+  `SplitFaces`, `GetSplitStrings`, `UnsplitOutline` (the file key stays
+  `UnsplittedOutline`), `GetNeighbors`, `GetNeighborNodes`,
+  `NormalizeParameter`, and `IsCongruent`, `Ellipse.CounterClockwise`. Ports
+  from ShapeIt, which keeps the old names, have to rename them. And
+  `CornerGeometry.ChamferMethod` with its two overloads is public. LogiCAL
+  uses `Border.UnsplittedOutline` and `Ellipse.CounterClockWise`: adapt it
+  with the next preview.
 - [x] LogiCAL turns texts into Hershey strokes for marking with its own copy
   of the Hershey data (`LogiCal/CADModule/HersheyFont`, ASCII only). After
   the next pre-release it can use `Text.GetOutline` of a text in a stroke
@@ -1302,8 +1310,9 @@ marked "proposed" are candidates found on the way and still need a decision.
   `ConstructTangentialPlane`, is removed.
   Left for later on purpose: `BoundingRect.Empty`/`Infinite` names like
   `BoundingBox` (only a rename), `polynom`/`monom` (`Polynom` enumerates
-  `monom` publicly), the DEBUG-only counters, German or British names that
-  are no typos (`Tetraeder`, `Kruemmung`, `Neighbour`, `Splitted`), and the
+  `monom` publicly, and ShapeIt shares the names), the DEBUG-only counters,
+  German names of internal members (`Tetraeder`, `Kruemmung`, can be renamed
+  in any release), and the
   global state (`FrameImpl.MainFrame`, `Settings.GlobalSettings`), which
   would need an instance passed through the whole kernel.
 - [x] LogiCAL with preview.3: call

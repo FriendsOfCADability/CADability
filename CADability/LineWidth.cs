@@ -140,7 +140,7 @@ namespace CADability.Attribute
         {
             base.Added(pp);
             subEntries = new IPropertyEntry[1];
-            string[] choices = StringTable.GetSplittedStrings("LineWidth.Scaling");
+            string[] choices = StringTable.GetSplitStrings("LineWidth.Scaling");
             string choice = "";
             if ((int)scale < choices.Length)
             {

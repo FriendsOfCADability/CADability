@@ -2858,7 +2858,7 @@ namespace CADability
             dist = bestDist;
             return res;
         }
-        public double NormaliseParameter(double knotParameter)
+        public double NormalizeParameter(double knotParameter)
         {
             if (knots != null)
             {

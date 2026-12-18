@@ -1240,6 +1240,12 @@ marked "proposed" are candidates found on the way and still need a decision.
   symbols of the SHX font gdt, `Picture.SetImageDataNoUndo` removed, assembly
   version `2.0.0.0` and `CADability.Printing.Gdi` pinned to the exact kernel
   version. Open: the GitHub release, marked as pre-release.
+- [x] Changed since preview.3 (for the notes of the next preview or 2.0.0):
+  the font lists of texts and dimension styles offer the SHX fonts with a
+  stroke font substitute (`StrokeFonts.ShxNames`, "txt.shx", ...), and the
+  font of the text stays in the list even if it is not installed. Found in
+  LogiCAL: an imported text in "TXT" showed the font but it could not be
+  chosen again.
 - [x] LogiCAL turns texts into Hershey strokes for marking with its own copy
   of the Hershey data (`LogiCal/CADModule/HersheyFont`, ASCII only). After
   the next pre-release it can use `Text.GetOutline` of a text in a stroke

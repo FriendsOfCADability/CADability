@@ -156,6 +156,63 @@ namespace CADability.Tests
         }
 
         [TestMethod]
+        public void CircleOnVBoundIsNotLost()
+        {
+            // issue #606: a plane through the circular edge of a face, i.e. exactly at vmin or vmax. Rounding errors put the
+            // intersection circle slightly outside the bounds, and it was dropped for some of the faces, depending on
+            // the u bounds and the orientation of the plane.
+            ConicalSurface cone = TiltedCone();
+            double vmin = 20.0, vmax = 80.0;
+            int count = 0;
+            foreach (double v in new[] { vmin, vmax })
+            {
+                foreach (bool flip in new[] { false, true })
+                {
+                    GeoVector normal = flip ? -cone.Axis : cone.Axis;
+                    PlaneSurface pl = new PlaneSurface(new Plane(cone.PointAt(new GeoPoint2D(0.3, v)), normal));
+                    for (int quarter = 0; quarter < 4; quarter++)
+                    {   // the u bounds of the four quarters of a cone, as a STEP file may provide them
+                        double umin = (2 * quarter - 1) * Math.PI / 4.0, umax = (2 * quarter + 1) * Math.PI / 4.0;
+                        IDualSurfaceCurve[] dsc = Check(cone, pl, umin, umax, vmin, vmax);
+                        Assert.AreEqual(1, dsc.Length, $"the circle at v == {v} is missing for the quarter {quarter}");
+                        Assert.AreEqual(Math.PI / 2.0 * v * Math.Sin(Math.PI / 6.0), dsc[0].Curve3D.Length, Tolerance);
+                        ++count;
+                    }
+                }
+            }
+            Assert.AreEqual(16, count);
+        }
+
+        [TestMethod]
+        public void SolidIntersectionAtTheEdgeOfAFrustum()
+        {
+            // issue #606 on the level of a solid: a plane through the bottom or top circle of a frustum must return the
+            // whole circle. The frustum is arbitrarily placed, so that rounding errors occur.
+            ModOp m = ModOp.Rotate(new GeoPoint(1, 2, 3), new GeoVector(1, 2, 3), new SweepAngle(0.7)) * ModOp.Translate(5, -3, 2);
+            foreach (bool narrowing in new[] { false, true })
+            {
+                double r0 = narrowing ? 15.0 : 5.0, r1 = narrowing ? 5.0 : 15.0;
+                Solid frustum = Make3D.MakeCone(GeoPoint.Origin, GeoVector.XAxis, 20 * GeoVector.ZAxis, r0, r1);
+                frustum.Modify(m);
+                foreach ((double z, double r) in new[] { (0.0, r0), (20.0, r1) })
+                {
+                    foreach (bool flip in new[] { false, true })
+                    {
+                        GeoVector normal = m * (flip ? -GeoVector.ZAxis : GeoVector.ZAxis);
+                        PlaneSurface pl = new PlaneSurface(new Plane(m * new GeoPoint(0, 0, z), normal));
+                        double length = 0.0;
+                        foreach (Face face in frustum.Shells[0].Faces)
+                        {
+                            if (!(face.Surface is ConicalSurface)) continue; // the plane contains the circular face
+                            foreach (ICurve c in face.GetPlaneIntersection(pl)) length += c.Length;
+                        }
+                        Assert.AreEqual(2 * Math.PI * r, length, Tolerance, $"incomplete intersection at z == {z}, narrowing: {narrowing}, flipped: {flip}");
+                    }
+                }
+            }
+        }
+
+        [TestMethod]
         public void AllConicSectionsOnATiltedCone()
         {
             // a systematic test: many planes with all possible inclinations and positions against an arbitrarily

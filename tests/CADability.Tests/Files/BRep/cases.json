@@ -244,8 +244,7 @@
     {
       "Name": "DifferenceBug1",
       "Status": "Ok",
-      "MasterStatus": "KnownFail",
-      "MasterComment": "master's limitation, not a merge regression: no resulting shell, also with pre-merge master 3f59b15"
+      "Comment": "Master's BRepOperation gave no resulting shell until 2026-12-18 (issue #606): ConicalSurface.GetPlaneIntersection dropped intersection circles which lie on the v bound of a face because of rounding errors"
     },
     {
       "Name": "DifferenceBug2",

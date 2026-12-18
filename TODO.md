@@ -1245,7 +1245,15 @@ marked "proposed" are candidates found on the way and still need a decision.
   stroke font substitute (`StrokeFonts.ShxNames`, "txt.shx", ...), and the
   font of the text stays in the list even if it is not installed. Found in
   LogiCAL: an imported text in "TXT" showed the font but it could not be
-  chosen again.
+  chosen again. Merged from `claude/shapeit-kernel-fixes` (f8e6be69), the
+  ShapeIt ports from develop 144a231 (section *ShapeIt fork*): offsets of
+  left-handed cones, the shared 3d curve of plane/cone and plane/cylinder
+  intersections, offsets and hollow solids with pipe fillets (OffsetBug4,
+  OffsetBug5, HollowBug1), `Arc2D.HitTest` near 2π (UniteBug30), the pick
+  depth of curves behind a solid, pasting faces copied out of a solid,
+  background tasks of construct actions without `Thread.Abort`, and Newton's
+  method for the foot points of pipes and helical sweeps. They are in the
+  *Fixes* and *Behaviour changes* of `RELEASE-NOTES-2.0.0.md`.
 - [x] LogiCAL turns texts into Hershey strokes for marking with its own copy
   of the Hershey data (`LogiCal/CADModule/HersheyFont`, ASCII only). After
   the next pre-release it can use `Text.GetOutline` of a text in a stroke

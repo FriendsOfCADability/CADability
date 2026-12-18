@@ -1228,8 +1228,8 @@ marked "proposed" are candidates found on the way and still need a decision.
   width factor, top/middle anchor of DXF texts and the hotspots of a text
   (branch `claude/dxf-mtext-width-and-top`, for master as well); stroke fonts
   from the Hershey fonts for the SHX fonts of DXF and DWG files
-  (`StrokeFonts`, only in 2.0). Open: the GitHub release, marked as
-  pre-release. A further pre-release is `preview.3`; before 2.0.0: set the
+  (`StrokeFonts`, only in 2.0). GitHub release published as pre-release.
+  A further pre-release is `preview.3`; before 2.0.0: set the
   version to `2.0.0`.
 - [x] Pre-release `2.0.0-preview.3` from this branch: published 2026-12-18
   from 22db7edf (tag `v2.0.0-preview.3`, all three packages and their
@@ -1239,13 +1239,13 @@ marked "proposed" are candidates found on the way and still need a decision.
   members removed, typos in public names, geometry interface contract), the
   symbols of the SHX font gdt, `Picture.SetImageDataNoUndo` removed, assembly
   version `2.0.0.0` and `CADability.Printing.Gdi` pinned to the exact kernel
-  version. Open: the GitHub release, marked as pre-release.
+  version. GitHub release published as pre-release.
 - [x] Pre-release `2.0.0-preview.4` from this branch: published 2026-12-18
   from 1ec2eaad (tag `v2.0.0-preview.4`, all three packages and their
   symbols on nuget.org), notes in `RELEASE-NOTES-2.0.0-preview.4.md` (the
   changes since preview.3 below). LogiCAL builds against it after renaming
-  `UnsplittedOutline`, `CounterClockWise` and `GetSplittedStrings`. Open: the
-  GitHub releases of preview.3 and preview.4, marked as pre-release.
+  `UnsplittedOutline`, `CounterClockWise` and `GetSplittedStrings`. The GitHub
+  releases of preview.3 and preview.4 are published as pre-releases.
 - [x] Changed since preview.3 (in preview.4):
   the font lists of texts and dimension styles offer the SHX fonts with a
   stroke font substitute (`StrokeFonts.ShxNames`, "txt.shx", ...), and the

@@ -1261,7 +1261,8 @@ marked "proposed" are candidates found on the way and still need a decision.
   from ShapeIt, which keeps the old names, have to rename them. And
   `CornerGeometry.ChamferMethod` with its two overloads is public. LogiCAL
   uses `Border.UnsplittedOutline` and `Ellipse.CounterClockWise`: adapt it
-  with the next preview.
+  with the next preview. Merged from master (2026-12-18): the cone/plane
+  intersection on the edge of a face (#606); in *Fixes*.
 - [x] LogiCAL turns texts into Hershey strokes for marking with its own copy
   of the Hershey data (`LogiCal/CADModule/HersheyFont`, ASCII only). After
   the next pre-release it can use `Text.GetOutline` of a text in a stroke

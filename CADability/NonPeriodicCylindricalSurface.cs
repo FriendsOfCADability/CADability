@@ -230,7 +230,7 @@ namespace CADability.GeoObject
             IDualSurfaceCurve dsc = idsc[0];
             if (dsc != null)
             {
-                dsc = new DualSurfaceCurve(dsc.Curve3D, this, new ProjectedCurve(dsc.Curve3D, this, true, new BoundingRect(umin, vmin, umax, vmax)), dsc.Surface2, dsc.Curve2D2);
+                dsc = new DualSurfaceCurve(dsc.Curve3D, this, new ProjectedCurve(dsc.Curve3D.Clone(), this, true, new BoundingRect(umin, vmin, umax, vmax)), dsc.Surface2, dsc.Curve2D2);
             }
             return new IDualSurfaceCurve[] { dsc };
         }

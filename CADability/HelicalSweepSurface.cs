@@ -273,7 +273,8 @@ namespace CADability.GeoObject
                 }
                 if (bestIndex >= 0)
                 {
-                    if (BoxedSurfaceExtension.PositionOfLM(this, p, ref bestuv, out double minDist))
+                    if (SurfaceIntersectionNewton.FootPoint(this, p, ref bestuv, out double _)
+                        || BoxedSurfaceExtension.PositionOfLM(this, p, ref bestuv, out double _)) // only where Newton fails
                     {
                         return bestuv;
                     }

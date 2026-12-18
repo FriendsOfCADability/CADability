@@ -103,6 +103,9 @@ namespace CADability.Tests.BRep
                         Solid[] parts = BooleanOperation.SplitSolidByShell(solid, testCase.Operands[1], true);
                         return parts.Where(p => p.Shells.Length > 0).Select(p => p.Shells[0]).ToArray();
                     }
+                case BRepOperationKind.MakeHollow:
+                    // MakeHollow works on a clone, so the model stays untouched.
+                    return testCase.Operands[0].MakeHollow(testCase.OpenFaces, testCase.Parameter);
                 default:
                     throw new InvalidOperationException($"cannot execute operation {testCase.Operation}");
             }

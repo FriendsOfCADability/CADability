@@ -2788,20 +2788,45 @@ namespace CADability.GeoObject
         }
 
         internal double Position(GeoPoint fromHere, GeoVector direction, double precision)
-        {   // gesucht die Z-Höhe für das Picken, um verschiedene Objekte nach vorne und hinten unterscheiden zu können
-            // ein Octtree um die passenden Tetraeder zu finden,
-            // hier erstmal grobe Annäherung
+        {   // the depth for picking, to distinguish objects in front from those behind: the parameter on the beam
+            // fromHere + t*direction of the point of the polyline through tetraederBase closest to the beam.
+            // If several parts of the curve are (almost) as close to the beam as the closest one, e.g. the turns
+            // of a helix seen along its axis, the frontmost of them is used.
+            int n = tetraederBase.Length - 1;
+            if (n < 1) return double.MaxValue;
+            double[] dist = new double[n];
+            double[] depth = new double[n];
             double mindist = double.MaxValue;
-            double res = double.MaxValue;
-            for (int i = 0; i < tetraederBase.Length - 1; ++i)
+            for (int i = 0; i < n; ++i)
             {
-                double par1, par2;
-                double d = Geometry.DistLLWrongPar2(tetraederBase[i], tetraederBase[i + 1] - tetraederBase[i], fromHere, direction, out par1, out par2);
-                if (d < mindist)
-                {
-                    mindist = d;
-                    res = par2;
+                GeoVector segDir = tetraederBase[i + 1] - tetraederBase[i];
+                double d = Geometry.DistLL(tetraederBase[i], segDir, fromHere, direction, out double segPar, out double beamPar);
+                if (segPar < 0.0 || segPar > 1.0)
+                {   // the closest point of the infinite lines is outside the segment (or the lines are parallel, then segPar
+                    // is double.MaxValue): the closest point of the segment is one of its endpoints
+                    double d0 = Geometry.DistPL(tetraederBase[i], fromHere, direction);
+                    double d1 = Geometry.DistPL(tetraederBase[i + 1], fromHere, direction);
+                    double t0 = Geometry.LinePar(fromHere, direction, tetraederBase[i]);
+                    double t1 = Geometry.LinePar(fromHere, direction, tetraederBase[i + 1]);
+                    if (d0 < d1 || (d0 == d1 && t0 < t1))
+                    {
+                        d = d0;
+                        beamPar = t0;
+                    }
+                    else
+                    {
+                        d = d1;
+                        beamPar = t1;
+                    }
                 }
+                dist[i] = d;
+                depth[i] = beamPar;
+                if (d < mindist) mindist = d;
+            }
+            double res = double.MaxValue;
+            for (int i = 0; i < n; ++i)
+            {
+                if (dist[i] <= mindist + precision && depth[i] < res) res = depth[i];
             }
             return res;
         }

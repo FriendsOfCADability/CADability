@@ -64,5 +64,25 @@ namespace CADability.Tests
 				}
 			}
 		}
+
+		/// <summary>
+		/// An arc ending just below 2*pi: Angle.Quadrant yields 4 for its end angle, and HitTest fell into the default case
+		/// of its switch statements, so it tested a whole quarter circle that does not belong to the arc. Border.GetPosition
+		/// and Border.Clip depend on HitTest, so boolean operations went wrong (ShapeIt's UniteBug30).
+		/// </summary>
+		[TestMethod]
+		public void HitTest_ArcEndingJustBelowTwoPi_DoesNotHitTheCircleOutsideTheArc()
+		{
+			Arc2D arc = new Arc2D(new GeoPoint2D(0, 0), 10, new Angle(Math.PI), new SweepAngle(2 * Math.PI - 1e-14 - Math.PI));
+			Assert.AreEqual(4, (arc.StartAngle + arc.SweepAngle).Quadrant, "the case of this test: the end angle is in quadrant 4");
+
+			GeoPoint2D outside = new GeoPoint2D(10 * Math.Cos(Math.PI / 4), 10 * Math.Sin(Math.PI / 4)); // on the circle at 45°
+			BoundingRect atOutside = new BoundingRect(outside, 0.1, 0.1); // 0.2 x 0.2
+			Assert.IsFalse(arc.HitTest(ref atOutside, false), "the circle at 45° is not part of the arc from 180° to 360°");
+
+			GeoPoint2D inside = new GeoPoint2D(0, -10); // on the arc at 270°
+			BoundingRect atInside = new BoundingRect(inside, 0.1, 0.1);
+			Assert.IsTrue(arc.HitTest(ref atInside, false), "the arc at 270°");
+		}
 	}
 }

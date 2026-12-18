@@ -2359,15 +2359,10 @@ namespace CADability.Actions
                         {
                             using (Frame.Project.Undo.UndoFrame)
                             {
-                                foreach (IGeoObject go in l)
+                                for (int i = 0; i < l.Count; ++i)
                                 {
-                                    if (go.Style != null && go.Style.Name == "CADability.EdgeStyle")
-                                    {
-                                        go.Style = Frame.Project.StyleList.Current;
-                                    }
-                                    AttributeListContainer.UpdateObjectAttrinutes(Frame.Project, go);
-                                    go.UpdateAttributes(Frame.Project);
-                                    Frame.ActiveView.Model.Add(go);
+                                    l[i] = Frame.Project.PrepareForPaste(l[i]); // may replace the object, e.g. a face that shares its edges
+                                    Frame.ActiveView.Model.Add(l[i]);
                                 }
                             }
                         }

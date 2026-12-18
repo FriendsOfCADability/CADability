@@ -7758,7 +7758,7 @@ namespace CADability.Actions
         /// </summary>
         public override void OnRemoveAction()
         {
-            if (backgroundTask != null) backgroundTask.Abort();
+            CancelBackgroundTask();
             ActiveObject = null; // damit alles abgemeldet wird
                                  // die InputDefinitions enthalten möglicherweise Referenzen auf DefaultValues,
                                  // welche Ihrerseits die letzte Aktion kennnen. Diese sind global und sollen hier
@@ -7972,110 +7972,125 @@ namespace CADability.Actions
          * Die Aktion kann bei OnDone im Falle noch nicht fertig berechneter Ergebnisse den base Aufruf von OnDone aufschieben und diesen erst
          * in der Callback Methode ausführen. Dann kann man immer noch Escape drücken, wenns zu lange dauart (Vervielfältigen, Schraffur)
          */
-        Thread backgroundTask;
-        bool finishedBackgroundTask;
-        Delegate CallbackOnDone;
-        private void StartThread(object pars)
-        {   // das läuft im background thread
-            //System.Diagnostics.Trace.WriteLine("StartThread");
-            try
-            {
-                finishedBackgroundTask = false;
-                Delegate MethodToInvoke = (pars as object[])[0] as Delegate;
-                CallbackOnDone = (pars as object[])[1] as Delegate;
-                object[] invokeParameters = (pars as object[])[2] as object[];
-                MethodToInvoke.DynamicInvoke(invokeParameters);
-                lock (this)
-                {   // das ist der kritische Punkt, man muss bei WaitForBackgroundTask entscheiden können
-                    // ob wir noch davor oder schon danach sind
-                    finishedBackgroundTask = true;
-                }
-                // wenn MethodToInvoke fertig ist, dann wird im thread des Frames CallbackOnDone aufgerufen
-                CallbackOnDone.DynamicInvoke();
-            }
-            catch (ThreadAbortException) { } // hat nichts gemacht, wieder weg damit
-            catch (Exception e)
-            {
-                // this is a dedicated thread: an unhandled exception here would terminate the whole process
-                // without any message. The callback is not invoked, the action simply has no result.
-                System.Diagnostics.Trace.WriteLine("ConstructAction background task failed: " + e.Message);
-            }
-            backgroundTask = null; // um anzuzeigen, dass wir fertig sind
-                                   //System.Diagnostics.Trace.WriteLine("StartThread-Done");
-        }
+        // Cancellation is cooperative: Thread.Abort is not supported on .NET Core, so a cancelled
+        // or superseded task runs to its end and its result is discarded. Each start or cancel
+        // increments backgroundGeneration; only the task of the current generation may deliver.
+        // The callback is posted to the SynchronizationContext of the thread that started the
+        // task (the UI thread), because it typically sets the active object or changes input
+        // properties, which update UI controls.
+        private readonly object backgroundLock = new object();
+        private int backgroundGeneration;
+        private int backgroundCallbackDoneGeneration;
+        private Thread backgroundTask; // the thread of the current generation, null when none is pending
+        private Delegate backgroundCallback;
+        private object backgroundResult;
+        private int backgroundResultGeneration; // the generation whose result is in backgroundResult
+
         /// <summary>
-        /// Runs <paramref name="MethodToInvoke"/> on a separate thread, e.g. to compute a new active object while the user
-        /// goes on moving the mouse, and invokes <paramref name="CallbackOnDone"/> once it has completed. The callback runs on
-        /// the background thread as well (or on the calling thread when <see cref="WaitForBackgroundTask"/> finishes the
-        /// task), so UI work must be marshalled by the caller. Only one background task per action is supported: check
-        /// <see cref="IsBackgroundTaskActive"/> and call <see cref="CancelBackgroundTask"/> before starting a new one. If
-        /// the method throws, the task ends without invoking the callback.
+        /// Runs <paramref name="MethodToInvoke"/> in a background thread. When it is done,
+        /// <paramref name="CallbackOnDone"/> is called in the context of the thread which started the task
+        /// (the UI thread). If <paramref name="CallbackOnDone"/> takes one parameter, it receives the
+        /// return value of <paramref name="MethodToInvoke"/>. A task which has been cancelled or superseded
+        /// by a newer one never calls its callback.
         /// </summary>
-        /// <param name="MethodToInvoke">The method to run in the background; it receives <paramref name="invokeParameters"/></param>
-        /// <param name="CallbackOnDone">Parameterless method invoked after <paramref name="MethodToInvoke"/> has completed</param>
-        /// <param name="invokeParameters">The arguments passed to <paramref name="MethodToInvoke"/></param>
         protected void StartBackgroundTask(Delegate MethodToInvoke, Delegate CallbackOnDone, params object[] invokeParameters)
         {
-            //System.Diagnostics.Trace.WriteLine("StartBackgroundTask");
-            backgroundTask = new Thread(new ParameterizedThreadStart(StartThread));
-            backgroundTask.Start(new object[] { MethodToInvoke, CallbackOnDone, invokeParameters });
-            //System.Diagnostics.Trace.WriteLine("StartBackgroundTask-Done");
+            SynchronizationContext syncContext = SynchronizationContext.Current;
+            Thread thread = new Thread(() =>
+            {
+                object result;
+                try
+                {
+                    result = MethodToInvoke.DynamicInvoke(invokeParameters);
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Trace.WriteLine("Background task failed: " + ex.ToString());
+                    lock (backgroundLock)
+                    {
+                        if (backgroundTask == Thread.CurrentThread) backgroundTask = null;
+                    }
+                    return;
+                }
+                int myGeneration;
+                lock (backgroundLock)
+                {
+                    if (backgroundTask != Thread.CurrentThread) return; // cancelled or superseded
+                    myGeneration = backgroundGeneration;
+                    backgroundResult = result;
+                    backgroundResultGeneration = myGeneration;
+                }
+                if (syncContext != null) syncContext.Post(_ => RunBackgroundCallback(myGeneration), null);
+                else RunBackgroundCallback(myGeneration);
+            });
+            thread.IsBackground = true;
+            lock (backgroundLock)
+            {
+                ++backgroundGeneration;
+                backgroundTask = thread;
+                backgroundCallback = CallbackOnDone;
+                backgroundResult = null;
+            }
+            thread.Start();
+        }
+        private void RunBackgroundCallback(int generation)
+        {
+            Delegate callback;
+            object result;
+            lock (backgroundLock)
+            {
+                if (generation != backgroundGeneration || backgroundResultGeneration != generation || backgroundCallbackDoneGeneration == generation) return;
+                backgroundCallbackDoneGeneration = generation;
+                backgroundTask = null;
+                callback = backgroundCallback;
+                result = backgroundResult;
+                backgroundResult = null;
+            }
+            if (callback == null) return;
+            if (callback.Method.GetParameters().Length == 1) callback.DynamicInvoke(result);
+            else callback.DynamicInvoke();
         }
         /// <summary>
-        /// True while a task started with <see cref="StartBackgroundTask"/> is running (including its callback).
+        /// True, while a background task is running or its callback has not yet been called.
         /// </summary>
         protected bool IsBackgroundTaskActive
         {
             get
             {
-                return backgroundTask != null;
+                lock (backgroundLock) return backgroundTask != null;
             }
         }
         /// <summary>
-        /// Aborts the running background task (see <see cref="StartBackgroundTask"/>) and waits until its thread has ended.
-        /// The callback is not invoked. Does nothing when no task is running.
+        /// Cancels the current background task: its callback will not be called. The thread itself
+        /// runs to its end, its result is discarded.
         /// </summary>
         protected void CancelBackgroundTask()
         {
-            //System.Diagnostics.Trace.WriteLine("CancelBackgroundTask");
-            Thread tmp = backgroundTask; // backgroundTask wird null bei Abort
-            if (tmp != null)
+            lock (backgroundLock)
             {
-                tmp.Abort();
-                tmp.Join();
+                ++backgroundGeneration;
+                backgroundTask = null;
+                backgroundCallback = null;
+                backgroundResult = null;
             }
-            //System.Diagnostics.Trace.WriteLine("CancelBackgroundTask-Done");
         }
         /// <summary>
-        /// Blocks, showing the wait cursor, until the running background task has finished, so that its result is
-        /// available, e.g. in <see cref="OnDone"/>. If the computation has already completed but the callback has not run
-        /// yet, the callback is invoked here on the calling thread. Does nothing when no task is running.
+        /// Waits for the current background task and calls its callback synchronously, if that
+        /// has not happened yet. Must be called from the thread which started the task.
         /// </summary>
         protected void WaitForBackgroundTask()
         {
-            //System.Diagnostics.Trace.WriteLine("WaitForBackgroundTask");
-            if (backgroundTask != null)
+            Thread thread;
+            int generation;
+            lock (backgroundLock)
             {
-                CurrentMouseView.Canvas.Cursor = "WaitCursor";
-                bool stop = false;
-                lock (this)
-                {   // sind wir schon über den kritischen Punkt in der Ausführung, d.h. ist die Berechnung schon fertig
-                    if (finishedBackgroundTask)
-                        stop = true;
-                }
-                if (stop)
-                {   // hier abbrechen, da wir schon über den kritischen Punkt sind und syncCallBack nicht mehr rechtzeitig gesetzt werden konnte
-                    backgroundTask.Abort();
-                    CallbackOnDone.DynamicInvoke();
-                }
-                else
-                {   // hier sind wir sicher, dass vor dem kritischen Punkt syncCallBack auf false gesetzt wurde
-                    // also können wir Join aufrufen. Join funktioniert nicht mit BeginInvoke/EndInvoke, da
-                    // mit Join dieser Thread blockiert wird und EndInvoke diesen Thread braucht
-                    backgroundTask.Join();
-                }
+                thread = backgroundTask;
+                generation = backgroundGeneration;
             }
-            //System.Diagnostics.Trace.WriteLine("WaitForBackgroundTask-Done");
+            if (thread == null) return;
+            // Join cannot deadlock: the background thread only posts the callback, it never waits for this thread
+            if (thread.IsAlive) thread.Join();
+            RunBackgroundCallback(generation); // no-op, if the posted callback already ran
         }
         #endregion
 

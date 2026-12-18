@@ -280,6 +280,21 @@
     {
       "Name": "UniteBug27",
       "Status": "Ok"
+    },
+    {
+      "Name": "HollowBug1",
+      "Status": "Ok",
+      "Comment": "added on 2026-12-04: Shell.MakeHollow with wall thickness 1.2, the two faces of Operand1 with the style Operand2 stay open. Returned no shell at all until 2026-12-04: PushPull got reversed 2d curves on the cones (the ProjectedCurve of a plane/cone intersection shared its 3d curve with the DualSurfaceCurve, so reversing it undid itself), and the offset turned the arcs of the cones into BSpline2D, whose 3d curves were up to 0.05 off the surface"
+    },
+    {
+      "Name": "UniteBug29",
+      "Status": "KnownFail",
+      "Comment": "added on 2026-12-14 from ShapeIt (d3cb992), which carries the file without a baseline or an entry here. Gives no shell, in ShapeIt as well. Until SweptCircleSurface.Clone kept the normal (2026-12-14) it threw NotImplementedException in SweptCircleSurface.GetModified here, and the input was measured with a wrong volume (2543.56 instead of 2513.27)"
+    },
+    {
+      "Name": "OffsetBug5",
+      "Status": "Ok",
+      "Comment": "added on 2026-12-04: offset 1 of a body with two concave pipe fillets that meet in a convex edge. Hung until 2026-12-04: TangentialPipeIntersection of two fillets offset the first pipe towards its spine by its radius, the generic OffsetSurface of that degenerate pipe had no bounds and its ParallelepipedHull grew an OctTree forever. Then the spherical patch was missing at three vertices: the end arcs of pipe fillets were rebuilt from a 2d line around a point of the approximated spine (2e-4 off the vertex), now the exact end arcs are used"
     }
   ]
 }

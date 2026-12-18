@@ -326,7 +326,6 @@ namespace CADability
             return res;
         }
 
-        [CLSCompliant(false)]
         public static DebuggerContainer Show(GeoPoint[,] points)
         {
             DebuggerContainer res = new DebuggerContainer();

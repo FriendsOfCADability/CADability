@@ -1240,13 +1240,12 @@ marked "proposed" are candidates found on the way and still need a decision.
   symbols of the SHX font gdt, `Picture.SetImageDataNoUndo` removed, assembly
   version `2.0.0.0` and `CADability.Printing.Gdi` pinned to the exact kernel
   version. Open: the GitHub release, marked as pre-release.
-- [ ] Pre-release `2.0.0-preview.4` from this branch, prepared 2026-12-18:
-  version `2.0.0-preview.4`, notes in `RELEASE-NOTES-2.0.0-preview.4.md`
-  (the changes since preview.3 below). Open: start *Publish NuGet Package*
-  by hand on this branch once CI is green, check six "Your package was
-  pushed.", tag `v2.0.0-preview.4` from a normal clone, GitHub release marked
-  as pre-release (also still missing for preview.3). Then LogiCAL: rename
-  `UnsplittedOutline` and `CounterClockWise`.
+- [x] Pre-release `2.0.0-preview.4` from this branch: published 2026-12-18
+  from 1ec2eaad (tag `v2.0.0-preview.4`, all three packages and their
+  symbols on nuget.org), notes in `RELEASE-NOTES-2.0.0-preview.4.md` (the
+  changes since preview.3 below). LogiCAL builds against it after renaming
+  `UnsplittedOutline`, `CounterClockWise` and `GetSplittedStrings`. Open: the
+  GitHub releases of preview.3 and preview.4, marked as pre-release.
 - [x] Changed since preview.3 (in preview.4):
   the font lists of texts and dimension styles offer the SHX fonts with a
   stroke font substitute (`StrokeFonts.ShxNames`, "txt.shx", ...), and the

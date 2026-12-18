@@ -1122,15 +1122,15 @@ marked "proposed" are candidates found on the way and still need a decision.
   (`StrokeFonts`, only in 2.0). Open: the GitHub release, marked as
   pre-release. A further pre-release is `preview.3`; before 2.0.0: set the
   version to `2.0.0`.
-- [ ] Pre-release `2.0.0-preview.3` from this branch: version set, notes in
-  `RELEASE-NOTES-2.0.0-preview.3.md`. Changed since preview.2: the breaking
+- [x] Pre-release `2.0.0-preview.3` from this branch: published 2026-12-18
+  from 22db7edf (tag `v2.0.0-preview.3`, all three packages and their
+  symbols on nuget.org), notes in `RELEASE-NOTES-2.0.0-preview.3.md`. Changed since preview.2: the breaking
   changes of the API review (settings file on request, JSON type allow-list,
   `IPaintTo3D` pruned, foreign types internal, readonly static values, dead
   members removed, typos in public names, geometry interface contract), the
   symbols of the SHX font gdt, `Picture.SetImageDataNoUndo` removed, assembly
   version `2.0.0.0` and `CADability.Printing.Gdi` pinned to the exact kernel
-  version. Open: start the workflow on this branch, tag
-  `v2.0.0-preview.3`, GitHub release marked as pre-release.
+  version. Open: the GitHub release, marked as pre-release.
 - [x] LogiCAL turns texts into Hershey strokes for marking with its own copy
   of the Hershey data (`LogiCal/CADModule/HersheyFont`, ASCII only). After
   the next pre-release it can use `Text.GetOutline` of a text in a stroke
@@ -1183,12 +1183,12 @@ marked "proposed" are candidates found on the way and still need a decision.
   are no typos (`Tetraeder`, `Kruemmung`, `Neighbour`, `Splitted`), and the
   global state (`FrameImpl.MainFrame`, `Settings.GlobalSettings`), which
   would need an instance passed through the whole kernel.
-- [ ] LogiCAL with preview.3: call
+- [x] LogiCAL with preview.3: call
   `Settings.UseGlobalSettingsFile(Settings.DefaultGlobalSettingsFileName)` at
   start-up (it relied on the automatic loading), adapt `CadLanguageTest`
   (uses `SettingsGlobalFileName`), and delete the removed `IPaintTo3D`
-  members from its renderers. Done in a LogiCAL branch that builds against a
-  local package of this branch; it is merged once preview.3 is on nuget.org.
+  members from its renderers. Done 2026-12-18; LogiCAL builds against the
+  published preview.3. Open there: its tests on Windows.
 
 ## Open discussions / feature requests (no action from triage)
 

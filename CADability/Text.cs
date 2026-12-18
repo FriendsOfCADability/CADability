@@ -36,7 +36,8 @@ namespace CADability.GeoObject
 
         private MultipleChoiceProperty InitFontList()
         {
-            MultipleChoiceProperty res = new MultipleChoiceProperty("Text.Font", Text.FontChoices(), text.Font);
+            string[] choices = Text.FontChoices(text.Font);
+            MultipleChoiceProperty res = new MultipleChoiceProperty("Text.Font", choices, Text.FontChoice(choices, text.Font));
             res.ValueChangedEvent += FontChanged;
             return res;
         }
@@ -998,13 +999,42 @@ namespace CADability.GeoObject
             fontFamilyNames = null;
         }
         /// <summary>
-        /// The fonts to choose from: the font families of <see cref="FontProvider.Current"/> and the stroke fonts
-        /// (<see cref="StrokeFonts.FamilyNames"/>), sorted.
+        /// The fonts to choose from, sorted: the font families of <see cref="FontProvider.Current"/>, the stroke fonts
+        /// (<see cref="StrokeFonts.FamilyNames"/>) and the SHX fonts they stand in for (<see cref="StrokeFonts.ShxNames"/>).
+        /// A <paramref name="current"/> font that none of them names (see <see cref="FontChoice"/>), e.g. a font of a DXF
+        /// file that is not installed, is added, so that it can be chosen again after another one was tried.
         /// </summary>
-        internal static string[] FontChoices()
+        /// <param name="current">The font of the text or style the list is for, or null</param>
+        internal static string[] FontChoices(string current = null)
         {
-            return FontProvider.Current.GetFamilyNames().Concat(StrokeFonts.FamilyNames).Distinct(StringComparer.OrdinalIgnoreCase)
-                .OrderBy(n => n, StringComparer.CurrentCultureIgnoreCase).ToArray();
+            IEnumerable<string> choices = FontProvider.Current.GetFamilyNames().Concat(StrokeFonts.FamilyNames).Concat(StrokeFonts.ShxNames);
+            if (!string.IsNullOrWhiteSpace(current)) choices = choices.Append(current);
+            return choices.Distinct(FontNameComparer.Instance).OrderBy(n => n, StringComparer.CurrentCultureIgnoreCase).ToArray();
+        }
+        /// <summary>
+        /// The entry of <paramref name="choices"/> that names <paramref name="font"/>: the same name, ignoring case and
+        /// ".shx" at the end, so that "TXT" of a DXF file is "txt.shx" of the list. Returns <paramref name="font"/> when
+        /// there is none.
+        /// </summary>
+        internal static string FontChoice(string[] choices, string font)
+        {
+            if (font == null) return null;
+            return choices.FirstOrDefault(c => c == font) ?? choices.FirstOrDefault(c => FontNameComparer.Instance.Equals(c, font)) ?? font;
+        }
+        /// <summary>
+        /// Compares font names without case and without ".shx" at the end.
+        /// </summary>
+        private sealed class FontNameComparer : IEqualityComparer<string>
+        {
+            public static readonly FontNameComparer Instance = new FontNameComparer();
+            private static string Key(string name)
+            {
+                name = name.Trim();
+                if (name.EndsWith(".shx", StringComparison.OrdinalIgnoreCase)) name = name.Substring(0, name.Length - 4);
+                return name.ToUpperInvariant();
+            }
+            public bool Equals(string x, string y) => x == null || y == null ? x == y : Key(x) == Key(y);
+            public int GetHashCode(string name) => name == null ? 0 : Key(name).GetHashCode();
         }
         /// <summary>
         /// True if this text is shown with a stroke font (see <see cref="StrokeFonts"/>): its glyphs are lines, not areas.

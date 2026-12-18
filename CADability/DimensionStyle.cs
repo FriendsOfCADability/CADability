@@ -2054,7 +2054,8 @@ namespace CADability.Attribute
                     options.AddSubEntry(new CheckProperty(this, "DimRadiusBend", "DimensionStyle.DimRadiusBend"));
 
                     ShowPropertyGroup font = new ShowPropertyGroup("DimensionStyle.Font");
-                    MultipleChoiceProperty multipropfont = new MultipleChoiceProperty("DimensionStyle.TextFont", Text.FontChoices(), TextFont);
+                    string[] fontChoices = Text.FontChoices(TextFont);
+                    MultipleChoiceProperty multipropfont = new MultipleChoiceProperty("DimensionStyle.TextFont", fontChoices, Text.FontChoice(fontChoices, TextFont));
                     multipropfont.ValueChangedEvent += new ValueChangedDelegate(FontValueChanged);
                     font.AddSubEntry(multipropfont);
                     font.AddSubEntry(new CheckProperty(this, "DimFontBold", "Text.Bold"));

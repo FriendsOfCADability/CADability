@@ -81,6 +81,22 @@ namespace CADability
         /// The names of the stroke font families, e.g. for a list to choose from.
         /// </summary>
         public static string[] FamilyNames => families.Select(f => f.Name).ToArray();
+        /// <summary>
+        /// The SHX fonts that have a stroke font as substitute (see <see cref="SetShxSubstitute"/>), each with ".shx", e.g.
+        /// "txt.shx" and "romans.shx", sorted. A text with one of these names as its font is drawn with the substitute and
+        /// written to a DXF file with that SHX font, so a font list that offers them lets a user write with the SHX fonts of
+        /// AutoCAD.
+        /// </summary>
+        public static string[] ShxNames
+        {
+            get
+            {
+                lock (sync)
+                {
+                    return shxSubstitutes.Keys.Select(k => k + ".shx").OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToArray();
+                }
+            }
+        }
 
         /// <summary>
         /// Returns the face of the stroke font <paramref name="name"/>, which is one of the <see cref="FamilyNames"/> or the

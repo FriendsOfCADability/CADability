@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using CADability.GeoObject;
+using CADability.UserInterface;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace CADability.Tests
@@ -36,6 +37,47 @@ namespace CADability.Tests
         }
 
         [TestMethod]
+        public void the_font_list_offers_the_shx_fonts_and_the_font_of_the_text()
+        {
+            string[] choices = Text.FontChoices();
+            foreach (string shx in new[] { "txt.shx", "romans.shx", "isocp.shx", "romand.shx", "simplex.shx", "scripts.shx" }) CollectionAssert.Contains(choices, shx);
+            CollectionAssert.Contains(choices, StrokeFonts.Simplex);
+            CollectionAssert.Contains(choices, "Liberation Sans");
+            Assert.AreEqual("txt", StrokeFonts.ShxFileName("txt.shx"), "the DXF export names the SHX font of the list");
+
+            // DXF files name the SHX font without ".shx", often in capitals
+            string[] forTxt = Text.FontChoices("TXT");
+            Assert.AreEqual(choices.Length, forTxt.Length, "TXT is txt.shx of the list, not another entry");
+            Assert.AreEqual("txt.shx", Text.FontChoice(forTxt, "TXT"));
+            Assert.AreEqual("Liberation Sans", Text.FontChoice(forTxt, "liberation sans"));
+
+            // a font that is not installed stays in the list
+            string[] forUnknown = Text.FontChoices("No Such Font");
+            Assert.AreEqual(choices.Length + 1, forUnknown.Length);
+            Assert.AreEqual("No Such Font", Text.FontChoice(forUnknown, "No Such Font"));
+        }
+
+        [TestMethod]
+        public void the_shx_font_of_an_imported_text_can_be_chosen_again()
+        {
+            Text text = Text.Construct();
+            text.TextString = "ABC";
+            text.Font = "TXT";
+            MultipleChoiceProperty list = (MultipleChoiceProperty)new ShowPropertyFont(text).SubItems[0];
+            Assert.AreEqual("txt.shx", list.SelectedText);
+            list.ListBoxSelected(list.ChoiceIndex(StrokeFonts.Complex));
+            Assert.AreEqual(StrokeFonts.Complex, text.Font);
+            list.ListBoxSelected(list.ChoiceIndex("txt.shx"));
+            Assert.AreEqual("txt.shx", text.Font);
+            Assert.AreEqual(StrokeFonts.Simplex, FontCache.GlobalFontCache.GetFace(text.Font, 0).FamilyName);
+
+            text.Font = "No Such Font";
+            list = (MultipleChoiceProperty)new ShowPropertyFont(text).SubItems[0];
+            Assert.AreEqual("No Such Font", list.SelectedText);
+            Assert.IsTrue(list.ChoiceIndex("No Such Font") >= 0, "a font that is not installed can be chosen again");
+        }
+
+        [TestMethod]
         public void an_shx_font_can_get_another_substitute()
         {
             Assert.IsFalse(StrokeFonts.IsStrokeFont("myfont.shx"));
@@ -43,6 +85,7 @@ namespace CADability.Tests
             try
             {
                 Assert.IsTrue(StrokeFonts.TryGetShxSubstitute("MYFONT", out string family, out bool italic));
+                CollectionAssert.Contains(StrokeFonts.ShxNames, "myfont.shx");
                 Assert.AreEqual(StrokeFonts.Complex, family);
                 Assert.IsTrue(italic);
                 FontFace face = StrokeFonts.GetFace("myfont", false, false);

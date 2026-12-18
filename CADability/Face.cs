@@ -6856,7 +6856,6 @@ namespace CADability.GeoObject
                         for (int k = 0; k < multiPolyLines[j].Length; ++k)
                         {
                             Polyline2D p2d = new Polyline2D(multiPolyLines[j][k]);
-                            Color clr = new Color();
                             dcm.Add(p2d, Color.Red, j * 100 + k);
                         }
                     }

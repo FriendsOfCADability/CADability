@@ -1008,11 +1008,16 @@ namespace CADability.GeoObject
                 Show(branch, p3d, uv1, uv2, Color.DarkCyan);
 #endif
             }
+            /// <summary>
+            /// Whether <see cref="ShowStep"/> draws the accepted steps. Off by default: drawing every step makes the
+            /// debugger containers large and slow; set it to true in the debugger to follow the marching step by step.
+            /// </summary>
+            private static readonly bool showSteps = false;
             /// <summary>An accepted step, drawn as the segment from the previous point in the branch color.</summary>
             [Conditional("DEBUG")]
             public void ShowStep(MarchingBranch branch)
             {
-                return;
+                if (!showSteps) return;
 #if DEBUG
                 Color color = BranchColor(branch);
                 InterpolatedDualSurfaceCurve.SurfacePoint sp = branch.HeadPoint;

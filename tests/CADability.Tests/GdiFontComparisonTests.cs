@@ -61,7 +61,7 @@ namespace CADability.Tests
                     Assert.IsNotNull(m, family + " is not known to the managed provider");
                     // only real faces: a missing bold or italic face is synthesized by both, see SyntheticStylesMatchGdiPlus
                     if (g.IsBold != bold || g.IsItalic != italic || !(m is ManagedFontFace real) || real.IsBold != bold || real.IsItalic != italic) continue;
-                    Compare(g, real, Characters, true, report);
+                    Compare(g, real, Characters, true, report, TestContext.WriteLine);
                     ++compared;
                 }
             }
@@ -83,21 +83,34 @@ namespace CADability.Tests
                 FontFace g = gdi.GetFace(family, false, false), m = managed.GetFace(family, false, false);
                 if (g == null || m == null) continue; // a missing family is reported by TheManagedProviderKnowsAllFamiliesOfGdi
                 if (g.IsBold != m.IsBold || g.IsItalic != m.IsItalic) continue; // a family without a regular face
-                Compare(g, (ManagedFontFace)m, "AOgs8&@Äé", false, report);
+                Compare(g, (ManagedFontFace)m, "AOgs8&@Äé", false, report, TestContext.WriteLine);
                 ++compared;
             }
             TestContext.WriteLine($"{compared} families compared");
             Assert.AreEqual(0, report.Length, report.ToString());
         }
 
-        private static void Compare(FontFace g, ManagedFontFace m, string outlineCharacters, bool decorations, StringBuilder report)
+        private static void Compare(FontFace g, ManagedFontFace m, string outlineCharacters, bool decorations, StringBuilder report, Action<string> note)
         {
             string face = $"{g.FamilyName}{(g.IsBold ? " bold" : "")}{(g.IsItalic ? " italic" : "")}";
             void Fail(string message) => report.AppendLine(face + ": " + message);
-            if (g.EmHeight != m.EmHeight || g.CellAscent != m.CellAscent || g.CellDescent != m.CellDescent || g.LineSpacing != m.LineSpacing)
+            static string Metrics(FontFace f) => $"{f.EmHeight} {f.CellAscent} {f.CellDescent} {f.LineSpacing}";
+            if (Metrics(g) != Metrics(m))
             {
-                Fail($"metrics (em, ascent, descent, line spacing) GDI {g.EmHeight} {g.CellAscent} {g.CellDescent} {g.LineSpacing}, managed {m.EmHeight} {m.CellAscent} {m.CellDescent} {m.LineSpacing}");
-                return; // all the rest would differ as well
+                // Two versions of a font may be installed with the same family and style, e.g. Lato 1.104 and 2.015, which
+                // have other vertical metrics. GDI takes the one Windows loads first (in the order of the registry), the
+                // managed provider the first it finds in the font directories (see TODO.md). The reader is right if one of
+                // the files has the metrics of GDI.
+                List<(string file, ManagedFontFace face)> installed = InstalledFiles(m);
+                ManagedFontFace same = installed.Select(f => f.face).FirstOrDefault(f => Metrics(f) == Metrics(g));
+                string files = string.Join(", ", installed.Select(f => $"{f.file} ({Metrics(f.face)})"));
+                if (same == null || installed.Count < 2)
+                {
+                    Fail($"metrics (em, ascent, descent, line spacing) GDI {Metrics(g)}, managed {Metrics(m)}; installed: {files}");
+                    return; // all the rest would differ as well
+                }
+                note($"{face}: GDI and the managed provider take different files of the same face, compared with the one GDI takes: {files}");
+                m = same;
             }
             double em = m.EmHeight;
             // characters the font does not have are left out: GDI takes them from another font (font linking)
@@ -120,6 +133,40 @@ namespace CADability.Tests
                 CompareBar(g, m, true, Fail);
                 CompareBar(g, m, false, Fail);
             }
+        }
+
+        /// <summary>
+        /// All installed font files with the family and style of <paramref name="m"/>, with the face each of them gives.
+        /// </summary>
+        private static List<(string file, ManagedFontFace face)> InstalledFiles(ManagedFontFace m)
+        {
+            List<(string, ManagedFontFace)> res = new List<(string, ManagedFontFace)>();
+            foreach (string directory in ManagedFontProvider.SystemFontDirectories().Where(Directory.Exists))
+            {
+                foreach (string file in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories))
+                {
+                    string extension = Path.GetExtension(file).ToLowerInvariant();
+                    if (extension != ".ttf" && extension != ".ttc" && extension != ".otf" && extension != ".otc") continue;
+                    TrueTypeFont[] headers;
+                    try
+                    {
+                        headers = TrueTypeFont.ReadHeaders(file);
+                    }
+                    catch (Exception)
+                    {
+                        continue; // the provider leaves broken files out as well
+                    }
+                    for (int i = 0; i < headers.Length; ++i)
+                    {
+                        TrueTypeFont h = headers[i];
+                        if (h.NamedInstances.Length == 0 && string.Equals(h.FamilyName, m.FamilyName, StringComparison.OrdinalIgnoreCase) && h.IsBold == m.IsBold && h.IsItalic == m.IsItalic)
+                        {
+                            res.Add((file, new ManagedFontFace(TrueTypeFont.Load(file)[i])));
+                        }
+                    }
+                }
+            }
+            return res;
         }
 
         /// <summary>

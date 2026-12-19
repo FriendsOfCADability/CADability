@@ -190,46 +190,6 @@ namespace CADability.Actions
         #endregion
     }
 
-    internal class SetSelection : ICommandHandler
-    {
-        IGeoObject toSelect;
-        SelectObjectsAction selectObjectsAction;
-        public SetSelection(IGeoObject toSelect, SelectObjectsAction selectObjectsAction)
-        {
-            this.toSelect = toSelect;
-            this.selectObjectsAction = selectObjectsAction;
-        }
-
-        virtual public bool OnCommand(string MenuId)
-        {
-            switch (MenuId)
-            {
-                case "MenuId.Selection.Set":
-                    selectObjectsAction.SetSelectedObjects(new GeoObjectList(toSelect));
-                    return true;
-                case "MenuId.Selection.Add":
-                    selectObjectsAction.AddSelectedObject(toSelect);
-                    return true;
-            }
-            return false;
-        }
-
-        virtual public void OnSelected(MenuWithHandler selectedMenuItem, bool selected)
-        {
-        }
-
-        virtual public bool OnUpdateCommand(string MenuId, CommandState CommandState)
-        {
-            switch (MenuId)
-            {
-                case "MenuId.Selection.Set":
-                    return true;
-                case "MenuId.Selection.Add":
-                    return true;
-            }
-            return false;
-        }
-    }
 
     /// <summary>
     /// The <see cref="Action"/> used to select GeoObjects of a (visible) <see cref="Model"/>.
@@ -286,7 +246,6 @@ namespace CADability.Actions
         private Point FirstPoint; // erster Punkt des Aufziehrechteck
         private Point SecondPoint; // zweiter Punkt des Aufziehrechteck
         private bool canStartDrag;
-        // private IView lastView; // der CondorView, in dem die letzte Mausbewegung registriert wurde: wird nicht verwendet
         private bool useFrame; // Markierrahmen verwenden
         private bool directFeedback; // direktes Feedback verwenden
         private int handleSize; // Größe der Handles
@@ -592,7 +551,7 @@ namespace CADability.Actions
                     }
                 }
                 else
-                {   // keine Displayliste verwenden, z.B. GDI2DView
+                {   // no display list
                     if (selectedObjects.Count > 0 && GetGeoObjectModel(selectedObjects[0]) != View.Model) visible = false;
                     if (visible)
                     {
@@ -1638,11 +1597,11 @@ namespace CADability.Actions
                     List<MenuWithHandler> cm = new List<MenuWithHandler>(MenuResource.LoadMenuDefinition("MenuId.SelectedObjects", false, Frame.CommandHandler));
                     if (selectedObjects.Count == 1)
                     {
-                        for (int i = 0; i < selectedObjectsProperty.SubEntriesCount; i++)
+                        for (int i = 0; i < selectedObjectsProperty.SubItems.Length; i++)
                         {
-                            if (selectedObjectsProperty.SubEntries[i] is IGeoObjectShowProperty)
+                            if (selectedObjectsProperty.SubItems[i] is IGeoObjectShowProperty)
                             {
-                                IGeoObjectShowProperty gsp = selectedObjectsProperty.SubEntries[i] as IGeoObjectShowProperty;
+                                IGeoObjectShowProperty gsp = selectedObjectsProperty.SubItems[i] as IGeoObjectShowProperty;
                                 if (gsp.GetGeoObject() == selectedObjects[0])
                                 {
                                     MenuWithHandler[] sub = MenuResource.LoadMenuDefinition(gsp.GetContextMenuId(), false, gsp as ICommandHandler);
@@ -1985,7 +1944,7 @@ namespace CADability.Actions
             switch (MenuId)
             {
                 case "MenuId.SelectedObject.Delete":
-                    // kommt von einem ContextMenue eines markierten Objektes
+                    // kommt von einem ContextMenu eines markierten Objektes
                     if (selectedObjectsProperty.ContextMenuSource != null)
                     {
                         GeoObjectList sel = selectedObjects.Clone();
@@ -2354,8 +2313,8 @@ namespace CADability.Actions
                             Frame.ActiveView.Model.Add(block);
                             SetSelectedObjects(new GeoObjectList(block));
                             // den Fokus auf den Namen des Blockes setzen
-                            IShowProperty[] props = selectedObjectsProperty.SubEntries;
-                            for (int i = 0; i < selectedObjectsProperty.SubEntriesCount; i++)
+                            IPropertyEntry[] props = selectedObjectsProperty.SubItems;
+                            for (int i = 0; i < selectedObjectsProperty.SubItems.Length; i++)
                             {
                                 ShowPropertyBlock blProp = props[i] as ShowPropertyBlock;
                                 if (blProp != null)
@@ -2400,15 +2359,10 @@ namespace CADability.Actions
                         {
                             using (Frame.Project.Undo.UndoFrame)
                             {
-                                foreach (IGeoObject go in l)
+                                for (int i = 0; i < l.Count; ++i)
                                 {
-                                    if (go.Style != null && go.Style.Name == "CADability.EdgeStyle")
-                                    {
-                                        go.Style = Frame.Project.StyleList.Current;
-                                    }
-                                    AttributeListContainer.UpdateObjectAttrinutes(Frame.Project, go);
-                                    go.UpdateAttributes(Frame.Project);
-                                    Frame.ActiveView.Model.Add(go);
+                                    l[i] = Frame.Project.PrepareForPaste(l[i]); // may replace the object, e.g. a face that shares its edges
+                                    Frame.ActiveView.Model.Add(l[i]);
                                 }
                             }
                         }
@@ -2746,10 +2700,10 @@ namespace CADability.Actions
                 this.ClearSelectedObjects();
                 this.AddSelectedObject(h); // damit steht es im ControlCenter und die Schraffurart kann geändert werden
 
-                if (selectedObjectsProperty.SubEntriesCount == 1)
+                if (selectedObjectsProperty.SubItems.Length == 1)
                 {
                     IPropertyPage ipd = base.Frame.GetPropertyDisplay("Action");
-                    ShowPropertyHatch sph = selectedObjectsProperty.SubEntries[0] as ShowPropertyHatch;
+                    ShowPropertyHatch sph = selectedObjectsProperty.SubItems[0] as ShowPropertyHatch;
                     if (sph != null)
                     {
                         ipd.OpenSubEntries(sph, true);

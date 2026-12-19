@@ -1,6 +1,7 @@
 ﻿using CADability.GeoObject;
 using CADability.UserInterface;
 using System;
+using System.ComponentModel;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Reflection;
@@ -50,8 +51,7 @@ namespace CADability.Forms
         {
             return new Substitutes.PaintEventArgs()
             {
-                ClipRectangle = v.ClipRectangle,
-                Graphics = v.Graphics
+                ClipRectangle = v.ClipRectangle
             };
         }
         private IView view;
@@ -73,6 +73,7 @@ namespace CADability.Forms
         static Dictionary<string, Cursor> cursorTable = new Dictionary<string, Cursor>();
 
         Rectangle ICanvas.ClientRectangle => base.ClientRectangle;
+        [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
         public IFrame Frame { get; set; }
         string ICanvas.Cursor
         {

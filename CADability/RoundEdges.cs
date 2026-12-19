@@ -147,7 +147,7 @@ namespace CADability.GeoObject
                         toOperateOn = roundedShells[0];
                         if (originalToModified == null) originalToModified = bo.OriginalToClonedFaces;
                         else AppendLookup(originalToModified, bo.OriginalToClonedFaces);
-                        AppendLookup(originalToModified, bo.SplittedFaces);
+                        AppendLookup(originalToModified, bo.SplitFaces);
                     }
                     else return null; // the boolean operation failed: a partially rounded shell would look like a valid result
                 }
@@ -177,7 +177,7 @@ namespace CADability.GeoObject
                         toOperateOn = roundedShells[0];
                         if (originalToModified == null) originalToModified = bo.OriginalToClonedFaces;
                         else AppendLookup(originalToModified, bo.OriginalToClonedFaces);
-                        AppendLookup(originalToModified, bo.SplittedFaces);
+                        AppendLookup(originalToModified, bo.SplitFaces);
                     }
                     else return null; // the boolean operation failed: a partially rounded shell would look like a valid result
                 }

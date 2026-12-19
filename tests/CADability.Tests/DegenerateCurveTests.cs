@@ -82,7 +82,7 @@ namespace CADability.Tests
             Assert.AreEqual(0, curve.Split(0.2, 0.7).Length);
             curve.Trim(0.2, 0.7);
             Assert.AreEqual(0, ((Polyline)curve).PointCount);
-            Assert.IsFalse(curve.HitTest(new BoundingCube(new GeoPoint(-100, -100, -100), new GeoPoint(100, 100, 100))));
+            Assert.IsFalse(curve.HitTest(new BoundingBox(new GeoPoint(-100, -100, -100), new GeoPoint(100, 100, 100))));
         }
 
         /// <summary>

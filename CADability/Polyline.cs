@@ -54,7 +54,7 @@ namespace CADability.GeoObject
     /// </summary>
     [Serializable()]
     public class Polyline : IGeoObjectImpl, IColorDef, ILineWidth, ILinePattern, ICurve,
-            ISerializable, IExtentedableCurve, IJsonSerialize, IExportStep
+            ISerializable, IExtendableCurve, IJsonSerialize, IExportStep
     {
         private ColorDef colorDef; // die Farbe.
         private GeoPoint[] vertex; // die Eckpunkte
@@ -875,14 +875,14 @@ namespace CADability.GeoObject
             }
         }
         /// <inheritdoc/>
-        public override IPropertyEntry GetShowProperties(IFrame Frame)
+        public override IPropertyEntry GetPropertyEntry(IFrame Frame)
         {
             return new ShowPropertyPolyline(this, Frame);
         }
         /// <inheritdoc/>
-        public override BoundingCube GetBoundingCube()
+        public override BoundingBox GetBoundingBox()
         {
-            BoundingCube res = BoundingCube.EmptyBoundingCube;
+            BoundingBox res = BoundingBox.Empty;
             if (vertex != null)
             {
                 for (int i = 0; i < vertex.Length; ++i)
@@ -1010,12 +1010,12 @@ namespace CADability.GeoObject
         #endregion
         #region IOctTreeInsertable members
         /// <inheritdoc/>
-        public override BoundingCube GetExtent(double precision)
+        public override BoundingBox GetExtent(double precision)
         {
-            return GetBoundingCube();
+            return GetBoundingBox();
         }
         /// <inheritdoc/>
-        public override bool HitTest(ref BoundingCube cube, double precision)
+        public override bool HitTest(ref BoundingBox cube, double precision)
         {
             for (int i = 0; i < vertex.Length - 1; ++i)
             {
@@ -1043,7 +1043,7 @@ namespace CADability.GeoObject
             {
                 for (int i = 0; i < vertex.Length; ++i)
                 {
-                    if (!BoundingCube.UnitBoundingCube.Contains(area.ToUnitBox * vertex[i])) return false;
+                    if (!BoundingBox.UnitCube.Contains(area.ToUnitBox * vertex[i])) return false;
                 }
                 return true;
             }
@@ -1054,10 +1054,10 @@ namespace CADability.GeoObject
                 for (int i = 1; i < vertex.Length; ++i)
                 {
                     GeoPoint thisPoint = area.ToUnitBox * vertex[i];
-                    if (BoundingCube.UnitBoundingCube.Interferes(ref lastPoint, ref thisPoint)) return true;
+                    if (BoundingBox.UnitCube.Interferes(ref lastPoint, ref thisPoint)) return true;
                     lastPoint = thisPoint;
                 }
-                if (closed && BoundingCube.UnitBoundingCube.Interferes(ref lastPoint, ref firstPoint)) return true;
+                if (closed && BoundingBox.UnitCube.Interferes(ref lastPoint, ref firstPoint)) return true;
                 return false;
             }
         }
@@ -1786,11 +1786,11 @@ namespace CADability.GeoObject
         {
             return false;
         }
-        BoundingCube ICurve.GetExtent()
+        BoundingBox ICurve.GetExtent()
         {
             return GetExtent(0.0);
         }
-        bool ICurve.HitTest(BoundingCube cube)
+        bool ICurve.HitTest(BoundingBox cube)
         {
             return HitTest(ref cube, 0.0);
         }
@@ -1979,8 +1979,8 @@ namespace CADability.GeoObject
             }
         }
         #endregion
-        #region IExtentedableCurve Members
-        IOctTreeInsertable IExtentedableCurve.GetExtendedCurve(ExtentedableCurveDirection direction)
+        #region IExtendableCurve Members
+        IOctTreeInsertable IExtendableCurve.GetExtendedCurve(ExtendableCurveDirection direction)
         {
             return new InfinitePolyLine(vertex);
         }
@@ -2028,12 +2028,12 @@ namespace CADability.GeoObject
 
         #region IOctTreeInsertable Members
 
-        BoundingCube IOctTreeInsertable.GetExtent(double precision)
+        BoundingBox IOctTreeInsertable.GetExtent(double precision)
         {
-            return BoundingCube.InfiniteBoundingCube; // stimmt nicht unbedingt
+            return BoundingBox.Infinite; // stimmt nicht unbedingt
         }
 
-        bool IOctTreeInsertable.HitTest(ref BoundingCube cube, double precision)
+        bool IOctTreeInsertable.HitTest(ref BoundingBox cube, double precision)
         {
             for (int i = 1; i < vertex.Length - 3; ++i)
             {

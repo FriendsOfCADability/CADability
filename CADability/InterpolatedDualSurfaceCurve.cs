@@ -132,15 +132,14 @@ namespace CADability
         /// <summary>
         /// The 2d curve of an <see cref="InterpolatedDualSurfaceCurve"/> on one of its two surfaces, as version 1.9.2 had it. The 2d
         /// curves of an intersection are <see cref="CADability.ProjectedCurve"/> objects now (<see cref="CurveOnSurface1"/>,
-        /// <see cref="CurveOnSurface2"/>), which took over everything this class did. It remains for two reasons: programs built
-        /// against 1.9.2 may use it, and it is the format of the files. Version 1.9.2 reads the 2d curve of an intersection only
-        /// under this name, with the properties "Curve3d", "OnSurface1" and "Reversed", so a <see cref="CADability.ProjectedCurve"/>
-        /// of an intersection is written as an object of this class whenever that format can describe it (see
-        /// <see cref="CADability.ProjectedCurve.FitsFormatOfVersion192"/>), and the files of 1.9.2 make objects of this class.
+        /// <see cref="CurveOnSurface2"/>), which took over everything this class did. It remains, internal since version 2.0, as
+        /// the format of the files: version 1.9.2 reads the 2d curve of an intersection only under this name, with the properties
+        /// "Curve3d", "OnSurface1" and "Reversed", so a <see cref="CADability.ProjectedCurve"/> of an intersection is written as an
+        /// object of this class whenever that format can describe it (see <see cref="CADability.ProjectedCurve.FitsFormatOfVersion192"/>),
+        /// and the files of 1.9.2 make objects of this class.
         /// </summary>
         [Serializable()]
-        [Obsolete("The 2d curves of an InterpolatedDualSurfaceCurve are CADability.ProjectedCurve objects (CurveOnSurface1, CurveOnSurface2). This class remains for compatibility with version 1.9.2.")]
-        public class ProjectedCurve : CADability.ProjectedCurve, IJsonSerialize
+        internal class ProjectedCurve : CADability.ProjectedCurve, IJsonSerialize
         {
             /// <summary>The curve of <paramref name="curve3d"/> on its first or on its second surface, in the direction of <paramref name="curve3d"/>.</summary>
             public ProjectedCurve(InterpolatedDualSurfaceCurve curve3d, bool onSurface1)
@@ -534,7 +533,7 @@ namespace CADability
         internal void Repair()
         {
             DualSurfaceCurveDiagnostics.Count("IDSC.Repair");
-            BoundingCube ext = BoundingCube.EmptyBoundingCube;
+            BoundingBox ext = BoundingBox.Empty;
             for (int i = 0; i < basePoints.Length; i++) ext.MinMax(basePoints[i].p3d);
             double eps = ext.Size * 1e-5;
             bool needsRepair = false;
@@ -851,7 +850,7 @@ namespace CADability
                     res.Add(fc);
                 }
                 pl.SetPoints(pnts, false);
-                double size = pl.GetBoundingCube().Size / 10;
+                double size = pl.GetBoundingBox().Size / 10;
                 res.Add(pl);
                 return res;
             }
@@ -972,7 +971,7 @@ namespace CADability
                 return res;
             }
         }
-        public DebuggerContainer DebugFaces
+        internal DebuggerContainer DebugFaces
         {
             get
             {
@@ -985,9 +984,9 @@ namespace CADability
 #endif
         #region IGeoObject override
         /// <inheritdoc/>
-        public override BoundingCube GetBoundingCube()
+        public override BoundingBox GetBoundingBox()
         {   // not the base points: the curve bulges out between them. PointAt is the approximating spline, so its extent is exact
-            return ApproxBSpline.GetBoundingCube();
+            return ApproxBSpline.GetBoundingBox();
         }
         /// <inheritdoc/>
         public override void Modify(ModOp m)
@@ -1004,9 +1003,9 @@ namespace CADability
             InvalidateSecondaryData();
         }
         /// <inheritdoc/>
-        public override BoundingCube GetExtent(double precision)
+        public override BoundingBox GetExtent(double precision)
         {
-            return ApproxBSpline.GetBoundingCube();
+            return ApproxBSpline.GetBoundingBox();
         }
         public BoundingRect GetBoundingRect(bool onSurface1)
         {
@@ -1092,8 +1091,7 @@ namespace CADability
                 return basePoints[0].p3d;
             }
             set
-            {   // es darf hier nur um minimale Änderungen gehen, nicht um trimmen
-                // wird nur von BRepOperation verwendet
+            {   // only for minimal corrections, not for trimming
                 SurfacePoint sp = new SurfacePoint(value, surface1.PositionOf(value), surface2.PositionOf(value));
                 AdjustPeriodic(ref sp, 0);
                 basePoints[0] = sp;
@@ -1197,7 +1195,7 @@ namespace CADability
         internal BSpline PreciseApproximation(double relativePrecision)
         {
             _ = ApproxBSpline; // the exact points are calculated in the normal planes of this spline, so it must exist
-            BoundingCube ext = BasePointExtent();
+            BoundingBox ext = BasePointExtent();
             if (ext.IsEmpty || ext.Size == 0.0) return null;
             return BSpline.Approximate(pos =>
             {
@@ -1206,9 +1204,9 @@ namespace CADability
             }, ext.Size * relativePrecision);
         }
 
-        private BoundingCube BasePointExtent()
+        private BoundingBox BasePointExtent()
         {
-            BoundingCube ext = BoundingCube.EmptyBoundingCube;
+            BoundingBox ext = BoundingBox.Empty;
             foreach (SurfacePoint sp in basePoints) ext.MinMax(sp.p3d);
             return ext;
         }
@@ -1540,20 +1538,6 @@ namespace CADability
             expected = low.p3d + d * (high.p3d - low.p3d);
             reach = (low.p3d | high.p3d) + 100 * Precision.eps;
             return true;
-        }
-        /// <summary>
-        /// Debug check that the uv values of the base points lie on both surfaces at their 3d points (used by the debug code
-        /// of <see cref="BRepOperation"/>).
-        /// </summary>
-        [System.Diagnostics.Conditional("DEBUG")]
-        internal void CheckSurfaceParameters()
-        {
-            for (int i = 0; i < basePoints.Length; i++)
-            {
-                double d1 = surface1.PointAt(basePoints[i].psurface1) | basePoints[i].p3d;
-                double d2 = surface2.PointAt(basePoints[i].psurface2) | basePoints[i].p3d;
-                System.Diagnostics.Debug.Assert(d1 < Precision.eps * 100 && d2 < Precision.eps * 100, "InterpolatedDualSurfaceCurve: base point not on its surfaces");
-            }
         }
         /// <summary>
         /// The point of the curve at <paramref name="position"/> as a smooth function of the position, for an integral along
@@ -2603,7 +2587,7 @@ namespace CADability
         /// </summary>
         private void RefineInconsistentInnerPoints()
         {
-            BoundingCube ext = BoundingCube.EmptyBoundingCube;
+            BoundingBox ext = BoundingBox.Empty;
             for (int i = 0; i < basePoints.Length; i++) ext.MinMax(basePoints[i].p3d);
             double tolerance = Math.Max(100 * Precision.eps, 1e-6 * ext.Size);
             for (int i = 1; i < basePoints.Length - 1; i++)

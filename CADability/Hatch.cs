@@ -313,11 +313,11 @@ namespace CADability.GeoObject
             return res.ToArray();
         }
         /// <summary>
-        /// Overrides IGeoObjectImpl.<see cref="IGeoObjectImpl.GetShowProperties"/> and implements IGeoObject.<see cref="IGeoObject.GetShowProperties"/>.
+        /// Overrides IGeoObjectImpl.<see cref="IGeoObjectImpl.GetPropertyEntry"/> and implements IGeoObject.<see cref="IGeoObject.GetPropertyEntry"/>.
         /// </summary>
-        /// <param name="Frame">see <see cref="IGeoObject.GetShowProperties"/></param>
-        /// <returns>see <see cref="IGeoObject.GetShowProperties"/></returns>
-        public override IPropertyEntry GetShowProperties(IFrame Frame)
+        /// <param name="Frame">see <see cref="IGeoObject.GetPropertyEntry"/></param>
+        /// <returns>see <see cref="IGeoObject.GetPropertyEntry"/></returns>
+        public override IPropertyEntry GetPropertyEntry(IFrame Frame)
         {
             return new ShowPropertyHatch(this, Frame);
         }
@@ -347,7 +347,7 @@ namespace CADability.GeoObject
         /// </summary>
         public new static PaintTo3DDelegate OnPaintTo3D;
         /// <inheritdoc/>
-        public override void PaintTo3DList(IPaintTo3D paintTo3D, ICategorizedDislayLists lists)
+        public override void PaintTo3DList(IPaintTo3D paintTo3D, ICategorizedDisplayLists lists)
         {
             if (this.compoundShape == null) return;
             if (needsRecalc) Recalc();
@@ -414,17 +414,17 @@ namespace CADability.GeoObject
             }
         }
         /// <inheritdoc/>
-        public override BoundingCube GetBoundingCube()
+        public override BoundingBox GetBoundingBox()
         {
             ConditionalRecalc();
-            return base.GetBoundingCube();
+            return base.GetBoundingBox();
         }
         #endregion
         #region IOctTreeInsertable members
         /// <inheritdoc/>
-        public override BoundingCube GetExtent(double precision)
+        public override BoundingBox GetExtent(double precision)
         {
-            BoundingCube res = BoundingCube.EmptyBoundingCube;
+            BoundingBox res = BoundingBox.Empty;
             if (compoundShape != null)
             {
                 for (int i = 0; i < compoundShape.SimpleShapes.Length; ++i)
@@ -437,7 +437,7 @@ namespace CADability.GeoObject
             return res;
         }
         /// <inheritdoc/>
-        public override bool HitTest(ref BoundingCube cube, double precision)
+        public override bool HitTest(ref BoundingBox cube, double precision)
         {
             if (base.Count == 0) Recalc();
             if (base.Count > 0)

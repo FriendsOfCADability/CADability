@@ -73,10 +73,6 @@ namespace CADability.BooleanSweep
                     else status = "EMPTY";
                 }
                 else if (open > 0) status = "OPEN";
-                // BRepOperation only: a solid touching the inside of another one is not subtracted, the first one is returned
-                // unchanged (#449). BooleanOperation makes it a cavity.
-                else if (c.Operation == Operation.AMinusB && c.Variant.BInsideA && Math.Abs(c.Offset) <= 1e-5 &&
-                    Math.Abs(volume - c.Variant.VolumeA(c.Offset)) <= tolerance) status = "LIMITATION";
                 else if (Math.Abs(volume - expected) > tolerance) status = "VOLUME";
                 else status = "OK";
                 r["status"] = status;

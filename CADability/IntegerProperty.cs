@@ -284,7 +284,7 @@ namespace CADability.UserInterface
             SetText(d);
         }
 
-        #region IShowPropertyImpl Overrides
+        #region IPropertyEntry overrides
         /// <inheritdoc/>
         public override PropertyEntryType Flags
         {
@@ -365,7 +365,7 @@ namespace CADability.UserInterface
                 return MenuResource.CreateContextMenuWithHandler(menuIDs, this);
             }
         }
-        // Overrides IShowPropertyImpl.UnSelected()
+        // Overrides UnSelected
         //public override void UnSelected()
         //{
         //    if (minValue != maxValue)
@@ -458,7 +458,6 @@ namespace CADability.UserInterface
         #endregion
 
         #region IDeserializationCallback Members
-        // nicht FinishDeserialization wg. Debuggen
         void IDeserializationCallback.OnDeserialization(object sender)
         {
             this.Initialize(this, "IntegerValue", null);

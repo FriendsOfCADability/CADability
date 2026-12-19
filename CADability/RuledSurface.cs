@@ -707,7 +707,7 @@ namespace CADability
         }
 
         // ParallelepipedHull is alot faster with the HitTest. Don't override it
-        //public override bool HitTest(BoundingCube cube, out GeoPoint2D uv)
+        //public override bool HitTest(BoundingBox cube, out GeoPoint2D uv)
         //{
         //    foreach (GeoPoint2D pnt in new GeoPoint2D[] { GeoPoint2D.Origin, new GeoPoint2D(0.0, 1.0), new GeoPoint2D(1.0, 0.0), new GeoPoint2D(1.0, 1.0) })
         //    {
@@ -954,11 +954,11 @@ namespace CADability
             List<IPropertyEntry> se = new List<IPropertyEntry>();
                 if (firstCurve is not null)
                 {
-                    se.Add(firstCurve.GetShowProperties(frame) as IPropertyEntry);
+                    se.Add(firstCurve.GetPropertyEntry(frame) as IPropertyEntry);
                 }
                 if (secondCurve is not null)
                 {
-                    se.Add(secondCurve.GetShowProperties(frame) as IPropertyEntry);
+                    se.Add(secondCurve.GetPropertyEntry(frame) as IPropertyEntry);
                 }
             return new GroupProperty("RuledSurface", se.ToArray());
         }

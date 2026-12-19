@@ -2,7 +2,7 @@ using CADability.Curve2D;
 using CADability.GeoObject;
 using System.Runtime.CompilerServices;
 using System.Runtime.Serialization;
-using System.Runtime.Serialization.Formatters.Binary;
+using CADability.LegacyBinary;
 
 namespace CADability.Tests
 {
@@ -141,9 +141,7 @@ namespace CADability.Tests
             Solid read;
             using (FileStream stream = File.OpenRead(CdbFile("revolution-bspline-1.9.2.cdb")))
             {
-#pragma warning disable CS0618 // ReadFromStream is kept for old binary files
-                read = WithTimeout(() => SingleSolid(Project.ReadFromStream(stream)), "reading");
-#pragma warning restore CS0618
+                read = WithTimeout(() => SingleSolid(BinaryProjectFormat.Read(stream)), "reading");
             }
             AssertEdgesFitTheSurfaces(read);
             AssertSameVolume(ExpectedVolume, read);
@@ -156,11 +154,8 @@ namespace CADability.Tests
             RequireBinaryFormatter();
             Project project = Project.CreateSimpleProject();
             project.GetActiveModel().Add(RevolvedBSplineProfile());
-            MemoryStream written = new MemoryStream();
-#pragma warning disable CS0618 // the binary format is obsolete, but still written by WriteToStream
-            project.WriteToStream(written);
-            Solid read = WithTimeout(() => SingleSolid(Project.ReadFromStream(new MemoryStream(written.ToArray()))), "reading");
-#pragma warning restore CS0618
+            byte[] written = LegacyBinaryFiles.Write(project);
+            Solid read = WithTimeout(() => SingleSolid(BinaryProjectFormat.Read(new MemoryStream(written))), "reading");
             AssertEdgesFitTheSurfaces(read);
             AssertSameVolume(ExpectedVolume, read);
         }
@@ -218,19 +213,6 @@ namespace CADability.Tests
             return res;
         }
 
-        private static void RequireBinaryFormatter()
-        {
-            AppContext.SetSwitch("System.Runtime.Serialization.EnableUnsafeBinaryFormatterSerialization", true);
-            try
-            {
-#pragma warning disable SYSLIB0011 // the binary format is only read, for old files
-                new BinaryFormatter().Serialize(new MemoryStream(), 1);
-#pragma warning restore SYSLIB0011
-            }
-            catch (Exception e) when (e is NotSupportedException || e is PlatformNotSupportedException)
-            {
-                Assert.Inconclusive("this runtime has no BinaryFormatter: " + e.Message);
-            }
-        }
+        private static void RequireBinaryFormatter() => LegacyBinaryFiles.RequireBinaryFormatter();
     }
 }

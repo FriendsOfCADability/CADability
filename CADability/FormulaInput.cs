@@ -1,7 +1,6 @@
 ﻿using CADability.Curve2D;
 using CADability.GeoObject;
 using CADability.Shapes;
-using CdlToCSharp;
 using MathNet.Numerics;
 using System;
 using System.Collections.Generic;
@@ -203,7 +202,7 @@ namespace CADability
                 foreach (ICurve2D c in items.Cast<ICurve2D>()) br.MinMax(c.GetExtent());
                 return br;
             }
-            BoundingCube ext = BoundingCube.EmptyBoundingCube;
+            BoundingBox ext = BoundingBox.Empty;
             foreach (object o in items)
             {   // solids, faces and other geometric objects too, e.g. to tell the parts of a split apart
                 if (o is IGeoObject go) ext.MinMax(go.GetExtent(0.0));
@@ -603,7 +602,7 @@ namespace CADability
         {
             public string Name;
             public int ArgCount;
-            public bool IsObjectMehtod;
+            public bool IsObjectMethod;
         }
 
         public static List<object> ToRpn(List<Token> tokens)
@@ -695,7 +694,7 @@ namespace CADability
                                 {
                                     Name = function.Value.Name,
                                     ArgCount = 1, // sobald wir in Klammern sind, erwarten wir mindestens 1 Argument
-                                    IsObjectMehtod = function.Value.IsProperty // there was a dot left of the name
+                                    IsObjectMethod = function.Value.IsProperty // there was a dot left of the name
                                 });
                                 if (function.Value.IsProperty && opStack.Count > 0 && opStack.Peek() is Token ptk && ptk.Type == TokenType.Dot) opStack.Pop(); // pop the dot operand, because it is not needed after the function call (usually it was already moved to the output, and the stack may be empty)
                                 paranIsFunc.Push(true);
@@ -1181,7 +1180,7 @@ namespace CADability
                                 if (bs.Equals("bounds"))
                                 {
                                     BoundingRect br = BoundingRect.EmptyBoundingRect;
-                                    BoundingCube bc = BoundingCube.EmptyBoundingCube;
+                                    BoundingBox bc = BoundingBox.Empty;
                                     foreach (object obj in seqa)
                                     {
                                         if (obj is CompoundShape cs) br.MinMax(cs.GetExtent());

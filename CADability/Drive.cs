@@ -449,9 +449,9 @@ namespace CADability
                     res.Add(new GeoObjectListProperty(movedObjects, "Drive.MovedObjects", "MenuId.Drive.MovedObjects", this));
                     List<string> selections = new List<string>();
                     selections.Add(StringTable.GetString("CurveDrive.Independent"));
-                    if (propertyPage.ActiveView is AnimatedView)
+                    if (propertyPage.Frame.ActiveView is AnimatedView)
                     {
-                        AnimatedView av = propertyPage.ActiveView as AnimatedView;
+                        AnimatedView av = propertyPage.Frame.ActiveView as AnimatedView;
                         foreach (IDrive dv in av.DriveList)
                         {
                             if (dv != this && !DriveList.DependsOn(dv, this))
@@ -472,9 +472,9 @@ namespace CADability
         }
         void OnDriveChanged(object sender, object NewValue)
         {
-            if (propertyPage.ActiveView is AnimatedView)
+            if (propertyPage.Frame.ActiveView is AnimatedView)
             {
-                AnimatedView av = propertyPage.ActiveView as AnimatedView;
+                AnimatedView av = propertyPage.Frame.ActiveView as AnimatedView;
                 (this as IDrive).DependsOn = av.DriveList.Find(NewValue as string);
                 foreach (IDrive dv in av.DriveList)
                 {
@@ -488,7 +488,7 @@ namespace CADability
         /// <inheritdoc/>
         public override void EndEdit(bool aborted, bool modified, string newValue)
         {
-            ShowPropertyDrives spd = propertyPage.GetParent(this) as ShowPropertyDrives;
+            ShowPropertyDrives spd = Parent as ShowPropertyDrives;
             if (spd != null)
             {
                 if (spd.MayChangeName(this, newValue))
@@ -546,7 +546,7 @@ namespace CADability
             switch (MenuId)
             {
                 case "MenuId.CurveDrive.Remove":
-                    ShowPropertyDrives spd = propertyPage.GetParent(this) as ShowPropertyDrives;
+                    ShowPropertyDrives spd = Parent as ShowPropertyDrives;
                     if (spd != null) spd.Remove(this);
                     return true;
                 case "MenuId.CurveDrive.Rename":
@@ -788,9 +788,9 @@ namespace CADability
                     List<IPropertyEntry> res = new List<IPropertyEntry>();
                     res.Add(new GeoObjectListProperty(movedObjects, "Drive.MovedObjects"));
                     List<string> selections = new List<string>();
-                    if (propertyPage.ActiveView is AnimatedView)
+                    if (propertyPage.Frame.ActiveView is AnimatedView)
                     {
-                        AnimatedView av = propertyPage.ActiveView as AnimatedView;
+                        AnimatedView av = propertyPage.Frame.ActiveView as AnimatedView;
                         foreach (IDrive dv in av.DriveList)
                         {
                             if (dv is CurveDrive)
@@ -818,7 +818,7 @@ namespace CADability
         }
         void OnDrive1Changed(object sender, object NewValue)
         {
-            AnimatedView av = propertyPage.ActiveView as AnimatedView;
+            AnimatedView av = propertyPage.Frame.ActiveView as AnimatedView;
             string newName = NewValue as string;
             foreach (IDrive dv in av.DriveList)
             {
@@ -832,7 +832,7 @@ namespace CADability
         }
         void OnDrive2Changed(object sender, object NewValue)
         {
-            AnimatedView av = propertyPage.ActiveView as AnimatedView;
+            AnimatedView av = propertyPage.Frame.ActiveView as AnimatedView;
             string newName = NewValue as string;
             foreach (IDrive dv in av.DriveList)
             {
@@ -847,7 +847,7 @@ namespace CADability
         /// <inheritdoc/>
         public override void EndEdit(bool aborted, bool modified, string newValue)
         {
-            ShowPropertyDrives spd = propertyPage.GetParent(this) as ShowPropertyDrives;
+            ShowPropertyDrives spd = Parent as ShowPropertyDrives;
             if (spd != null)
             {
                 if (spd.MayChangeName(this, newValue))
@@ -1056,7 +1056,7 @@ namespace CADability
             switch (MenuId)
             {
                 case "MenuId.CurveDrive.Remove":
-                    ShowPropertyDrives spd = propertyPage.GetParent(this) as ShowPropertyDrives;
+                    ShowPropertyDrives spd = Parent as ShowPropertyDrives;
                     if (spd != null) spd.Remove(this);
                     return true;
                 case "MenuId.CurveDrive.Rename":
@@ -1140,10 +1140,6 @@ namespace CADability
                 return MenuResource.LoadMenuDefinition("MenuId.CurveDrive", false, this);
             }
         }
-        /// <summary>
-        /// Overrides <see cref="IShowPropertyImpl.EntryType"/>,
-        /// returns <see cref="ShowPropertyEntryType.GroupTitle"/>.
-        /// </summary>
         IPropertyEntry[] subEntries;
         /// <inheritdoc/>
         public override IPropertyEntry[] SubItems
@@ -1158,9 +1154,9 @@ namespace CADability
                     res.Add(new GeoObjectListProperty(movedObjects, "Drive.MovedObjects", "MenuId.Drive.MovedObjects", this));
                     List<string> selections = new List<string>();
                     selections.Add(StringTable.GetString("CurveDrive.Independent"));
-                    if (propertyPage.ActiveView is AnimatedView)
+                    if (propertyPage.Frame.ActiveView is AnimatedView)
                     {
-                        AnimatedView av = propertyPage.ActiveView as AnimatedView;
+                        AnimatedView av = propertyPage.Frame.ActiveView as AnimatedView;
                         foreach (IDrive dv in av.DriveList)
                         {
                             if (dv != this && !DriveList.DependsOn(dv, this))
@@ -1181,9 +1177,9 @@ namespace CADability
         }
         void OnDriveChanged(object sender, object NewValue)
         {
-            if (propertyPage.ActiveView is AnimatedView)
+            if (propertyPage.Frame.ActiveView is AnimatedView)
             {
-                AnimatedView av = propertyPage.ActiveView as AnimatedView;
+                AnimatedView av = propertyPage.Frame.ActiveView as AnimatedView;
                 (this as IDrive).DependsOn = av.DriveList.Find(NewValue as string);
                 foreach (IDrive dv in av.DriveList)
                 {
@@ -1197,7 +1193,7 @@ namespace CADability
         /// <inheritdoc/>
         public override void EndEdit(bool aborted, bool modified, string newValue)
         {
-            ShowPropertyDrives spd = propertyPage.GetParent(this) as ShowPropertyDrives;
+            ShowPropertyDrives spd = Parent as ShowPropertyDrives;
             if (spd != null)
             {
                 if (spd.MayChangeName(this, newValue))
@@ -1308,14 +1304,7 @@ namespace CADability
             }
         }
         IPropertyEntry[] subEntries;
-        /// <summary>
-        /// Overrides <see cref="IShowPropertyImpl.SubEntriesCount"/>,
-        /// returns the number of subentries in this property view.
-        /// </summary>
-        /// <summary>
-        /// Overrides <see cref="IShowPropertyImpl.SubEntries"/>,
-        /// returns the subentries in this property view.
-        /// </summary>
+        /// <inheritdoc/>
         public override IPropertyEntry[] SubItems
         {
             get
@@ -1481,7 +1470,7 @@ namespace CADability
                     List<IPropertyEntry> res = new List<IPropertyEntry>();
                     if (curveDrive.MoveAlong != null)
                     {
-                        res.Add(curveDrive.MoveAlong.GetShowProperties(Frame));
+                        res.Add(curveDrive.MoveAlong.GetPropertyEntry(Frame));
                     }
                     subEntries = res.ToArray();
                 }

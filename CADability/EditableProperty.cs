@@ -332,7 +332,7 @@ namespace CADability.UserInterface
         /// <see cref="LabelTextChanged"/>; override it to react in a derived class.
         /// </summary>
         /// <param name="newText">The text entered by the user</param>
-        protected virtual void LabelChanged(string newText)
+        protected override void LabelChanged(string newText)
         {
             LabelTextChanged?.Invoke(this, newText);
         }

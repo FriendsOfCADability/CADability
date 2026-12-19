@@ -11,7 +11,7 @@ namespace CADability
     /// because the locks are taken in the given order and no deadlock avoidance is done. Used when the faces of a STEP file are
     /// built in parallel. Internal helper, not an entry point of the API.
     /// </summary>
-    public class ParallelHelper
+    internal class ParallelHelper
     {
 #if DEBUG
         //private static string lmfa = ""; // to have an object to lock access to maxFailedAttempts

@@ -51,7 +51,7 @@ namespace CADability.Tests
                 switch (rnd.Next(3))
                 {
                     case 0:
-                        Curves.Add(new Circle2D(c, r)); // a single closed curve, kept in Border.UnsplittedOutline
+                        Curves.Add(new Circle2D(c, r)); // a single closed curve, kept in Border.UnsplitOutline
                         break;
                     case 1:
                         double a0 = rnd.NextDouble() * Math.PI;
@@ -214,8 +214,8 @@ namespace CADability.Tests
         {
             BoundingRect e = b.Extent;
             return string.Format(CultureInfo.InvariantCulture, "area {0:R} length {1:R} extent [{2:R}, {3:R}, {4:R}, {5:R}] segments {6} unsplitted {7} ids {8} unsplitted id {9}",
-                b.Area, b.Length, e.Left, e.Bottom, e.Right, e.Top, b.Count, b.UnsplittedOutline != null,
-                string.Join(",", b.Segments.Select(CurveId)), b.UnsplittedOutline == null ? "-" : CurveId(b.UnsplittedOutline));
+                b.Area, b.Length, e.Left, e.Bottom, e.Right, e.Top, b.Count, b.UnsplitOutline != null,
+                string.Join(",", b.Segments.Select(CurveId)), b.UnsplitOutline == null ? "-" : CurveId(b.UnsplitOutline));
         }
 
         private const string IdKey = "CurveGraphNestingTests.Id";
@@ -470,8 +470,8 @@ namespace CADability.Tests
                 Assert.AreEqual(partInPart ? 3 : 2, cs.SimpleShapes.Length);
                 foreach (SimpleShape ss in cs.SimpleShapes)
                 {
-                    Assert.IsNotNull(ss.Outline.UnsplittedOutline);
-                    foreach (Border hole in ss.Holes) Assert.IsNotNull(hole.UnsplittedOutline);
+                    Assert.IsNotNull(ss.Outline.UnsplitOutline);
+                    foreach (Border hole in ss.Holes) Assert.IsNotNull(hole.UnsplitOutline);
                 }
             }
         }

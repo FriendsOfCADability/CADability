@@ -498,23 +498,23 @@ namespace CADability
         /// <summary>
         /// The sweep angle that turns 90° to the left
         /// </summary>
-        public static SweepAngle ToLeft = new SweepAngle(Math.PI / 2.0);
+        public static readonly SweepAngle ToLeft = new SweepAngle(Math.PI / 2.0);
         /// <summary>
         /// The sweep angle that turns 90° to the right
         /// </summary>
-        public static SweepAngle ToRight = new SweepAngle(-Math.PI / 2.0);
+        public static readonly SweepAngle ToRight = new SweepAngle(-Math.PI / 2.0);
         /// <summary>
         /// The sweep angle that turns to the opposite directio
         /// </summary>
-        public static SweepAngle Opposite = new SweepAngle(Math.PI);
+        public static readonly SweepAngle Opposite = new SweepAngle(Math.PI);
         /// <summary>
         /// The sweep angle that turns 360° counterclockwise
         /// </summary>
-        public static SweepAngle Full = new SweepAngle(2.0 * Math.PI);
+        public static readonly SweepAngle Full = new SweepAngle(2.0 * Math.PI);
         /// <summary>
         /// The sweep angle that turns 360° clockwise
         /// </summary>
-        public static SweepAngle FullReverse = new SweepAngle(-2.0 * Math.PI);
+        public static readonly SweepAngle FullReverse = new SweepAngle(-2.0 * Math.PI);
         /// <summary>
         /// Returns the reverse of the provided sweep angle
         /// </summary>

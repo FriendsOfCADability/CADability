@@ -40,7 +40,7 @@ namespace CADability.GeoObject
     /// reason - a measurement must not change what it measures.
     /// </para>
     /// </summary>
-    public static class DomainDiagnostics
+    internal static class DomainDiagnostics
     {
         /// <summary>
         /// Name of the environment variable. Set it to a file path to switch the measurement on, e.g.

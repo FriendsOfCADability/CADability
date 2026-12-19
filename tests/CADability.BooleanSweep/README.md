@@ -13,7 +13,7 @@ a crash.
 
 ```
 dotnet build tests/CADability.BooleanSweep -c Release
-dotnet tests/CADability.BooleanSweep/bin/Release/net8.0/CADability.BooleanSweep.dll --out sweep-results --baseline tests/CADability.BooleanSweep/baseline.csv
+dotnet tests/CADability.BooleanSweep/bin/Release/net10.0/CADability.BooleanSweep.dll --out sweep-results --baseline tests/CADability.BooleanSweep/baseline.csv
 ```
 
 Options:
@@ -57,7 +57,7 @@ small offsets lie at and below it.
 | `EMPTY` | no result, although the exact one is not empty |
 | `OPEN` | the result has open edges |
 | `EXCEPTION`, `TIMEOUT`, `CRASH` | the operation threw, did not finish, or ended the process |
-| `LIMITATION` | a documented limitation, not a failure: `Solid.Unite` returns one solid, so it returns null for disjoint solids and for solids touching only in a line or a point, whose union is no manifold. Offsets up to 1e-5 count as touching here too. With the old engine (`CADABILITY_BOOLEAN_ENGINE=BRepOperation`) also a solid touching the inside of another one, which that engine does not subtract (the first one is returned unchanged). |
+| `LIMITATION` | a documented limitation, not a failure: `Solid.Unite` returns one solid, so it returns null for disjoint solids and for solids touching only in a line or a point, whose union is no manifold. Offsets up to 1e-5 count as touching here too. |
 
 The tolerance is 1e-7 of the larger operand plus 1e-6 of the result. For offsets up to 1e-5 the result at d = 0 is accepted as
 well, i.e. solids that are that close may be taken as touching.
@@ -98,6 +98,8 @@ History:
   broken, 722 OK and 26 LIMITATION.
 - A solid touching the hull of another one from inside in a line or a point is a cavity of the difference as well, instead
   of the first solid being returned unchanged: the last 4 cases of `*/inside-on-the-bottom/*/AMinusB` fixed, none broken.
+- Version 2.0 removed `BRepOperation` and with it the `LIMITATION` status for a solid touching the inside of another one,
+  which only that engine returned unchanged.
 
 Replace it with the `sweep.csv` of a newer run when a change fixes cases, so the next comparison starts from there.
 
@@ -106,7 +108,7 @@ Replace it with the `sweep.csv` of a newer run when a change fixes cases, so the
 Two cylinders whose axes meet and whose radii differ by less than the precision of the operation intersect in four half
 ellipses (`CylindricalSurface.CrossingWithSameRadius`, called by `Surfaces.Intersect` with that precision), which meet in the
 two points where the cylinders touch. The edges of the wider cylinder at these points only touch the narrower one, so the
-edge/face intersection finds no vertex there; `BRepOperation.VertexOnBorder` splits them where the ellipses end.
+edge/face intersection finds no vertex there, and the boolean operation has to split them where the ellipses end.
 
 The exact intersection curves of cylinders whose radii differ by more than the precision are still made of
 `InterpolatedDualSurfaceCurve`s, and they turn sharply close to the points where the cylinders touch, within

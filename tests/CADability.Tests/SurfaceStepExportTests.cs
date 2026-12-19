@@ -95,7 +95,7 @@ namespace CADability.Tests
             GeoObjectList imported = import.Read(file);
             Solid reimported = Solids(imported).Single();
             Assert.AreEqual(volume, reimported.Volume(1e-4), volume * 1e-3, "the volume of the imported solid");
-            BoundingCube e0 = solid.GetExtent(0.0), e1 = reimported.GetExtent(0.0);
+            BoundingBox e0 = solid.GetExtent(0.0), e1 = reimported.GetExtent(0.0);
             double[] a = { e0.Xmin, e0.Ymin, e0.Zmin, e0.Xmax, e0.Ymax, e0.Zmax };
             double[] b = { e1.Xmin, e1.Ymin, e1.Zmin, e1.Xmax, e1.Ymax, e1.Zmax };
             for (int i = 0; i < 6; i++) Assert.AreEqual(a[i], b[i], 1e-2, $"the extent, value {i}");
@@ -123,7 +123,7 @@ namespace CADability.Tests
             GeoObjectList imported = import.Read(file);
             Solid reimported = Solids(imported).Single();
             Assert.AreEqual(name, reimported.Name);
-            BoundingCube ext = reimported.GetExtent(0.0);
+            BoundingBox ext = reimported.GetExtent(0.0);
             Assert.AreEqual(10.0, ext.Xmax, 1e-6);
             Assert.AreEqual(40.0, ext.Zmax, 1e-6);
         }

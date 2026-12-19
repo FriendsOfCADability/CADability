@@ -33,6 +33,7 @@ And this is the [complete table of contents](https://friendsofcadability.github.
 
 License: CADability uses some open source code copied into it source code:
 - [ACadSharp](https://github.com/FriendsOfCADability/ACadSharp) (built from source as a git submodule): Copyright (c) 2026 Albert Domenech, MIT license
+- The Hershey fonts (the stroke fonts of `StrokeFonts`, in `CADability/StrokeFonts`): The Hershey Fonts were originally created by Dr. A. V. Hershey while working at the U. S. National Bureau of Standards. The format of the Font data in this distribution was originally created by James Hurt, Cognition, Inc., 900 Technology Park Drive, Billerica, MA 01821 (mit-eddie!ci-dandelion!hurt). See `HERSHEY-FONTS.txt` for the license.
 
 CADability uses  MathNet: http://github.com/mathnet/mathnet-numerics
 

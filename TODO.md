@@ -162,6 +162,17 @@ None left: all of them have been fixed.
 
 ## Found while fixing (not yet addressed)
 
+- [ ] In the Debug configuration nine tests of `CADability.Tests` fail on a
+  `Debug.Assert` or `Debug.Fail` of the kernel, which MSTest turns into a
+  failure (found 2026-12-17, the same on a0f4634f before the last 2.0
+  changes): `TinyBoxOnABigBox (10000, 0.0001)`, four cases of
+  `a_small_cube_at_an_imprecise_edge_of_an_imported_part`,
+  `make_hollow_with_a_fillet_at_the_open_face` ("loops.Count should never be
+  0"), `import_step_issue153_succeeds` and `SlowCaseMatchesBaseline`
+  (`DifferenceTest3`, `UniteBug25`). Most stop at
+  `Debug.Assert(shell.CheckConsistency())` in `BooleanOperation.Result`. In
+  Release, which the CI runs, they pass. Either the results are inconsistent
+  and the Release tests do not see it, or the assertions are too strict.
 - [ ] Boolean operations in near-coincident configurations. The sweep of 267
   configurations made for #168, with 71 wrong results and 2 crashes, was
   never part of the repository; `tests/CADability.BooleanSweep` (#453)
@@ -241,12 +252,16 @@ None left: all of them have been fixed.
   moving the block to another layer later leaves those contents on the old
   layer, and the DXF export writes them on that layer instead of layer 0. A
   complete solution needs a "layer from parent" counterpart to `CDfromParent`.
-- [ ] A DXF SPLINE comes back without the periodic flag when its knots are
+- [x] A DXF SPLINE comes back without the periodic flag when its knots are
   clamped (the issue 173 file has flags 11, the export writes 9), and with the
-  default knot and control point tolerances (42, 43). Neither follows from the
-  curve, and `BSpline` has no place to keep them.
-- [ ] `BSpline.IsClosed` means periodic, so a closed spline with clamped knots
-  (start point equal to end point) counts as open.
+  default knot and control point tolerances (42, 43). Closed as working as
+  intended (#408): the file declares a periodic spline but its knots are
+  clamped, so the flag contradicts the curve; the export writes the flags that
+  follow from the curve, and the tolerances are not part of it. Reopen only if
+  another program treats such a spline differently because of the flag.
+- [x] `BSpline.IsClosed` means periodic, so a closed spline with clamped knots
+  (start point equal to end point) counts as open. Fixed in 2.0 (#409), see
+  the 2.0 section.
 - [ ] The triangulation of a ruled surface between two splines
   (`Make3D.MakeRuledShell`) overestimates its area by up to 3.7 % at a
   precision of a thousandth of its size: long thin triangles along the rulings
@@ -315,7 +330,7 @@ ad7062c4). The small fixes up to then are ported in
   for length, angle and point properties, `BVH`, `StlSurfaceReconstruction`
   (analytic surfaces from STL). They only need ShapeIt's `BoundingBox`
   struct. (`Shell.PushPull` is not self-contained, see below.)
-- [ ] Fillets, chamfers and hollow solids, decided on 2026-12-12 to port
+- [x] Fillets, chamfers and hollow solids, decided on 2026-12-12 to port
   (see the policy in `CLAUDE.md` and the measurements of 2026-12-12 below):
   `BlendEdges`, `RoundEdges`, `ChamferEdges`, `PipeContactCurve`,
   `SweptCircleSurface`, `Shell.PushPull` and `MakeHollow`. They depend on
@@ -326,6 +341,11 @@ ad7062c4). The small fixes up to then are ported in
   operations only; `Solid.Subtract`, `Intersect` and `Unite` stay on master's
   `BRepOperation`, which is better and faster in the boolean sweep.
   `CDTriangulation` is not part of it, see the ruled faces above.
+  Done: merged with the ShapeIt kernel (#595, branch `claude/shapeit-fillets`,
+  see "Merge of the ShapeIt kernel" below), with their UI in
+  `claude/ui-modelling-functions`, and released in 1.10.0. Since 2.0
+  `BooleanOperation` is also the engine of `Solid.Subtract`, `Intersect` and
+  `Unite`; `BRepOperation` is gone (see the 2.0 section).
 
 Compared again on 2026-11-17 with ShapeIt 282ea58 (27 commits since
 3319b34, master 77d8d5f6):
@@ -523,7 +543,7 @@ Decided on 2026-12-12 (option C): the geometric core of ShapeIt (develop 9036b1e
 (common ancestor v1.0.22, 2b5bc19), limited to `CADability/` and its tests. Policy in `CLAUDE.md`. ShapeIt's renames of
 public names (`BoundingBox`, `DerivativeAt`, `Derivative2At`) were reverted before the merge, its removal of
 `System.Drawing` (82d54ba6) was not taken over, `Solid.Subtract`/`Intersect`/`Unite`/`SplitByPlane` stay on master's
-`BRepOperation`, display triangulation, STEP, DXF and serialization stay master's. After the merge the 755 lines master
+`BRepOperation` (until 2.0, which removed it), display triangulation, STEP, DXF and serialization stay master's. After the merge the 755 lines master
 had added since the base and that were missing were audited one by one; lost fixes were restored.
 
 State: all 1398 tests of `CADability.Tests` run in parallel without a crash, 1382 pass, 16 skipped (master: 1063
@@ -532,7 +552,7 @@ two new limitations are a sphere touching the bottom of a box from inside within
 `Face.AddCurveEndsOnSurface` counts as touching). New: `Shell.RoundEdges` for cylinder and concave edges,
 `ChamferEdges`, `PushPull`, `MakeHollow` give the exact volumes in all cases measured (master returned null).
 
-- [ ] Before a release (1.10.0, first as a preview tested with an application): release notes. Breaking for
+- [x] Released as 1.10.0 with release notes (7db8c9d), followed by 1.10.1. Before a release (1.10.0, first as a preview tested with an application): release notes. Breaking for
   implementers of interfaces: `ISurface` got `Domain`, `HasDomain`, `IsCurveOnSurface`, `IDualSurfaceCurve` got
   `Trim(GeoPoint, GeoPoint)` and `Reverse()`. `InterpolatedDualSurfaceCurve.ProjectedCurve` is kept as an
   `[Obsolete]` subclass of the one `ProjectedCurve`. New API: `Shell.RoundEdges`/`ChamferEdges`/`PushPull`/
@@ -557,7 +577,8 @@ two new limitations are a sphere touching the bottom of a box from inside within
 - [x] Decided 2026-12-12: `Make3D.MakeSphere` stays (two half spheres with poles); `Make3D.MakeSphereWithoutPoles`
   is ShapeIt's sphere, used by `RoundEdges`. `Plane.Intersect` throws for a parallel line as in 1.9. The STL surface
   recognition of ShapeIt is internal and off by default (30 to 60 times slower).
-- [ ] Not taken over: ShapeIt's `System.Drawing` removal (needed for WebAssembly/Avalonia; for 2.0), the single
+- [ ] Not taken over: ShapeIt's `System.Drawing` removal (2.0 dropped `System.Drawing.Common` from the kernel its own
+  way and keeps `Color`, `Point`, `Rectangle`, see the 2.0 section), the single
   part STEP export and product structure of the import, `CDTriangulation` for display, the ShapeIt application and
   its tests (RPC, BRep runner). ShapeIt's BRep regression cases (`tests/CADability.Tests/Files/BRep`) run in
   `BRepRegressionTests` (kernel-only port of ShapeIt's runner, `tests/CADability.Tests/BRep`).
@@ -583,8 +604,8 @@ two new limitations are a sphere touching the bottom of a box from inside within
   `BooleanOperation` by default (`Solid.UseBooleanOperation`). Measured at a0015a03 with both engines: test suite
   1544 passed with each; boolean sweep 722 OK / 26 LIMITATION against 713 / 35 with `BRepOperation`, 9 cases fixed,
   none broken, about 17 % longer run. `SplitByPlane` still uses `BRepOperation`.
-- [ ] `CADABILITY_BOOLEAN_ENGINE=BRepOperation` brings the old engine back for one release as a fallback; remove
-  `BRepOperation` (`BRepIntersection.cs`, about 12,000 lines) after that, together with `SplitByPlane` moved over.
+- [x] `CADABILITY_BOOLEAN_ENGINE=BRepOperation` brought the old engine back for one release (1.10) as a fallback;
+  version 2.0 removed it together with `BRepOperation`, see the 2.0 section.
 - [x] The 26 LIMITATION cases of the sweep with `BooleanOperation` (branch `claude/sweep-limitations`): 4 fixed, none
   broken, 726 OK / 22 LIMITATION. None of the 26 was a wrong computation, all were results that are not one manifold
   solid, in three groups:
@@ -627,14 +648,120 @@ two new limitations are a sphere touching the bottom of a box from inside within
   first object is the one the cursor is closer to, in "all corners" the segment before each corner. The corner tools
   (fillet and chamfer) also find corners of two curves that cross, of a curve ending on another one, and of two lines
   that would meet when extended again, as the old tools did. Tests: `ChamferMethodTests`, `CornerCurvesActionTests`.
-  - [ ] Make `ChamferMethod` and the two overloads public in the next minor release (internal in 1.10.1 to keep it
-    a patch release; `ChamferMethodTests` reaches them by reflection and then can call them directly).
+  - [x] Make `ChamferMethod` and the two overloads public in the next minor release (internal in 1.10.1 to keep it
+    a patch release). Done in 2.0 (2026-12-18); `ChamferMethodTests` calls them directly now.
   - [ ] ShapeIt (develop 1853b8c) has the same `CornerCurvesAction` and `CornerGeometry` without these; port them
     there.
   - [ ] Not taken over from the old tools: picking the second curve in a second step (the corner is found from the
     curves near the cursor), and corners between a segment in the middle of a path and another curve.
   - [ ] `ToolsCutOff`, `ToolsCutOffMultiple`, `ToolsRoundOff`, `ToolsRoundMultiple`, `ToolsTrim`, `ToolsTrimSplit` and
     `ToolsExpand` are internal and no longer started from the menu; remove them once nothing else is missing.
+
+### Compared again on 2026-12-14 (ShapeIt develop 144a231, master b18aaf2)
+
+29 commits since 9036b1e. Five of them (2026-12-04/05) were on a side branch and only reached `develop` with
+1853b8c, so the merge of 2026-12-12 does not contain them. Every kernel change below is missing in master, and master
+has the same code before the fix. ShapeIt's new BRep case files (OffsetBug4, OffsetBug5, HollowBug1, UniteBug29,
+UniteBug30) are in ShapeIt's file format, which master does not read (NullReferenceException), so they have to be
+converted like the earlier cases before they can run in `BRepRegressionTests`. Master's harness has no MakeHollow
+operation yet (b34c416 adds it to ShapeIt's runner). Both are done since, see the second item below.
+
+- [x] Port now, small, verified on master (2026-12-14, branch `claude/shapeit-kernel-fixes`). Each comes with a test that
+  fails on master and passes with the fix:
+  - `Arc2D.HitTest` (dc41b297, `Arc2DTests.HitTest_ArcEndingJustBelowTwoPi_...`). `Arc2D.GetExtent` has the same
+    quadrant computation but handles a quadrant of 4 (`case 4`), so it needs no change; ShapeIt left it as well.
+  - `ConicalSurface.GetOffsetSurface` and the shared 3d curve (2cff918e, `ConicalOffsetSurfaceTests` for both
+    handednesses and both signs, `ConePlaneIntersectionTests.ReversingTheIntersectionReversesTheCurveOnTheSurfaceOnce`
+    for an ellipse arc, a hyperbola, a parabola and the non-periodic cylinder).
+  - `TetraederHull.Position` (d70926a6). Of ShapeIt's `PickDepthFilterTests` only `HelixPosition_IsDepthAlongTheBeam` is
+    kernel code; the tests of ShapeIt's `PickDepthFilter` (part of the application, 751be30) are replaced by
+    `HelixBehindSolid_IsBehindTheTopFace`, which compares the depths that filter compares.
+
+  As found:
+  - `Arc2D.HitTest` for arcs ending just below 2π (68c38ae): `Angle.Quadrant` yields 4 there and the switches fall
+    into the default case. Reproduced on master: the arc from 180° to 360° - 1e-14 is hit by a rectangle at 45°;
+    passes with `% 4`. Feeds `Border.GetPosition`/`Border.Clip`, so it can make boolean operations wrong (UniteBug30).
+  - `ConicalSurface.GetOffsetSurface` for left-handed cones (the `ConicalSurface.cs` part of 71260e0). Reproduced on
+    master: a cone with x, -y, z, offset 1, the offset point lies 2.0 off the offset surface (right-handed: 1e-15).
+    Master's method is its own (with `out ModOp2D`), the fix is the same sign flip for a negative determinant.
+    Affects `ShellExtensions.GetOffset`, `MakeHollow` and every offset of imported (often left-handed) cones.
+  - The plane intersections of `ConicalSurface` and `NonPeriodicCylindricalSurface` give the `ProjectedCurve` the
+    same 3d curve object as the `DualSurfaceCurve` (1e99c97): reversing the edge reverses the curve on the cone twice.
+    Master has the identical three/one lines. One `Clone()` each.
+  - `TetraederHull.Position` uses `DistLLWrongPar2`, whose beam parameter has the wrong sign (aab9d38; master's own
+    comment says so): helices, `PipeContactCurve`s and surface curves behind a solid are picked as if in front.
+    Port with ShapeIt's `PickDepthFilterTests`.
+- [x] Port with the fillet/offset code, adapting to master: the rest of 71260e0 (`SweptCircleSurface.GetProjectedCurve`
+  on the v seam, inner offset fillets, `OffsetCurve2D` as one curve), 1e99c97 (`OffsetCurve2D` returns a `Line2D` when
+  straight in uv) and 2d5d046 (`TangentialPipeIntersection` of a pipe offset onto its spine hung forever in the
+  `ParallelepipedHull`; exact pipe offset; exact end arcs of fillets). They fix offsets and `MakeHollow` that returned
+  nothing or hung. Needs the converted case files as tests.
+
+  Done on 2026-12-14 (branch `claude/shapeit-kernel-fixes`), the patches applied to master unchanged:
+  - The case files (c5366f7c) are converted like the earlier ones: read with a kernel that still has ShapeIt's read
+    paths (bf12479c, plus ShapeIt's `IJsonSerialize` read of `BSpline`, which 02bdb348 removed; ShapeIt writes 3D
+    BSplines in that format, so they read as null without it), written with `Project.WriteToFile`, read back, and the
+    metrics of every object compared; master reads the converted files with the same metrics. MakeHollow is in the
+    harness (b34c416, text `Hollow: t`, open faces are the faces of `Operand1` with the style `Operand2`).
+  - UniteBug30 comes from ShapeIt 68c38ae with its baseline: d3cb992 replaced the file by one without operands and
+    text, which no longer matches that baseline. Red on master, green since the `Arc2D.HitTest` fix.
+  - UniteBug29 (d3cb992) has no baseline in ShapeIt and gives no shell there. Here it is `KnownFail` with the same
+    result; master's `BRepOperation` gives an inverted shell (volume -338), `MasterStatus` `KnownFail`.
+  - The rest of 71260e0 (ba5a92e8): OffsetBug4 and HollowBug1 give no shell before and match ShapeIt's baselines after
+    (to the tenth digit). Each of its three changes is needed for both cases.
+  - The `Line2D` of 1e99c97 (2fc98114): master's boolean operation copes with the `BSpline2D` (HollowBug1 gives the
+    same result without it, unlike in ShapeIt), but the offset curves on the cones were 0.054 off the offset cone.
+    `MakeHollowOffsetArcTests` checks the curves.
+  - 2d5d046 (28f10e74): OffsetBug5 ran 77 s and gave no shell, now 1 s and the baseline. Without the exact end arcs
+    there is no shell, without the exact pipe offset two fillets are `OffsetSurface`s. The guard in
+    `TangentialPipeIntersection` is not needed for this case in master (the exact pipe offset already returns null for
+    the degenerate radius); kept as ShapeIt has it.
+  - Found on the way, **also a bug in ShapeIt**: `SweptCircleSurface.Clone` recalculated the normal of the plane of the
+    spine, which defines v. After a reflection that normal may point the other way, and the clone of a mirrored pipe
+    face was another part of the pipe, off by the diameter (5e9c4d64, `SweptCircleSurfaceCloneTests`, which fail in
+    ShapeIt develop 144a231 as well). Master's `BSpline.GetPlane` returns the opposite orientation for one pipe of
+    OffsetBug5 and UniteBug29, ShapeIt's happens not to, so ShapeIt's cases do not show it. With the wrong clone the
+    summary measured the input of OffsetBug5 as 25.5327 instead of 25.5383, and UniteBug29 threw
+    `NotImplementedException` in `SweptCircleSurface.GetModified`. Worth porting back to ShapeIt.
+- [x] Speed, port together with the above: `SurfaceIntersectionNewton.FootPoint` instead of MathNet's
+  Levenberg-Marquardt in `SweptCircleSurface`/`HelicalSweepSurface.PositionOf` (682286a, ~6x per call, MakeHollow of
+  HollowBug1 555 to 420 ms) and skipping the minimizer at an analytic foot point (2f241c2, 83 % fewer calls, ~13 %).
+  Only fillets, offsets and hollows gain; the boolean operations do not use these surfaces.
+
+  Done on 2026-12-14 (a0e2995d, 73bf26b5). `FootPoint` is `internal` here, not `public` as in ShapeIt:
+  `SurfaceIntersectionNewton` is public in 1.10.1, and a new public method would be new API in a patch release.
+  Measured in Release, net8.0, three alternating rounds of 15 runs in one process after a warm-up run, median of the
+  medians, master before both -> after 2f241c2 -> after 682286a: MakeHollow of HollowBug1 1130 -> 1046 -> 813 ms,
+  `GetOffset` of OffsetBug4 822 -> 607 -> 459 ms, of OffsetBug5 403 -> 368 -> 328 ms. The volumes of the results are
+  identical to ten digits, the BRep baselines unchanged.
+- [x] Checked after part 2 (Release, net8.0): `CADability.Tests` 1640 passed, 28 skipped, 0 failed. Against master
+  b18aaf2 no test changed its outcome; the 32 new test cases pass, apart from the one skipped
+  `MasterEngineMatchesBaselineVolume` of UniteBug29 (`MasterStatus` `KnownFail`). The boolean sweep gives 770 OK and
+  22 LIMITATION again, 0 fixed, 0 broken, 0 changed. Fixes and speed only, no public API added: a patch release.
+- [x] Port, master bug on .NET 8+: `ConstructAction` background tasks (f1028d6), ported unchanged (94b09f38) with the
+  new `ConstructActionBackgroundTaskTests` (cancel, callback in the starting context with the result, wait, superseded
+  task); all four fail on master. As in ShapeIt, `WaitForBackgroundTask` no longer sets the wait cursor, which needed a
+  view and threw without one.
+- [x] Checked after these ports (Release, net8.0): `CADability.Tests` 1624 passed, 27 skipped, 0 failed (master b18aaf2:
+  1609 passed, 27 skipped); the difference is exactly the 15 new tests, no other test changed its outcome. The boolean
+  sweep gives 770 OK and 22 LIMITATION on both, 0 fixed, 0 broken, 0 changed. Fixes only, no public API added: a patch
+  release. Master calls `Thread.Abort`, which
+  throws `PlatformNotSupportedException` on .NET Core/.NET 5+, in `CancelBackgroundTask`, `WaitForBackgroundTask` and
+  `OnRemoveAction`, and `CopyMatrixObjects.BlockDone` sets the active object and property entries from the background
+  thread. Changing a count of "copy as matrix" while the block is computed throws there. ShapeIt posts the callback to
+  the starting `SynchronizationContext` and cancels cooperatively.
+- [x] Worth porting, small: `Project.PrepareForPaste` (8630816): a face copied out of a solid keeps edges shared with
+  its old faces, so after pasting its edges belong to phantom faces without a layer and cannot be snapped; master's
+  paste in `SelectObjectsAction` has the old loop. Comes with `PasteTests`. Ported on 2026-12-14 (234cf2e1) with
+  ShapeIt's `PasteTests` unchanged. `PrepareForPaste` is `internal` here (public in ShapeIt), so the patch release
+  adds no API. Like ShapeIt, only the paste in `SelectObjectsAction` uses it; drag and drop in `ModelView` and the
+  other places that insert copied objects are unchanged.
+- [ ] Optional: `GeoObjectInput.SortByDepth` (935856b, off by default, picks the frontmost solid; useful together with
+  the pick depth fix), `ISelectionAction` (fd99c50, only needed when an application replaces `SelectObjectsAction`;
+  its null-safe casts are a small gain), the switch between global and drawing plane coordinates in point and vector
+  properties (031acf5, a UI feature with new strings), hotspots drawn above the highlighting (70c9460).
+- Not needed: the commented-out assertion in `Face.ReplaceEdge` (d3cb992, Debug only), the ShapeIt and Avalonia UI
+  commits (SelectAction, ModellingPropertyEntries, Feedback, shortcuts, MainForm).
 
 ## CADability 1.11 (preparing 2.0)
 
@@ -665,17 +792,26 @@ two new limitations are a sphere touching the bottom of a box from inside within
   `PaintToOpenGLException` stays, since 1.x switches it off with the setting
   `DontUse.WindowsForms`.
 - [x] `SweptCircleSurface.Clone` keeps the normal (2026-12-14, from
-  `claude/shapeit-kernel-fixes` 8d7ad512, where the ShapeIt case OffsetBug5
+  `claude/shapeit-kernel-fixes` 5e9c4d64, where the ShapeIt case OffsetBug5
   showed it): the clone of a mirrored pipe was off by its diameter.
   `SweptCircleSurfaceCloneTests` fail on 1.10.1. ShapeIt has the same bug.
-- [x] Release 1.11.0 from master before the 2.0 pull request is merged, then
-  merge master into the 2.0 branch.
-- [ ] Release 1.11.1 (prepared 2026-12-19 on `claude/release-1.11.1`): the
-  fixes on master since 1.11.0, #603 to #607 (TEXT group 11 in the DXF
-  export, MTEXT groups without closing brace, table cells with ACadSharp
-  3.8.94, the cone/plane intersection on the edge of a face), and ACadSharp
-  3.8.94 instead of 3.8.49. Notes in `RELEASE-NOTES-1.11.1.md`. After the
-  merge: *Publish NuGet Package* on `master`, tag `v1.11.1`, GitHub release.
+- [x] Release 1.11.0 from master before the 2.0 pull request is merged
+  (2026-12-14: tag `v1.11.0` on 9ee4ffcf, on nuget.org with symbols, GitHub
+  release with the text of `RELEASE-NOTES-1.11.0.md`).
+- [x] Master (with 1.11) merged into the 2.0 branch (2026-12-14). 2.0's
+  version won in every conflict: it already had each fix of 1.11 in its own
+  form, and the `[Obsolete]` markers, the warning suppressions for them and
+  `PropertyEntryEditTests` (which tests `IShowPropertyImpl`) do not apply to
+  2.0. `ForwardCompatibilityTests` and `RELEASE-NOTES-1.11.0.md` came over.
+- [x] `claude/shapeit-kernel-fixes` (the ShapeIt ports of 2026-12-14 above) merged into the 2.0 branch
+  (2026-12-18) instead of a 1.11.1. The BRep cases came over without the `MasterStatus` markers, which 2.0 no longer
+  has; the fixes are in `RELEASE-NOTES-2.0.0.md`.
+- [x] Release 1.11.1 from master (#609, merged 2026-12-19): the fixes on
+  master since 1.11.0, #603 to #607, and ACadSharp 3.8.94 instead of 3.8.49.
+  Published 2026-12-19: tag `v1.11.1` on d797a3ca, on nuget.org with
+  symbols, GitHub release with the text of `RELEASE-NOTES-1.11.1.md`. Master merged into the 2.0 branch
+  (2026-12-19): only the version and this file conflicted, 2.0 keeps its
+  version.
 
 ## Documentation
 
@@ -703,9 +839,555 @@ two new limitations are a sphere touching the bottom of a box from inside within
   doc comment now, down from about 9,100 (63 %). They are members of
   internal helpers (`Polynom`, `BRepIntersection`, `QuadTree`,
   `JsonSerialize`, `ExtendedEntityData`...), so CS1591 stays in `NoWarn`;
-  the about 4,400 OpenGL and Win32 constants in `OpenGL.cs` and
-  `FormsSubst.cs` mirror the C headers and suppress CS1591 with a pragma.
+  the Win32 constants in `FormsSubst.cs` mirror the C headers and suppress
+  CS1591 with a pragma (the about 4,400 OpenGL constants of `OpenGL.cs` left
+  the kernel with version 2.0).
   CADability.Forms still has 139 members without a comment.
+
+## CADability 2.0 (breaking changes)
+
+Collected for the next major version; #256 is the public discussion. Version
+2.0 is meant to cut off old habits: what is only kept for history goes. Items
+marked "proposed" are candidates found on the way and still need a decision.
+
+- [x] Reading the binary format of CADability 1.x (BinaryFormatter) is moved
+  into the separate package `CADability.LegacyBinary` (branch
+  `claude/pensive-turing-m8yw1g`). CADability itself reads and writes only
+  JSON. Removed from CADability: `Project.WriteToStream`, `ReadFromStream`,
+  `SerializeObject`, `DeserializeObject`, `SerializeDeserialize` (DEBUG),
+  `BindToTypeEvent`/`BindToTypeDelegate`, `DebuggerContainer.SerializeAndDeserialize`
+  and the internal binders and placeholder classes. New in CADability:
+  `Project.LegacyBinaryReader` (the hook the package sets),
+  `BinaryFormatNotSupportedException` (thrown by `Project.ReadFromFile` for a
+  binary file when the package is not registered or the runtime has no
+  BinaryFormatter) and `RenamedTypes.LegacySubstitute` (the GDI+ substitutes
+  of #412, shared by both readers). The package: `BinaryProjectFormat.Register()`,
+  `Read(Stream)`, `IsSupported`, `BindToType`; it binds the types of
+  CADability to the loaded assembly whatever version a file names (the
+  FileLoadException detour of strong-named assemblies on .NET Framework is
+  gone) and keeps the second attempt with the old type names (`Condor.*`,
+  the attribute classes before their namespace). The conversion of very old
+  files with `cdbFixFw2.exe` is dropped: CADability started that program when
+  it found it next to `CADability.dll`, but it was never published, and a
+  library should not start a program it happens to find.
+  `ISerializable` stays: the JSON format writes 20 types through it.
+  Migration for applications: reference the package, call `Register()` once,
+  replace `Project.ReadFromStream` by `BinaryProjectFormat.Read` and
+  `Project.BindToTypeEvent` by `BinaryProjectFormat.BindToType`.
+- [x] Renamed `BoundingCube` to `BoundingBox` (decided 2026-12-13: an axis
+  parallel box, not a cube), together with `EmptyBoundingCube` ->
+  `BoundingBox.Empty`, `InfiniteBoundingCube` -> `BoundingBox.Infinite`,
+  `UnitBoundingCube` -> `BoundingBox.UnitCube` (read-only now, it was a
+  mutable public static field), `GetBoundingCube()` -> `GetBoundingBox()`,
+  `HitBoundingCube` -> `HitBoundingBox`, `AllBoundingCubes` ->
+  `AllBoundingBoxes`, and the parameters named `boundingCube`. An
+  `[Obsolete(..., error: true)] struct BoundingCube` stays so that code of 1.x
+  gets a compiler error that names the replacements. Files: `RenamedTypes`
+  maps the old name when reading, now also as element type and as argument
+  of a generic type (JSON and the binary reader of `CADability.LegacyBinary`),
+  and `RenamedTypes.NameToWrite` makes the JSON writer keep writing
+  `CADability.BoundingCube`, so that 1.x reads files of 2.0. Drop that entry
+  of `writtenAs` once 1.x no longer matters. Tests: `BoundingBoxRenameTests`.
+
+- [x] Cleanup without a break (2026-12-13): removed the eight source files
+  that were excluded from the build (`SelectActionContextMenu.cs`, the three
+  `Parametrics*Action.cs`, `Scripting.cs`, `Tangulation.cs`, the core's unused
+  `OpenGlList.cs`, `TriangulationSmoothing.cs`, about 2,900 lines) and their
+  exclusions in the csproj, the dead `#if` branches of symbols that are
+  defined nowhere (`PARALLEL`, `NET_45`, `USENONPRIODICSURFACES`, `DEBUGT`,
+  `MATHNET` in `ToroidalSurface`) and the never queried defines `NET4X` and
+  `x...` placeholders, the checked in `CADability.xml` (the build writes its
+  own), `CADability.Forms/CADability - Backup.Forms.csproj`,
+  `CADability.Forms/log.txt`, `OffsetSurface.max.txt`, the Jekyll
+  `_config.yml`, and the REUSE annotations and the EPL license of netDxf and
+  PowerCollections, whose code is gone. Kept on purpose: the manual debug
+  switches `DEBUGCURVE`, `DEBUG_OPENGL`, `DEBUGx`, and in code taken over from
+  ShapeIt `MATHNET`, `MATHNETx` and `WEBASSEMBLY` (defined in ShapeIt), so
+  that later ports stay simple. The release build still defines no `TRACE`.
+- [x] `CADability.LegacyBinary` no longer maps the classes
+  `ErsaCAD.EDC_ProzessPunkt` and `ErsaCAD.EDC_PositionierBahn` of one
+  customer onto a placeholder block; an application that needs this uses
+  `BinaryProjectFormat.BindToType`.
+- [x] Removed `ImportCondor4Exception` (`ImportCondor4.cs`), the last public
+  remainder of the CONDOR 4 import, used nowhere, and `FinishDeserialization`
+  with `IFinishDeserialization`, "[Deprecated]" in their own documentation and
+  from the era of the BinaryFormatter; only comments still named them.
+- [x] .NET 10 (2026-12-13; .NET 8 is out of support since 2026-11-10): the
+  packages stay `netstandard2.0`, so that .NET Framework 4.8 keeps working;
+  CADability.Forms, CADability.App and the test projects target `net10.0`
+  (`net10.0-windows`), the CI installs only the .NET 10 SDK.
+  `CADability.LegacyBinary` targets `netstandard2.0;net10.0`: for net10.0 it
+  depends on `System.Runtime.Serialization.Formatters`, which brings the
+  BinaryFormatter back, so binary files are read on .NET 10 as on .NET 8 when
+  the application sets `EnableUnsafeBinaryFormatterSerialization`. The new
+  WinForms analyzer of .NET 10 (WFO1000) required designer serialization
+  attributes on the public properties of the controls; `CadForm` overrides
+  `OnFormClosing` instead of the obsolete `OnClosing`.
+- [x] Removed the setting `DontUse.WindowsForms` (2026-12-13), a switch from
+  the time the kernel used Windows Forms itself. Whether there is a user
+  interface is now decided by the frame: `Project.SaveModified` and the
+  question before removing an attribute that is in use ask only when
+  `Frame?.UIService` exists (without one, as before with the setting, the
+  project is saved and the attribute removed without asking); the progress
+  bar of reading a file already does nothing without a frame.
+  `PaintToOpenGLException` no longer shows a message box from its
+  constructor; the exception reaches the caller.
+- [x] Removed the 92 `[Obsolete]` members (2026-12-13): the old event and
+  delegate API of the property entries (`DoubleProperty`, `LengthProperty`,
+  `AngleProperty`, `GeoPointProperty`, `GeoVectorProperty`, `StringProperty`:
+  `Set...Event`/`Get...Event`, `LockedChangedEvent`, `LabelChangedEvent`,
+  `CheckMouseButton`, the constructors with `autoModifyWithMouse`, ...), the
+  unimplemented members of `Make3D` (`MakeOffset`, `Difference`,
+  `Intersection(Shell, Solid)`, `PlaneIntersection`, `GetShape(s)`,
+  `ImportDtk`, `Curtail`, `RemoveBoundaryOffset`, `MakePrismMiter` with a
+  point array), `ISurface.DerivationAt`/`Derivation2At` (use
+  `DerivativeAt`/`Derivative2At`), the GDI+ members of `Picture` and `Icon`
+  (`Bitmap`, `Set(Bitmap, ...)`, `SetBitmapNoUndo`), `Layout.pageSettings`,
+  `Face.Intersect(Face)` (use `GetInnerIntersection`),
+  `BoundingRect.InflateRelative`, `Shell.GetOffset` with `parallelEdges`, the
+  `ProjectedCurve` constructor with a precision,
+  `GeneralCurve.MakeTetraederHull`, the placeholder action `Measure`, and an
+  unused private method of `BRepOperation`.
+  `InterpolatedDualSurfaceCurve.ProjectedCurve` is internal now instead of
+  obsolete: it is the format in which files stay readable by 1.9.2.
+- [x] Removed `Make3D.ImportSTL(string)`, which read the header of the file
+  and threw (use the class `ImportSTL`), with its private helpers, and the
+  parameter `autoModifyWithMouse` of the constructors of `AngleProperty`,
+  `DoubleProperty`, `GeoPointProperty`, `GeoVectorProperty` and
+  `LengthProperty`, which was not evaluated.
+- [x] Removed `Make3D.GetDtkFileType`, which always returned "error: dtk is
+  not installed", the last remainder of an import through the external DTK
+  library (presumably Datakit), which was never part of CADability.
+- [x] Removed `Picture.SetImageDataNoUndo` (2026-12-17), the byte[] successor
+  of `SetBitmapNoUndo` since 1.8.0. Its name hid that it also skipped the
+  change events, so views did not repaint the picture, nothing called it,
+  and it was the only public `...NoUndo` setter. The setter of `ImageData`
+  replaces it. The migration table of the release notes now names an
+  alternative for every removed member.
+- [x] Removed `BRepOperation` (2026-12-13): `BRepIntersection.cs` (about
+  11,900 lines, with the public classes `BRepOperation`, `BRepItem`,
+  `CollisionDetection` and `BRepTester`, all unused or only used by
+  `BRepOperation`), `Graph.cs`, the environment variable
+  `CADABILITY_BOOLEAN_ENGINE` and the internal methods only the old engine
+  called (`Shell.DisconnectSingularEdges`/`SplitSingularFaces`,
+  `Face.SplitSeam`/`SplitUv`/`SeperateEdge`/`FindEdgeChain`/
+  `HitTestWithoutEdges`/`CloneWithVertices`, `Edge.FindLoop`/
+  `SurfaceChanged`, `Surfaces.IntersectInnerLoops`,
+  `Border.OutlineContainsPoint`, `InterpolatedDualSurfaceCurve.
+  CheckSurfaceParameters`). `Solid.SplitByPlane` uses
+  `BooleanOperation.SplitByPlane` now; measured before the switch on a box
+  and a cylinder with horizontal, reversed and oblique planes: the same parts
+  in the same order with the same volumes. Fixed on the way:
+  `BooleanOperation.SplitByPlane` with a plane that does not cut the shell
+  returned no part at all, so the interactive split (`SplitSolidByPlane`)
+  removed the solid from the model; it returns the whole shell as the part of
+  its side now, and `Solid.SplitByPlane` a single copy as documented (the old
+  engine threw a NullReferenceException for a plane touching a face). A plane
+  that cuts the bounding box but not the solid (a sphere, a torus, a rotated
+  box) still returned nothing until the review of the 1.11 pull request #600
+  found it; such a shell is now classified by points on its vertices, edges
+  and faces. The regression suite lost `MasterEngineMatchesBaselineVolume` and the
+  `MasterStatus`/`MasterComment`/`MasterUnstable` markers of cases.json, the
+  boolean sweep its `LIMITATION` for the old engine's untouched difference.
+  Public methods that only the old engine called stay as API:
+  `Edge.CloneReplaceFace`, `Face.GetInnerIntersection`,
+  `Face.SplitSingularFace`, `BoundingBox.IsOnBounds`,
+  `GaussNewtonMinimizer.ThreeCurveIntersection`.
+- [x] `SweptCircleSurface.Clone` keeps the normal (2026-12-14, from
+  `claude/shapeit-kernel-fixes` 5e9c4d64, where the ShapeIt case OffsetBug5
+  showed it): the clone of a mirrored pipe was off by its diameter.
+  `SweptCircleSurfaceCloneTests` fail without the fix. ShapeIt has the same
+  bug.
+- [x] Moved `OpenGL.cs` (52,000 lines of Win32 and OpenGL bindings: `Gl`,
+  `Glu`, `Wgl`, `User`, `Kernel`) and `Gdi.cs` out of the kernel into
+  CADability.Forms (2026-12-13). They are `internal` types of namespace
+  `CADability.Forms` now, not public types of `CADability`: P/Invoke
+  bindings are no CADability API, and only the OpenGL display of
+  CADability.Forms uses them. Applications that called `CADability.Gl` and
+  the others (LogiCAL's own `PaintToOpenGL` and `OpenGLRendererBackend`
+  do) need bindings of their own. `Gdi` lost its unused copies of
+  `GetCharABCWidths`, `GetCharWidth32`, `GetKerningPairs` and their
+  structures, which `GdiFontProvider` declares itself. Removed
+  `OpenGlCustomize` with its `SetProjectionEvent`: the event was never raised,
+  the call in the OpenGL display had been commented out. The kernel file with
+  `IPaintTo3D` is `PaintTo3D.cs` now (was `PaintToOpenGl.cs`), it has no
+  OpenGL left.
+- [ ] Proposed: a modern renderer. The OpenGL renderer of CADability.Forms is
+  OpenGL 1.1 (fixed function, display lists); a modern `IPaintTo3D` could
+  take the design of the Direct3D 11 renderer of LogiCAL (vertex buffers,
+  line patterns in the pixel shader, WARP fallback) and get an OpenGL
+  3.3/WebGL backend.
+- [x] Dropped `System.Drawing.Common` 6.0.0 from the kernel (2026-12-13; it
+  is Windows only since .NET 7). `Color`, `Point(F)`, `Rectangle(F)` and
+  `Size(F)` stay: they are part of netstandard2.0 and work everywhere (ShapeIt
+  replaced them too in 82d54ba, which master does not follow). Changed:
+  images are `RasterImage` (the bytes of a PNG, JPEG, GIF or BMP file with
+  their size; the paint interface decodes them and caches per instance) in
+  `IPaintTo3D` (`PrepareIcon`, `PrepareBitmap`, `RectangularBitmap`,
+  `DisplayIcon`, `DisplayBitmap`), `IUIService.GetBitmap` and the hot spot
+  icons of the actions; the style of a text is `Substitutes.FontStyle` (the
+  values and names of System.Drawing: a text writes its style as the plain
+  name, e.g. `"Bold, Italic"`, which 1.x parses as before; where a type name
+  is written, `RenamedTypes` keeps `System.Drawing.FontStyle`).
+  `IUIService` prints with the neutral `PageSetup`: `ShowPageSetupDlg` and
+  `ShowPrintDlg` take and return one, the new `Print(IView, PageSetup)`
+  replaces `CreatePaintInterface`, `LayoutView.Print(PrintDocument)` became
+  `Print()` with the new property `LayoutView.PageSetup`, and
+  `GDI2DView.PrintSinglePage(PrintDocument)` became `PrintSinglePage()`
+  (`GDI2DView` was removed afterwards, see below).
+  Moved to CADability.Forms (namespace `CADability.Forms`; later on into
+  the package `CADability.Printing.Gdi`, see below): `PrintToGDI`,
+  the GDI+ printing of layouts (`GdiPrinting`, with `PageSetup`
+  <-> `PageSettings`), `AddToGraphicsPath` of the 2d curves, `Border` and
+  `SimpleShape`, `CompoundShape.CreateGraphicsPath` and
+  `ModOp2D.Matrix2D` as extension methods (`GdiGeometry`, the latter as
+  `ToGdiMatrix()`), and `Picture.Clip` (`GdiImages`, which also converts
+  between `RasterImage` and GDI+ images and reads other image formats such as
+  TIFF). Removed: `ICurve2D.AddToGraphicsPath`, the dead helpers
+  `PaintTo3D.PointSymbol`/`PreparePointSymbol` and `OpenGlCustomize.PaintToBitmap`
+  (which threw), `ModelView.GetContentsAsBitmap` (returned null),
+  `IPropertyTreeView.SetFont`, `PaintEventArgs.Graphics`, the
+  `IShowPropertyImpl.Selected...Color` remnants of the old control centre,
+  `Project.PrintDocument` and the setting `DontSave.System.Drawing` (layouts
+  and GDI views no longer contain GDI+ objects). The kernel reads PNG, JPEG,
+  GIF and BMP images only; a picture from a TIFF file goes through
+  `GdiImages.ReadImageFile` of CADability.Forms. SVG hex colours are parsed
+  without `ColorTranslator` (also `#RGBA` and `#RRGGBBAA` as in CSS).
+  Renderers outside this repository (e.g. the Direct3D renderer of LogiCAL)
+  have to adapt to the new `IPaintTo3D` signatures. Tests:
+  `KernelWithoutGdiTests`, `PictureImageTests`, `PageSetupTests` (Windows).
+- [x] Removed `GDI2DView`, the 2D view of version 1.x drawn with GDI+
+  instead of OpenGL (1,754 lines). Its display in `CadCanvas` (`PaintToGDI`)
+  was incomplete (no points, no bitmaps, NURBS threw), it duplicated the
+  logic of `ModelView`, and nothing referred to it except the menu entry
+  "New GDI view". Removed with it: `Project.GdiViews`, the menu entries
+  `MenuId.View.NewGDIView` and `MenuId.GDI2DView.*` with their strings, the
+  `PrintToGDI(GDI2DView)` constructor, `PrintToGDI.PrintSinglePage` and
+  `GdiPrinting.PrintSinglePage`. Files that contain such views are still
+  read; the views are dropped (JSON skips the unknown type, the legacy binary
+  reader maps it to a placeholder). A written JSON file still contains an
+  empty `"GdiViews":[]`, because CADability 1.x uses the list without a null
+  check. The JSON reader threw an
+  `ArgumentNullException` for any CADability type without `$Assembly` that
+  no longer exists; it now reads such an object as a `JsonProxyType` like
+  other unknown types. Test: `GDI2DViewRemovalTests`. Also
+  fixed on the way: `Project.GetNewAnimatedViewName` used the name pattern of
+  the GDI views on a name collision.
+- [x] Removed `ParametricsDistanceActionOld` (776 lines, "should be replaced
+  by ParametricsDistanceAction" in its own documentation) and the context
+  menus that created it, none of which was called since the merge of the
+  ShapeIt kernel: the internal `GetContextMenu(IFrame)` of `Face`, `Edge`,
+  `Shell` and `Solid`, with the helper classes only they used (`SetSelection`,
+  `Shell.ShellToSolid`, `Solid.BRepOpAction` and the public `BRepOpWith`),
+  their six texts (`MenuId.Solid.Hide`, `MenuId.MakeTransparent`,
+  `MenuId.MakeOpaque`, `MenuId.Remove`, `MenuId.Selection.Set`,
+  `MenuId.Selection.Add`), and `ISurface.GetContextMenuForParametrics`,
+  which nothing called (the default returned an empty menu,
+  `ScaledSurface` threw). The context menu that offered the parametric
+  actions, ShapeIt's `SelectActionContextMenu.cs`, was never compiled in
+  master (ShapeIt excludes it as well) and was deleted with the dead files.
+  ShapeIt does not use the old action either. "Shell to solid" keeps working
+  through `MenuId.Solid.ShellToSolid` of `Shell`.
+- [x] Removed the dead `IPropertyTreeView` (the interface of the property
+  tree of 1.x, implemented by nothing since `PropertyPage`) with everything
+  that only existed for it: `FocusChangedDelegate`, `EditingDelegate`,
+  `IShowProperty.Added(IPropertyTreeView)` and `Removed(IPropertyTreeView)`,
+  `FrameImpl.FocusChanged`, `IShowProperty.OwnerDrawHeight` (never read) and
+  the internal tool tip inhibition of `IShowPropertyImpl`, which had no
+  effect. `BlockRef`, `LayoutView` and `MultiViewProperty` overrode
+  `Removed(IPropertyTreeView)` to unsubscribe their handlers, which therefore
+  never happened; they override `Removed(IPropertyPage)` now.
+- [x] Removed the interface `IShowProperty` of 1.x. `IShowPropertyImpl`
+  stays as a base class under its old name, so that derived classes need few
+  changes, but implements only `IPropertyEntry`: the 38 classes derived from
+  it override `Flags` and `SubItems` instead of `LabelType`, `EntryType`,
+  `SubEntriesCount` and `SubEntries` (converted by script; the flags are the
+  same bit for bit, `ShowPropertyLabelFlags.Editable` is
+  `PropertyEntryType.LabelEditable`). Removed with it: `ShowPropertyLabelFlags`,
+  `ShowPropertyEntryType`, `StateChangedDelegate`, `MouseButtonMode`, the
+  dummy implementation in `PropertyEntryImpl` (with `SubEntries` and the
+  `StateChangedEvent` forwarder of #432), `StateChangedArgs.SelectedChild`
+  and `State.SubEntrySelected` (never raised), and the adapters
+  `IPropertyPage.GetParent`, `IsOpen`, `ActiveView` and `GetFrame`.
+  `IView.GetShowProperties`, `HatchStyle.GetShowProperty` and the other
+  methods that returned `IShowProperty` return `IPropertyEntry` (and were
+  renamed afterwards, see below). Fixed on
+  the way: renaming a model, a layout view, a layout patch or a schedule in
+  the property page did nothing (`IShowPropertyImpl` ignored `EndEdit`), and
+  handlers added through `IPropertyEntry.PropertyEntryChangedStateEvent` to
+  these entries were never called. Tests: `ShowPropertyImplTests`. Not tried
+  by hand: the Windows Forms property page (no Windows in the cloud).
+- [x] Removed `IShowPropertyImpl` as well: the 37 classes derived from it
+  derive from `PropertyEntryImpl` now, so there is one base class for
+  property entries (a 38th, `LayerListEntry`, was commented out and is
+  deleted). `PropertyEntryImpl` got what they needed: `LabelChanged` called
+  from `EndEdit` after an edited label (before, `EndEdit` threw), `ShowOpen`,
+  a public `Frame` with `FrameImpl.MainFrame` as last fallback, and a
+  `LabelText` that falls back to the string table; `Label` no longer throws
+  without text and resource id. Behaviour that changes for the moved
+  classes: `Refresh()` redraws, `Removed` ends the undo context, `Added`
+  and `Removed` raise their state events. The file `IShowProperty.cs` is
+  `PropertyEntryTypes.cs` now. Tests: `PropertyEntryImplTests`. Not tried by
+  hand: the Windows Forms property page.
+- [x] Renamed the methods named after `IShowProperty`: `IGeoObject` and
+  `IView.GetShowProperties(IFrame)` are `GetPropertyEntry(IFrame)`, as
+  `ISurface` already had it; `HatchStyle.GetShowProperty()`,
+  `IManageUserData` and `IMultiObjectUserData.GetShowProperty` are
+  `GetPropertyEntry`, `ConstructAction.InputContainer.Get/SetShowProperties`
+  are `Get/SetPropertyEntries`. The classes `ShowProperty...` (e.g.
+  `ShowPropertyPoint`) keep their names. LogiCAL calls none of the renamed
+  methods.
+- [x] Removed the public `...Old` methods that nothing called, the old
+  implementations kept for reference: `GaussNewtonMinimizer.ConeFitOld` and
+  `CylinderFitOld`, `ISurfaceImpl.FitOld`, `NurbsSurface.GetCanonicalFormOld`,
+  `SweptCircleSurface.UDirectionOld`, `Geometry.TangentCCOld`,
+  `Plane.FromPointsOld`, `BoxedSurfaceExtension.QuadricFitOld`, and the
+  internal `ModOp.FitOld` and `CompoundShape.SignatureOld`. Kept:
+  `ParallelepipedHull.IntersectOld` and `ShellExtensions.RoundEdgesOld`,
+  ported from ShapeIt, which has them too. Also removed: the code under
+  `#if MATHNET` in `GaussNewtonMinimizer` (the symbol was never defined;
+  `ApproxCurve2D` and `ApproxDualSurfaceCurve` were empty without it),
+  the empty `SymbolView.cs`, the internal aliases `BoundingRect.MakeInvalid`
+  and `IsInvalid` "for old CONDOR code", and commented-out code that still
+  used the names of CONDOR (`condorCtrl`, `Condor.*` delegates). Left as
+  they are: `#if DEBUGx` in `ParallelepipedHull` (ShapeIt's code) and the
+  developer switch `DEBUGCURVE`.
+- [ ] Proposed, not for 2.0: the parametric actions (`ParametricsDistanceAction`,
+  `ParametricsAngleAction`, `ParametricsCenterAction`) are public API but no
+  menu of CADability offers them. ShapeIt creates them from its own user
+  interface (`ModellingPropertyEntries`, with a further developed copy of
+  `ParametricsDistanceAction` in the app project); a context menu for
+  selected faces and edges could follow that.
+
+- [x] Migration test with LogiCAL (2026-12-14): LogiCAL master (on 1.10.1)
+  built against local 2.0.0 packages, net48 and net10.0-windows, LogiCalTest
+  included. 0 errors after the changes the release notes describe, in 24
+  files: four `IPaintTo3D` implementations (images, font style,
+  `BoundingBox`), `IUIService` of its frame (`GetBitmap`, the page setup
+  and print dialogs, `CreatePaintInterface` removed), the adapters of its
+  `IPropertyPage`, `StyleList.SubEntries`, `PaintEventArgs.Graphics`,
+  `BoundingCube`, `ReadFromStream`/`WriteToStream`, the OpenGL bindings it
+  took from CADability (copied from CADability.Forms) and the binding
+  redirect. What was missing from the release notes is in their new section
+  "Adapting a renderer or user interface of your own". A drawing written by
+  CADability 1.7.1 as JSON reads the same with 1.10.1 and 2.0, and each
+  version reads what the other writes. Not run: the tests of LogiCAL (they
+  need Windows).
+- [x] `HashSetExtensions` internal (2026-12-14). The extension methods with
+  the names of PowerCollections' `Set<T>` were public only to bridge its
+  removal; nothing outside the kernel uses them (LogiCAL does not, ShapeIt has
+  its own kernel). `IsEqualTo` and `SymmetricDifference`, which nothing
+  called, are removed. German comments from the CONDOR days in `Dimension`,
+  `DimensionStyle`, `EllipseArc2D` and `MenuResource` translated, the
+  commented-out conversion of user icon indices removed.
+- [x] Printing layouts from a NuGet consumer (2026-12-14). 2.0 leaves
+  printing to `IUIService.Print`, but the only implementation (`GdiPrinting`
+  with `PrintToGDI`) was in CADability.Forms, which is no package, and it
+  cannot be copied into an application: it uses internals of the kernel
+  (`LayoutPatch`, `Layout.Patches`, conversions of `GeoPoint`,
+  `Border.Segments`). In 1.x the kernel printed itself. Now the new package
+  `CADability.Printing.Gdi` (netstandard2.0, signed, version of
+  CADability.csproj like `CADability.LegacyBinary`, InternalsVisibleTo in the
+  kernel) holds `GdiPrinting`, `PrintToGDI`, `GdiImages` and `GdiGeometry`,
+  namespace `CADability.Printing.Gdi`. The OpenGL renderer it used for
+  printing patches as bitmaps stays in CADability.Forms and is injected with
+  `GdiPrinting.BitmapRenderer` (set by the static constructor of `CadFrame`);
+  without it layouts are printed as vector graphics. Packed and pushed by
+  `nuget.yml`; `PrintingGdiPackageTests` checks the version, the references
+  and the registration by CadFrame (Windows). Before the first release check
+  that the trusted-publishing login of `nuget.yml` may push a new package ID.
+- [x] #409, a closed spline is closed (2026-12-15). `ICurve.IsClosed` of a
+  `BSpline` is geometric now: periodic, or a clamped spline whose end point
+  equals its start point. The periodic flag is the new `BSpline.IsPeriodic`.
+  The public `BSpline.IsClosed` is removed instead of being flipped: LogiCAL,
+  like the property page of CADability, passes it to `ThroughPoints` as the
+  periodic flag, and a silent change would have made clamped closed splines
+  periodic when their points are edited. 1.11 marked nothing for it, so the
+  release notes name it in the migration table. Internal callers that meant
+  periodic (`ShowPropertyBSpline`, `ImportStep`, `SurfaceOfLinearExtrusion`,
+  the knot insertion) use `IsPeriodic`, the DXF export asks `ICurve.IsClosed`.
+  The checks of start and end point next to `IsClosed` in `NurbsSurface`,
+  `SurfaceOfLinearExtrusion`, `Surfaces` and `Make3D` stay: they also cover
+  a `Polyline`, whose `IsClosed` is its flag. The property page shows the
+  check box as "Periodic" (new string ids `BSpline.Periodic`, English and
+  German). With it: `ICurve.Split(double, double)` of a clamped closed spline
+  (new `SplitClampedClosed`, `JoinClamped` with matched weights) and
+  `ICurve.Trim` across the seam, which copied the part with `FromNurbs`
+  (3d helpers only, so a planar periodic spline was trimmed wrongly; removed,
+  the part is copied with `SetData`). `BSplineIsClosedTests` (16 cases).
+  Checked: CADability.Tests 1648 passed, ImportTests 113, WebAssembly smoke
+  test, boolean sweep 770 OK and 22 limitations as before (0 fixed, 0 broken
+  against the branch without the change). #408 (writing the declared
+  periodic flag back to DXF) was closed as working as intended.
+- [x] Pre-release `2.0.0-preview.1` from this branch, before #599 is merged,
+  so that LogiCAL can migrate against a real package: published 2026-12-17
+  from 0c521e2f (ACadSharp 3.8.49), all three packages on nuget.org, tag
+  `v2.0.0-preview.1`, GitHub release marked as pre-release.
+  `RELEASE-NOTES-2.0.0-preview.1.md` is its snapshot of the 2.0.0 notes,
+  section *Pre-releases* in `CLAUDE.md`.
+- [x] Pre-release `2.0.0-preview.2` from this branch: published 2026-12-17
+  from 52f9244e (tag `v2.0.0-preview.2`, all three packages and their
+  symbols on nuget.org), notes in `RELEASE-NOTES-2.0.0-preview.2.md`.
+  Changed since preview.1: ACadSharp 3.8.94 and the DXF fixes of master
+  (#603 to #605); `CADability.Printing.Gdi` depends on
+  `System.Drawing.Common` 10.0.0 or later instead of 10.0.16 or later; MTEXT
+  width factor, top/middle anchor of DXF texts and the hotspots of a text
+  (branch `claude/dxf-mtext-width-and-top`, for master as well); stroke fonts
+  from the Hershey fonts for the SHX fonts of DXF and DWG files
+  (`StrokeFonts`, only in 2.0). GitHub release published as pre-release.
+  A further pre-release is `preview.3`; before 2.0.0: set the
+  version to `2.0.0`.
+- [x] Pre-release `2.0.0-preview.3` from this branch: published 2026-12-18
+  from 22db7edf (tag `v2.0.0-preview.3`, all three packages and their
+  symbols on nuget.org), notes in `RELEASE-NOTES-2.0.0-preview.3.md`. Changed since preview.2: the breaking
+  changes of the API review (settings file on request, JSON type allow-list,
+  `IPaintTo3D` pruned, foreign types internal, readonly static values, dead
+  members removed, typos in public names, geometry interface contract), the
+  symbols of the SHX font gdt, `Picture.SetImageDataNoUndo` removed, assembly
+  version `2.0.0.0` and `CADability.Printing.Gdi` pinned to the exact kernel
+  version. GitHub release published as pre-release.
+- [x] Pre-release `2.0.0-preview.4` from this branch: published 2026-12-18
+  from 1ec2eaad (tag `v2.0.0-preview.4`, all three packages and their
+  symbols on nuget.org), notes in `RELEASE-NOTES-2.0.0-preview.4.md` (the
+  changes since preview.3 below). LogiCAL builds against it after renaming
+  `UnsplittedOutline`, `CounterClockWise` and `GetSplittedStrings`. The GitHub
+  releases of preview.3 and preview.4 are published as pre-releases.
+- [ ] Support of 1.x after 2.0.0 (decided 2026-12-19): patch releases 1.11.x
+  for six months after 2.0.0, then none at all, not even security fixes.
+  Rules in `CLAUDE.md`, *Maintenance of 1.x*; already in `SECURITY.md` and
+  in *Support of 1.x* of `RELEASE-NOTES-2.0.0.md`. When releasing 2.0.0:
+  create `release/1.x` from `master` right before the merge (protected like
+  `master`, first commit adds it to the push branches of `linux-ci.yml`),
+  and write the end date (release date plus six months) into `SECURITY.md`
+  and the release notes. Candidates for a first 1.11.1: the fixes on
+  `master` since 1.11.0 that are in no release yet (#603 to #607: TEXT
+  group 11, MTEXT without closing brace, table cells and ACadSharp 3.8.94,
+  cone/plane intersection on the edge of a face).
+- [x] Changed since preview.3 (in preview.4):
+  the font lists of texts and dimension styles offer the SHX fonts with a
+  stroke font substitute (`StrokeFonts.ShxNames`, "txt.shx", ...), and the
+  font of the text stays in the list even if it is not installed. Found in
+  LogiCAL: an imported text in "TXT" showed the font but it could not be
+  chosen again. Merged from `claude/shapeit-kernel-fixes` (f8e6be69), the
+  ShapeIt ports from develop 144a231 (section *ShapeIt fork*): offsets of
+  left-handed cones, the shared 3d curve of plane/cone and plane/cylinder
+  intersections, offsets and hollow solids with pipe fillets (OffsetBug4,
+  OffsetBug5, HollowBug1), `Arc2D.HitTest` near 2π (UniteBug30), the pick
+  depth of curves behind a solid, pasting faces copied out of a solid,
+  background tasks of construct actions without `Thread.Abort`, and Newton's
+  method for the foot points of pipes and helical sweeps. They are in the
+  *Fixes* and *Behaviour changes* of `RELEASE-NOTES-2.0.0.md`. German and
+  British spellings in public names are American English now (2026-12-18):
+  `SplitFaces`, `GetSplitStrings`, `UnsplitOutline` (the file key stays
+  `UnsplittedOutline`), `GetNeighbors`, `GetNeighborNodes`,
+  `NormalizeParameter`, and `IsCongruent`, `Ellipse.CounterClockwise`. Ports
+  from ShapeIt, which keeps the old names, have to rename them. And
+  `CornerGeometry.ChamferMethod` with its two overloads is public. LogiCAL
+  uses `Border.UnsplittedOutline` and `Ellipse.CounterClockWise`: adapt it
+  with the next preview. Merged from master (2026-12-18): the cone/plane
+  intersection on the edge of a face (#606); in *Fixes*.
+- [x] LogiCAL turns texts into Hershey strokes for marking with its own copy
+  of the Hershey data (`LogiCal/CADModule/HersheyFont`, ASCII only). After
+  the next pre-release it can use `Text.GetOutline` of a text in a stroke
+  font instead, which also knows umlauts and accents. Done 2026-12-17 in
+  LogiCAL against preview.2; its copy of the Hershey data is gone.
+- [x] Symbols of the SHX font gdt (2026-12-17): the DXF import replaces the
+  small letters of a text in gdt (MTEXT and dimension font groups
+  `{\fGDT;x}`, TOLERANCE, styles with gdt.shx) with the Unicode characters
+  of the symbols (`StrokeFonts.FromGdtFont`), and the stroke fonts draw them
+  (`StrokeFontData.DrawingSymbol`). Found with a SolidWorks drawing whose
+  hole callouts showed "x" for the depth. Its dimension blocks draw the
+  symbols as blocks of lines, so only the texts of dimensions rebuilt as
+  `Dimension` (`DxfDwg.ImportDimension`) and the feature control frames
+  were affected.
+- [x] The DXF export writes these symbols back as `{\Fgdt;x}` (2026-12-17):
+  a TEXT with one becomes an MTEXT, the text of a DIMENSION is escaped like
+  an MTEXT now (braces, backslashes and line breaks were written raw), and
+  ⌀ goes out as `%%c`. The import reads `%%c` as "Ø" (U+00D8), as before,
+  because the TrueType fonts mostly lack "⌀" (U+2300); a text with ⌀ comes
+  back with Ø.
+- [x] Review of what else has to go into 2.0 as a breaking change, so that it
+  need not wait for 3.0 (2026-12-17). Seven points, all done:
+  1. A JSON file creates only the types meant to be read
+     (`JsonSerialize.IsTypeAllowed`, `RegisterType`, `RegisterAssembly`).
+  2. The global settings file is read and written only after
+     `Settings.UseGlobalSettingsFile`; CADability.Forms chooses
+     `DefaultGlobalSettingsFileName` when the application did not.
+  3. `IPaintTo3D` without the members CADability never calls; both paint
+     interfaces derive from `IDisposable`.
+  4. No foreign types in the public API: `MathNet.Numerics.Trig` and
+     `CdlToCSharp.Input` removed, `DXF.Export(DxfVersion)`, MathNet-typed
+     members internal.
+  5. Shared static values (`BoundingRect.EmptyBoundingRect`,
+     `GeoPoint2D.Origin`, `SweepAngle.Full`, ...) are `readonly`.
+  6. The geometry interfaces are implemented by deriving from their base
+     classes, so minor releases may add members; `ISurface` got
+     `MayIntersectSegment`, `IView` got `LastSnapPlane` (as in ShapeIt).
+  7. Members that did nothing removed, helper types internal.
+  Also done on request: the assembly version of all three packages stays
+  `2.0.0.0` for every 2.x release, `CADability.Printing.Gdi` depends on
+  exactly the same version of `CADability` (`[2.0.0]`, it uses internals),
+  and public names with typos are corrected (`InfinitBoundingRect`,
+  `SeperatorProperty`, `ShapeMiddelLine`, `ContextMenue`, `Continous`,
+  `Extentedable`, `DislayLists`, `MaxDeepth`, `LengthSqared`, ...; list in
+  the migration table). `ConstructTangetialPlane`, an unused copy of
+  `ConstructTangentialPlane`, is removed.
+  Left for later on purpose: `BoundingRect.Empty`/`Infinite` names like
+  `BoundingBox` (only a rename), `polynom`/`monom` (`Polynom` enumerates
+  `monom` publicly, and ShapeIt shares the names), the DEBUG-only counters,
+  German names of internal members (`Tetraeder`, `Kruemmung`, can be renamed
+  in any release), and the
+  global state (`FrameImpl.MainFrame`, `Settings.GlobalSettings`), which
+  would need an instance passed through the whole kernel.
+  - [ ] German names of internal members, decided 2026-12-18: no commit of
+    their own. `Tetraeder` (`TetraederHull`, `CurveTetraeder`,
+    `MakeTetraeder`, ...; 238 uses in 16 files) stays as long as ShapeIt
+    keeps the name: the same 16 files are in ShapeIt's kernel, and fixes of
+    the curve intersections are ported from there regularly (last
+    `TetraederHull.Position`), which a rename would turn into manual work.
+    `ArcLineFitting2D`/`ArcLineFitting3D` are German throughout
+    (`kruemmung`, `anzahlGitter`, comments): translate names and comments
+    of that file together the next time it is changed anyway.
+- [x] LogiCAL with preview.3: call
+  `Settings.UseGlobalSettingsFile(Settings.DefaultGlobalSettingsFileName)` at
+  start-up (it relied on the automatic loading), adapt `CadLanguageTest`
+  (uses `SettingsGlobalFileName`), and delete the removed `IPaintTo3D`
+  members from its renderers. Done 2026-12-18; LogiCAL builds against the
+  published preview.3. Its tests on Windows ran 2026-12-19 against
+  preview.4: unit tests 3477 passed, 0 failed (11 skipped: no database
+  server, customer dumps missing), UI tests against LocalDB 1338 passed,
+  0 failed (9 skipped: the license server dialog).
+- [x] Tests of the 2.0 branch on Windows (net10.0-windows), first run
+  2026-12-19: 1737 passed, 2 failed, both depending on the machine.
+  `APageSetupIsAppliedToAPrinterAndReadBack` expected the paper name "A3",
+  the driver calls its A3 paper "A3 (Skaliert)": the test now expects the
+  printer's name, and `GdiPrinting.ApplyTo` prefers the paper with the same
+  kind, size and name if a driver offers several of a kind.
+  `AllInstalledFontsMatchGdi` failed for Lato and Lato Light: two versions
+  were installed with the same family names, Lato 2.015 as
+  `LatoWeb-*.ttf` (typographic metrics 1610/-390/400 with
+  USE_TYPO_METRICS) and Lato 1.104 as `Lato-*.ttf` (cell 1974/426), both
+  registered. The reader gives GDI's metrics for the file GDI takes, but
+  the managed provider took the other one. The test now compares with the
+  file of GDI when several are installed and names them. Second run on the
+  same machine with df5506d4: 1739 passed, 0 failed, 3 skipped (the
+  boolean cases UniteBug1 and ChamferBug2, and the glyph report, which runs
+  on request only).
+  - [x] Which file wins, decided 2026-12-19: left as it is. GDI takes the
+    file loaded first, whatever its version (checked by loading both Lato
+    versions privately under another name in both orders), and Windows
+    loads the installed fonts in the order of the registry (key `Fonts` in
+    HKLM, then HKCU). The managed provider takes the first file it finds in
+    the font directories, so with a face installed twice it may take
+    another file than GDI, and texts in that font sit differently (with
+    Lato the baseline moves by 18 % of the height). Following the registry
+    would need either P/Invoke, which breaks the rule that the kernel calls
+    no native library (`TheKernelCallsNoNativeLibrary`), the package
+    `Microsoft.Win32.Registry` as a new dependency, or a hook the
+    application sets. Not worth it for a rare case: it needs two versions
+    of one font installed, and with CADability.Forms the GDI provider is
+    the default anyway. An attempt with P/Invoke was on the branch
+    `claude/font-registry-order` (deleted).
 
 ## Open discussions / feature requests (no action from triage)
 

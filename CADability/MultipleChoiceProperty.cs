@@ -61,7 +61,7 @@ namespace CADability.UserInterface
         }
         /// <summary>
         /// Creates the entry with the choices taken from the string table: the entry <paramref name="resourceId"/> + ".Values"
-        /// must contain all choices separated by its first character (see <see cref="StringTable.GetSplittedStrings(string)"/>).
+        /// must contain all choices separated by its first character (see <see cref="StringTable.GetSplitStrings(string)"/>).
         /// </summary>
         /// <param name="resourceId">Resource id of the label; resourceId + ".Values" provides the choices</param>
         /// <param name="InitialSelection">Index of the initially selected choice; 0 is used when it is out of range</param>
@@ -69,7 +69,7 @@ namespace CADability.UserInterface
             : this()
         {
             base.resourceIdInternal = resourceId;
-            choices = StringTable.GetSplittedStrings(resourceId + ".Values");
+            choices = StringTable.GetSplitStrings(resourceId + ".Values");
             if (InitialSelection >= choices.Length) InitialSelection = 0;
             SelectedText = choices[InitialSelection];
         }

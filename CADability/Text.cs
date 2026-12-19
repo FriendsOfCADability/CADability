@@ -4,6 +4,7 @@ using CADability.Curve2D;
 using CADability.Shapes;
 using CADability.UserInterface;
 using System;
+using FontStyle = CADability.Substitutes.FontStyle;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
@@ -35,8 +36,8 @@ namespace CADability.GeoObject
 
         private MultipleChoiceProperty InitFontList()
         {
-            string[] choices = FontProvider.Current.GetFamilyNames().OrderBy(n => n, StringComparer.CurrentCultureIgnoreCase).ToArray();
-            MultipleChoiceProperty res = new MultipleChoiceProperty("Text.Font", choices, text.Font);
+            string[] choices = Text.FontChoices(text.Font);
+            MultipleChoiceProperty res = new MultipleChoiceProperty("Text.Font", choices, Text.FontChoice(choices, text.Font));
             res.ValueChangedEvent += FontChanged;
             return res;
         }
@@ -58,10 +59,7 @@ namespace CADability.GeoObject
                 return showProperties;
             }
         }
-        /// <summary>
-        /// Overrides <see cref="IShowPropertyImpl.EntryType"/>, 
-        /// returns <see cref="ShowPropertyEntryType.GroupTitle"/>.
-        /// </summary>
+        /// <inheritdoc/>
         public override PropertyEntryType Flags => PropertyEntryType.GroupTitle | PropertyEntryType.HasSubEntries;
 
         #endregion
@@ -76,7 +74,7 @@ namespace CADability.GeoObject
     /// Property entry that shows and edits a <see cref="Text"/> in the property grid: the string, the location, the
     /// alignment, the line and glyph direction, the size, the glyph angle, the column width, the font
     /// (<see cref="ShowPropertyFont"/>) and the attributes. Location, directions and size have hotspots in the drawing
-    /// area. It is returned by <see cref="Text.GetShowProperties(IFrame)"/> and provides the context menu of the text.
+    /// area. It is returned by <see cref="Text.GetPropertyEntry(IFrame)"/> and provides the context menu of the text.
     /// </summary>
     public class ShowPropertyText : PropertyEntryImpl, IDisplayHotSpots, ICommandHandler, IGeoObjectShowProperty
     {
@@ -102,32 +100,25 @@ namespace CADability.GeoObject
             text = t;
             resourceIdInternal = "Text";
 
-            locationProperty = new GeoPointProperty(text, "Location", "Text.Location", frame, true);
+            locationProperty = new GeoPointProperty(text, "Location", "Text.Location", frame);
 
-            glyphDirectionProperty = new GeoVectorProperty(text, "GlyphDirectionKeepSize", "Text.GlyphDirection", frame, true);
+            glyphDirectionProperty = new GeoVectorProperty(text, "GlyphDirectionKeepSize", "Text.GlyphDirection", frame);
             glyphDirHotspot = new GeoVectorHotSpot(glyphDirectionProperty);
-            GeoVector vg = text.GlyphDirection;
-            GeoPoint gp = text.Location;
-            glyphDirHotspot.Position = new GeoPoint(gp, vg.x, vg.y, vg.z);
 
             lineDirectionProperty = new GeoVectorProperty(frame, "Text.LineDirection");
             lineDirectionProperty.IsNormedVector = true;
             lineDirHotspot = new GeoVectorHotSpot(lineDirectionProperty);
-            GeoVector vl = text.LineDirection;
-            vl.Length = text.Length;
-            lineDirHotspot.Position = new GeoPoint(gp, vl.x, vl.y, vl.z);
 
-            sizeProp = new LengthProperty(text, "TextSize", "Text.TextSize", frame, true);
+            sizeProp = new LengthProperty(text, "TextSize", "Text.TextSize", frame);
             sizeHotspot = new LengthHotSpot(sizeProp);
-            vl.Length = text.Length / 2.0;
-            sizeHotspot.Position = new GeoPoint(gp, vg.x + vl.x, vg.y + vl.y, vg.z + vl.z);
+            PlaceHotspots();
 
-            glyphAngleProp = new AngleProperty(text, "GlyphAngle", "Text.GlyphAngle", frame, true);
+            glyphAngleProp = new AngleProperty(text, "GlyphAngle", "Text.GlyphAngle", frame);
             glyphAngleProp.PreferNegativeValues = true;
             stringProperty = new StringProperty(text.TextString, "Text.TextString");
             stringProperty.OnGetValue = () => text.TextString;
             stringProperty.OnSetValue = (string val) => text.TextString = val;
-            columnWidthProperty = new LengthProperty(text, "ColumnWidth", "Text.ColumnWidth", frame, false);
+            columnWidthProperty = new LengthProperty(text, "ColumnWidth", "Text.ColumnWidth", frame);
         }
 
         internal string[] GetChoicesFromResource(string resId)
@@ -182,7 +173,7 @@ namespace CADability.GeoObject
             res.Add(new ShowPropertyFont(text));
             return res.ToArray();
         }
-        #region IShowPropertyImpl Overrides
+        #region IPropertyEntry overrides
         /// <inheritdoc/>
         public override PropertyEntryType Flags => PropertyEntryType.GroupTitle | PropertyEntryType.HasSubEntries | PropertyEntryType.ContextMenu | PropertyEntryType.Selectable;
         /// <inheritdoc/>
@@ -266,8 +257,8 @@ namespace CADability.GeoObject
             get
             {
                 List<MenuWithHandler> items = new List<MenuWithHandler>(MenuResource.LoadMenuDefinition("MenuId.Object.Text", false, this));
-                CreateContextMenueEvent?.Invoke(this, items);
-                text.GetAdditionalContextMenue(this, Frame, items);
+                CreateContextMenuEvent?.Invoke(this, items);
+                text.GetAdditionalContextMenu(this, Frame, items);
                 return items.ToArray();
             }
         }
@@ -298,18 +289,22 @@ namespace CADability.GeoObject
         }
 
         #endregion
+        /// <summary>
+        /// Places the hotspots on the frame of the text, wherever the alignment puts the text relative to its location:
+        /// the glyph direction at the top left corner, the line direction at the bottom right corner and the size in the
+        /// middle of the top edge. They were placed as if every text started at its location and stood above it, so
+        /// with any other alignment they hung beside the text.
+        /// </summary>
+        private void PlaceHotspots()
+        {
+            GeoPoint[] box = text.FourPoints; // lower left, lower right, upper right, upper left
+            glyphDirHotspot.Position = box[3];
+            lineDirHotspot.Position = box[1];
+            sizeHotspot.Position = box[3] + 0.5 * (box[2] - box[3]);
+        }
         private void TextDidChange(IGeoObject sender, GeoObjectChange change)
         {
-            GeoPoint gp = text.Location;
-            GeoVector vg = text.GlyphDirection;
-            glyphDirHotspot.Position = new GeoPoint(gp, vg.x, vg.y, vg.z);
-            GeoVector vl = text.LineDirection;
-            vl.Length = text.Length;
-            lineDirHotspot.Position = new GeoPoint(gp, vl.x, vl.y, vl.z);
-
-            vl.Length = text.Length / 2.0;
-            GeoVector vs = vg + vl;
-            sizeHotspot.Position = new GeoPoint(gp, vs.x, vs.y, vs.z);
+            PlaceHotspots();
             glyphAngleProp.AngleChanged();
             sizeProp.LengthChanged();
             columnWidthProperty.LengthChanged();
@@ -325,17 +320,20 @@ namespace CADability.GeoObject
         }
         private void DirPropModifyWithMouse(IPropertyEntry sender, bool startModifying)
         {
-            GeneralGeoVectorAction gpa = new GeneralGeoVectorAction(sender as GeoVectorProperty, text.Location);
+            // The vector goes from a corner of the frame to the mouse, so that it starts as the direction it has: the
+            // glyph direction from the bottom of the first line up to its hotspot at the top left corner, the line
+            // direction from the bottom left corner to its hotspot at the bottom right corner.
+            GeoPoint[] box = text.FourPoints;
+            GeoPoint basePoint = sender == glyphDirectionProperty ? box[3] - text.GlyphDirection : box[0];
+            GeneralGeoVectorAction gpa = new GeneralGeoVectorAction(sender as GeoVectorProperty, basePoint);
             Frame.SetAction(gpa);
         }
         private void SizePropModifyWithMouse(IPropertyEntry sender, bool startModifying)
         {
-            GeoVector vl = text.LineDirection;
-            GeoVector vg = text.GlyphDirection;
-            GeoPoint gp = text.Location;
-            vl.Length = text.Length / 2.0;
-            vl += vg;
-            GeneralLengthAction gla = new GeneralLengthAction(sizeProp, new GeoPoint(gp, vl.x, vl.y, vl.z));
+            // The size is the distance of the mouse from the bottom of the first line, which is the text size at the
+            // hotspot on the top edge. Measured from the hotspot itself, the text shrank to nothing at the first move.
+            GeoPoint[] box = text.FourPoints;
+            GeneralLengthAction gla = new GeneralLengthAction(sizeProp, box[3] - text.GlyphDirection, text.LineDirection);
             Frame.SetAction(gla);
         }
 
@@ -381,7 +379,7 @@ namespace CADability.GeoObject
         #endregion
         #region IGeoObjectShowProperty Members
         /// <inheritdoc/>
-        public event CreateContextMenueDelegate CreateContextMenueEvent;
+        public event CreateContextMenuDelegate CreateContextMenuEvent;
         IGeoObject IGeoObjectShowProperty.GetGeoObject()
         {
             return text;
@@ -466,7 +464,7 @@ namespace CADability.GeoObject
         }
         struct FontCharacteristics
         {
-            // in diesen Y-Bereichen darf keine Linie enden (für ShapeMiddelLine)
+            // in diesen Y-Bereichen darf keine Linie enden (für ShapeMiddleLine)
             public double baseLineMin, baseLineMax;
             public double middleLineMin, middleLineMax;
             public double topLineMin, topLineMax;
@@ -490,8 +488,8 @@ namespace CADability.GeoObject
         }
         /// <summary>
         /// Returns the face of <see cref="FontProvider.Current"/> for a font name and a font style (the flags of
-        /// System.Drawing.FontStyle: 1 bold, 2 italic, 4 underline, 8 strikeout). An unknown font name gives the default face of
-        /// the provider.
+        /// System.Drawing.FontStyle: 1 bold, 2 italic, 4 underline, 8 strikeout). A name the provider does not know may be a
+        /// stroke font (<see cref="StrokeFonts"/>, e.g. "txt"), any other unknown font name gives the default face of the provider.
         /// </summary>
         /// <exception cref="InvalidOperationException">when the provider has no font at all</exception>
         internal FontFace GetFace(string fontName, int fontStyle)
@@ -502,7 +500,7 @@ namespace CADability.GeoObject
             {
                 if (faces.TryGetValue(key, out FontFace face)) return face;
                 FontProvider provider = FontProvider.Current;
-                face = provider.GetFace(fontName, bold, italic) ?? provider.GetDefaultFace(bold, italic);
+                face = provider.GetFace(fontName, bold, italic) ?? StrokeFonts.GetFace(fontName, bold, italic) ?? provider.GetDefaultFace(bold, italic);
                 if (face == null) throw new InvalidOperationException("No font is available for texts. Install TrueType fonts, add font files to a ManagedFontProvider or set FontProvider.Current.");
                 faces[key] = face;
                 return face;
@@ -579,7 +577,9 @@ namespace CADability.GeoObject
                 {
                     found = new DictVal();
                     Path2D[] paths = GetOutline2D(font, fontStyle, c, out width);
-                    found.shape = GlyphShapeBuilder.MakeShape(paths).Shape;
+                    // the lines of a stroke font enclose no area, even where they are closed (like "O")
+                    if (GetFace(font, fontStyle).IsStrokeGlyph(c)) found.shape = new CompoundShape();
+                    else found.shape = GlyphShapeBuilder.MakeShape(paths).Shape;
                     double extwidth = found.shape.GetExtent().GetWidth();
                     if (width < extwidth * 0.9) width = extwidth * 1.1;
                     found.width = width; // hier könnte man mit TextRenderer.MeasureText arbeiten, wenns so nicht passt
@@ -637,7 +637,12 @@ namespace CADability.GeoObject
                     if (paintTo3D != null)
                     {
                         bool painted = false;
-                        if (!displayAsPath)
+                        if (TryGetFace(font, fontStyle)?.IsStrokeGlyph(c) == true)
+                        {   // a glyph of a stroke font consists of lines, which are not filled
+                            PaintGlyphOutline(paths, paintTo3D);
+                            painted = true;
+                        }
+                        else if (!displayAsPath)
                         {
                             try
                             {
@@ -740,7 +745,7 @@ namespace CADability.GeoObject
                         Face fc = Face.MakeFace(pls, res.SimpleShapes[i]);
                         fc.ColorDef = null; // no color in the display list!
                         // check the triangulation before painting: some glyphs (e.g. "e" of Bahnschrift Light) yield a face without triangles
-                        fc.GetTriangulation(precision, out GeoPoint[] tp, out GeoPoint2D[] tuv, out int[] ti, out BoundingCube te);
+                        fc.GetTriangulation(precision, out GeoPoint[] tp, out GeoPoint2D[] tuv, out int[] ti, out BoundingBox te);
                         if (ti != null && ti.Length >= 3)
                         {
                             fc.PaintTo3D(paintTo3D); // uses the triangulation calculated above (same precision)
@@ -807,6 +812,14 @@ namespace CADability.GeoObject
             {
                 found = new CenterLineVal();
                 Path2D[] paths = GetOutline2D(font, fontStyle, c, out width);
+                if (GetFace(font, fontStyle).IsStrokeGlyph(c))
+                {   // the strokes are the center lines
+                    found.list = new GeoObjectList();
+                    for (int i = 0; i < paths.Length; i++) found.list.Add(paths[i].MakeGeoObject(Plane.XYPlane));
+                    found.width = width;
+                    centerLineCache[new DictKey(font, fontStyle, c)] = found;
+                    return found.list;
+                }
 #if DEBUG
                 DebuggerContainer dc = new DebuggerContainer();
                 for (int i = 0; i < paths.Length; i++)
@@ -815,7 +828,7 @@ namespace CADability.GeoObject
                 }
 #endif
                 CompoundShape ccs = GlyphShapeBuilder.MakeShape(paths).Shape;
-                ShapeMiddelLine sm = new ShapeMiddelLine(ccs); // sm könnte hier noch einige Eigenschaften bekommen, die Größe des Zeichens ist 1!
+                ShapeMiddleLine sm = new ShapeMiddleLine(ccs); // sm könnte hier noch einige Eigenschaften bekommen, die Größe des Zeichens ist 1!
                 sm.pointSize = 0.2; // Gesamtgröße ist 1
                 FontCharacteristics fc;
                 if (!fontCharacteristicsCache.TryGetValue(new FontKey(font, fontStyle), out fc))
@@ -826,7 +839,7 @@ namespace CADability.GeoObject
                     int strokeCount = 0;
                     fontCharacteristicsCache[new FontKey(font, fontStyle)] = fc; // schon mal setzen, damit folgendes nicht endlos wird:
                     GeoObjectList lo = GetCenterLines(font, fontStyle, 'o', out w);
-                    BoundingCube ext = lo.GetExtent();
+                    BoundingBox ext = lo.GetExtent();
                     double bmax = ext.Ymin;
                     double mmin = ext.Ymax;
                     Path2D[] po = GetOutline2D(font, fontStyle, 'o', out w);
@@ -985,6 +998,56 @@ namespace CADability.GeoObject
         {
             fontFamilyNames = null;
         }
+        /// <summary>
+        /// The fonts to choose from, sorted: the font families of <see cref="FontProvider.Current"/>, the stroke fonts
+        /// (<see cref="StrokeFonts.FamilyNames"/>) and the SHX fonts they stand in for (<see cref="StrokeFonts.ShxNames"/>).
+        /// A <paramref name="current"/> font that none of them names (see <see cref="FontChoice"/>), e.g. a font of a DXF
+        /// file that is not installed, is added, so that it can be chosen again after another one was tried.
+        /// </summary>
+        /// <param name="current">The font of the text or style the list is for, or null</param>
+        internal static string[] FontChoices(string current = null)
+        {
+            IEnumerable<string> choices = FontProvider.Current.GetFamilyNames().Concat(StrokeFonts.FamilyNames).Concat(StrokeFonts.ShxNames);
+            if (!string.IsNullOrWhiteSpace(current)) choices = choices.Append(current);
+            return choices.Distinct(FontNameComparer.Instance).OrderBy(n => n, StringComparer.CurrentCultureIgnoreCase).ToArray();
+        }
+        /// <summary>
+        /// The entry of <paramref name="choices"/> that names <paramref name="font"/>: the same name, ignoring case and
+        /// ".shx" at the end, so that "TXT" of a DXF file is "txt.shx" of the list. Returns <paramref name="font"/> when
+        /// there is none.
+        /// </summary>
+        internal static string FontChoice(string[] choices, string font)
+        {
+            if (font == null) return null;
+            return choices.FirstOrDefault(c => c == font) ?? choices.FirstOrDefault(c => FontNameComparer.Instance.Equals(c, font)) ?? font;
+        }
+        /// <summary>
+        /// Compares font names without case and without ".shx" at the end.
+        /// </summary>
+        private sealed class FontNameComparer : IEqualityComparer<string>
+        {
+            public static readonly FontNameComparer Instance = new FontNameComparer();
+            private static string Key(string name)
+            {
+                name = name.Trim();
+                if (name.EndsWith(".shx", StringComparison.OrdinalIgnoreCase)) name = name.Substring(0, name.Length - 4);
+                return name.ToUpperInvariant();
+            }
+            public bool Equals(string x, string y) => x == null || y == null ? x == y : Key(x) == Key(y);
+            public int GetHashCode(string name) => name == null ? 0 : Key(name).GetHashCode();
+        }
+        /// <summary>
+        /// True if this text is shown with a stroke font (see <see cref="StrokeFonts"/>): its glyphs are lines, not areas.
+        /// </summary>
+        public bool IsStrokeFont
+        {
+            get
+            {
+                int fs = Bold ? (int)FontStyle.Bold : 0;
+                if (Italic) fs |= (int)FontStyle.Italic;
+                return FontCache.GlobalFontCache.TryGetFace(fontName, fs)?.IsStrokeFont == true;
+            }
+        }
 
         #region polymorph construction
         /// <summary>
@@ -1000,7 +1063,7 @@ namespace CADability.GeoObject
         /// Releases the display lists of the text glyphs, which are shared by all texts and all views, and empties the
         /// font cache. Call it when the <see cref="IPaintTo3D"/> that recorded the glyphs can no longer be used, i.e. when the
         /// renderer is switched or its graphics device was lost. The glyph lists are disposed with
-        /// <see cref="IPaintTo3DList.Dispose"/>, so call it while the old renderer can still handle that (e.g. with its OpenGL
+        /// <see cref="IDisposable.Dispose"/>, so call it while the old renderer can still handle that (e.g. with its OpenGL
         /// context current), or make its lists ignore a lost device.
         /// The display lists of the models contain the glyph lists, so they must be rebuilt as well, see
         /// <see cref="ProjectedModel.InvalidateDisplayLists"/>.
@@ -1415,6 +1478,10 @@ namespace CADability.GeoObject
                     for (int j = 0; j < path2d.Length; ++j)
                     {
                         IGeoObject go = path2d[j].MakeGeoObject(Plane.XYPlane);
+                        if (go is Path stroke && stroke.CurveCount == 1 && (stroke.Curves[0] is Polyline || stroke.Curves[0] is Line))
+                        {   // a stroke of a stroke font: a polyline (or line), which is easier to use than a path of one polyline
+                            go = ((IGeoObject)stroke.Curves[0]).Clone();
+                        }
                         go.Modify(toWorld * ModOp.Translate(dx, dy, 0));
                         res.Add(go);
                     }
@@ -1569,7 +1636,7 @@ namespace CADability.GeoObject
         /// <summary>
         /// Returns the center lines of the characters of this text: for each character a <see cref="Block"/> containing the
         /// curves that run through the middle of the strokes of the glyph (computed from the outline with
-        /// <see cref="ShapeMiddelLine"/>), positioned in world coordinates like the text itself. Suited for single stroke
+        /// <see cref="ShapeMiddleLine"/>), positioned in world coordinates like the text itself. Suited for single stroke
         /// output such as engraving, where <see cref="GetOutline"/> would give the two sides of each stroke. Not used by
         /// CADability itself.
         /// </summary>
@@ -2400,6 +2467,28 @@ namespace CADability.GeoObject
         /// </summary>
         internal double CapHeightFactor => GetCapHeightFactor(fontName, Bold, Italic);
         /// <summary>
+        /// How far <see cref="Location"/> lies above the point where DXF and DWG anchor a text with the same vertical
+        /// alignment, as a fraction of <see cref="TextSize"/> in <see cref="GlyphDirection"/>. A DXF text aligned at the
+        /// top has the top of its capital letters at its anchor, one aligned in the middle the middle of its capital
+        /// letters; CADability puts the top of the em box there and the middle between ascent and descent. With the
+        /// top of the em box at the anchor the capital letters of Arial start a fifth of their height lower than in
+        /// AutoCAD. Bottom and baseline mean the same in both, the offset is 0 for them.
+        /// </summary>
+        internal double DxfAnchorOffset(AlignMode mode)
+        {
+            if (mode != AlignMode.Top && mode != AlignMode.Center) return 0.0;
+            int fs = 0;
+            if (Bold) fs |= (int)FontStyle.Bold;
+            if (Italic) fs |= (int)FontStyle.Italic;
+            FontFace face = FontCache.GlobalFontCache.TryGetFace(fontName, fs);
+            if (face == null || face.EmHeight <= 0) return 0.0;
+            double ascent = (double)face.CellAscent / face.EmHeight;
+            double descent = (double)face.CellDescent / face.EmHeight;
+            double capHeight = CapHeightFactor;
+            if (mode == AlignMode.Top) return ascent - capHeight;
+            return (ascent - descent) / 2.0 - capHeight / 2.0;
+        }
+        /// <summary>
         /// The height of the capital letters of the font <paramref name="fontName"/> as a fraction of its em height, see
         /// <see cref="CapHeightFactor"/>. Dimensions use it for the text size of their style.
         /// </summary>
@@ -2574,7 +2663,7 @@ namespace CADability.GeoObject
             }
         }
         /// <inheritdoc/>
-        public override IPropertyEntry GetShowProperties(IFrame Frame)
+        public override IPropertyEntry GetPropertyEntry(IFrame Frame)
         {
             return new ShowPropertyText(this, Frame);
         }
@@ -2600,9 +2689,9 @@ namespace CADability.GeoObject
             return res;
         }
         /// <inheritdoc/>
-        public override BoundingCube GetBoundingCube()
+        public override BoundingBox GetBoundingBox()
         {
-            BoundingCube res = BoundingCube.EmptyBoundingCube;
+            BoundingBox res = BoundingBox.Empty;
             CalcExtent();
             res.MinMax(location);
             res.MinMax(lowerLeft);
@@ -2636,8 +2725,8 @@ namespace CADability.GeoObject
                         FontCache.GlobalFontCache.Get(fontName, fs, c, out double width, paintTo3D);
                     }
                 }
-                else
-                {
+                else if (!IsStrokeFont)
+                {   // a stroke font is painted with lines, see PaintTo3D
 #if WEBASSEMBLY
                     paintTo3D.PrepareText(fontName, textString, CADability.WebDrawing.FontStyle.Regular);
 #else
@@ -2660,11 +2749,15 @@ namespace CADability.GeoObject
         /// </summary>
         public static PaintTo3DDelegate OnPaintTo3D;
         /// <inheritdoc/>
-        public override void PaintTo3DList(IPaintTo3D paintTo3D, ICategorizedDislayLists lists)
+        public override void PaintTo3DList(IPaintTo3D paintTo3D, ICategorizedDisplayLists lists)
         {
-            if (paintTo3D.TriangulateText)
+            if (IsStrokeFont)
+            {   // the glyphs are lines: painted with the curves, after the faces
+                lists.Add(Layer, false, true, this);
+            }
+            else if (paintTo3D.TriangulateText)
             {
-                lists.Add(Layer, true, false, this); // nur Faces, wenn auch linienartige Schriften kommen, dann ist blöd
+                lists.Add(Layer, true, false, this); // only faces
             }
             else
             {
@@ -2679,7 +2772,17 @@ namespace CADability.GeoObject
             {
                 if (colorDef != null) paintTo3D.SetColor(colorDef.Color);
             }
-            if (paintTo3D.TriangulateText)
+            bool strokeFont = IsStrokeFont;
+            if (strokeFont)
+            {   // thin lines, whatever was painted before
+                paintTo3D.SetLineWidth(null);
+                paintTo3D.SetLinePattern(null);
+            }
+            if (strokeFont && !paintTo3D.TriangulateText)
+            {   // the renderer would draw the text with a font of its own, which knows no stroke fonts: paint the lines
+                foreach (IGeoObject go in GetOutline()) go.PaintTo3D(paintTo3D);
+            }
+            else if (paintTo3D.TriangulateText)
             {
                 int fs = 0; // das ist regular
                 if (Underline) fs |= (int)FontStyle.Underline;
@@ -2697,7 +2800,6 @@ namespace CADability.GeoObject
                 int ac = ff.CellAscent;
                 double lsp = ls / em;
                 if (lineSpacing > 0.0) lsp = lineSpacing; // explicit baseline distance as factor of the text size
-            if (lineSpacing > 0.0) lsp = lineSpacing; // explicit baseline distance as factor of the text size
                 double dx = 0.0;
                 double dy = 0.0;
                 double totwidth = 0.0;
@@ -2848,12 +2950,12 @@ namespace CADability.GeoObject
         #endregion
         #region IOctTreeInsertable members
         /// <inheritdoc/>
-        public override BoundingCube GetExtent(double precision)
+        public override BoundingBox GetExtent(double precision)
         {
-            return GetBoundingCube();
+            return GetBoundingBox();
         }
         /// <inheritdoc/>
-        public override bool HitTest(ref BoundingCube cube, double precision)
+        public override bool HitTest(ref BoundingBox cube, double precision)
         {
             // nicht sicher, ob die folgenden noch skaliert werden müssen:
             GeoPoint p1 = lowerLeft;
@@ -2888,11 +2990,11 @@ namespace CADability.GeoObject
         {
             if (onlyInside)
             {
-                if (!BoundingCube.UnitBoundingCube.Contains(area.ToUnitBox * location)) return false;
-                if (!BoundingCube.UnitBoundingCube.Contains(area.ToUnitBox * lowerLeft)) return false;
-                if (!BoundingCube.UnitBoundingCube.Contains(area.ToUnitBox * lowerRight)) return false;
-                if (!BoundingCube.UnitBoundingCube.Contains(area.ToUnitBox * upperLeft)) return false;
-                if (!BoundingCube.UnitBoundingCube.Contains(area.ToUnitBox * (lowerRight + (upperLeft - lowerLeft)))) return false;
+                if (!BoundingBox.UnitCube.Contains(area.ToUnitBox * location)) return false;
+                if (!BoundingBox.UnitCube.Contains(area.ToUnitBox * lowerLeft)) return false;
+                if (!BoundingBox.UnitCube.Contains(area.ToUnitBox * lowerRight)) return false;
+                if (!BoundingBox.UnitCube.Contains(area.ToUnitBox * upperLeft)) return false;
+                if (!BoundingBox.UnitCube.Contains(area.ToUnitBox * (lowerRight + (upperLeft - lowerLeft)))) return false;
                 return true;
             }
             else
@@ -2901,8 +3003,8 @@ namespace CADability.GeoObject
                 GeoPoint p2 = area.ToUnitBox * lowerRight;
                 GeoPoint p3 = area.ToUnitBox * upperLeft;
                 GeoPoint p4 = area.ToUnitBox * (lowerRight + (upperLeft - lowerLeft));
-                if (BoundingCube.UnitBoundingCube.Interferes(ref p1, ref p2, ref p4)) return true;
-                if (BoundingCube.UnitBoundingCube.Interferes(ref p1, ref p4, ref p3)) return true;
+                if (BoundingBox.UnitCube.Interferes(ref p1, ref p2, ref p4)) return true;
+                if (BoundingBox.UnitCube.Interferes(ref p1, ref p4, ref p3)) return true;
                 return false;
             }
 

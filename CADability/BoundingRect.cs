@@ -127,19 +127,19 @@ namespace CADability
         /// <summary>
         /// Returns an empty BoundingRect which is convenient as a start for the <see cref="MinMax(GeoPoint2D)"/> method.
         /// </summary>
-        static public BoundingRect EmptyBoundingRect = new BoundingRect(System.Double.MaxValue, System.Double.MaxValue, System.Double.MinValue, System.Double.MinValue);
+        public static readonly BoundingRect EmptyBoundingRect = new BoundingRect(System.Double.MaxValue, System.Double.MaxValue, System.Double.MinValue, System.Double.MinValue);
         /// <summary>
         /// A rectangle that contains everything: its limits are <see cref="double.MinValue"/> and <see cref="double.MaxValue"/>.
         /// <see cref="Width"/> and <see cref="Height"/> overflow to infinity, so use it only as a "no restriction" marker,
-        /// not in computations (see <see cref="HalfInfinitBoundingRect"/>).
+        /// not in computations (see <see cref="HalfInfiniteBoundingRect"/>).
         /// </summary>
-        static public BoundingRect InfinitBoundingRect = new BoundingRect(System.Double.MinValue, System.Double.MinValue, System.Double.MaxValue, System.Double.MaxValue);
+        public static readonly BoundingRect InfiniteBoundingRect = new BoundingRect(System.Double.MinValue, System.Double.MinValue, System.Double.MaxValue, System.Double.MaxValue);
         /// <summary>
-        /// A rectangle that practically contains everything but, unlike <see cref="InfinitBoundingRect"/>, has finite
+        /// A rectangle that practically contains everything but, unlike <see cref="InfiniteBoundingRect"/>, has finite
         /// <see cref="Width"/> and <see cref="Height"/>: its limits are half of <see cref="double.MinValue"/> and
         /// <see cref="double.MaxValue"/>. Use it where an unrestricted domain takes part in computations.
         /// </summary>
-        static public BoundingRect HalfInfinitBoundingRect = new BoundingRect(System.Double.MinValue / 2.0, System.Double.MinValue / 2.0, System.Double.MaxValue / 2.0, System.Double.MaxValue / 2.0);
+        public static readonly BoundingRect HalfInfiniteBoundingRect = new BoundingRect(System.Double.MinValue / 2.0, System.Double.MinValue / 2.0, System.Double.MaxValue / 2.0, System.Double.MaxValue / 2.0);
 
         /// <summary>
         /// Returns an BoundingRect form 0 to 1 in both directions
@@ -191,9 +191,6 @@ namespace CADability
                 Top == System.Double.MaxValue);
             }
         }
-        // nur für Kompatibilität mit altem CONDOR Code. Besser eliminieren!
-        internal void MakeInvalid() { MakeEmpty(); }
-        internal bool IsInvalid() { return IsEmpty(); }
         /// <summary>
         /// Adapts the size of this bounding rectangle to include the provided point.
         /// </summary>
@@ -348,19 +345,6 @@ namespace CADability
                 Bottom -= d;
                 Top += d;
             }
-        }
-        /// <summary>
-        /// Inflates the rectangle by a factor relative to its <see cref="BoundingRect.Size"/>, which is
-        /// the sum of width and height. All four sides are moved out by the same amount, so the shorter
-        /// axis is enlarged much more than the longer one: a 1 x 0.001 rectangle inflated by 1.01 keeps
-        /// its width but becomes twenty times as high.
-        /// </summary>
-        /// <param name="factor">the relative amount to grow by, 1.0 leaves the rectangle unchanged</param>
-        [Obsolete("Ambiguous name. Use InflateRelativeToSize for exactly this behaviour, or " +
-            "InflateRelativeToWidthHeight to grow each axis in proportion to itself.")]
-        public void InflateRelative(double factor)
-        {
-            InflateRelativeToSize(factor);
         }
         /// <summary>
         /// Inflates the rectangle by a factor relative to its <see cref="BoundingRect.Size"/>, which is

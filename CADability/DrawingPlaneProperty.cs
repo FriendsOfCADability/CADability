@@ -10,11 +10,11 @@ namespace CADability.UserInterface
     /// the plane by three points, by a curve or tangential to a surface, and to show or hide the plane.
     /// </summary>
 
-    public class DrawingPlaneProperty : IShowPropertyImpl, ICommandHandler
+    public class DrawingPlaneProperty : PropertyEntryImpl, ICommandHandler
     {
         private Projection projection;
         private IFrame frame;
-        private IShowProperty[] subEntries;
+        private IPropertyEntry[] subEntries;
         GeoPointProperty planeOrigin;
         GeoVectorProperty planeDirectionX;
         GeoVectorProperty planeDirectionY;
@@ -31,12 +31,12 @@ namespace CADability.UserInterface
         {
             this.projection = projection;
             this.frame = frame;
-            subEntries = new IShowProperty[3];
-            planeOrigin = new GeoPointProperty(this, "PlanePoint", "DrawingPlane.Location", frame, true);
+            subEntries = new IPropertyEntry[3];
+            planeOrigin = new GeoPointProperty(this, "PlanePoint", "DrawingPlane.Location", frame);
             planeOrigin.ForceAbsolute = true; // Immer absolut darstellen, egal was der Anwender in den Formatierungen gewählt hat
             planeOrigin.ModifiedByActionEvent += new CADability.UserInterface.GeoPointProperty.ModifiedByActionDelegate(OnOriginModifiedByAction);
-            planeDirectionX = new GeoVectorProperty(this, "PlaneDirectionX", "DrawingPlane.DirectionX", frame, false);
-            planeDirectionY = new GeoVectorProperty(this, "PlaneDirectionY", "DrawingPlane.DirectionY", frame, false);
+            planeDirectionX = new GeoVectorProperty(this, "PlaneDirectionX", "DrawingPlane.DirectionX", frame);
+            planeDirectionY = new GeoVectorProperty(this, "PlaneDirectionY", "DrawingPlane.DirectionY", frame);
             planeDirectionX.IsAngle = false;
             planeDirectionY.IsAngle = false;
             planeDirectionX.ModifiedByActionEvent += new CADability.UserInterface.GeoVectorProperty.ModifiedByActionDelegate(OnDirectionModifiedByAction);
@@ -97,36 +97,20 @@ namespace CADability.UserInterface
                 dirYModified = true;
             }
         }
-        #region IShowProperty Members
+        #region IPropertyEntry Members
         /// <inheritdoc/>
-        public override ShowPropertyLabelFlags LabelType
+        public override PropertyEntryType Flags
         {
             get
             {
-                return ShowPropertyLabelFlags.ContextMenu | ShowPropertyLabelFlags.Selectable | ShowPropertyLabelFlags.ContextMenu;
-            }
-        }
-        /// <summary>
-        /// Overrides <see cref="IShowPropertyImpl.EntryType"/>,
-        /// returns <see cref="ShowPropertyEntryType.GroupTitle"/>.
-        /// </summary>
-        public override ShowPropertyEntryType EntryType
-        {
-            get
-            {
-                return ShowPropertyEntryType.GroupTitle;
+                PropertyEntryType flags = PropertyEntryType.ContextMenu | PropertyEntryType.Selectable;
+                flags |= PropertyEntryType.GroupTitle;
+                if (subEntries.Length > 0) flags |= PropertyEntryType.HasSubEntries;
+                return flags;
             }
         }
         /// <inheritdoc/>
-        public override int SubEntriesCount
-        {
-            get
-            {
-                return subEntries.Length;
-            }
-        }
-        /// <inheritdoc/>
-        public override IShowProperty[] SubEntries
+        public override IPropertyEntry[] SubItems
         {
             get
             {
@@ -264,7 +248,7 @@ namespace CADability.UserInterface
         {
             if (!success) return;
             frame.ShowPropertyDisplay("View");
-            if (propertyTreeView != null) propertyTreeView.SelectEntry(this);
+            if (propertyPage != null) propertyPage.SelectEntry(this);
             Plane pln = Plane.XYPlane;
             ConstructPlane cp = ca as ConstructPlane;
             if (ca is IConstructPlane icp)

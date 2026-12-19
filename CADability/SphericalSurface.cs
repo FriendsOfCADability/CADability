@@ -555,17 +555,17 @@ namespace CADability.GeoObject
             //return ((p|Location) - d);
         }
         /// <summary>
-        /// Overrides <see cref="CADability.GeoObject.ISurfaceImpl.HitTest (BoundingCube, out GeoPoint2D)"/>: true, when the sphere
+        /// Overrides <see cref="CADability.GeoObject.ISurfaceImpl.HitTest (BoundingBox, out GeoPoint2D)"/>: true, when the sphere
         /// passes through <paramref name="bc"/>. <paramref name="uv"/> is then the position of a point of the sphere inside the box.
         /// <para>
         /// In the system of the unit sphere the box is a parallelepiped K and the sphere is |p| == 1. K is convex and connected, so
         /// the sphere passes through K exactly when the smallest |p| in K is at most 1 and the largest is at least 1. The largest
         /// is at a corner, the smallest is the distance of K from the center (<see cref="UnitBox.ClosestToOrigin"/>). The former
         /// implementation missed a slab through the sphere, where neither a corner nor an edge nor an extreme point of the sphere is
-        /// in the box. It runs very often (Face.HitBoundingCube), so the cheap cases come first and nothing is allocated.
+        /// in the box. It runs very often (Face.HitBoundingBox), so the cheap cases come first and nothing is allocated.
         /// </para>
         /// </summary>
-        public override bool HitTest(BoundingCube bc, out GeoPoint2D uv)
+        public override bool HitTest(BoundingBox bc, out GeoPoint2D uv)
         {
             uv = GeoPoint2D.Origin;
             UnitBox box = new UnitBox(toUnit, bc);

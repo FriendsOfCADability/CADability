@@ -1,6 +1,7 @@
 ﻿using CADability.Attribute;
 using CADability.GeoObject;
 using System;
+using FontStyle = CADability.Substitutes.FontStyle;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -100,30 +101,6 @@ namespace CADability
             }
         }
 
-        bool IPaintTo3D.DelayText
-        {
-            get
-            {
-                return false;
-            }
-            set
-            {
-                throw new NotImplementedException();
-            }
-        }
-
-        bool IPaintTo3D.DelayAll
-        {
-            get
-            {
-                return false;
-            }
-            set
-            {
-                throw new NotImplementedException();
-            }
-        }
-
         bool IPaintTo3D.TriangulateText
         {
             get { return false; }
@@ -184,11 +161,6 @@ namespace CADability
 
         }
 
-        void IPaintTo3D.FilledPolyline(GeoPoint[] points)
-        {
-
-        }
-
         void IPaintTo3D.Triangle(GeoPoint[] vertex, GeoVector[] normals, int[] indextriples)
         {
             string format = "0.#";
@@ -222,22 +194,22 @@ namespace CADability
 
         }
 
-        void IPaintTo3D.PrepareIcon(Bitmap icon)
+        void IPaintTo3D.PrepareIcon(RasterImage icon)
         {
 
         }
 
-        void IPaintTo3D.PrepareBitmap(Bitmap bitmap, int xoffset, int yoffset)
+        void IPaintTo3D.PrepareBitmap(RasterImage bitmap, int xoffset, int yoffset)
         {
 
         }
 
-        void IPaintTo3D.PrepareBitmap(Bitmap bitmap)
+        void IPaintTo3D.PrepareBitmap(RasterImage bitmap)
         {
 
         }
 
-        void IPaintTo3D.RectangularBitmap(Bitmap bitmap, GeoPoint location, GeoVector directionWidth, GeoVector directionHeight)
+        void IPaintTo3D.RectangularBitmap(RasterImage bitmap, GeoPoint location, GeoVector directionWidth, GeoVector directionHeight)
         {
 
         }
@@ -257,17 +229,7 @@ namespace CADability
 
         }
 
-        void IPaintTo3D.Nurbs(GeoPoint[] poles, double[] weights, double[] knots, int degree)
-        {
-
-        }
-
         void IPaintTo3D.Line2D(int sx, int sy, int ex, int ey)
-        {
-
-        }
-
-        void IPaintTo3D.Line2D(PointF p1, PointF p2)
         {
 
         }
@@ -277,22 +239,17 @@ namespace CADability
 
         }
 
-        void IPaintTo3D.Point2D(int x, int y)
+        void IPaintTo3D.DisplayIcon(GeoPoint p, RasterImage icon)
         {
 
         }
 
-        void IPaintTo3D.DisplayIcon(GeoPoint p, Bitmap icon)
+        void IPaintTo3D.DisplayBitmap(GeoPoint p, RasterImage bitmap)
         {
 
         }
 
-        void IPaintTo3D.DisplayBitmap(GeoPoint p, Bitmap bitmap)
-        {
-
-        }
-
-        void IPaintTo3D.SetProjection(Projection projection, BoundingCube boundingCube)
+        void IPaintTo3D.SetProjection(Projection projection, BoundingBox boundingBox)
         {
 
         }
@@ -373,12 +330,6 @@ namespace CADability
         }
 
         bool IPaintTo3D.IsBitmap => throw new NotImplementedException();
-
-        void IPaintTo3D.Dispose()
-        {
-            stream.WriteLine("endsolid +" + fileName);
-            stream.Close();
-        }
 
         void IPaintTo3D.PushState()
         {

@@ -2,7 +2,7 @@ namespace CADability.UserInterface
 {
     /// <summary>
     /// Helpers for the tree of entries shown in a property page. Entries that used to react to focus changes via
-    /// <see cref="IPropertyTreeView.FocusChangedEvent"/> listen to <see cref="IPropertyPage.OnSelectionChanged"/> now and use
+    /// <c>IPropertyTreeView.FocusChangedEvent</c> (removed in 2.0) listen to <see cref="IPropertyPage.OnSelectionChanged"/> now and use
     /// these helpers to find out whether the selection moved into or out of them.
     /// </summary>
     internal static class PropertyEntryTree

@@ -54,7 +54,7 @@ namespace CADability.UserInterface
         bool MayDelete(int index);
     }
     /// <summary>
-    /// A <see cref="IShowProperty"/> implementation that displays a list of <see cref="GeoPoint"/>s.
+    /// A <see cref="IPropertyEntry"/> implementation that displays a list of <see cref="GeoPoint"/>s.
     /// The communication with the object that owns that list is performed via a <see cref="IIndexedGeoPoint"/>
     /// interface, which must be provided in the constructor. This show property lets the user add
     /// and remove GeoPoints to or from the list or modify existing GeoPoints in the list.
@@ -63,7 +63,7 @@ namespace CADability.UserInterface
     public class MultiGeoPointProperty : PropertyEntryImpl
     {
         private readonly IIndexedGeoPoint controlledObject;
-        private MenuWithHandler[] prependContextMenue;
+        private MenuWithHandler[] prependContextMenu;
         private bool displayZComponent;
         private IPropertyEntry[] subEntries; 
         /// <summary>
@@ -82,7 +82,7 @@ namespace CADability.UserInterface
             this.Frame = frame;
             this.resourceIdInternal = resourceId;
             this.controlledObject = controlledObject;
-            prependContextMenue = null;
+            prependContextMenu = null;
             MultipleChoiceSetting formattingZValue = Settings.GlobalSettings.GetValue("Formatting.Coordinate.ZValue") as MultipleChoiceSetting;
             if (formattingZValue != null && formattingZValue.CurrentSelection >= 0)
             {
@@ -112,15 +112,15 @@ namespace CADability.UserInterface
         /// Additional menu items which are inserted at the beginning of the context menu of each point entry (passed on as
         /// <see cref="EditableProperty{T}.PrependContextMenu"/> to the sub entries when they are created), or null.
         /// </summary>
-        public MenuWithHandler[] PrependContextMenue
+        public MenuWithHandler[] PrependContextMenu
         {
             get
             {
-                return prependContextMenue;
+                return prependContextMenu;
             }
             set
             {
-                prependContextMenue = value;
+                prependContextMenu = value;
             }
         }
         /// <summary>
@@ -140,7 +140,7 @@ namespace CADability.UserInterface
         {
             if (propertyPage == null) return;
             bool wasOpen = false;
-            if (subEntries != null && propertyPage.IsOpen(this))
+            if (subEntries != null && (this as IPropertyEntry).IsOpen)
             {
                 wasOpen = true;
                 propertyPage.OpenSubEntries(this, false);
@@ -152,7 +152,7 @@ namespace CADability.UserInterface
                     (subEntries[i] as IPropertyEntry).Removed(propertyPage);
                 }
                 subEntries = null;
-                IShowProperty[] se = SubEntries;
+                IPropertyEntry[] se = SubItems;
                 for (int i = 0; i < subEntries.Length; i++)
                 {
                     (subEntries[i] as IPropertyEntry).Added(propertyPage);
@@ -181,14 +181,6 @@ namespace CADability.UserInterface
         }
         
         /// <summary>
-        /// Opens the subentries in the treeview.
-        /// </summary>
-        /// <param name="open">true: open, false: close</param>
-        public void ShowOpen(bool open)
-        {
-            if (propertyPage != null) propertyPage.OpenSubEntries(this, open);
-        }
-        /// <summary>
         /// Selects the sub entry of the point with the given index in the property page, provided this entry is displayed and
         /// expanded. The construction actions use it to move the focus to the point currently being entered.
         /// </summary>
@@ -197,19 +189,19 @@ namespace CADability.UserInterface
         {
             if (propertyPage != null && subEntries != null && subEntries.Length > index)
             {
-                if (propertyPage.IsOpen(this))
+                if ((this as IPropertyEntry).IsOpen)
                 {
                     propertyPage.SelectEntry(subEntries[index] as IPropertyEntry);
                 }
             }
         }
         
-#region IShowPropertyImpl Overrides
+#region IPropertyEntry overrides
         /// <inheritdoc/>
         public override void Added(IPropertyPage propertyPage)
         {
             base.Added(propertyPage);
-            IShowProperty[] sub = SubEntries;
+            IPropertyEntry[] sub = SubItems;
             for (int i = 0; i < sub.Length; ++i)
             {
                 GeoPointProperty gpp = sub[i] as GeoPointProperty;
@@ -240,7 +232,7 @@ namespace CADability.UserInterface
                     gpp.SelectionChangedEvent += OnPointSelectionChanged;
                     gpp.FilterCommandEvent += OnFilterSinglePointCommand;
                     gpp.ContextMenuId = "MenuId.IndexedPoint";
-                    gpp.PrependContextMenu = prependContextMenue; // zusätzliches Menue
+                    gpp.PrependContextMenu = prependContextMenu; // zusätzliches Menue
                     gpp.DisplayZComponent = displayZComponent;
                     string lt = StringTable.GetString(resourceIdInternal + ".Point.Label");
                     if (lt.IndexOf("{0") >= 0)

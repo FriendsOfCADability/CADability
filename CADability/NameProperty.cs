@@ -10,7 +10,7 @@ namespace CADability.UserInterface
     /// entry is displayed or the user enters a new text. Used e.g. for the names of blocks, faces, shells and solids.
     /// </summary>
 
-    public class NameProperty : IShowPropertyImpl
+    public class NameProperty : PropertyEntryImpl
     {
         private object ObjectWithName;
         private PropertyInfo TheProperty;
@@ -52,15 +52,8 @@ namespace CADability.UserInterface
             return (string)mi.Invoke(ObjectWithName, prm);
         }
 
-        #region IShowPropertyImpl Overrides
-
-
         /// <inheritdoc/>
-        public override void UnSelected()
-        {
-            base.UnSelected();
-        }
-        #endregion
+        public override PropertyEntryType Flags => ReadOnly ? PropertyEntryType.Selectable : PropertyEntryType.Selectable | PropertyEntryType.ValueEditable;
         /// <inheritdoc/>
         public override string Value
         {

@@ -1630,6 +1630,13 @@
 	<data name="Constr.BSpline.Mode.Values">
 		<label>|Geschlossen|Offen</label>
 	</data>
+	<data name="BSpline.Periodic">
+		<label>Periodisch</label>
+		<info>Ein periodischer Spline schließt sich glatt. Auch ein nicht periodischer Spline kann geschlossen sein, wenn er dort endet, wo er beginnt.</info>
+	</data>
+	<data name="BSpline.Periodic.Values">
+		<label>|Periodisch|Nicht periodisch</label>
+	</data>
 	<data name="BSpline.Object">
 		<label>Spline</label>
 		<info>Eigenschaften des Spline; Durchgangspunkte und Kontrollpunkte</info>
@@ -5736,7 +5743,7 @@
 		<info>Bitmap-Bild immer rechtwinklig darstellen</info>
 	</data>
 	<data name="Picture.Open.Filter">
-		<label>Bitmap Dateien|*.bmp;*.gif;*.exig;*.jpg;*.png;*.tiff|Alle Dateien (*.*)|*.*</label>
+		<label>Bilddateien|*.png;*.jpg;*.jpeg;*.gif;*.bmp|Alle Dateien (*.*)|*.*</label>
 	</data>
 	<data name="UnscaledGeoObject.Location">
 		<label>Position</label>
@@ -5770,26 +5777,6 @@
 		<label>Neue Animationsansicht</label>
 		<info>Definieren Sie eine neue Animationsansicht</info>
 	</data>
-	<data name="MenuId.View.NewGDIView">
-		<label>Neue GDI 2D-Ansicht</label>
-		<info>Definieren Sie eine neue GDI 2D-Ansicht</info>
-	</data>
-	<data name="MenuId.GDI2DView.Show">
-		<label>Anzeigen</label>
-		<info>Diese 2D-Ansicht anzeigen (um darin zu zeichnen)</info>
-	</data>
-	<data name="MenuId.GDI2DView.Rename">
-		<label>Umbenennen</label>
-		<info>Diese 2D-Ansicht umbenennen</info>
-	</data>
-	<data name="MenuId.GDI2DView.Remove">
-		<label>Löschen</label>
-		<info>Diese 2D-Ansicht löschen</info>
-	</data>
-	<data name="GDI2DView">
-		<label>GDI 2D-Ansicht</label>
-		<info>GDI 2D-Ansicht (ohne OpenGL): Eigenschaften</info>
-	</data>
 	<data name="MenuId.SelectedObject.ToBackground">
 		<label>In den Hintergrund</label>
 		<info>Dieses Objekt in den Hintergrund verschieben</info>
@@ -5814,9 +5801,6 @@
 		<label>Ebenen Ordnung</label>
 		<info>GDI-Drucken mit Berücksichtigung der Ebenen Ordnung (langsamer)</info>
 	</data>
-	<data name="GDI2DView.Default.Name">
-		<label>GDI Ansicht {0:##}</label>
-	</data>
 	<data name="AnimatedView.Default.Name">
 		<label>Animationsansicht {0:##}</label>
 	</data>
@@ -5827,36 +5811,6 @@
 	<data name="MenuId.CurveDriveCurve.Set">
 		<label>Kurve setzen</label>
 		<info>Die Kurve des Antriebs auf die ausgewählte Kurve setzen</info>
-	</data>
-	<data name="MenuId.GDI2DView.Print">
-		<label>Drucken</label>
-		<info>Diese Ansicht drucken. Verwenden Sie ggf. zuvor die Blatt-Einstellungen.</info>
-	</data>
-	<data name="GDI2DView.PaperSettings">
-		<label>Blatt-Einstellungen</label>
-		<info>Einstellungen für das druckbare Blatt (Breite, Höhe, Sichtbarkeit)</info>
-	</data>
-	<data name="GDI2DView.PaperSettings.PaperWidth">
-		<label>Breite</label>
-		<info>Breite des Papiers in mm</info>
-	</data>
-	<data name="GDI2DView.PaperSettings.PaperHeight">
-		<label>Höhe</label>
-		<info>Höhe des Papiers in mm</info>
-	</data>
-	<data name="GDI2DView.PaperSettings.ShowPaper">
-		<label>Anzeigen</label>
-		<info>Blatt im Hintergrund anzeigen</info>
-	</data>
-	<data name="GDI2DView.PaperSettings.ShowPaperValues">
-		<label>|Anzeigen|Nicht anzeigen</label>
-	</data>
-	<data name="GDI2DView.UseDisplayOrder">
-		<label>Z-Index verwenden</label>
-		<info>Anzeige in der Reihenfolge der Z-Indizes der Layer</info>
-	</data>
-	<data name="GDI2DView.UseDisplayOrderValues">
-		<label>|verwenden|nicht verwenden</label>
 	</data>
 	<data name="DualCurveDrive">
 		<label>Gekoppelte Kurven</label>
@@ -6075,26 +6029,6 @@
 		<label>Achsenposition</label>
 		<info>Position der Achse ändern</info>
 	</data>
-	<data name="MenuId.MakeTransparent">
-		<label>Transparent machen</label>
-		<info>Dieses Objekt transparent darstellen</info>
-	</data>
-	<data name="MenuId.Solid.Hide">
-		<label>Verbergen</label>
-		<info>Diesen Körper verbergen</info>
-	</data>
-	<data name="MenuId.Selection.Set">
-		<label>Als ausgewählt festlegen</label>
-		<info>Dieses Objekt als einziges ausgewähltes Objekt festlegen</info>
-	</data>
-	<data name="MenuId.Selection.Add">
-		<label>Zur Auswahl hinzufügen</label>
-		<info>Dieses Objekt zu den ausgewählten Objekten hinzufügen</info>
-	</data>
-	<data name="MenuId.Remove">
-		<label>Dieses Objekt entfernen</label>
-		<info>Dieses Objekt aus dem Modell entfernen</info>
-	</data>
 	<data name="MenuId.AddToSelection">
 		<label>Zur Auswahl hinzufügen</label>
 		<info>Dieses Objekt zu den ausgewählten Objekten hinzufügen</info>
@@ -6117,10 +6051,6 @@
 	</data>
 	<data name="MenuId.Solid.ShellToSolid">
 		<label>Schale zu Körper</label>
-	</data>
-	<data name="MenuId.MakeOpaque">
-		<label>Opake Darstellung</label>
-		<info>Dieses Objekt opak (nicht transparent) darstellen</info>
 	</data>
 	<data name="TextToValue.Failed">
 		<label>Ungültige Eingabe</label>

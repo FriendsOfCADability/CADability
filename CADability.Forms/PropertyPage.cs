@@ -1,5 +1,6 @@
 ﻿using CADability.UserInterface;
 using System;
+using System.ComponentModel;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -11,15 +12,10 @@ using System.Windows.Forms;
 
 namespace CADability.Forms
 {
-    /* Alte und neue Klassen:
-     * altes CADability: ShowProperty : IPropertyTreeView entspricht PropertyPage: IPropertyPage, es ist ein Tab im ControlCenter
-     * altes CADability: ControlCenter entspricht PropertiesExplorer : IControlCenter 
-     * 
-     * ShowProperty: public void AddShowProperty(IShowProperty ToAdd, bool TopMost) ist die Stelle, an der die Anzeige der Properties zusammengesetzt wird.
-     * Das also muss ersetzt werden
-     * 
-     * Klick auf "TreeViewButton" geht an IPropertyPage
-    */
+    /* Compared with CADability 1.x: PropertyPage : IPropertyPage, one tab of the control center, replaces
+     * ShowProperty : IPropertyTreeView, and PropertiesExplorer : IControlCenter replaces ControlCenter.
+     * A click on the tree button of an entry is handled by the IPropertyPage.
+     */
     public class PropertyPage : ScrollableControl, IPropertyPage
     {
         List<IPropertyEntry> rootProperties; // a list of all root entries (not including the subentries of opened entries)
@@ -58,7 +54,7 @@ namespace CADability.Forms
             toolTip = new ToolTip();
             toolTip.InitialDelay = 500;
             propertiesExplorer = propExplorer;
-            string[] keyboardModifierStrings = StringTable.GetSplittedStrings("Shortcuts.Modifier");
+            string[] keyboardModifierStrings = StringTable.GetSplitStrings("Shortcuts.Modifier");
             if (keyboardModifierStrings.Length < 3) keyboardModifierStrings = new string[] { "Ctrl", "Alt", "Shift" };
             keyboardModifier = new Dictionary<char, string>();
             keyboardModifier['c'] = keyboardModifierStrings[0];
@@ -292,7 +288,7 @@ namespace CADability.Forms
                 else
                     graphics.DrawString(labelText, Font, SystemBrushes.HighlightText, labelRect, stringFormat);
             }
-            else if (entries[index].Flags.HasFlag(PropertyEntryType.Seperator))
+            else if (entries[index].Flags.HasFlag(PropertyEntryType.Separator))
             {
                 int ym = (labelRect.Top + labelRect.Bottom) / 2;
                 labelRect.Width -= buttonWidth;
@@ -1003,6 +999,7 @@ namespace CADability.Forms
                 }
             }
         }
+        [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
         public IFrame Frame { get; set; }
         internal void OnEnter(bool ctrl)
         {
@@ -1139,25 +1136,11 @@ namespace CADability.Forms
             propertiesExplorer.ShowTextBox(RectangleToScreen(labelRect), entries[index].Label, entries[index], PointToScreen(new Point(labelRect.Right, labelRect.Top)));
         }
 
-        #region quick adaption to IPropertyTreeView, remove later
-        public IView ActiveView => Frame.ActiveView;
-        public IPropertyEntry GetParent(IShowProperty child)
-        {
-            return (child as IPropertyEntry).Parent as IPropertyEntry;
-        }
-        public IFrame GetFrame()
-        {
-            return Frame;
-        }
-        public bool IsOpen(IShowProperty toTest)
-        {
-            return (toTest as IPropertyEntry).IsOpen;
-        }
+        /// <inheritdoc/>
         public bool IsOnTop()
         {
             return propertiesExplorer.ActivePropertyPage == this;
         }
-        #endregion
 
         protected override void Dispose(bool disposing)
         {

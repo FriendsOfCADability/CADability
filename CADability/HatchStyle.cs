@@ -108,7 +108,7 @@ namespace CADability.Attribute
         /// Returns an object to display the properties of the HatchStyle
         /// </summary>
         /// <returns></returns>
-        public abstract IShowProperty GetShowProperty();
+        public abstract IPropertyEntry GetPropertyEntry();
         /// <summary>
         /// Creates a copy of this hatch style of the same type, with the same name and the same settings. The copy
         /// refers to the same colour, line width and line pattern objects and is not contained in a list. Used when a
@@ -117,7 +117,7 @@ namespace CADability.Attribute
         /// <returns>the copy</returns>
         public abstract HatchStyle Clone();
         internal abstract void Update(bool AddMissingToList);
-        #region IShowPropertyImpl overrides
+        #region IPropertyEntry overrides
         /// <inheritdoc/>
         public override string LabelText
         {
@@ -204,8 +204,8 @@ namespace CADability.Attribute
                     return true;
                 case "MenuId.HatchStyleListEntry.Current":
                     {
-                        var dbg = propertyPage.GetParent(this);
-                        HatchStyleList hsl = parent; //  propertyPage.GetParent(this) as HatchStyleList;
+                        var dbg = (Parent as IPropertyEntry);
+                        HatchStyleList hsl = parent; //  Parent as HatchStyleList;
                         if (hsl != null)
                         {
                             hsl.Current = this;

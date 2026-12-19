@@ -485,18 +485,6 @@ namespace CADability.Curve2D
             else return null;
         }
         /// <inheritdoc/>
-        public override void AddToGraphicsPath(System.Drawing.Drawing2D.GraphicsPath path, bool forward)
-        {
-            if (forward)
-            {
-                path.AddLine((float)startPoint.x, (float)startPoint.y, (float)endPoint.x, (float)endPoint.y);
-            }
-            else
-            {
-                path.AddLine((float)endPoint.x, (float)endPoint.y, (float)startPoint.x, (float)startPoint.y);
-            }
-        }
-        /// <inheritdoc/>
         public override IQuadTreeInsertable GetExtendedHitTest()
         {
             return new InfiniteLine2D(startPoint, endPoint);

@@ -27,7 +27,10 @@ namespace CADability.Tests.BRep
         OffsetShell,
         /// <summary>Split the solid "Operand1" by the (usually open) shell "Operand2",
         /// see <see cref="BooleanOperation.SplitSolidByShell"/>.</summary>
-        SplitByShell
+        SplitByShell,
+        /// <summary>Make the solid "Operand1" hollow with the wall thickness given by the parameter, leaving its faces
+        /// with the style "Operand2" open, see <see cref="ShellExtensions.MakeHollow"/>.</summary>
+        MakeHollow
     }
 
     /// <summary>
@@ -39,8 +42,9 @@ namespace CADability.Tests.BRep
     /// <item>the two operands of a boolean operation carry the styles "Operand1" and "Operand2",</item>
     /// <item>for "Split" the solid "Operand1" is split by the shell "Operand2" (typically an open shell),</item>
     /// <item>the edges to round/chamfer are marked by curves with the style "EdgeMarker",</item>
+    /// <item>for "Hollow" the faces of "Operand1" that stay open carry the style "Operand2",</item>
     /// <item>a single text object names the operation, optionally with a parameter, e.g. "Difference",
-    /// "Unite", "RoundEdges: 2.5", "ChamferEdges: 1", "Expand: 2" (parameters are always parsed with the invariant culture),</item>
+    /// "Unite", "RoundEdges: 2.5", "ChamferEdges: 1", "Expand: 2", "Hollow: 1.2" (parameters are always parsed with the invariant culture),</item>
     /// <item>an optional solid/shell with the style "Expected" holds the known good result.</item>
     /// </list>
     /// <para>
@@ -60,7 +64,7 @@ namespace CADability.Tests.BRep
         public string FilePath { get; set; } = "";
 
         public BRepOperationKind Operation { get; set; } = BRepOperationKind.Unknown;
-        /// <summary>Radius (RoundEdges), first distance (ChamferEdges) or offset distance (OffsetShell);
+        /// <summary>Radius (RoundEdges), first distance (ChamferEdges), offset distance (OffsetShell) or wall thickness (MakeHollow);
         /// NaN when the operation takes no parameter.</summary>
         public double Parameter { get; set; } = double.NaN;
         /// <summary>Second chamfer distance; NaN means "same as <see cref="Parameter"/>".</summary>
@@ -74,6 +78,8 @@ namespace CADability.Tests.BRep
         public List<Shell> Operands { get; } = new List<Shell>();
         /// <summary>Edges of <c>Operands[0]</c> that the marker curves resolved to (round/chamfer only).</summary>
         public List<Edge> MarkedEdges { get; } = new List<Edge>();
+        /// <summary>Faces of <c>Operands[0]</c> with the style "Operand2", the faces left open by MakeHollow.</summary>
+        public List<Face> OpenFaces { get; } = new List<Face>();
         /// <summary>The known good result, if the project contains one (style "Expected"). Not required.</summary>
         public Shell? ExpectedResult { get; set; }
 
@@ -89,7 +95,7 @@ namespace CADability.Tests.BRep
         {
             get
             {
-                BoundingCube ext = BoundingCube.EmptyBoundingCube;
+                BoundingBox ext = BoundingBox.Empty;
                 foreach (Shell shell in Operands) ext.MinMax(shell.GetExtent(0.0));
                 return ext.IsEmpty ? 1.0 : Math.Max(ext.Size, 1e-6);
             }
@@ -259,8 +265,8 @@ namespace CADability.Tests.BRep
                     }
                     break;
                 case OperandLayout.Single:
-                    // Round/chamfer accept the only solid of the model without a marker; the offset insists on "Operand1".
-                    bool markerRequired = result.Operation == BRepOperationKind.OffsetShell;
+                    // Round/chamfer accept the only solid of the model without a marker; offset and hollow insist on "Operand1".
+                    bool markerRequired = result.Operation == BRepOperationKind.OffsetShell || result.Operation == BRepOperationKind.MakeHollow;
                     Shell? single = operand1.Count == 1 ? operand1[0] : (candidates.Count == 1 && !markerRequired ? candidates[0].shell : null);
                     if (single == null)
                         result.Problems.Add("expected exactly one operand (style \"Operand1\"), found " + DescribeCandidates(candidates));
@@ -323,6 +329,20 @@ namespace CADability.Tests.BRep
             }
             if (result.Operation == BRepOperationKind.OffsetShell && double.IsNaN(result.Parameter))
                 result.Problems.Add("Expand needs the offset distance as a parameter, e.g. \"Expand: 2\"");
+
+            // --- the open faces of MakeHollow -----------------------------------------------------
+            // They are marked inside the shell itself: the faces of "Operand1" that carry the style "Operand2".
+            if (result.Operation == BRepOperationKind.MakeHollow)
+            {
+                if (double.IsNaN(result.Parameter))
+                    result.Problems.Add("Hollow needs the wall thickness as a parameter, e.g. \"Hollow: 1.2\"");
+                if (result.Operands.Count == 1)
+                {
+                    result.OpenFaces.AddRange(result.Operands[0].Faces.Where(f => StyleName(f) == Operand2Style));
+                    if (result.OpenFaces.Count == 0)
+                        result.Problems.Add("Hollow needs at least one face of \"Operand1\" with the style \"Operand2\" (the open faces)");
+                }
+            }
         }
 
         /// <summary>"DifferenceBug15.cdb.json" -> "DifferenceBug15"</summary>
@@ -359,6 +379,7 @@ namespace CADability.Tests.BRep
                 case BRepOperationKind.UniteAll: return OperandLayout.All;
                 case BRepOperationKind.OffsetShell: return OperandLayout.Single;
                 case BRepOperationKind.SplitByShell: return OperandLayout.SolidAndShell;
+                case BRepOperationKind.MakeHollow: return OperandLayout.Single;
                 default: return OperandLayout.None;
             }
         }
@@ -399,7 +420,7 @@ namespace CADability.Tests.BRep
         }
 
         /// <summary>
-        /// Parses a text object like "Difference", "RoundEdges: 2.5", "ChamferEdges: 1, 2" or "Expand: 2".
+        /// Parses a text object like "Difference", "RoundEdges: 2.5", "ChamferEdges: 1, 2", "Expand: 2" or "Hollow: 1.2".
         /// Numbers are always read with the invariant culture, so "2.5" is two and a half on a German machine too.
         /// </summary>
         private static bool TryParseCommand(string text, out ParsedCommand parsed)
@@ -426,6 +447,8 @@ namespace CADability.Tests.BRep
                 case "offset": parsed.Kind = BRepOperationKind.OffsetShell; break;
                 case "split":
                 case "splitbyshell": parsed.Kind = BRepOperationKind.SplitByShell; break;
+                case "hollow":
+                case "makehollow": parsed.Kind = BRepOperationKind.MakeHollow; break;
                 default: return false;
             }
             if (parts.Length > 1)

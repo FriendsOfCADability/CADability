@@ -18,7 +18,7 @@ namespace CADability.GeoObject
         private class SeedPatch
         {
             public BoundingRect uv;
-            public BoundingCube extent;
+            public BoundingBox extent;
             public GeoVector coneAxis; // unit vector, null vector when there is no useful cone
             public double coneAngle; // half opening angle, Math.PI when the normals point in all directions
             public SeedPatch(ISurface surface, BoundingRect uv)
@@ -128,7 +128,7 @@ namespace CADability.GeoObject
             return res;
         }
 
-        private static bool Overlap(BoundingCube b1, BoundingCube b2, double tolerance)
+        private static bool Overlap(BoundingBox b1, BoundingBox b2, double tolerance)
         {
             if (b1.IsEmpty || b2.IsEmpty) return false;
             return b1.Xmin <= b2.Xmax + tolerance && b2.Xmin <= b1.Xmax + tolerance &&

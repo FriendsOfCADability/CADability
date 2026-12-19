@@ -101,16 +101,14 @@ namespace CADability
         #endregion
 
         /// <summary>
-        /// The page settings of a project file of CADability 1.x, which contains a serialized GDI+ <c>PageSettings</c>: either
-        /// the <see cref="LegacyPrintingData"/> it is read as, or a <c>PageSettings</c> object itself. Null if there are none
-        /// or they cannot be understood.
+        /// The page settings of a project file of CADability 1.x, which contains a serialized GDI+ <c>PageSettings</c>, read
+        /// as <see cref="LegacyPrintingData"/>. Null if there are none or they cannot be understood.
         /// </summary>
         internal static PageSetup FromSerialized(object value)
         {
             try
             {
                 if (value is LegacyPrintingData legacy) return FromLegacy(legacy);
-                if (value is System.Drawing.Printing.PageSettings pageSettings) return FromPageSettings(pageSettings);
             }
             catch (Exception e) when (!(e is OutOfMemoryException) && !(e is System.Threading.ThreadAbortException))
             {
@@ -167,71 +165,6 @@ namespace CADability
             {
                 return 0;
             }
-        }
-
-        /// <summary>
-        /// The page settings of a GDI+ <c>PageSettings</c> (Windows only).
-        /// </summary>
-        internal static PageSetup FromPageSettings(System.Drawing.Printing.PageSettings pageSettings)
-        {
-            if (pageSettings == null) return null;
-            PageSetup res = new PageSetup();
-            res.Landscape = pageSettings.Landscape;
-            System.Drawing.Printing.PaperSize paper = pageSettings.PaperSize;
-            if (paper != null)
-            {
-                res.PaperName = paper.PaperName;
-                res.PaperKind = paper.RawKind;
-                res.PaperWidth = paper.Width * HundredthInch;
-                res.PaperHeight = paper.Height * HundredthInch;
-            }
-            System.Drawing.Printing.Margins margins = pageSettings.Margins;
-            if (margins != null)
-            {
-                res.MarginLeft = margins.Left * HundredthInch;
-                res.MarginRight = margins.Right * HundredthInch;
-                res.MarginTop = margins.Top * HundredthInch;
-                res.MarginBottom = margins.Bottom * HundredthInch;
-            }
-            string printer = pageSettings.PrinterSettings?.PrinterName;
-            res.PrinterName = string.IsNullOrEmpty(printer) ? null : printer;
-            return res;
-        }
-
-        /// <summary>
-        /// Applies these page settings to a GDI+ print document (Windows only): the printer, if it is installed, the paper
-        /// of that printer with the same kind, name or size (or a custom paper of this size), the orientation and the margins.
-        /// </summary>
-        internal void ApplyTo(System.Drawing.Printing.PrintDocument printDocument)
-        {
-            System.Drawing.Printing.PrinterSettings printer = printDocument.PrinterSettings;
-            if (!string.IsNullOrEmpty(PrinterName))
-            {
-                foreach (string installed in System.Drawing.Printing.PrinterSettings.InstalledPrinters)
-                {
-                    if (installed == PrinterName)
-                    {
-                        printer.PrinterName = PrinterName;
-                        break;
-                    }
-                }
-            }
-            System.Drawing.Printing.PageSettings pageSettings = printDocument.DefaultPageSettings;
-            if (PaperWidth > 0 && PaperHeight > 0)
-            {
-                int width = (int)Math.Round(PaperWidth / HundredthInch), height = (int)Math.Round(PaperHeight / HundredthInch);
-                System.Drawing.Printing.PaperSize found = null;
-                foreach (System.Drawing.Printing.PaperSize size in printer.PaperSizes)
-                {
-                    bool sameSize = Math.Abs(size.Width - width) <= 1 && Math.Abs(size.Height - height) <= 1;
-                    if (PaperKind != 0 && size.RawKind == PaperKind && sameSize) { found = size; break; }
-                    if (found == null && sameSize && (PaperName == null || size.PaperName == PaperName)) found = size;
-                }
-                pageSettings.PaperSize = found ?? new System.Drawing.Printing.PaperSize(PaperName ?? "Custom", width, height);
-            }
-            pageSettings.Landscape = Landscape;
-            pageSettings.Margins = new System.Drawing.Printing.Margins((int)Math.Round(MarginLeft / HundredthInch), (int)Math.Round(MarginRight / HundredthInch),
-                (int)Math.Round(MarginTop / HundredthInch), (int)Math.Round(MarginBottom / HundredthInch));
         }
     }
 

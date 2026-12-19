@@ -151,6 +151,17 @@ namespace CADability
         /// as Bezier segments and not be flattened. Underline and strikeout are added as rectangles when requested.
         /// </summary>
         public abstract void GetGlyphPath(int codePoint, bool underline, bool strikeout, out PointF[] points, out byte[] types);
+        /// <summary>
+        /// True for a stroke font, whose glyphs are lines instead of outlines that enclose an area, like the SHX fonts of
+        /// AutoCAD (see <see cref="StrokeFonts"/>). Texts in a stroke font are drawn with lines and are not filled.
+        /// </summary>
+        public virtual bool IsStrokeFont => false;
+        /// <summary>
+        /// True if the glyph of <paramref name="codePoint"/> consists of strokes: <see cref="GetGlyphPath"/> returns open
+        /// figures of lines then, which are drawn and not filled. A stroke font may take characters it does not have from an
+        /// outline font, for those it returns false.
+        /// </summary>
+        public virtual bool IsStrokeGlyph(int codePoint) => false;
     }
 
     /// <summary>

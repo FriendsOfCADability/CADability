@@ -87,7 +87,7 @@ namespace CADability.GeoObject
                         }
                     }
                     // there are some very special cases, where the weights are 0.99999999 instead of 1 and make calculation unnecessary difficult
-                    if (almostNoWeights) bsp.SetData(bsp.degree, bsp.Poles, null, bsp.Knots, bsp.Multiplicities, bsp.IsClosed);
+                    if (almostNoWeights) bsp.SetData(bsp.degree, bsp.Poles, null, bsp.Knots, bsp.Multiplicities, bsp.IsPeriodic);
                 }
             }
             if (basisCurve.GetPlanarState() != PlanarState.Planar)
@@ -337,7 +337,7 @@ namespace CADability.GeoObject
             return res;
         }
         /// <inheritdoc/>
-        public override bool HitTest(BoundingCube bc, out GeoPoint2D uv)
+        public override bool HitTest(BoundingBox bc, out GeoPoint2D uv)
         {
             Plane p = new Plane(GeoPoint.Origin, direction);
             PlaneSurface ps = new PlaneSurface(p);
@@ -696,7 +696,7 @@ namespace CADability.GeoObject
             List<IPropertyEntry> se = new List<IPropertyEntry>();
             if (basisCurve is not null)
             {
-                se.Add(basisCurve.GetShowProperties(frame) as IPropertyEntry);
+                se.Add(basisCurve.GetPropertyEntry(frame) as IPropertyEntry);
             }
             GeoVectorProperty dir = new GeoVectorProperty(frame, "SurfaceOfLinearExtrusion.Direction");
             dir.ReadOnly = true;

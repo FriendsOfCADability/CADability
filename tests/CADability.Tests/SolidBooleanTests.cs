@@ -6,9 +6,9 @@ namespace CADability.Tests
     /// Covers <see cref="Solid.Unite"/>, <see cref="Solid.Intersect"/>, <see cref="Solid.Subtract"/> and
     /// <see cref="Solid.SplitByPlane"/> against volumes that can be worked out by hand.
     /// <para>
-    /// These four used to run on BRepOperation (BRepIntersection.cs) and were reachable from no test at
-    /// all, although Make3D.Union/Difference/Intersection and therefore a good deal of the public API sit
-    /// on top of them. They now use BooleanOperation, the same engine the BRep regression suite exercises.
+    /// These four used to run on BRepOperation (BRepIntersection.cs, removed in version 2.0) and were reachable
+    /// from no test at all, although Make3D.Union/Difference/Intersection and therefore a good deal of the public
+    /// API sit on top of them. They now use BooleanOperation, the same engine the BRep regression suite exercises.
     /// </para>
     /// </summary>
     [TestClass]

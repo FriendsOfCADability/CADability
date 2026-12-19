@@ -1,5 +1,3 @@
-// HashSetExtensions is obsolete since 1.11 (internal in 2.0); these tests pin down its behaviour until then.
-#pragma warning disable CS0618
 namespace CADability.Tests
 {
     /// <summary>
@@ -97,21 +95,13 @@ namespace CADability.Tests
         }
 
         [TestMethod]
-        public void IsEqualTo_ComparesContentNotOrder()
-        {
-            Assert.IsTrue(new HashSet<int> { 1, 2, 3 }.IsEqualTo(new HashSet<int> { 3, 2, 1 }));
-            Assert.IsFalse(new HashSet<int> { 1, 2 }.IsEqualTo(new HashSet<int> { 1, 2, 3 }));
-        }
-
-        [TestMethod]
-        public void Intersection_Difference_SymmetricDifference_DoNotModifyOperands()
+        public void Intersection_Difference_DoNotModifyOperands()
         {
             HashSet<int> a = new HashSet<int> { 1, 2, 3 };
             HashSet<int> b = new HashSet<int> { 3, 4 };
 
             CollectionAssert.AreEquivalent(new[] { 3 }, a.Intersection(b).ToArray());
             CollectionAssert.AreEquivalent(new[] { 1, 2 }, a.Difference(b).ToArray());
-            CollectionAssert.AreEquivalent(new[] { 1, 2, 4 }, a.SymmetricDifference(b).ToArray());
 
             // The PowerCollections versions returned a new set and left both operands alone.
             CollectionAssert.AreEquivalent(new[] { 1, 2, 3 }, a.ToArray());

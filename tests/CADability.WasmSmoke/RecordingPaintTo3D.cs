@@ -18,7 +18,6 @@ namespace CADability.WasmSmoke
         {
             public readonly List<Action> Calls = new List<Action>();
             public string Name { get; set; }
-            public List<IPaintTo3DList> containedSubLists { set { } }
             public void Dispose() { }
         }
         private readonly Stack<DisplayList> openLists = new Stack<DisplayList>();
@@ -34,7 +33,7 @@ namespace CADability.WasmSmoke
         }
 
         public int Polylines, PolylinePoints, Triangles, TextCalls, Bitmaps, NurbsCalls, Arcs, PointCalls;
-        public BoundingCube Extent = BoundingCube.EmptyBoundingCube;
+        public BoundingBox Extent = BoundingBox.Empty;
         private readonly Stack<ModOp> modOps = new Stack<ModOp>();
         private ModOp current = ModOp.Identity;
 
@@ -48,8 +47,6 @@ namespace CADability.WasmSmoke
         public double PixelToWorld => 0.1;
         public bool SelectMode { get; set; }
         public Color SelectColor { get; set; }
-        public bool DelayText { get; set; }
-        public bool DelayAll { get; set; }
         public bool TriangulateText { get; set; } = true;
         public bool DontRecalcTriangulation { get; set; }
         public PaintCapabilities Capabilities => PaintCapabilities.Standard;
@@ -68,7 +65,6 @@ namespace CADability.WasmSmoke
             PolylinePoints += points.Length;
             foreach (GeoPoint p in points) Record(p);
         }
-        public void FilledPolyline(GeoPoint[] points) => Polyline(points);
         public void Points(GeoPoint[] points, float size, PointSymbol pointSymbol)
         {
             if (IntoList(() => Points(points, size, pointSymbol))) return;
@@ -81,16 +77,21 @@ namespace CADability.WasmSmoke
             Triangles += indextriples.Length / 3;
             foreach (GeoPoint p in vertex) Record(p);
         }
-        public void PrepareText(string fontName, string textString, FontStyle fontStyle) { }
+        public void PrepareText(string fontName, string textString, CADability.Substitutes.FontStyle fontStyle) { }
         public void PreparePointSymbol(PointSymbol pointSymbol) { }
-        public void PrepareIcon(Bitmap icon) { }
-        public void PrepareBitmap(Bitmap bitmap, int xoffset, int yoffset) { }
-        public void PrepareBitmap(Bitmap bitmap) { }
-        public void RectangularBitmap(Bitmap bitmap, GeoPoint location, GeoVector directionWidth, GeoVector directionHeight)
+        public void PrepareIcon(RasterImage icon) { }
+        public void PrepareBitmap(RasterImage bitmap, int xoffset, int yoffset) { }
+        public void PrepareBitmap(RasterImage bitmap) { }
+        public void RectangularBitmap(RasterImage bitmap, GeoPoint location, GeoVector directionWidth, GeoVector directionHeight)
         {
-            if (!IntoList(() => RectangularBitmap(bitmap, location, directionWidth, directionHeight))) ++Bitmaps;
+            if (IntoList(() => RectangularBitmap(bitmap, location, directionWidth, directionHeight))) return;
+            ++Bitmaps;
+            Record(location);
+            Record(location + directionWidth);
+            Record(location + directionHeight);
+            Record(location + directionWidth + directionHeight);
         }
-        public void Text(GeoVector lineDirection, GeoVector glyphDirection, GeoPoint location, string fontName, string textString, FontStyle fontStyle, Text.AlignMode alignment, Text.LineAlignMode lineAlignment)
+        public void Text(GeoVector lineDirection, GeoVector glyphDirection, GeoPoint location, string fontName, string textString, CADability.Substitutes.FontStyle fontStyle, Text.AlignMode alignment, Text.LineAlignMode lineAlignment)
         {
             if (IntoList(() => Text(lineDirection, glyphDirection, location, fontName, textString, fontStyle, alignment, lineAlignment))) return;
             ++TextCalls;
@@ -102,19 +103,11 @@ namespace CADability.WasmSmoke
             if (paintThisList is DisplayList list) foreach (Action call in list.Calls) call();
         }
         public void SelectedList(IPaintTo3DList paintThisList, int wobbleRadius) { }
-        public void Nurbs(GeoPoint[] poles, double[] weights, double[] knots, int degree)
-        {
-            if (IntoList(() => Nurbs(poles, weights, knots, degree))) return;
-            ++NurbsCalls;
-            foreach (GeoPoint p in poles) Record(p);
-        }
         public void Line2D(int sx, int sy, int ex, int ey) { }
-        public void Line2D(PointF p1, PointF p2) { }
         public void FillRect2D(PointF p1, PointF p2) { }
-        public void Point2D(int x, int y) { }
-        public void DisplayIcon(GeoPoint p, Bitmap icon) { if (!IntoList(() => DisplayIcon(p, icon))) ++Bitmaps; }
-        public void DisplayBitmap(GeoPoint p, Bitmap bitmap) { if (!IntoList(() => DisplayBitmap(p, bitmap))) ++Bitmaps; }
-        public void SetProjection(Projection projection, BoundingCube boundingCube) { }
+        public void DisplayIcon(GeoPoint p, RasterImage icon) { if (!IntoList(() => DisplayIcon(p, icon))) ++Bitmaps; }
+        public void DisplayBitmap(GeoPoint p, RasterImage bitmap) { if (!IntoList(() => DisplayBitmap(p, bitmap))) ++Bitmaps; }
+        public void SetProjection(Projection projection, BoundingBox boundingBox) { }
         public void Clear(Color background) { }
         public void Resize(int width, int height) { }
         public void OpenList(string name = null) => openLists.Push(new DisplayList { Name = name });

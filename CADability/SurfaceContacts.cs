@@ -235,8 +235,8 @@ namespace CADability.GeoObject
             ISurface surface2, BoundingRect bounds2, double precision)
         {
             double size = 0.0;
-            BoundingCube box1 = surface1.GetPatchExtent(bounds1, true);
-            BoundingCube box2 = surface2.GetPatchExtent(bounds2, true);
+            BoundingBox box1 = surface1.GetPatchExtent(bounds1, true);
+            BoundingBox box2 = surface2.GetPatchExtent(bounds2, true);
             if (!box1.IsEmpty && !box2.IsEmpty) size = Math.Min(box1.Size, box2.Size);
             return Math.Max(precision * 10.0, size * 1e-5);
         }
@@ -1041,8 +1041,8 @@ namespace CADability.GeoObject
             if (probe == null || target == null) return;
             if (probeBounds.Width <= 0.0 || probeBounds.Height <= 0.0) return;
 
-            BoundingCube probeBox = probe.GetPatchExtent(probeBounds, true);
-            BoundingCube targetBox = target.GetPatchExtent(targetBounds, true);
+            BoundingBox probeBox = probe.GetPatchExtent(probeBounds, true);
+            BoundingBox targetBox = target.GetPatchExtent(targetBounds, true);
             if (probeBox.IsEmpty || targetBox.IsEmpty) return;
             probeBox.Expand(Math.Max(precision * 10.0, (probeBox.Size + targetBox.Size) * 1e-6));
             if (!probeBox.Interferes(targetBox)) return; // far apart, nothing can touch

@@ -4,7 +4,7 @@ namespace CADability
 {
     /*
      * So geht das mit den HotSpots:
-     * Die SelectObjectAction oder besser gesagt, das dazugehörige IShowProperty, also SelectedObjectsProperty
+     * Die SelectObjectAction oder besser gesagt, das dazugehörige IPropertyEntry, also SelectedObjectsProperty
      * bekommt die IShowProperties von allen markierten Objekten. Wenn diese auch noch das Interface
      * IDisplayHotSpots implementieren, dann hängt sich die SelectedObjectsProperty bei deren OnHotspotChanged
      * event ein, bekommt also mit, wenn HotSpots angezeigt werden sollen oder wieder verschwinden sollen.

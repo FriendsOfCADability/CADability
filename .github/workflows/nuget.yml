@@ -24,18 +24,33 @@ jobs:
         with:
           # ACadSharp's TargetFrameworks include net10.0, so restore needs the .NET 10 SDK
           dotnet-version: '10.0.x'
+      # Three packages with the same version: CADability, CADability.LegacyBinary (reads the binary
+      # project files of CADability 1.x) and CADability.Printing.Gdi (prints layouts with GDI+ on
+      # Windows); both take their version from CADability.csproj.
       - name: Restore dependencies
-        run: dotnet restore CADability/CADability.csproj
+        run: |
+          dotnet restore CADability/CADability.csproj
+          dotnet restore CADability.LegacyBinary/CADability.LegacyBinary.csproj
+          dotnet restore CADability.Printing.Gdi/CADability.Printing.Gdi.csproj
       - name: Build
-        run: dotnet build CADability/CADability.csproj -c Release --no-restore
+        run: |
+          dotnet build CADability/CADability.csproj -c Release --no-restore
+          dotnet build CADability.LegacyBinary/CADability.LegacyBinary.csproj -c Release --no-restore
+          dotnet build CADability.Printing.Gdi/CADability.Printing.Gdi.csproj -c Release --no-restore
       - name: Pack
-        run: dotnet pack CADability/CADability.csproj -c Release --no-build -o ./nupkgs
+        run: |
+          dotnet pack CADability/CADability.csproj -c Release --no-build -o ./nupkgs
+          dotnet pack CADability.LegacyBinary/CADability.LegacyBinary.csproj -c Release --no-build -o ./nupkgs
+          dotnet pack CADability.Printing.Gdi/CADability.Printing.Gdi.csproj -c Release --no-build -o ./nupkgs
       - name: Login to NuGet
         uses: NuGet/login@v1
         id: nuget-login
         with:
           user: dsn27
-      - name: Push NuGet package
+      - name: Push NuGet packages
         run: |
-          $pkg = Get-ChildItem -Path ./nupkgs -Filter "*.nupkg" | Select-Object -First 1
-          dotnet nuget push "$($pkg.FullName)" --api-key "${{ steps.nuget-login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate
+          # every .nupkg; the .snupkg next to each is uploaded along with it
+          foreach ($pkg in Get-ChildItem -Path ./nupkgs -Filter "*.nupkg") {
+            dotnet nuget push "$($pkg.FullName)" --api-key "${{ steps.nuget-login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }

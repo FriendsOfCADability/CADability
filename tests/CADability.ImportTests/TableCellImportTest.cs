@@ -58,7 +58,7 @@ namespace CADability.ImportTests
             Assert.IsTrue(titles.Count > 0, "the title cell is drawn");
             foreach (Text text in titles)
             {
-                BoundingCube extent = text.GetBoundingCube();
+                var extent = text.GetBoundingBox();
                 Assert.IsTrue(extent.Ymax - extent.Ymin > 0.25 * rowHeight,
                     $"the title is drawn at about half the row height {rowHeight}, not 0.18: its extent is {extent.Ymax - extent.Ymin} high");
             }

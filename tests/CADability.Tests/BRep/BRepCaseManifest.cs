@@ -72,26 +72,6 @@ namespace CADability.Tests.BRep
         /// <see cref="BRepRegressionCategories.Slow"/> instead of the normal ones. It still runs in the full suite.
         /// </summary>
         public bool Slow { get; set; }
-        /// <summary>
-        /// What is expected of master's <see cref="CADability.BRepOperation"/> on a plain boolean case (Union,
-        /// Difference, Intersection, UniteAll). Only <see cref="CaseStatus.Ok"/> and <see cref="CaseStatus.KnownFail"/>
-        /// are meaningful here; <see cref="MasterComment"/> must say why a case is <see cref="CaseStatus.KnownFail"/>.
-        /// A KnownFail case is reported as inconclusive with its difference, and fails once master's engine reproduces
-        /// the baseline.
-        /// The baseline was recorded with ShapeIt's <see cref="CADability.BooleanOperation"/>, which
-        /// <see cref="Status"/> refers to.
-        /// </summary>
-        [JsonConverter(typeof(JsonStringEnumConverter))]
-        public CaseStatus MasterStatus { get; set; } = CaseStatus.Ok;
-        /// <summary>Why master's engine does not reproduce the baseline (required for <see cref="MasterStatus"/> KnownFail).</summary>
-        public string? MasterComment { get; set; }
-        /// <summary>
-        /// Master's engine gives different results in different runs of the same case - it depends on the state of the
-        /// process (hash codes, and with them the order of the edges and faces), so a case can pass alone and fail inside
-        /// the full suite. Such a case is reported as inconclusive with whatever came out and never fails; requires
-        /// <see cref="MasterComment"/>.
-        /// </summary>
-        public bool MasterUnstable { get; set; }
     }
 
     public class CaseDefaults

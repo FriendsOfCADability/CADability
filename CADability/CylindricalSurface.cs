@@ -576,7 +576,7 @@ namespace CADability.GeoObject
             if (curve.GetPlanarState() == PlanarState.Planar)
             {
                 Plane pln = curve.GetPlane();
-                BoundingCube ext = curve.GetExtent();
+                BoundingBox ext = curve.GetExtent();
                 ext.Modify(toUnit); // macht ihn ggf. zu groß, curve.CloneModified(toUnit).GetExtent() geht aber manchmal nicht und dauert zu lange
                 IDualSurfaceCurve[] dsc = GetPlaneIntersection(new PlaneSurface(pln), 0.0, Math.PI * 2.0, ext.Zmin, ext.Zmax, 0.0);
                 // liefert eine Ellipse oder zwei Linien oder nichts
@@ -992,7 +992,7 @@ namespace CADability.GeoObject
                     elli.SetEllipseArcCenterAxis(ip, maxpnt - ip, top - ip, Math.PI * 2.0 - Math.PI / 2.0, Math.PI);
                     if (i == 0)
                     {   // these two points are the points where the two ellipses intersect. We return 4 ellipse arcs
-                        // BRepIntersection needs this two points as additional vertices, add them if they dont exist
+                        // the boolean operation needs these two points as additional vertices, add them if they don't exist
                         if (seeds == null) seeds = new List<GeoPoint>();
                         bool foundsp = false, foundep = false;
                         for (int j = 0; j < seeds.Count; j++)
@@ -1327,8 +1327,8 @@ namespace CADability.GeoObject
                         //double v2 = c.z;
                         //ICurve e1 = FixedV(v1, 0.0, Math.PI * 2.0);
                         //ICurve e2 = cyl2.FixedV(v2, 0.0, Math.PI * 2.0);
-                        //this.Intersect(e2, BoundingRect.InfinitBoundingRect, out GeoPoint[] ips1, out GeoPoint2D[] uv1, out double[] u1);
-                        //cyl2.Intersect(e1, BoundingRect.InfinitBoundingRect, out GeoPoint[] ips2, out GeoPoint2D[] uv2, out double[] u2);
+                        //this.Intersect(e2, BoundingRect.InfiniteBoundingRect, out GeoPoint[] ips1, out GeoPoint2D[] uv1, out double[] u1);
+                        //cyl2.Intersect(e1, BoundingRect.InfiniteBoundingRect, out GeoPoint[] ips2, out GeoPoint2D[] uv2, out double[] u2);
                         //if (ips1.Length == 2 && ips2.Length == 2)
                         //{
                         //    GeoPoint[] pnts = new GeoPoint[5];
@@ -2312,12 +2312,12 @@ namespace CADability.GeoObject
             return new ModOp2D(-1, 0, Math.PI, 0, 1, 0);
         }
         /// <inheritdoc/>
-        public override bool HitTest(BoundingCube cube, double umin, double umax, double vmin, double vmax)
+        public override bool HitTest(BoundingBox cube, double umin, double umax, double vmin, double vmax)
         {
             throw new NotImplementedException("HitTest must be implemented");
         }
         /// <summary>
-        /// Overrides <see cref="CADability.GeoObject.ISurfaceImpl.HitTest (BoundingCube, out GeoPoint2D)"/>: true, when the
+        /// Overrides <see cref="CADability.GeoObject.ISurfaceImpl.HitTest (BoundingBox, out GeoPoint2D)"/>: true, when the
         /// unbounded cylinder passes through <paramref name="bc"/>. <paramref name="uv"/> is then the position of a point of the
         /// cylinder inside <paramref name="bc"/>.
         /// <para>
@@ -2329,11 +2329,11 @@ namespace CADability.GeoObject
         /// which the former implementation missed: it only looked at edges with their ends on different sides.
         /// </para>
         /// <para>
-        /// This is called for many boxes when the faces are sorted into an octtree (Face.HitBoundingCube), so the cheap cases
+        /// This is called for many boxes when the faces are sorted into an octtree (Face.HitBoundingBox), so the cheap cases
         /// come first and nothing is allocated.
         /// </para>
         /// </summary>
-        public override unsafe bool HitTest(BoundingCube bc, out GeoPoint2D uv)
+        public override unsafe bool HitTest(BoundingBox bc, out GeoPoint2D uv)
         {
             uv = GeoPoint2D.Origin;
             // the edges of the box in the unit system

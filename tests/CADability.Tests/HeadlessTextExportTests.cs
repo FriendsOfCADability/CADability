@@ -31,7 +31,7 @@ namespace CADability.Tests
             Project project = Project.CreateSimpleProject();
             Text text = MakeText("Headless 412");
             project.GetActiveModel().Add(text);
-            BoundingCube extent = text.GetBoundingCube();
+            BoundingBox extent = text.GetBoundingBox();
             Assert.IsFalse(extent.IsEmpty);
             Assert.IsTrue(extent.Xmax - extent.Xmin > 20 && extent.Ymax - extent.Ymin > 2, "the text has the size of its glyphs");
 
@@ -40,7 +40,7 @@ namespace CADability.Tests
             Text read = Project.ReadFromJson(new MemoryStream(written.ToArray())).GetActiveModel().AllObjects.OfType<Text>().Single();
             Assert.AreEqual("Headless 412", read.TextString);
             Assert.AreEqual("Liberation Sans", read.Font);
-            BoundingCube readExtent = read.GetBoundingCube();
+            BoundingBox readExtent = read.GetBoundingBox();
             Assert.AreEqual(extent.Xmin, readExtent.Xmin, 1e-9);
             Assert.AreEqual(extent.Xmax, readExtent.Xmax, 1e-9);
             Assert.AreEqual(extent.Ymax, readExtent.Ymax, 1e-9);
@@ -60,7 +60,7 @@ namespace CADability.Tests
                 Assert.AreEqual("Headless 412", text.TextString);
                 Assert.AreEqual(5.0, text.TextSize, 1e-6);
                 Assert.AreEqual(new GeoPoint(10, 20, 0), text.Location);
-                Assert.IsFalse(text.GetBoundingCube().IsEmpty, "the imported text is measured with the font of the kernel");
+                Assert.IsFalse(text.GetBoundingBox().IsEmpty, "the imported text is measured with the font of the kernel");
             }
             finally
             {
@@ -76,7 +76,7 @@ namespace CADability.Tests
             {
                 Text text = MakeText("finalize " + i);
                 text.GetOutline();
-                text.GetBoundingCube();
+                text.GetBoundingBox();
             }
             GC.Collect();
             GC.WaitForPendingFinalizers();

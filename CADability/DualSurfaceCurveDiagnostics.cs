@@ -33,7 +33,7 @@ namespace CADability
     /// for the regression baselines are made with the measurement switched off.
     /// </para>
     /// </summary>
-    public static class DualSurfaceCurveDiagnostics
+    internal static class DualSurfaceCurveDiagnostics
     {
         /// <summary>
         /// Name of the environment variable. Set it to a file path to switch the measurement on, e.g.
@@ -448,7 +448,7 @@ namespace CADability
 
         private static double Tolerance3d(InterpolatedDualSurfaceCurve.SurfacePoint[] basePoints)
         {
-            BoundingCube ext = BoundingCube.EmptyBoundingCube;
+            BoundingBox ext = BoundingBox.Empty;
             for (int i = 0; i < basePoints.Length; i++) ext.MinMax(basePoints[i].p3d);
             return Math.Max(100 * Precision.eps, 1e-6 * ext.Size);
         }

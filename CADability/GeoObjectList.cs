@@ -520,15 +520,15 @@ namespace CADability.GeoObject
             return res;
         }
         /// <summary>
-        /// Returns the 3d extent of all objects of the list, the union of their <see cref="IGeoObject.GetBoundingCube"/>.
+        /// Returns the 3d extent of all objects of the list, the union of their <see cref="IGeoObject.GetBoundingBox"/>.
         /// </summary>
-        /// <returns>the extent, <see cref="BoundingCube.EmptyBoundingCube"/> for an empty list</returns>
-        public BoundingCube GetExtent()
+        /// <returns>the extent, <see cref="BoundingBox.Empty"/> for an empty list</returns>
+        public BoundingBox GetExtent()
         {
-            BoundingCube res = BoundingCube.EmptyBoundingCube;
+            BoundingBox res = BoundingBox.Empty;
             foreach (IGeoObject go in list)
             {
-                res.MinMax(go.GetBoundingCube());
+                res.MinMax(go.GetBoundingBox());
             }
             return res;
         }

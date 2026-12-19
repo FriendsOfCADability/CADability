@@ -16,7 +16,7 @@ namespace CADability.Attribute
     /// and may be interactively manipulated.
     /// </summary>
     [Serializable]
-    public class FilterList : IShowPropertyImpl, ISerializable, ICommandHandler, INameChange, IDeserializationCallback
+    public class FilterList : PropertyEntryImpl, ISerializable, ICommandHandler, INameChange, IDeserializationCallback
     {
         private Filter[] unsortedEntries;
         private SortedList entries; // string(Name) -> Filter
@@ -142,7 +142,7 @@ namespace CADability.Attribute
             get { return owner; }
             set { owner = value; }
         }
-#region IShowProperty Members
+#region IPropertyEntry Members
         private List<IPropertyPage> propertyPages;
         /// <inheritdoc/>
         public override void Added(IPropertyPage pp)
@@ -156,42 +156,26 @@ namespace CADability.Attribute
             propertyPages.Remove(pp);
             base.Removed(pp);
         }
-        /// <summary>
-        /// Overrides <see cref="IShowPropertyImpl.EntryType"/>, 
-        /// returns <see cref="ShowPropertyEntryType.GroupTitle"/>.
-        /// </summary>
-        public override ShowPropertyEntryType EntryType
+        /// <inheritdoc/>
+        public override PropertyEntryType Flags
         {
             get
             {
-                return ShowPropertyEntryType.GroupTitle;
+                PropertyEntryType flags = PropertyEntryType.ContextMenu | PropertyEntryType.Selectable;
+                flags |= PropertyEntryType.GroupTitle;
+                if (SubItems.Length > 0) flags |= PropertyEntryType.HasSubEntries;
+                return flags;
             }
         }
+        IPropertyEntry[] subEntries;
         /// <inheritdoc/>
-        public override ShowPropertyLabelFlags LabelType
-        {
-            get
-            {
-                return ShowPropertyLabelFlags.ContextMenu | ShowPropertyLabelFlags.ContextMenu | ShowPropertyLabelFlags.Selectable;
-            }
-        }
-        /// <inheritdoc/>
-        public override int SubEntriesCount
-        {
-            get
-            {
-                return SubEntries.Length;
-            }
-        }
-        IShowProperty[] subEntries;
-        /// <inheritdoc/>
-        public override IShowProperty[] SubEntries
+        public override IPropertyEntry[] SubItems
         {
             get
             {
                 if (subEntries == null)
                 {
-                    subEntries = new IShowProperty[entries.Count];
+                    subEntries = new IPropertyEntry[entries.Count];
                     int i = 0;
                     foreach (DictionaryEntry de in entries)
                     {
@@ -268,11 +252,11 @@ namespace CADability.Attribute
         }
 #endregion
 #region ICommandHandler Members
-        private IShowProperty FindEntry(string name)
+        private IPropertyEntry FindEntry(string name)
         {
-            for (int i = 0; i < SubEntries.Length; ++i)
+            for (int i = 0; i < SubItems.Length; ++i)
             {
-                Filter f = SubEntries[i] as Filter;
+                Filter f = SubItems[i] as Filter;
                 if (f != null)
                 {
                     if (f.Name == name) return f;

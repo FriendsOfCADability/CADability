@@ -8,11 +8,11 @@ namespace CADability.Attribute
 {
     /// <summary>
     /// The DimensionStyleList contains the list of available dimension styles (<see cref="DimensionStyle"/>). It is
-    /// owned by the project or the global settings. It implements IShowProperty to
+    /// owned by the project or the global settings. It implements IPropertyEntry to
     /// make it available in the tree voew of the control center.
     /// </summary>
     [Serializable]
-    public class DimensionStyleList : IShowPropertyImpl, ISerializable,
+    public class DimensionStyleList : PropertyEntryImpl, ISerializable,
         ICommandHandler, IAttributeList, IDeserializationCallback
     {
         private IAttributeListContainer owner;
@@ -20,7 +20,7 @@ namespace CADability.Attribute
         private DimensionStyle[] unsortedEntries; // zunächst mal nur zum Speichern/Restaurieren
         private DimensionStyle current;
         internal string menuResourceId;
-        private IShowProperty[] showProperties; // Anzeige der Liste
+        private IPropertyEntry[] showProperties; // Anzeige der Liste
         /// <summary>
         /// Creates an empty list that belongs to no project or settings (<see cref="Owner"/> is null). Applications normally do not create
         /// lists themselves but use <see cref="Project.DimensionStyleList"/> or <see cref="Settings.DimensionStyleList"/> of
@@ -76,18 +76,15 @@ namespace CADability.Attribute
             {
                 throw new NameAlreadyExistsException(this, ToAdd, ToAdd.Name);
             }
-            ToAdd.Parent = this; // der einzelne Stil braucht z.B. die ColorList
-            // dazu sucht er Parent und über IAttributeList.Owner findet er die ColorList
-            // ToAdd.LayerChangedEvent += new Condor.Layer.LayerChangedDelegate(OnLayerChanged);
-            // wie die Benachrichtigung läuft, muss noch geklärt werden
+            ToAdd.Parent = this; // the style needs e.g. the ColorList: it finds it through Parent and IAttributeList.Owner
             entries.Add(ToAdd.Name, ToAdd);
             if (entries.Count == 1)
                 current = this[0];
             // if (DidModify!=null) DidModify(null,null);
-            if (base.propertyTreeView != null)
+            if (base.propertyPage != null)
             {
                 showProperties = null; // damit anschiließend neu erzeugt wird
-                base.propertyTreeView.Refresh(this);
+                base.propertyPage.Refresh(this);
             }
             if (DidModifyEvent != null) DidModifyEvent(this, null); // ist das ok? der Modelview brauchts
         }
@@ -129,7 +126,7 @@ namespace CADability.Attribute
                 }
                 entries.Remove(ToRemove.Name);
                 showProperties = null;
-                if (propertyTreeView != null) propertyTreeView.Refresh(this);
+                if (propertyPage != null) propertyPage.Refresh(this);
             }
             if (DidModifyEvent != null) DidModifyEvent(this, null); // ist das ok? der Modelview brauchts
         }
@@ -137,7 +134,7 @@ namespace CADability.Attribute
         {
             entries.Clear();
             showProperties = null;
-            if (propertyTreeView != null) propertyTreeView.OpenSubEntries(this, false); // zuklappen
+            if (propertyPage != null) propertyPage.OpenSubEntries(this, false); // zuklappen
         }
         /// <summary>
         /// Raised when a style has been added to the list (<see cref="Add(DimensionStyle)"/>) or after a call to <see cref="Remove(DimensionStyle)"/>, also when nothing
@@ -205,7 +202,7 @@ namespace CADability.Attribute
             }
         }
         #endregion
-        #region IShowProperty Members
+        #region IPropertyEntry Members
         //public override string InfoText
         //{
         //    get
@@ -214,40 +211,24 @@ namespace CADability.Attribute
         //    }
         //}
         /// <inheritdoc/>
-        public override ShowPropertyLabelFlags LabelType
+        public override PropertyEntryType Flags
         {
             get
             {
-                return ShowPropertyLabelFlags.ContextMenu | ShowPropertyLabelFlags.Selectable | ShowPropertyLabelFlags.ContextMenu;
-            }
-        }
-        /// <summary>
-        /// Overrides <see cref="IShowPropertyImpl.EntryType"/>,
-        /// returns <see cref="ShowPropertyEntryType.GroupTitle"/>.
-        /// </summary>
-        public override ShowPropertyEntryType EntryType
-        {
-            get
-            {
-                return ShowPropertyEntryType.GroupTitle;
+                PropertyEntryType flags = PropertyEntryType.ContextMenu | PropertyEntryType.Selectable;
+                flags |= PropertyEntryType.GroupTitle;
+                if (entries.Count > 0) flags |= PropertyEntryType.HasSubEntries;
+                return flags;
             }
         }
         /// <inheritdoc/>
-        public override int SubEntriesCount
-        {
-            get
-            {
-                return entries.Count;
-            }
-        }
-        /// <inheritdoc/>
-        public override IShowProperty[] SubEntries
+        public override IPropertyEntry[] SubItems
         {
             get
             {
                 if (showProperties == null)
                 {
-                    showProperties = new IShowProperty[entries.Count];
+                    showProperties = new IPropertyEntry[entries.Count];
                     for (int i = 0; i < entries.Count; i++)
                     {
                         DimensionStyle l = entries.GetByIndex(i) as DimensionStyle;
@@ -278,11 +259,11 @@ namespace CADability.Attribute
                     return true;
                 case "MenuId.DimStyleList.New":
                     ICommandHandler sub = (Current as ICommandHandler);
-                    if (sub != null && propertyTreeView != null)
+                    if (sub != null && propertyPage != null)
                     {
-                        propertyTreeView.OpenSubEntries(this, true);
+                        propertyPage.OpenSubEntries(this, true);
                         sub.OnCommand("MenuId.DimStyleEntry.Clone");
-                        propertyTreeView.SelectEntry(sub as IPropertyEntry);
+                        propertyPage.SelectEntry(sub as IPropertyEntry);
                     }
                     return true;
                 case "MenuId.DimStyleList.RemoveUnused":

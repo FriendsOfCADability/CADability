@@ -10,7 +10,7 @@ namespace CADability.UserInterface
     /// the attributes of the object being constructed in the property grid.
     /// </summary>
 
-    public class AttributesProperty : IShowPropertyImpl
+    public class AttributesProperty : PropertyEntryImpl
     {
         private ColorSelectionProperty colorSelectProp;
         private LayerSelectionProperty layerSelectProp;
@@ -31,45 +31,25 @@ namespace CADability.UserInterface
             layerSelectProp = new LayerSelectionProperty(o, StringTable.GetString("GeoObject.Layer"), frame.Project.LayerList);
             resourceIdInternal = "GeoObject.Attributes";
         }
-        #region IShowPropertyImpl Overrides
-        /// <summary>
-        /// Overrides <see cref="IShowPropertyImpl.EntryType"/>, 
-        /// returns <see cref="ShowPropertyEntryType.GroupTitle"/>.
-        /// </summary>
-        public override ShowPropertyEntryType EntryType
-        {
-            get
-            {
-                return ShowPropertyEntryType.GroupTitle;
-            }
-        }
+        #region IPropertyEntry overrides
         /// <inheritdoc/>
-        public override int SubEntriesCount
-        {
-            get
-            {
-                if (colorSelectProp != null)
-                    return 2;
-                else
-                    return 1;
-            }
-        }
+        public override PropertyEntryType Flags => PropertyEntryType.Selectable | PropertyEntryType.GroupTitle | PropertyEntryType.HasSubEntries;
         /// <inheritdoc/>
-        public override IShowProperty[] SubEntries
+        public override IPropertyEntry[] SubItems
         {
             get
             {
-                IShowProperty[] res;
+                IPropertyEntry[] res;
                 if (colorSelectProp != null)
                 {
-                    res = new IShowProperty[2];
-                    res[0] = colorSelectProp as IShowProperty;
-                    res[1] = layerSelectProp as IShowProperty;
+                    res = new IPropertyEntry[2];
+                    res[0] = colorSelectProp as IPropertyEntry;
+                    res[1] = layerSelectProp as IPropertyEntry;
                 }
                 else
                 {
-                    res = new IShowProperty[1];
-                    res[0] = layerSelectProp as IShowProperty;
+                    res = new IPropertyEntry[1];
+                    res[0] = layerSelectProp as IPropertyEntry;
                 }
                 return res;
             }

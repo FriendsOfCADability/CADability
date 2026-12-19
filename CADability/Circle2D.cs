@@ -496,21 +496,6 @@ namespace CADability.Curve2D
             return e.GetProjectedCurve(toPlane);
         }
         /// <inheritdoc/>
-        public override void AddToGraphicsPath(System.Drawing.Drawing2D.GraphicsPath path, bool forward)
-        {	// forward oder nicht ist doch egal, oder?
-            // im Modus "System.Drawing.Drawing2D.FillMode.Alternate" scheint es egal zu sein,
-            // im Modus "System.Drawing.Drawing2D.FillMode.Winding" dagegen nicht.
-            // zu letzterem müsste man dem Ding eine Richtung geben können
-            // deshalb jetzt implementiert mit AddArc statt AddEllipse. Der Modus "Winding"
-            // gefällt mir besser und wir haben die Information ja!
-            if (forward)
-                path.AddArc((float)(Center.x - Radius), (float)(Center.y - Radius), (float)(2 * Radius),
-                    (float)(2 * Radius), 0.0f, 360.0f);
-            else
-                path.AddArc((float)(Center.x - Radius), (float)(Center.y - Radius), (float)(2 * Radius),
-                    (float)(2 * Radius), 0.0f, -360.0f);
-        }
-        /// <inheritdoc/>
         public override ICurve2D Approximate(bool linesOnly, double maxError)
         {
             if (linesOnly)

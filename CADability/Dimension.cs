@@ -109,11 +109,11 @@ namespace CADability.GeoObject
             /// </summary>
             DimAll
         };
-        // zunächst aus CONDOR 4 übernommen, die essentiellen Daten:
-        private GeoPoint[] points; // die vermaßten Punkte, bei Winkel/Durchmesser/Radiusbemaßung: Mittelpunkt
-        private DimensionStyle dimStyle; // der Bemaßungstyp
-        private EDimType dimType; // welcher Art von Bemaßung (Punkt, Radius, Winkel...)
-        private GeoPoint dimLineRef; // Bezugspunkt durch den die Maßlinie geht
+        // the essential data:
+        private GeoPoint[] points; // the dimensioned points; for angle, diameter and radius dimensions the centre first
+        private DimensionStyle dimStyle; // the dimension style
+        private EDimType dimType; // the kind of dimension (points, radius, angle, ...)
+        private GeoPoint dimLineRef; // reference point the dimension line passes through
         /// <summary>
         /// Direction of the dimension line
         /// </summary>
@@ -134,7 +134,7 @@ namespace CADability.GeoObject
         private GeoVector normal; // Normalenrichtung der Ebene, in der sich die Bemaßung befindet
 
         private Plane plane; // die Ebene, in der alle stattfindet, rekonstruierbar
-        private BoundingCube extent = BoundingCube.EmptyBoundingCube;
+        private BoundingBox extent = BoundingBox.Empty;
 
         /// <summary>
         /// The following fields hold the state while one of the texts of the dimension is being edited: the <see cref="Text"/>
@@ -197,7 +197,6 @@ namespace CADability.GeoObject
             IGeoObject go = a2d.MakeGeoObject(plane);
             (go as IColorDef).ColorDef = dimStyle.DimLineColor;
             (go as ILineWidth).LineWidth = dimStyle.DimLineWidth;
-            // go.UserData.Add("Condor.Dimension.DimensionLine",index); // nicht für Bögen, oder?
             List.Add(go);
         }
         private void AddDimensionLine(GeoObjectList List, GeoPoint2D p1, GeoPoint2D p2, int index)
@@ -1369,7 +1368,7 @@ namespace CADability.GeoObject
             {
                 --isChanging;
             }
-            extent = list.GetExtent(); // cache the extent. When calling GetBoundingCube the projection is unknown
+            extent = list.GetExtent(); // cache the extent. When calling GetBoundingBox the projection is unknown
         }
         #endregion
         /// <summary>
@@ -2479,7 +2478,7 @@ namespace CADability.GeoObject
             }
         }
         /// <inheritdoc/>
-        public override IPropertyEntry GetShowProperties(IFrame Frame)
+        public override IPropertyEntry GetPropertyEntry(IFrame Frame)
         {
             return new ShowPropertyDimension(this, Frame);
         }
@@ -2499,7 +2498,7 @@ namespace CADability.GeoObject
             return res;
         }
         /// <inheritdoc/>
-        public override BoundingCube GetBoundingCube()
+        public override BoundingBox GetBoundingBox()
         {
             if (!extent.IsEmpty) return extent;
             GeoObjectList list = new GeoObjectList();
@@ -2511,9 +2510,9 @@ namespace CADability.GeoObject
             catch (Exception e)
             {
                 if (e is ThreadAbortException) throw (e);
-                System.Diagnostics.Trace.WriteLine("Dimension.GetBoundingCube: the dimension could not be drawn: " + e.Message);
+                System.Diagnostics.Trace.WriteLine("Dimension.GetBoundingBox: the dimension could not be drawn: " + e.Message);
             }
-            BoundingCube res = BoundingCube.EmptyBoundingCube;
+            BoundingBox res = BoundingBox.Empty;
             for (int i = 0; i < list.Count; ++i)
             {
                 // A part that cannot say how big it is (a text whose font cannot be measured, for
@@ -2521,12 +2520,12 @@ namespace CADability.GeoObject
                 // the moment it was added to a model.
                 try
                 {
-                    res.MinMax(list[i].GetBoundingCube());
+                    res.MinMax(list[i].GetBoundingBox());
                 }
                 catch (Exception e)
                 {
                     if (e is ThreadAbortException) throw;
-                    System.Diagnostics.Trace.WriteLine("Dimension.GetBoundingCube: a " + list[i].GetType().Name + " of the dimension has no extent: " + e.Message);
+                    System.Diagnostics.Trace.WriteLine("Dimension.GetBoundingBox: a " + list[i].GetType().Name + " of the dimension has no extent: " + e.Message);
                 }
             }
             return res;
@@ -2635,12 +2634,12 @@ namespace CADability.GeoObject
         #endregion
         #region IOctTreeInsertable members
         /// <inheritdoc/>
-        public override BoundingCube GetExtent(double precision)
+        public override BoundingBox GetExtent(double precision)
         {
-            return GetBoundingCube();
+            return GetBoundingBox();
         }
         /// <inheritdoc/>
-        public override bool HitTest(ref BoundingCube cube, double precision)
+        public override bool HitTest(ref BoundingBox cube, double precision)
         {
             GeoObjectList list = new GeoObjectList();
             try

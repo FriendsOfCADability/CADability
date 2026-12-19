@@ -48,6 +48,10 @@ namespace CADability.GeoObject
     /// <see cref="Face"/> object. The surface has a well defined 2-dimensional coordinate system, usually referred to
     /// as the u/v system.
     /// </summary>
+    /// <remarks>
+    /// Implement this interface only by deriving from <see cref="ISurfaceImpl"/>. Members may be added to it in a minor release; the base
+    /// class then provides them, so that classes derived from it keep working.
+    /// </remarks>
 
     public interface ISurface
     {
@@ -105,11 +109,6 @@ namespace CADability.GeoObject
         /// <param name="dv">Resulting derivation in v</param>
         void DerivativeAt(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv);
         /// <summary>
-        /// Former name of <see cref="DerivativeAt"/> (a derivation is not a derivative), kept for compatibility.
-        /// </summary>
-        [Obsolete("Use DerivativeAt, the same method with the correct name. DerivationAt will be removed in version 2.0.")]
-        void DerivationAt(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv);
-        /// <summary>
         /// Returns the point, the two first derivations and the three second derivations of the surface at the provided parameter position.
         /// 
         /// </summary>
@@ -121,11 +120,6 @@ namespace CADability.GeoObject
         /// <param name="dvv"></param>
         /// <param name="duv"></param>
         void Derivative2At(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv, out GeoVector duu, out GeoVector dvv, out GeoVector duv);
-        /// <summary>
-        /// Former name of <see cref="Derivative2At"/>, kept for compatibility.
-        /// </summary>
-        [Obsolete("Use Derivative2At, the same method with the correct name. Derivation2At will be removed in version 2.0.")]
-        void Derivation2At(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv, out GeoVector duu, out GeoVector dvv, out GeoVector duv);
         /// <summary>
         /// Returns the intersection curve(s) of this surface with the given plane. An empty array is returned if there is no intersection.
         /// umin, umax, vmin, vmax define the Parameterspace of this surface (not of the PlaneSurface) for the intersection. It is also the periodic domain
@@ -338,18 +332,18 @@ namespace CADability.GeoObject
         /// <summary>
         /// Checks whether this surface restricted by the provided parameters interferes with the provided cube.
         /// </summary>
-        /// <param name="cube">Bounding cube for the test</param>
+        /// <param name="cube">Bounding box for the test</param>
         /// <param name="umin">Minimum for the u parameter</param>
         /// <param name="umax">Maximum for the u parameter</param>
         /// <param name="vmin">Minimum for the v parameter</param>
         /// <param name="vmax">Maximum for the v parameter</param>
         /// <returns>true if the cube and the surface interfere</returns>
-        bool HitTest(BoundingCube cube, double umin, double umax, double vmin, double vmax);
+        bool HitTest(BoundingBox cube, double umin, double umax, double vmin, double vmax);
         /// <summary>
         /// Returns true, if this surface interferes with the provided cube. If this is the case
         /// uv will contain a point (in the parameter system of the surface) which is inside the cube
         /// </summary>
-        bool HitTest(BoundingCube cube, out GeoPoint2D uv);
+        bool HitTest(BoundingBox cube, out GeoPoint2D uv);
         /// <summary>
         /// Returns true, if this surface divides the space into two parts. If the surfaces is Oriented 
         /// <see cref="Orientation"/> returns a valid result
@@ -376,7 +370,7 @@ namespace CADability.GeoObject
         /// <param name="rough">true: a quickly computed extent which encloses the patch but may be larger than necessary
         /// (e.g. the hull of the poles of a NURBS surface), false: the extent should be as tight as possible</param>
         /// <returns></returns>
-        BoundingCube GetPatchExtent(BoundingRect uvPatch, bool rough = false);
+        BoundingBox GetPatchExtent(BoundingRect uvPatch, bool rough = false);
         /// <summary>
         /// Returns a curve where the u parameter of this surface is fixed and the v parameter starts a vmin and ends at vmax
         /// </summary>
@@ -560,14 +554,6 @@ namespace CADability.GeoObject
         /// <returns></returns>
         bool IsRotated(Axis rotationAxis);
         /// <summary>
-        /// Returns a context menu to change certain parameters of the surface of a face
-        /// </summary>
-        /// <param name="frame"></param>
-        /// <param name="face"></param>
-        /// <returns></returns>
-        [Obsolete("Removed from ISurface in CADability 2.0: nothing calls it.")]
-        MenuWithHandler[] GetContextMenuForParametrics(IFrame frame, Face face);
-        /// <summary>
         /// True when <see cref="Modify(ModOp)"/> (e.g. a rotation) changes the u/v parameter system in a way that 2d curves on the surface
         /// are no longer valid afterwards. This is the case for the non-periodic surfaces (<see cref="CylindricalSurfaceNP"/>,
         /// <see cref="ConicalSurfaceNP"/>, <see cref="SphericalSurfaceNP"/>), whose parameter system is bound to the global axes;
@@ -586,6 +572,14 @@ namespace CADability.GeoObject
         /// <returns>The sum of the squared errors</returns>
         double Fit(IEnumerable<GeoPoint> toPoints);
         bool IsCurveOnSurface(ICurve curve);
+        /// <summary>
+        /// Performs a fast conservative test whether the line segment from <paramref name="a"/> to <paramref name="b"/>
+        /// may intersect this surface. Returns false only if an intersection can be safely excluded.
+        /// </summary>
+        /// <param name="a">start point of the segment</param>
+        /// <param name="b">end point of the segment</param>
+        /// <returns>false when the segment certainly does not intersect the surface</returns>
+        bool MayIntersectSegment(GeoPoint a, GeoPoint b);
         /// <summary>
         /// Sets <see cref="Domain"/> to <paramref name="boundingRect"/>; the same as setting <see cref="Domain"/>,
         /// kept for compatibility with version 1.9.
@@ -1050,7 +1044,7 @@ namespace CADability.GeoObject
             }
             return false;
         }
-        public bool SetDomainStrachfactor(double domainstretchfactor, double tolerancefactor)
+        public bool SetDomainStretchFactor(double domainstretchfactor, double tolerancefactor)
         {
             if ((domainstretchfactor) > 1 && (tolerancefactor > 1))
             {
@@ -2482,7 +2476,7 @@ namespace CADability.GeoObject
 
     }
 
-    // TODO: implement IPropertyEntry with GetPropertyEntry and protected virtual methods, remove IShowPropertyImpl
+    // TODO: implement IPropertyEntry with GetPropertyEntry and protected virtual methods
     /// <summary>
     /// Internal helper class for <see cref="ISurface"/> implementation.
     /// </summary>
@@ -3118,24 +3112,6 @@ namespace CADability.GeoObject
             }
             // return new GeoPoint2D(Helper.PositionOf(p.ToCndHlp()));
         }
-        /// <summary>
-        /// Former name of <see cref="DerivativeAt"/>, forwards to it. Derived classes override <see cref="DerivativeAt"/>;
-        /// an override of this method is no longer called by CADability.
-        /// </summary>
-        [Obsolete("Use DerivativeAt, the same method with the correct name. DerivationAt will be removed in version 2.0.")]
-        public virtual void DerivationAt(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv)
-        {
-            DerivativeAt(uv, out location, out du, out dv);
-        }
-        /// <summary>
-        /// Former name of <see cref="Derivative2At"/>, forwards to it. Derived classes override <see cref="Derivative2At"/>;
-        /// an override of this method is no longer called by CADability.
-        /// </summary>
-        [Obsolete("Use Derivative2At, the same method with the correct name. Derivation2At will be removed in version 2.0.")]
-        public virtual void Derivation2At(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv, out GeoVector duu, out GeoVector dvv, out GeoVector duv)
-        {
-            Derivative2At(uv, out location, out du, out dv, out duu, out dvv, out duv);
-        }
         /// <inheritdoc/>
         public virtual void DerivativeAt(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv)
         {
@@ -3375,7 +3351,7 @@ namespace CADability.GeoObject
             }
             if (precision <= 0.0)
             {
-                BoundingCube ext = BoundingCube.EmptyBoundingCube;
+                BoundingBox ext = BoundingBox.Empty;
                 foreach (double u in us) foreach (double v in vs) ext.MinMax(Sample(u, v));
                 precision = ext.Size * 1e-6;
                 if (precision <= 0.0) precision = Precision.eps; // all points coincide
@@ -4092,12 +4068,12 @@ namespace CADability.GeoObject
             }
         }
         /// <inheritdoc/>
-        public virtual bool HitTest(BoundingCube cube, double umin, double umax, double vmin, double vmax)
+        public virtual bool HitTest(BoundingBox cube, double umin, double umax, double vmin, double vmax)
         {
             throw new NotImplementedException("HitTest must be implemented");
         }
         /// <inheritdoc/>
-        public virtual bool HitTest(BoundingCube cube, out GeoPoint2D uv)
+        public virtual bool HitTest(BoundingBox cube, out GeoPoint2D uv)
         {
             Polynom implicitSurface = GetImplicitPolynomial();
             uv = GeoPoint2D.Origin;
@@ -4197,7 +4173,7 @@ namespace CADability.GeoObject
             }
             return this.ParallelepipedHull.HitTest(cube, out uv);
         }
-        private bool DebugNewHitTest(BoundingCube cube, out GeoPoint2D uv)
+        private bool DebugNewHitTest(BoundingBox cube, out GeoPoint2D uv)
         {
             Polynom implicitSurface = GetImplicitPolynomial();
             uv = GeoPoint2D.Origin;
@@ -4401,9 +4377,9 @@ namespace CADability.GeoObject
         /// <param name="uvPatch"></param>
         /// <param name="rough">true: a quickly computed extent which may be larger than necessary is sufficient (ignored here)</param>
         /// <returns></returns>
-        public virtual BoundingCube GetPatchExtent(BoundingRect uvPatch, bool rough)
+        public virtual BoundingBox GetPatchExtent(BoundingRect uvPatch, bool rough)
         {   // kann natürlich in den einzelnen flächen besser gelöst werden
-            BoundingCube res = BoundingCube.EmptyBoundingCube;
+            BoundingBox res = BoundingBox.Empty;
             GeoPoint2D[] extr = GetExtrema();
             for (int i = 0; i < extr.Length; ++i)
             {
@@ -4716,12 +4692,6 @@ namespace CADability.GeoObject
             return false;
         }
         /// <inheritdoc/>
-        [Obsolete("Removed in CADability 2.0: nothing calls it.")]
-        public virtual MenuWithHandler[] GetContextMenuForParametrics(IFrame frame, Face face)
-        {
-            return new MenuWithHandler[0];
-        }
-        /// <inheritdoc/>
         public virtual bool UvChangesWithModification => false;
         /// <summary>
         /// True when <see cref="Fit(IEnumerable{GeoPoint})"/> may also scale the surface with different factors for the three axes,
@@ -4973,268 +4943,6 @@ namespace CADability.GeoObject
                         GeoVector n = GetNormal(uv).Normalized;
                         double r = n * (p - o); // (signed) distance from the plane
                         err2 += r;
-                        derr2 += GetDistance(pnts[i]);
-                    }
-#endif
-                }
-            }
-#if DEBUG
-            {
-                double err = 0.0;
-                for (int i = 0; i < pnts.Length; i++) err += pnts[i] & PointAt(PositionOf(pnts[i])); // squared distance
-            }
-#endif
-            return mres.ModelInfoAtMinimum.Value;
-        }
-        /// <summary>
-        /// Previous implementation of <see cref="Fit(IEnumerable{GeoPoint})"/>, kept for reference and not used by CADability.
-        /// Use <see cref="Fit(IEnumerable{GeoPoint})"/> instead.
-        /// </summary>
-        /// <param name="points">The points the surface should approximate</param>
-        /// <returns>The sum of the squared distances of the points from the fitted surface</returns>
-        [Obsolete("Removed in CADability 2.0. Use Fit.")]
-        public virtual double FitOld(IEnumerable<GeoPoint> points)
-        {
-            // we are looking for the best transformation of the points so that the distance to the surface of all points becomes minimal
-            // transformation: orthonormal with scaling and translation
-            GeoPoint[] pnts = points.ToArray();
-
-#if DEBUG
-            {
-                double err = 0.0;
-                for (int i = 0; i < pnts.Length; i++) err += pnts[i] & PointAt(PositionOf(pnts[i])); // squared distance
-                double derr = 0.0;
-                for (int i = 0; i < pnts.Length; i++) derr += this.GetDistance(pnts[i]);
-            }
-#endif
-            Vector<double> observedX = new DenseVector(pnts.Length); // there is no need to set values
-            Vector<double> observedY = new DenseVector(pnts.Length); // this is the data we want to achieve, namely 0.0
-            LevenbergMarquardtMinimizer lm = new LevenbergMarquardtMinimizer(gradientTolerance: 1e-15, maximumIterations: 20);
-            NonlinearMinimizationResult mres;
-            if (CanStretch)
-            {
-                IObjectiveModel iom = ObjectiveFunction.NonlinearModel(
-                    new Func<Vector<double>, Vector<double>, Vector<double>>(delegate (Vector<double> vd, Vector<double> ox) // function
-                    {
-                        // 
-                        DenseVector res = new DenseVector(pnts.Length);
-                        double a = vd[0]; // rotation around x-axis
-                        double b = vd[1]; // rotation around y-axis
-                        double c = vd[2]; // rotation around z-axis
-                        double fx = vd[3]; // scaling factor x
-                        double fy = vd[4]; // scaling factor y
-                        double fz = vd[5]; // scaling factor z
-                        double sa = Math.Sin(a);
-                        double ca = Math.Cos(a);
-                        double sb = Math.Sin(b);
-                        double cb = Math.Cos(b);
-                        double sc = Math.Sin(c);
-                        double cc = Math.Cos(c);
-                        GeoVector t = new GeoVector(vd[6], vd[7], vd[8]); // translation 
-                        Matrix m = DenseMatrix.OfArray(new double[,] { { fx, 0, 0 }, { 0, fy, 0 }, { 0, 0, fz } }) *
-                            DenseMatrix.OfArray(new double[,] { { cc, -sc, 0 }, { sc, cc, 0 }, { 0, 0, 1 } }) *
-                            DenseMatrix.OfArray(new double[,] { { cb, 0, sb }, { 0, 1, 0 }, { -sb, 0, cb } }) *
-                            DenseMatrix.OfArray(new double[,] { { 1, 0, 0 }, { 0, ca, -sa }, { 0, sa, ca } });
-                        ModOp trsf = new ModOp(m.ToArray(), t);
-                        for (int i = 0; i < pnts.Length; i++)
-                        {
-                            GeoPoint p = trsf * pnts[i];
-                            GeoPoint2D uv = PositionOf(p);
-                            GeoPoint o = PointAt(uv);
-                            GeoVector n = GetNormal(uv).Normalized;
-                            res[i] = n * (p - o); // (signed) distance from the plane
-                        }
-#if DEBUG
-                        double err = 0.0;
-                        for (int i = 0; i < pnts.Length; i++) err += res[i] * res[i];
-#endif
-                        return res;
-                    }),
-                    new Func<Vector<double>, Vector<double>, Matrix<double>>(delegate (Vector<double> vd, Vector<double> ox) // derivatives
-                    {
-                        var prime = new DenseMatrix(pnts.Length, 9);
-                        double a = vd[0]; // rotation around x-axis
-                        double b = vd[1]; // rotation around y-axis
-                        double c = vd[2]; // rotation around z-axis
-                        double fx = vd[3]; // scaling factor x
-                        double fy = vd[4]; // scaling factor y
-                        double fz = vd[5]; // scaling factor z
-                        double sa = Math.Sin(a);
-                        double ca = Math.Cos(a);
-                        double sb = Math.Sin(b);
-                        double cb = Math.Cos(b);
-                        double sc = Math.Sin(c);
-                        double cc = Math.Cos(c);
-                        GeoVector t = new GeoVector(vd[6], vd[7], vd[8]); // translation 
-                        Matrix m = DenseMatrix.OfArray(new double[,] { { fx, 0, 0 }, { 0, fy, 0 }, { 0, 0, fz } }) *
-                            DenseMatrix.OfArray(new double[,] { { cc, -sc, 0 }, { sc, cc, 0 }, { 0, 0, 1 } }) *
-                            DenseMatrix.OfArray(new double[,] { { cb, 0, sb }, { 0, 1, 0 }, { -sb, 0, cb } }) *
-                            DenseMatrix.OfArray(new double[,] { { 1, 0, 0 }, { 0, ca, -sa }, { 0, sa, ca } });
-                        ModOp trsf = new ModOp(m.ToArray(), t);
-                        for (int i = 0; i < pnts.Length; i++)
-                        {
-                            GeoPoint p = trsf * pnts[i];
-                            GeoPoint2D uv = PositionOf(p);
-                            GeoPoint o = PointAt(uv);
-                            GeoVector n = GetNormal(uv).Normalized;
-
-                            prime[i, 0] = fy * n.y * (sb * sc * (ca * p.y - sa * p.z) + cc * (-ca * p.z - sa * p.y)) + fx * n.x * (sb * cc * (ca * p.y - sa * p.z) - sc * (-ca * p.z - sa * p.y)) + cb * fz * n.z * (ca * p.y - sa * p.z);
-                            prime[i, 1] = fz * n.z * (-sb * (ca * p.z + sa * p.y) - cb * p.x) + sc * fy * n.y * (cb * (ca * p.z + sa * p.y) - sb * p.x) + cc * fx * n.x * (cb * (ca * p.z + sa * p.y) - sb * p.x);
-                            prime[i, 2] = fx * n.x * (-sc * (sb * (ca * p.z + sa * p.y) + cb * p.x) - cc * (ca * p.y - sa * p.z)) + fy * n.y * (cc * (sb * (ca * p.z + sa * p.y) + cb * p.x) - sc * (ca * p.y - sa * p.z));
-                            prime[i, 3] = n.x * (cc * (sb * (ca * p.z + sa * p.y) + cb * p.x) - sc * (ca * p.y - sa * p.z));
-                            prime[i, 4] = n.y * (sc * (sb * (ca * p.z + sa * p.y) + cb * p.x) + cc * (ca * p.y - sa * p.z));
-                            prime[i, 5] = n.z * (cb * (ca * p.z + sa * p.y) - sb * p.x);
-                            prime[i, 6] = n.x;
-                            prime[i, 7] = n.y;
-                            prime[i, 8] = n.z;
-                        }
-                        return prime;
-                    }), observedX, observedY);
-                SolverTrace.Record("MathNet.LM");
-                mres = lm.FindMinimum(iom, new DenseVector(new double[] { 0, 0, 0, 1, 1, 1, 0, 0, 0 }));
-                if (true)
-                {
-                    double a = mres.MinimizingPoint[0]; // rotation around x-axis
-                    double b = mres.MinimizingPoint[1]; // rotation around y-axis
-                    double c = mres.MinimizingPoint[2]; // rotation around z-axis
-                    double fx = mres.MinimizingPoint[3]; // scaling factor x
-                    double fy = mres.MinimizingPoint[4]; // scaling factor y
-                    double fz = mres.MinimizingPoint[5]; // scaling factor z
-                    double sa = Math.Sin(a);
-                    double ca = Math.Cos(a);
-                    double sb = Math.Sin(b);
-                    double cb = Math.Cos(b);
-                    double sc = Math.Sin(c);
-                    double cc = Math.Cos(c);
-                    GeoVector t = new GeoVector(mres.MinimizingPoint[6], mres.MinimizingPoint[7], mres.MinimizingPoint[8]); // translation 
-                    Matrix m = DenseMatrix.OfArray(new double[,] { { fx, 0, 0 }, { 0, fy, 0 }, { 0, 0, fz } }) *
-                        DenseMatrix.OfArray(new double[,] { { cc, -sc, 0 }, { sc, cc, 0 }, { 0, 0, 1 } }) *
-                        DenseMatrix.OfArray(new double[,] { { cb, 0, sb }, { 0, 1, 0 }, { -sb, 0, cb } }) *
-                        DenseMatrix.OfArray(new double[,] { { 1, 0, 0 }, { 0, ca, -sa }, { 0, sa, ca } });
-                    ModOp trsf = new ModOp(m.ToArray(), t);
-                    Modify(trsf.GetInverse());
-                }
-            }
-            else
-            {
-                IObjectiveModel iom = ObjectiveFunction.NonlinearModel(
-                    new Func<Vector<double>, Vector<double>, Vector<double>>(delegate (Vector<double> vd, Vector<double> ox) // function
-                    {
-                        // 
-                        DenseVector res = new DenseVector(pnts.Length);
-                        double a = vd[0]; // rotation around x-axis
-                        double b = vd[1]; // rotation around y-axis
-                        double c = vd[2]; // rotation around z-axis
-                        double f = vd[3]; // scaling factor
-                        double sa = Math.Sin(a);
-                        double ca = Math.Cos(a);
-                        double sb = Math.Sin(b);
-                        double cb = Math.Cos(b);
-                        double sc = Math.Sin(c);
-                        double cc = Math.Cos(c);
-                        GeoVector t = new GeoVector(vd[4], vd[5], vd[6]); // translation 
-                        Matrix m = DenseMatrix.CreateDiagonal(3, 3, f) *
-                            DenseMatrix.OfArray(new double[,] { { cc, -sc, 0 }, { sc, cc, 0 }, { 0, 0, 1 } }) *
-                            DenseMatrix.OfArray(new double[,] { { cb, 0, sb }, { 0, 1, 0 }, { -sb, 0, cb } }) *
-                            DenseMatrix.OfArray(new double[,] { { 1, 0, 0 }, { 0, ca, -sa }, { 0, sa, ca } });
-                        ModOp trsf = new ModOp(m.ToArray(), t);
-                        for (int i = 0; i < pnts.Length; i++)
-                        {
-                            GeoPoint p = trsf * pnts[i];
-                            GeoPoint2D uv = PositionOf(p);
-                            GeoPoint o = PointAt(uv);
-                            GeoVector n = GetNormal(uv).Normalized;
-                            res[i] = n * (p - o); // (signed) distance from the plane
-                        }
-#if DEBUG
-                        double err = 0.0;
-                        for (int i = 0; i < pnts.Length; i++) err += res[i] * res[i];
-#endif
-                        return res;
-                    }),
-                    new Func<Vector<double>, Vector<double>, Matrix<double>>(delegate (Vector<double> vd, Vector<double> ox) // derivatives
-                    {
-                        var prime = new DenseMatrix(pnts.Length, 7);
-
-                        double a = vd[0]; // rotation around x-axis
-                        double b = vd[1]; // rotation around y-axis
-                        double c = vd[2]; // rotation around z-axis
-                        double f = vd[3]; // scaling factor
-                        double sa = Math.Sin(a);
-                        double ca = Math.Cos(a);
-                        double sb = Math.Sin(b);
-                        double cb = Math.Cos(b);
-                        double sc = Math.Sin(c);
-                        double cc = Math.Cos(c);
-                        GeoVector t = new GeoVector(vd[4], vd[5], vd[6]); // translation 
-                        Matrix m = DenseMatrix.CreateDiagonal(3, 3, f) *
-                            DenseMatrix.OfArray(new double[,] { { cc, -sc, 0 }, { sc, cc, 0 }, { 0, 0, 1 } }) *
-                            DenseMatrix.OfArray(new double[,] { { cb, 0, sb }, { 0, 1, 0 }, { -sb, 0, cb } }) *
-                            DenseMatrix.OfArray(new double[,] { { 1, 0, 0 }, { 0, ca, -sa }, { 0, sa, ca } });
-                        ModOp trsf = new ModOp(m.ToArray(), t);
-                        for (int i = 0; i < pnts.Length; i++)
-                        {
-                            GeoPoint p = trsf * pnts[i];
-                            GeoPoint2D uv = PositionOf(p);
-                            GeoPoint o = PointAt(uv);
-                            GeoVector n = GetNormal(uv).Normalized;
-
-                            prime[i, 0] = f * n.y * (sb * sc * (ca * p.y - sa * p.z) + cc * (-ca * p.z - sa * p.y)) + f * n.x * (sb * cc * (ca * p.y - sa * p.z) - sc * (-ca * p.z - sa * p.y)) + cb * f * n.z * (ca * p.y - sa * p.z);
-                            prime[i, 1] = f * n.z * (-sb * (ca * p.z + sa * p.y) - cb * p.x) + sc * f * n.y * (cb * (ca * p.z + sa * p.y) - sb * p.x) + cc * f * n.x * (cb * (ca * p.z + sa * p.y) - sb * p.x);
-                            prime[i, 2] = f * n.z * (-sb * (ca * p.z + sa * p.y) - cb * p.x) + sc * f * n.y * (cb * (ca * p.z + sa * p.y) - sb * p.x) + cc * f * n.x * (cb * (ca * p.z + sa * p.y) - sb * p.x);
-                            prime[i, 3] = n.y * (sc * (sb * (ca * p.z + sa * p.y) + cb * p.x) + cc * (ca * p.y - sa * p.z)) + n.x * (cc * (sb * (ca * p.z + sa * p.y) + cb * p.x) - sc * (ca * p.y - sa * p.z)) + n.z * (cb * (ca * p.z + sa * p.y) - sb * p.x);
-                            prime[i, 4] = n.x;
-                            prime[i, 5] = n.y;
-                            prime[i, 6] = n.z;
-                        }
-                        return prime;
-                    }), observedX, observedY);
-                SolverTrace.Record("MathNet.LM");
-                mres = lm.FindMinimum(iom, new DenseVector(new double[] { 0, 0, 0, 1, 0, 0, 0 }));
-                if (true)
-                {
-                    double a = mres.MinimizingPoint[0]; // rotation around x-axis
-                    double b = mres.MinimizingPoint[1]; // rotation around y-axis
-                    double c = mres.MinimizingPoint[2]; // rotation around z-axis
-                    double f = mres.MinimizingPoint[3]; // scaling factor
-                    double sa = Math.Sin(a);
-                    double ca = Math.Cos(a);
-                    double sb = Math.Sin(b);
-                    double cb = Math.Cos(b);
-                    double sc = Math.Sin(c);
-                    double cc = Math.Cos(c);
-                    GeoVector t = new GeoVector(mres.MinimizingPoint[4], mres.MinimizingPoint[5], mres.MinimizingPoint[6]); // translation 
-                    Matrix m = DenseMatrix.CreateDiagonal(3, 3, f) *
-                        DenseMatrix.OfArray(new double[,] { { cc, -sc, 0 }, { sc, cc, 0 }, { 0, 0, 1 } }) *
-                        DenseMatrix.OfArray(new double[,] { { cb, 0, sb }, { 0, 1, 0 }, { -sb, 0, cb } }) *
-                        DenseMatrix.OfArray(new double[,] { { 1, 0, 0 }, { 0, ca, -sa }, { 0, sa, ca } });
-                    ModOp trsf = new ModOp(m.ToArray(), t);
-#if DEBUG
-                    double err1 = 0.0;
-                    double derr1 = 0.0;
-                    for (int i = 0; i < pnts.Length; i++)
-                    {
-                        GeoPoint p = trsf * pnts[i];
-                        GeoPoint2D uv = PositionOf(p);
-                        GeoPoint o = PointAt(uv);
-                        GeoVector n = GetNormal(uv).Normalized;
-                        double r = n * (p - o); // (signed) distance from the plane
-                        err1 += r * r;
-                        derr1 += GetDistance(trsf * pnts[i]);
-                    }
-#endif
-                    Modify(trsf.GetInverse());
-#if DEBUG
-                    double err2 = 0.0;
-                    double derr2 = 0.0;
-                    for (int i = 0; i < pnts.Length; i++)
-                    {
-                        GeoPoint p = pnts[i];
-                        GeoPoint2D uv = PositionOf(p);
-                        GeoPoint o = PointAt(uv);
-                        GeoVector n = GetNormal(uv).Normalized;
-                        double r = n * (p - o); // (signed) distance from the plane
-                        err2 += r * r;
                         derr2 += GetDistance(pnts[i]);
                     }
 #endif
@@ -5969,12 +5677,12 @@ namespace CADability.GeoObject
 
         #region IOctTreeInsertable Members
 
-        BoundingCube IOctTreeInsertable.GetExtent(double precision)
+        BoundingBox IOctTreeInsertable.GetExtent(double precision)
         {   // IOctTreeInsertable wird nur verwendet um octtree.GetObjectsCloseTo aufzurufen, das sollte keinen extent verlangen
             throw new Exception("The method or operation is not implemented.");
         }
 
-        bool IOctTreeInsertable.HitTest(ref BoundingCube cube, double precision)
+        bool IOctTreeInsertable.HitTest(ref BoundingBox cube, double precision)
         {
             GeoPoint2D uv;
             return HitTest(cube, out uv);
@@ -6048,7 +5756,7 @@ namespace CADability.GeoObject
             else return null;
             if (pes.Count == 0) return new IDualSurfaceCurve[0]; // no intersection, because there are no common parepis
             // find a rough estimate of the size of the intersection curves
-            BoundingCube ext = BoundingCube.EmptyBoundingCube;
+            BoundingBox ext = BoundingBox.Empty;
             foreach (var parepi in pes)
             {
                 ext.MinMax(parepi.pll);
@@ -6345,7 +6053,10 @@ namespace CADability.GeoObject
                 if (t > tMax) { tMax = t; endSeed = seed; }
             }
             if (tMax - tMin < 1e-6) return null;
-            // the spine must lie on the offset of the surface
+            // the spine must lie on the offset of the surface. The offset of a pipe towards its own spine by its radius is
+            // only that spine, a curve and not a surface: another spine cannot lie on it (OffsetBug5, two concave fillets,
+            // whose generic OffsetSurface had no bounds and hung in its ParallelepipedHull)
+            if (surface is SweptCircleSurface surfacePipe && Math.Abs(surfacePipe.Radius + side * radius) < tolerance) return null;
             ISurface offset = surface.GetOffsetSurface(side * radius);
             if (offset == null) return null;
             bool onOffset = false;

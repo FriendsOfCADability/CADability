@@ -7,7 +7,7 @@ using System.Runtime.Serialization;
 
 namespace CADability.GeoObject
 {
-    internal class ShowPropertyBlockRef : IShowPropertyImpl, ICommandHandler, IGeoObjectShowProperty
+    internal class ShowPropertyBlockRef : PropertyEntryImpl, ICommandHandler, IGeoObjectShowProperty
     {
         private readonly BlockRef blockRef;
         private GeoPointProperty positionProp;
@@ -21,7 +21,7 @@ namespace CADability.GeoObject
             attributeProperties = blockRef.GetAttributeProperties(frame);
         }
 
-        #region IShowPropertyImpl overrides
+        #region IPropertyEntry overrides
         public override string LabelText
         {
             get
@@ -62,7 +62,7 @@ namespace CADability.GeoObject
         private void OnUserDataAdded(string name, object value)
         {
             attributeProperties = blockRef.GetAttributeProperties(frame);
-            propertyTreeView.Refresh(this);
+            propertyPage.Refresh(this);
         }
         public override IPropertyEntry[] SubItems
         {
@@ -74,18 +74,25 @@ namespace CADability.GeoObject
             }
         }
 
-        public override ShowPropertyEntryType EntryType => ShowPropertyEntryType.GroupTitle;
-
         /// <inheritdoc/>
-        public override ShowPropertyLabelFlags LabelType => ShowPropertyLabelFlags.ContextMenu | ShowPropertyLabelFlags.Selectable;
+        public override PropertyEntryType Flags
+        {
+            get
+            {
+                PropertyEntryType flags = PropertyEntryType.ContextMenu | PropertyEntryType.Selectable;
+                flags |= PropertyEntryType.GroupTitle;
+                return flags;
+            }
+        }
+
 
         public override MenuWithHandler[] ContextMenu
         {
             get
             {
                 List<MenuWithHandler> items = new List<MenuWithHandler>(MenuResource.LoadMenuDefinition("MenuId.Object.BlockRef", false, this));
-                CreateContextMenueEvent?.Invoke(this, items);
-                blockRef.GetAdditionalContextMenue(this, Frame, items);
+                CreateContextMenuEvent?.Invoke(this, items);
+                blockRef.GetAdditionalContextMenu(this, Frame, items);
                 return items.ToArray();
             }
         }
@@ -146,7 +153,7 @@ namespace CADability.GeoObject
         #endregion
         #region IGeoObjectShowProperty Members
 
-        public event CADability.GeoObject.CreateContextMenueDelegate CreateContextMenueEvent;
+        public event CADability.GeoObject.CreateContextMenuDelegate CreateContextMenuEvent;
 
         IGeoObject IGeoObjectShowProperty.GetGeoObject()
         {
@@ -171,7 +178,7 @@ namespace CADability.GeoObject
         private Block idea;
         private ModOp insertion;
         private WeakReference flattened, flattenedP;
-        private BoundingCube? extent;
+        private BoundingBox? extent;
         #region polymorph construction
         /// <summary>
         /// Signature of the factory method that <see cref="Construct"/> calls when one is registered in <see cref="Constructor"/>.
@@ -246,11 +253,11 @@ namespace CADability.GeoObject
             return result;
         }
         /// <inheritdoc/>
-        public override BoundingCube GetBoundingCube()
+        public override BoundingBox GetBoundingBox()
         {
             if (!extent.HasValue)
             {
-                extent = Flattened.GetBoundingCube();
+                extent = Flattened.GetBoundingBox();
             }
             return extent.Value;
         }
@@ -274,7 +281,7 @@ namespace CADability.GeoObject
             }
         }
         /// <inheritdoc/>
-        public override IPropertyEntry GetShowProperties(IFrame frame)
+        public override IPropertyEntry GetPropertyEntry(IFrame frame)
         {
             return new ShowPropertyBlockRef(this, frame);
         }
@@ -287,16 +294,16 @@ namespace CADability.GeoObject
             }
         }
         /// <inheritdoc/>
-        public override void PaintTo3DList(IPaintTo3D paintTo3D, ICategorizedDislayLists lists)
+        public override void PaintTo3DList(IPaintTo3D paintTo3D, ICategorizedDisplayLists lists)
         {
             // paintTo3D.PushMultModOp(insertion);
             //// TODO: Pass layer and color to paint3D for LayerByBlock or ColorByBlock
-            // CategorizedDislayLists tmp = new CategorizedDislayLists();
+            // CategorizedDisplayLists tmp = new CategorizedDisplayLists();
             // idea.PaintTo3DList(paintTo3D, tmp);
             // paintTo3D.PopModOp();
-            // tmp.AddToDislayLists(paintTo3D, UniqueId, lists);
+            // tmp.AddToDisplayLists(paintTo3D, UniqueId, lists);
             // Now draw on flattened, as all ModOps are already applied, making this easier
-            // A better but more complex solution might be to push and pop the ModOp in ICategorizedDislayLists
+            // A better but more complex solution might be to push and pop the ModOp in ICategorizedDisplayLists
             Block blk = Flattened;
             blk.PaintTo3DList(paintTo3D, lists);
         }
@@ -361,12 +368,12 @@ namespace CADability.GeoObject
         }
         #region IOctTreeInsertable members
         /// <inheritdoc/>
-        public override BoundingCube GetExtent(double precision)
+        public override BoundingBox GetExtent(double precision)
         {
-            return GetBoundingCube();
+            return GetBoundingBox();
         }
         /// <inheritdoc/>
-        public override bool HitTest(ref BoundingCube cube, double precision)
+        public override bool HitTest(ref BoundingBox cube, double precision)
         {
             return Flattened.HitTest(ref cube, precision);
         }

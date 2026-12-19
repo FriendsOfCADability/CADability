@@ -114,7 +114,7 @@ namespace CADability.UserInterface
                     vertexProperty = property;
                 }
                 if (vertexProperty == null) return;
-                if (args.EventState == StateChangedArgs.State.Selected || args.EventState == StateChangedArgs.State.SubEntrySelected)
+                if (args.EventState == StateChangedArgs.State.Selected)
                 {
                     HotspotChangedEvent(vertexProperty, HotspotChangeMode.Selected);
                 }
@@ -152,8 +152,8 @@ namespace CADability.UserInterface
             get
             {
                 List<MenuWithHandler> items = new List<MenuWithHandler>(MenuResource.LoadMenuDefinition("MenuId.Object.Path", false, this));
-                CreateContextMenueEvent?.Invoke(this, items);
-                path.GetAdditionalContextMenue(this, Frame, items);
+                CreateContextMenuEvent?.Invoke(this, items);
+                path.GetAdditionalContextMenu(this, Frame, items);
                 return items.ToArray();
             }
         }
@@ -356,7 +356,7 @@ namespace CADability.UserInterface
         void ICommandHandler.OnSelected(MenuWithHandler selectedMenuItem, bool selected) { }
         #endregion
         #region IGeoObjectShowProperty Members
-        public event CADability.GeoObject.CreateContextMenueDelegate CreateContextMenueEvent;
+        public event CADability.GeoObject.CreateContextMenuDelegate CreateContextMenuEvent;
         IGeoObject IGeoObjectShowProperty.GetGeoObject()
         {
             return path;

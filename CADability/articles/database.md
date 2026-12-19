@@ -40,5 +40,5 @@ You almost never need to define or code your own geometric entities. But still, 
 This is certainly a huge task and in most cases not necessary.
 - Derive a class from [IGeoObjectImpl](xref:CADability.GeoObject.IGeoObjectImpl). This is a standard implementation of IGeoObject but still leaves a lot of work to do.
 - Derive a class from [Block](xref:CADability.GeoObject.Block). Add some additional properties and create child entities according to these properties. 
-Maybe override [GetShowProperties](xref:CADability.GeoObject.IGeoObject.GetShowProperties*) to define it's appearance in the control center or property grid.
+Maybe override [GetPropertyEntry](xref:CADability.GeoObject.IGeoObject.GetPropertyEntry*) to define it's appearance in the control center or property grid.
 

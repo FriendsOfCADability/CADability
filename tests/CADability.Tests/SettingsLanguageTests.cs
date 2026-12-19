@@ -17,32 +17,26 @@ namespace CADability.Tests
         private string fileName;
         private Settings originalSettings;
         private string originalLanguage;
-        private bool originalNeverLoad, originalNeverSave;
-
-        private string TempFileName() => fileName;
+        private string originalFileName;
 
         [TestInitialize]
         public void UseTemporarySettingsFile()
         {
             originalSettings = Settings.GlobalSettings;
             originalLanguage = StringTable.ActiveLanguage;
-            originalNeverLoad = SettingsGlobalFileName.neverLoadGlobalSettings;
-            originalNeverSave = SettingsGlobalFileName.neverSaveGlobalSettings;
+            originalFileName = Settings.GlobalSettingsFileName;
             fileName = Path.Combine(Path.GetTempPath(), "CADability.GlobalSettings." + System.Guid.NewGuid().ToString("N") + ".json");
-            SettingsGlobalFileName.GetGlobalSettingsFileName += TempFileName;
-            SettingsGlobalFileName.neverLoadGlobalSettings = false;
-            SettingsGlobalFileName.neverSaveGlobalSettings = false;
-            Settings.GlobalSettings = null; // the next access loads the temporary file; the original settings stay intact
+            Settings.GlobalSettings = null; // so that UseGlobalSettingsFile does not release the original settings
+            Settings.UseGlobalSettingsFile(fileName); // the next access loads the temporary file
         }
 
         [TestCleanup]
         public void RestoreSettings()
         {
             if (Settings.GlobalSettings != originalSettings) Settings.GlobalSettings.Dispose();
+            Settings.GlobalSettings = null;
+            Settings.UseGlobalSettingsFile(originalFileName);
             Settings.GlobalSettings = originalSettings;
-            SettingsGlobalFileName.GetGlobalSettingsFileName -= TempFileName;
-            SettingsGlobalFileName.neverLoadGlobalSettings = originalNeverLoad;
-            SettingsGlobalFileName.neverSaveGlobalSettings = originalNeverSave;
             StringTable.LanguageFromGlobalSettings = true;
             StringTable.ActiveLanguage = originalLanguage;
             if (File.Exists(fileName)) File.Delete(fileName);
@@ -99,7 +93,7 @@ namespace CADability.Tests
             StringTable.ActiveLanguage = "english";
             CloseAndReload();
             Assert.AreEqual("deutsch", StringTable.ActiveLanguage);
-            Assert.IsTrue(Settings.GlobalSettings.SubEntries.Contains(Settings.GlobalSettings.GetValue("Language") as IShowProperty));
+            Assert.IsTrue(Settings.GlobalSettings.SubItems.Contains(Settings.GlobalSettings.GetValue("Language") as IPropertyEntry));
 
             // choosing the language in the control center changes the active language
             (Settings.GlobalSettings.GetValue("Language") as MultipleChoiceSetting).ListBoxSelected(IndexOf("english"));
@@ -123,8 +117,8 @@ namespace CADability.Tests
             MultipleChoiceSetting language = Settings.GlobalSettings.GetValue("Language") as MultipleChoiceSetting;
             Assert.IsNotNull(language);
             Assert.AreEqual(IndexOf("deutsch"), language.CurrentSelection);
-            Assert.IsFalse(Settings.GlobalSettings.SubEntries.Contains(language));
-            Assert.IsTrue(Settings.GlobalSettings.SubEntries.Length > 0);
+            Assert.IsFalse(Settings.GlobalSettings.SubItems.Contains(language));
+            Assert.IsTrue(Settings.GlobalSettings.SubItems.Length > 0);
 
             // a change of the setting does not change the active language either
             StringTable.SetActiveLanguage(IndexOf("english")); // a host may call it, it registers for changes of the setting
@@ -158,6 +152,41 @@ namespace CADability.Tests
             Assert.AreEqual("english", StringTable.ActiveLanguage);
             // the setting is added again with the active language
             Assert.AreEqual(IndexOf("english"), (Settings.GlobalSettings.GetValue("Language") as MultipleChoiceSetting).CurrentSelection);
+        }
+
+        [TestMethod]
+        [DoNotParallelize]
+        public void WithoutAFileNothingIsReadOrWritten()
+        {
+            WriteGermanSettingsFile();
+            Settings.UseGlobalSettingsFile(null);
+            StringTable.ActiveLanguage = "english";
+            _ = Settings.GlobalSettings;
+            Assert.AreEqual("english", StringTable.ActiveLanguage, "the German file is not read");
+            File.Delete(fileName);
+            Settings.SaveGlobalSettings();
+            Assert.IsFalse(File.Exists(fileName), "nothing is written");
+            Assert.IsNull(Settings.GlobalSettingsFileName);
+        }
+
+        [TestMethod]
+        [DoNotParallelize]
+        public void AMissingFileGivesTheDefaultsAndIsWrittenOnSave()
+        {
+            string nested = Path.Combine(Path.GetTempPath(), "CADability." + System.Guid.NewGuid().ToString("N"), "settings.json");
+            try
+            {
+                Settings.UseGlobalSettingsFile(nested);
+                Assert.IsTrue(Settings.GlobalSettings.ContainsSetting("ColorList"), "default settings");
+                Settings.SaveGlobalSettings();
+                Assert.IsTrue(File.Exists(nested), "the folder is created");
+            }
+            finally
+            {
+                Settings.GlobalSettings = null;
+                Settings.UseGlobalSettingsFile(fileName);
+                if (Directory.Exists(Path.GetDirectoryName(nested))) Directory.Delete(Path.GetDirectoryName(nested), true);
+            }
         }
 
         [TestMethod]

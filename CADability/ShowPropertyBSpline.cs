@@ -40,7 +40,6 @@ namespace CADability.UserInterface
                 showPropertyBSpline.bSpline.InsertPole(Index, true);
                 showPropertyBSpline.polesProperty.Refresh();
                 showPropertyBSpline.ReloadProperties();
-                showPropertyBSpline.polesProperty.SubEntries[Index].SetFocus();
             }
             public void RemoveGeoPoint(int Index)
             {
@@ -85,18 +84,17 @@ namespace CADability.UserInterface
                 List<GeoPoint> tp = new List<GeoPoint>(showPropertyBSpline.bSpline.ThroughPoint);
                 tp.Insert(Index, ThePoint);
                 int deg = showPropertyBSpline.bSpline.degree;
-                bool closed = showPropertyBSpline.bSpline.IsClosed;
-                showPropertyBSpline.bSpline.ThroughPoints(tp.ToArray(), deg, closed);
+                bool periodic = showPropertyBSpline.bSpline.IsPeriodic;
+                showPropertyBSpline.bSpline.ThroughPoints(tp.ToArray(), deg, periodic);
                 showPropertyBSpline.throughPointsProperty.Refresh();
-                showPropertyBSpline.throughPointsProperty.SubEntries[Index].SetFocus();
             }
             public void RemoveGeoPoint(int Index)
             {
                 List<GeoPoint> tp = new List<GeoPoint>(showPropertyBSpline.bSpline.ThroughPoint);
                 tp.RemoveAt(Index);
                 int deg = showPropertyBSpline.bSpline.degree;
-                bool closed = showPropertyBSpline.bSpline.IsClosed;
-                showPropertyBSpline.bSpline.ThroughPoints(tp.ToArray(), deg, closed);
+                bool periodic = showPropertyBSpline.bSpline.IsPeriodic;
+                showPropertyBSpline.bSpline.ThroughPoints(tp.ToArray(), deg, periodic);
                 showPropertyBSpline.throughPointsProperty.Refresh();
             }
             public int GetGeoPointCount()
@@ -160,10 +158,11 @@ namespace CADability.UserInterface
                 closedProperty.GetBooleanEvent -= new CADability.UserInterface.BooleanProperty.GetBooleanDelegate(OnGetClosed);
                 closedProperty.SetBooleanEvent -= new CADability.UserInterface.BooleanProperty.SetBooleanDelegate(OnSetClosed);
             }
-            closedProperty = new BooleanProperty("Constr.BSpline.Mode", "Constr.BSpline.Mode.Values");
+            // the periodic state, not whether the curve ends where it starts: a clamped spline can be closed too (issue 409)
+            closedProperty = new BooleanProperty("BSpline.Periodic", "BSpline.Periodic.Values");
             closedProperty.GetBooleanEvent += new CADability.UserInterface.BooleanProperty.GetBooleanDelegate(OnGetClosed);
             closedProperty.SetBooleanEvent += new CADability.UserInterface.BooleanProperty.SetBooleanDelegate(OnSetClosed);
-            closedProperty.BooleanValue = bSpline.IsClosed;
+            closedProperty.BooleanValue = bSpline.IsPeriodic;
             attributeProperties = bSpline.GetAttributeProperties(Frame);
         }
         #region PropertyEntryImpl Overrides
@@ -197,8 +196,8 @@ namespace CADability.UserInterface
             get
             {
                 List<MenuWithHandler> items = new List<MenuWithHandler>(MenuResource.LoadMenuDefinition("MenuId.Object.Spline", false, this));
-                CreateContextMenueEvent?.Invoke(this, items);
-                bSpline.GetAdditionalContextMenue(this, Frame, items);
+                CreateContextMenuEvent?.Invoke(this, items);
+                bSpline.GetAdditionalContextMenu(this, Frame, items);
                 return items.ToArray();
             }
         }
@@ -238,7 +237,7 @@ namespace CADability.UserInterface
         //    if (throughPointsProperty != null && !bSpline.ThroughPoints3dExist)
         //    {   // wenn man poles editiert, dann wird throupoints ungültig
         //        // hier werden die subentries neu berechnet, die poles wieder aufgemacht und der richtige Eintrag selektiert
-        //        bool isopen = propertyPage.IsOpen(polesProperty);
+        //        bool isopen = polesProperty.IsOpen;
         //        IPropertyEntry cs = propertyPage.GetCurrentSelection();
         //        int selindex = -1;
         //        if (cs is GeoPointProperty)
@@ -253,9 +252,9 @@ namespace CADability.UserInterface
         //        if (isopen)
         //        {
         //            propertyPage.OpenSubEntries(polesProperty, true);
-        //            if (selindex >= 0 && polesProperty.SubEntries != null && selindex < polesProperty.SubEntriesCount)
+        //            if (selindex >= 0 && polesProperty.SubItems != null && selindex < polesProperty.SubItems.Length)
         //            {
-        //                propertyPage.SelectEntry(polesProperty.SubEntries[selindex] as IPropertyEntry);
+        //                propertyPage.SelectEntry(polesProperty.SubItems[selindex] as IPropertyEntry);
         //            }
         //        }
         //    }
@@ -336,7 +335,7 @@ namespace CADability.UserInterface
             PropertyEntryImpl current = propertyPage.GetCurrentSelection() as PropertyEntryImpl;
             if (current != null)
             {
-                PropertyEntryImpl currentParent = propertyPage.GetParent(current) as PropertyEntryImpl;
+                PropertyEntryImpl currentParent = current.Parent as PropertyEntryImpl;
                 //if (currentParent == polesProperty) IsPole = true;
                 //if (currentParent == throughPointsProperty) IsThroughPoint = true;
                 IUserData ud = current as IUserData;
@@ -348,8 +347,8 @@ namespace CADability.UserInterface
                         currentPolesIndex = (int)ud.UserData.GetData("Index");
                 }
             }
-            IsPole = propertyPage.IsOpen(polesProperty);
-            IsThroughPoint = throughPointsProperty != null && propertyPage.IsOpen(throughPointsProperty);
+            IsPole = polesProperty.IsOpen;
+            IsThroughPoint = throughPointsProperty != null && throughPointsProperty.IsOpen;
             // Zumachen, damit die Hotspots weggehen
             if (polesProperty != null) propertyPage.OpenSubEntries(polesProperty, false);
             if (throughPointsProperty != null) propertyPage.OpenSubEntries(throughPointsProperty, false);
@@ -358,12 +357,12 @@ namespace CADability.UserInterface
             if (IsPole)
             {
                 propertyPage.OpenSubEntries(polesProperty, true);
-                if (currentPolesIndex >= 0) propertyPage.SelectEntry(polesProperty.SubEntries[currentPolesIndex] as IPropertyEntry);
+                if (currentPolesIndex >= 0) propertyPage.SelectEntry(polesProperty.SubItems[currentPolesIndex] as IPropertyEntry);
             }
             if (IsThroughPoint && throughPointsProperty != null)
             {
                 propertyPage.OpenSubEntries(throughPointsProperty, true);
-                if (currentThroughIndex >= 0) propertyPage.SelectEntry(throughPointsProperty.SubEntries[currentThroughIndex] as IPropertyEntry);
+                if (currentThroughIndex >= 0) propertyPage.SelectEntry(throughPointsProperty.SubItems[currentThroughIndex] as IPropertyEntry);
             }
         }
 
@@ -384,17 +383,17 @@ namespace CADability.UserInterface
             {
                 if (args.EventState == StateChangedArgs.State.OpenSubEntries)
                 {
-                    for (int i = 0; i < polesProperty.SubEntries.Length; ++i)
+                    for (int i = 0; i < polesProperty.SubItems.Length; ++i)
                     {
-                        IHotSpot hsp = polesProperty.SubEntries[i] as IHotSpot;
+                        IHotSpot hsp = polesProperty.SubItems[i] as IHotSpot;
                         if (hsp != null) HotspotChangedEvent(hsp, HotspotChangeMode.Visible);
                     }
                 }
                 else if (args.EventState == StateChangedArgs.State.CollapseSubEntries)
                 {
-                    for (int i = 0; i < polesProperty.SubEntries.Length; ++i)
+                    for (int i = 0; i < polesProperty.SubItems.Length; ++i)
                     {
-                        IHotSpot hsp = polesProperty.SubEntries[i] as IHotSpot;
+                        IHotSpot hsp = polesProperty.SubItems[i] as IHotSpot;
                         if (hsp != null) HotspotChangedEvent(hsp, HotspotChangeMode.Invisible);
                     }
                 }
@@ -407,17 +406,17 @@ namespace CADability.UserInterface
             {
                 if (args.EventState == StateChangedArgs.State.OpenSubEntries)
                 {
-                    for (int i = 0; i < throughPointsProperty.SubEntries.Length; ++i)
+                    for (int i = 0; i < throughPointsProperty.SubItems.Length; ++i)
                     {
-                        IHotSpot hsp = throughPointsProperty.SubEntries[i] as IHotSpot;
+                        IHotSpot hsp = throughPointsProperty.SubItems[i] as IHotSpot;
                         if (hsp != null) HotspotChangedEvent(hsp, HotspotChangeMode.Visible);
                     }
                 }
                 else if (args.EventState == StateChangedArgs.State.CollapseSubEntries)
                 {
-                    for (int i = 0; i < throughPointsProperty.SubEntries.Length; ++i)
+                    for (int i = 0; i < throughPointsProperty.SubItems.Length; ++i)
                     {
-                        IHotSpot hsp = throughPointsProperty.SubEntries[i] as IHotSpot;
+                        IHotSpot hsp = throughPointsProperty.SubItems[i] as IHotSpot;
                         if (hsp != null) HotspotChangedEvent(hsp, HotspotChangeMode.Invisible);
                     }
                 }
@@ -426,12 +425,12 @@ namespace CADability.UserInterface
 
         private bool OnGetClosed()
         {
-            return bSpline.IsClosed;
+            return bSpline.IsPeriodic;
         }
 
         private void OnSetClosed(bool val)
         {
-            bSpline.IsClosed = val;
+            bSpline.IsPeriodic = val;
         }
         #region ICommandHandler Members
 
@@ -475,7 +474,7 @@ namespace CADability.UserInterface
 
         #endregion
         #region IGeoObjectShowProperty Members
-        public event CADability.GeoObject.CreateContextMenueDelegate CreateContextMenueEvent;
+        public event CADability.GeoObject.CreateContextMenuDelegate CreateContextMenuEvent;
         IGeoObject IGeoObjectShowProperty.GetGeoObject()
         {
             return bSpline;

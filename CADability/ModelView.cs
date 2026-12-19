@@ -29,7 +29,7 @@ namespace CADability
     /// <param name="vPosition">Vertical scroll position from 0.0 (bottom) to 1.0 (top)</param>
     public delegate void ScrollPositionChanged(double hRatio, double hPosition, double vRatio, double vPosition);
     /// <summary>
-    /// Handler for the paint events of a view (e.g. <see cref="ModelView.PaintBackgroundEvent"/> or <see cref="GDI2DView.PaintSelectEvent"/>),
+    /// Handler for the paint events of a view (e.g. <see cref="ModelView.PaintBackgroundEvent"/>),
     /// registered via <see cref="IView.SetPaintHandler(PaintBuffer.DrawingAspect, PaintView)"/>. The view calls it during its paint cycle after the
     /// model has been drawn, so that actions can draw additional objects (selection, feedback, active objects) with the paint engine of the view.
     /// </summary>
@@ -126,14 +126,14 @@ namespace CADability
     /// an <see cref="ICanvas"/>. The canvas forwards the paint, mouse, scroll and drag and drop messages of the framework to the view, and the view
     /// uses the canvas to invalidate the display and to set the cursor. The actions (<see cref="CADability.Actions.Action"/>) use the view to
     /// pick and snap objects, to register paint handlers for their feedback and to convert between screen and world coordinates via its
-    /// <see cref="Projection"/>. The implementations are <see cref="ModelView"/> (the normal 3d view), <see cref="GDI2DView"/>,
+    /// <see cref="Projection"/>. The implementations are <see cref="ModelView"/> (the normal 3d view),
     /// <see cref="LayoutView"/> and <see cref="AnimatedView"/>; the view that currently receives the input is <see cref="IFrame.ActiveView"/>.
     /// </summary>
     public interface IView
     {
         /// <summary>
         /// The <see cref="CADability.ProjectedModel"/> of this view: the model together with its projection, display lists and visible layers.
-        /// Only the <see cref="ModelView"/> has one; the <see cref="LayoutView"/> and the <see cref="GDI2DView"/> return null, the
+        /// Only the <see cref="ModelView"/> has one; the <see cref="LayoutView"/> returns null, the
         /// <see cref="AnimatedView"/> throws an exception.
         /// </summary>
         ProjectedModel ProjectedModel { get; }
@@ -174,7 +174,7 @@ namespace CADability
         /// <param name="ToInvalidate">The rectangle to repaint in client coordinates of the canvas</param>
         void Invalidate(PaintBuffer.DrawingAspect aspect, Rectangle ToInvalidate);
         /// <summary>
-        /// Requests a complete repaint of the view. The <see cref="AnimatedView"/> and the <see cref="GDI2DView"/> also discard their display
+        /// Requests a complete repaint of the view. The <see cref="AnimatedView"/> also discards its display
         /// lists so that the model is rebuilt on the next paint.
         /// </summary>
         void InvalidateAll();
@@ -246,14 +246,20 @@ namespace CADability
         /// The kind of snapping that took place in the last call to <see cref="AdjustPoint(Point, out GeoPoint, GeoObjectList)"/>.
         /// </summary>
         SnapPointFinder.DidSnapModes LastSnapMode { get; }
+        /// <summary>
+        /// The plane of the face surface the last call to <see cref="AdjustPoint(Point, out GeoPoint, GeoObjectList)"/> snapped to
+        /// (<see cref="LastSnapMode"/> is <see cref="SnapPointFinder.DidSnapModes.DidSnapToFaceSurface"/>), otherwise
+        /// <see cref="Plane.Invalid"/>. Constructions use it to draw on the face the mouse is on.
+        /// </summary>
+        Plane LastSnapPlane { get; }
 
         /// <summary>
         /// Returns the entry that represents this view in the property page (the control center), through which the user changes the settings of
-        /// the view (projection, visible layers, paper size etc.). The views implement <see cref="IShowProperty"/> themselves and return this.
+        /// the view (projection, visible layers, paper size etc.). The views implement <see cref="IPropertyEntry"/> themselves and return this.
         /// </summary>
         /// <param name="Frame">The frame that will display the properties</param>
         /// <returns>The property entry of the view</returns>
-        IShowProperty GetShowProperties(IFrame Frame);
+        IPropertyEntry GetPropertyEntry(IFrame Frame);
         /// <summary>
         /// The name of the view. It is shown as the label of the view in the property page and used by the frame and the project to identify
         /// the view (e.g. in the menu that switches between the views), so it should be unique among the views of a project.
@@ -261,8 +267,8 @@ namespace CADability
         string Name { get; }
         /// <summary>
         /// Raised when the visible part of the display extent changes (zoom, scroll, resize), so that the host can update its scroll bars.
-        /// See <see cref="ScrollPositionChanged"/> for the meaning of the parameters. Only the <see cref="ModelView"/> and the <see cref="GDI2DView"/>
-        /// raise it; the <see cref="LayoutView"/> does not implement it.
+        /// See <see cref="ScrollPositionChanged"/> for the meaning of the parameters. Only the <see cref="ModelView"/>
+        /// raises it; the <see cref="LayoutView"/> does not implement it.
         /// </summary>
         event ScrollPositionChanged ScrollPositionChangedEvent;
         /// <summary>
@@ -362,14 +368,14 @@ namespace CADability
         void OnMouseDoubleClick(MouseEventArgs e);
 
         /// <summary>
-        /// Called by the canvas when data is dropped on it. The <see cref="ModelView"/> and the <see cref="GDI2DView"/> add the dropped objects
-        /// (see <see cref="GetDataPresent(object)"/>) to their model at the drop position on the drawing plane; the other views ignore the drop.
+        /// Called by the canvas when data is dropped on it. The <see cref="ModelView"/> adds the dropped objects
+        /// (see <see cref="GetDataPresent(object)"/>) to its model at the drop position on the drawing plane; the other views ignore the drop.
         /// </summary>
         /// <param name="drgevent">The drag event with the data, the screen position and the allowed effects</param>
         void OnDragDrop(DragEventArgs drgevent);
         /// <summary>
-        /// Called by the canvas when a drag and drop operation enters its client area. The <see cref="ModelView"/> and the <see cref="GDI2DView"/>
-        /// extract the dragged objects and show them following the mouse until they are dropped or the drag leaves the view; the other views ignore it.
+        /// Called by the canvas when a drag and drop operation enters its client area. The <see cref="ModelView"/>
+        /// extracts the dragged objects and shows them following the mouse until they are dropped or the drag leaves the view; the other views ignore it.
         /// </summary>
         /// <param name="drgevent">The drag event with the data, the screen position and the allowed effects</param>
         void OnDragEnter(DragEventArgs drgevent);
@@ -386,18 +392,18 @@ namespace CADability
         void OnDragOver(DragEventArgs drgevent);
 
         /// <summary>
-        /// Whether objects may be dropped on this view. The canvas reports this to the framework. The <see cref="ModelView"/> and the
-        /// <see cref="GDI2DView"/> take the initial value from the global setting "AllowDrop"; the other views return false.
+        /// Whether objects may be dropped on this view. The canvas reports this to the framework. The <see cref="ModelView"/>
+        /// takes the initial value from the global setting "AllowDrop"; the other views return false.
         /// </summary>
         bool AllowDrop { get; }
         /// <summary>
-        /// Whether objects may be dragged out of this view, e.g. to another view or application. The <see cref="ModelView"/> and the
-        /// <see cref="GDI2DView"/> take the initial value from the global setting "AllowDrag"; the other views return false.
+        /// Whether objects may be dragged out of this view, e.g. to another view or application. The <see cref="ModelView"/>
+        /// takes the initial value from the global setting "AllowDrag"; the other views return false.
         /// </summary>
         bool AllowDrag { get; }
         /// <summary>
-        /// Whether a right click in this view opens the context menu of the current action. The <see cref="ModelView"/> and the
-        /// <see cref="GDI2DView"/> take the initial value from the global setting "AllowContextMenu".
+        /// Whether a right click in this view opens the context menu of the current action. The <see cref="ModelView"/>
+        /// takes the initial value from the global setting "AllowContextMenu".
         /// </summary>
         bool AllowContextMenu { get; }
         /// <summary>
@@ -413,7 +419,7 @@ namespace CADability
         GeoObjectList GetDataPresent(object data);
     }
 
-    internal class VisibleLayers : IShowPropertyImpl, ICommandHandler
+    internal class VisibleLayers : PropertyEntryImpl, ICommandHandler
     {
         LayerList layerList;
         public delegate void LayerVisibilityChangedDelegate(Layer l, bool isVisible);
@@ -433,43 +439,27 @@ namespace CADability
         void OnLayerAdded(LayerList sender, Layer added)
         {
         }
-        #region IShowProperty Members
-        /// <summary>
-        /// Overrides <see cref="IShowPropertyImpl.EntryType"/>, 
-        /// returns <see cref="ShowPropertyEntryType.GroupTitle"/>.
-        /// </summary>
-        public override ShowPropertyEntryType EntryType
+        #region IPropertyEntry Members
+        /// <inheritdoc/>
+        public override PropertyEntryType Flags
         {
             get
             {
-                return ShowPropertyEntryType.GroupTitle;
+                PropertyEntryType flags = PropertyEntryType.ContextMenu | PropertyEntryType.Selectable;
+                flags |= PropertyEntryType.GroupTitle;
+                if (SubItems.Length > 0) flags |= PropertyEntryType.HasSubEntries;
+                return flags;
             }
         }
+        IPropertyEntry[] subEntries;
         /// <inheritdoc/>
-        public override ShowPropertyLabelFlags LabelType
-        {
-            get
-            {
-                return ShowPropertyLabelFlags.ContextMenu | ShowPropertyLabelFlags.ContextMenu | ShowPropertyLabelFlags.Selectable;
-            }
-        }
-        /// <inheritdoc/>
-        public override int SubEntriesCount
-        {
-            get
-            {
-                return SubEntries.Length;
-            }
-        }
-        IShowProperty[] subEntries;
-        /// <inheritdoc/>
-        public override IShowProperty[] SubEntries
+        public override IPropertyEntry[] SubItems
         {
             get
             {
                 if (subEntries == null)
                 {
-                    subEntries = new IShowProperty[layerList.Count];
+                    subEntries = new IPropertyEntry[layerList.Count];
                     for (int i = 0; i < layerList.Count; ++i)
                     {
                         CheckState checkState;
@@ -516,10 +506,10 @@ namespace CADability
                         }
                     }
                     subEntries = null;
-                    if (propertyTreeView != null)
+                    if (propertyPage != null)
                     {
-                        propertyTreeView.Refresh(this);
-                        propertyTreeView.OpenSubEntries(this, true);
+                        propertyPage.Refresh(this);
+                        propertyPage.OpenSubEntries(this, true);
                     }
                     return true;
                 case "MenuId.VisibleLayer.SelectNone":
@@ -531,10 +521,10 @@ namespace CADability
                         }
                     }
                     subEntries = null;
-                    if (propertyTreeView != null)
+                    if (propertyPage != null)
                     {
-                        propertyTreeView.Refresh(this);
-                        propertyTreeView.OpenSubEntries(this, true);
+                        propertyPage.Refresh(this);
+                        propertyPage.OpenSubEntries(this, true);
                     }
                     return true;
             }
@@ -554,7 +544,7 @@ namespace CADability
         public override void Refresh()
         {
             subEntries = null;
-            if (propertyTreeView != null) propertyTreeView.Refresh(this);
+            if (propertyPage != null) propertyPage.Refresh(this);
         }
     }
 
@@ -562,7 +552,7 @@ namespace CADability
     /// The ModelView is the three-dimensional presentation of a single <see cref="Model"/>.
     /// </summary>
 
-    public class ModelView : IShowPropertyImpl, ICommandHandler, IView, IActionInputView
+    public class ModelView : PropertyEntryImpl, ICommandHandler, IView, IActionInputView
     {
         //public event RepaintView RepaintDrawingEvent;
         //public event RepaintView RepaintSelectEvent;
@@ -587,7 +577,7 @@ namespace CADability
         /// <summary>
         /// Which background paint tasks were handled by the PrePaintBackground event (flags, combine with "|")
         /// </summary>
-        public enum BackgroungTaskHandled
+        public enum BackgroundTaskHandled
         {
             /// <summary>
             /// Nothing handled
@@ -613,7 +603,7 @@ namespace CADability
         /// <param name="paintToBackground">Painting engine</param>
         /// <param name="modelView">ModelView issuing the event</param>
         /// <param name="handled">Set flags to indicate which tasks were handled</param>
-        public delegate void PaintBackgroundDelegate(IPaintTo3D paintToBackground, ModelView modelView, out BackgroungTaskHandled handled);
+        public delegate void PaintBackgroundDelegate(IPaintTo3D paintToBackground, ModelView modelView, out BackgroundTaskHandled handled);
         /// <summary>
         /// Event to modify backgroung painting
         /// </summary>
@@ -668,7 +658,7 @@ namespace CADability
         private SnapPointFinder.DidSnapModes lastSnapMode;
         private Plane lastSnapPlane;
         private double displayPrecision;
-        private BoundingCube additionalExtent;
+        private BoundingBox additionalExtent;
 
         private BlockRef dragBlock; // ein Symbol wird aus der Bibliothek per DragDrop plaziert
         /// <summary>
@@ -709,7 +699,7 @@ namespace CADability
             allowDrop = Settings.GlobalSettings.GetBoolValue("AllowDrop", true);
             allowContextMenu = Settings.GlobalSettings.GetBoolValue("AllowContextMenu", true);
             displayPrecision = -1.0; // automatisch
-            additionalExtent = BoundingCube.EmptyBoundingCube;
+            additionalExtent = BoundingBox.Empty;
         }
 
         /// <summary>
@@ -737,27 +727,27 @@ namespace CADability
         void OnLayerListDidModify(object sender, EventArgs args)
         {   // Name eines Layer geändert (z.B.)
             subEntries = null; // alle Properties wegmachen
-            if (propertyTreeView != null)
+            if (propertyPage != null)
             {
-                propertyTreeView.Refresh(this);
+                propertyPage.Refresh(this);
             }
         }
         void OnLayerListLayerRemoved(LayerList sender, Layer removed)
         {
             if (projectedModel != null) projectedModel.RemoveVisibleLayer(removed);
             subEntries = null; // alle Properties wegmachen
-            if (propertyTreeView != null)
+            if (propertyPage != null)
             {
-                propertyTreeView.Refresh(this);
+                propertyPage.Refresh(this);
             }
         }
         void OnLayerListLayerAdded(LayerList sender, Layer added)
         {
             if (projectedModel != null) projectedModel.AddVisibleLayer(added);
             subEntries = null; // alle Properties wegmachen
-            if (propertyTreeView != null)
+            if (propertyPage != null)
             {
-                propertyTreeView.Refresh(this);
+                propertyPage.Refresh(this);
             }
         }
         /// <summary>
@@ -805,9 +795,9 @@ namespace CADability
                 fixPoint = projectedModel.fixPoint;
                 distance = projectedModel.distance;
                 subEntries = null; // alle Properties wegmachen
-                if (propertyTreeView != null)
+                if (propertyPage != null)
                 {
-                    propertyTreeView.Refresh(this);
+                    propertyPage.Refresh(this);
                 }
             }
         }
@@ -991,31 +981,6 @@ namespace CADability
             canvas?.Invalidate();
         }
         /// <summary>
-        /// DEPRECATED, use <see cref="ZoomTotal(double)"/> instead.
-        /// </summary>
-        /// <param name="ClientRect"></param>
-        /// <param name="Factor"></param>
-        public void ZoomToModelExtent(Rectangle ClientRect, double Factor)
-        {
-            Rectangle clientRect = canvas.ClientRectangle;
-            projectedModel.ZoomToModelExtent(ClientRect, Factor);
-            canvas?.Invalidate();
-            RecalcScrollPosition();
-        }
-        /// <summary>
-        /// DEPRECATED, use <see cref="ZoomTotal(double)"/> instead.
-        /// </summary>
-        /// <param name="ClientRect"></param>
-        /// <param name="Factor"></param>
-        public void ZoomTotal(Rectangle ClientRect, double Factor)
-        {
-            Rectangle clientRect = canvas.ClientRectangle;
-            if (clientRect.Width == 0 && clientRect.Height == 0) return;
-            projectedModel.ZoomToModelExtent(ClientRect, Factor);
-            canvas.Invalidate();
-            RecalcScrollPosition();
-        }
-        /// <summary>
         /// Zoom to the extent of the displayed model. Use 1.1 as a factor to leave some small amound of border
         /// area blank. Use 1.0 to exactely fit into the window
         /// </summary>
@@ -1055,13 +1020,13 @@ namespace CADability
                     if (Frame.ActiveView != this) base.Frame.ActiveView = this;
                     return true;
                 case "MenuId.ModelView.Rename":
-                    propertyTreeView.StartEditLabel(this);
+                    propertyPage.StartEditLabel(this);
                     return true;
                 case "MenuId.ModelView.Remove":
                     project.RemoveModelView(this);
-                    if (propertyTreeView != null)
+                    if (propertyPage != null)
                     {
-                        propertyTreeView.Refresh(propertyTreeView.GetParent(this));
+                        propertyPage.Refresh((Parent as IPropertyEntry));
                     }
                     return true;
             }
@@ -1110,7 +1075,7 @@ namespace CADability
                 paintTo3D.Clear(BackgroundColor);
                 PaintClearEvent?.Invoke(e.ClipRectangle, this, paintTo3D);
                 paintTo3D.UseZBuffer(true);
-                BoundingCube bc = Model.Extent;
+                BoundingBox bc = Model.Extent;
                 bc.MinMax(Model.MinExtend);
                 // sicherstellen, dass die komplette Rasterebene auch mit angezeigt wird
                 BoundingRect ext = BoundingRect.EmptyBoundingRect;
@@ -1170,12 +1135,12 @@ namespace CADability
         }
         private void PaintBackground(IPaintTo3D PaintToBackground)
         {
-            BackgroungTaskHandled bth = BackgroungTaskHandled.Nothing;
+            BackgroundTaskHandled bth = BackgroundTaskHandled.Nothing;
             if (PrePaintBackground != null) PrePaintBackground(PaintToBackground, this, out bth);
             Projection pr = this.Projection;
-            bool displayGrid = (bth & BackgroungTaskHandled.Grid) == 0;
-            bool displayDrawingPlane = (bth & BackgroungTaskHandled.DrawingPlane) == 0;
-            bool displayCoordCross = (bth & BackgroungTaskHandled.CoordCross) == 0;
+            bool displayGrid = (bth & BackgroundTaskHandled.Grid) == 0;
+            bool displayDrawingPlane = (bth & BackgroundTaskHandled.DrawingPlane) == 0;
+            bool displayCoordCross = (bth & BackgroundTaskHandled.CoordCross) == 0;
             ShowGrid(PaintToBackground, displayGrid, displayDrawingPlane);
             Color bckgnd = Color.AliceBlue;
             if (Frame != null)
@@ -1516,7 +1481,6 @@ namespace CADability
             }
             if (!doScroll && !doDirection)
             {
-                // condorCtrl.Frame.ActiveView = this; // activeview soll sich nur bei Klick ändern
                 canvas.Frame.ActionStack.OnMouseMove(e, this);
             }
         }
@@ -1890,7 +1854,7 @@ namespace CADability
             Projection.PickArea pa = Projection.GetPickSpace(new Rectangle(MousePoint.X - 5, MousePoint.Y - 5, 10, 10));
             return Model.GetObjectsFromRect(pa, new HashSet<Layer>(projectedModel.GetVisibleLayers()), pickMode, null);
         }
-        IShowProperty IView.GetShowProperties(IFrame Frame)
+        IPropertyEntry IView.GetPropertyEntry(IFrame Frame)
         {
             return this;
         }
@@ -1908,14 +1872,9 @@ namespace CADability
                 return lastSnapMode;
             }
         }
-        /// <summary>
-        /// The plane of the face surface the last call to <see cref="IView.AdjustPoint(Point, out GeoPoint, GeoObjectList)"/>
-        /// snapped to, or an invalid plane (<see cref="Plane.IsValid"/>). Not part of <see cref="IView"/>, so that
-        /// implementations of that interface outside CADability need not provide it; other views never snap to a face surface.
-        /// </summary>
-        internal Plane LastSnapPlane => lastSnapPlane;
+        Plane IView.LastSnapPlane => lastSnapPlane;
         #endregion
-        #region IShowProperty
+        #region IPropertyEntry
         private bool viewDirectionModified;
         private GeoVector viewDirection;
         private GeoVectorProperty projectionDirection;
@@ -1929,32 +1888,23 @@ namespace CADability
                 return projectedModel.Name;
             }
         }
-        /// <summary>
-        /// Overrides <see cref="IShowPropertyImpl.EntryType"/>, 
-        /// returns <see cref="ShowPropertyEntryType.GroupTitle"/>.
-        /// </summary>
-        public override ShowPropertyEntryType EntryType
-        {
-            get
-            {
-                return ShowPropertyEntryType.GroupTitle;
-            }
-        }
         /// <inheritdoc/>
-        public override ShowPropertyLabelFlags LabelType
+        public override PropertyEntryType Flags
         {
             get
             {
-                ShowPropertyLabelFlags res = ShowPropertyLabelFlags.Selectable | ShowPropertyLabelFlags.Editable | ShowPropertyLabelFlags.ContextMenu;
+                PropertyEntryType res = PropertyEntryType.Selectable | PropertyEntryType.LabelEditable | PropertyEntryType.ContextMenu;
                 if (Frame != null && Frame.ActiveView == this)
                 {
-                    res |= ShowPropertyLabelFlags.Bold;
+                    res |= PropertyEntryType.Bold;
                 }
+                res |= PropertyEntryType.GroupTitle;
+                if (SubItems.Length > 0) res |= PropertyEntryType.HasSubEntries;
                 return res;
             }
         }
         /// <inheritdoc/>
-        public override void LabelChanged(string NewText)
+        protected override void LabelChanged(string NewText)
         {
             if (NewText == this.Name) return;
             if (!Frame.Project.RenameModelView(this, NewText))
@@ -1986,23 +1936,15 @@ namespace CADability
             }
         }
 
-        IShowProperty[] subEntries;
+        IPropertyEntry[] subEntries;
         /// <inheritdoc/>
-        public override int SubEntriesCount
-        {
-            get
-            {
-                return SubEntries.Length;
-            }
-        }
-        /// <inheritdoc/>
-        public override IShowProperty[] SubEntries
+        public override IPropertyEntry[] SubItems
         {
             get
             {
                 if (subEntries == null)
                 {   // man könnte auch die Events bei Added setzen und bei Removed wieder entfernen ...
-                    List<IShowProperty> se = new List<IShowProperty>();
+                    List<IPropertyEntry> se = new List<IPropertyEntry>();
                     string[] modelNames = new string[Frame.Project.GetModelCount()];
                     for (int i = 0; i < Frame.Project.GetModelCount(); ++i)
                     {
@@ -2026,7 +1968,7 @@ namespace CADability
                     projectionDirection.FilterCommandEvent += FilterProjectionDirectionCommand;
                     projectionDirection.ContextMenuId = "MenuId.Projection.Direction";
                     se.Add(projectionDirection);
-                    projectionDistance = new LengthProperty(this, "Distance", "ModelView.Projection.Distance", Frame, false);
+                    projectionDistance = new LengthProperty(this, "Distance", "ModelView.Projection.Distance", Frame);
                     se.Add(projectionDistance);
                     se.Add(new DrawingPlaneProperty(Projection, Frame));
                     BooleanProperty lineWidthMode = new BooleanProperty("ModelView.LineWidthMode", "ModelView.LineWidthMode.Values");
@@ -2051,7 +1993,7 @@ namespace CADability
         void OnShowHiddenLinesChanged(object sender, bool newValue)
         {
             Projection.ShowFaces = newValue;
-            propertyTreeView.Refresh(this);
+            propertyPage.Refresh(this);
             projectedModel.ForceRecalc();
             canvas?.Invalidate();
         }
@@ -2068,9 +2010,9 @@ namespace CADability
             project.ModelsChangedEvent += OnModelsChanged;
         }
         /// <summary>
-        /// Overrides <see cref="IShowPropertyImpl.Removed(IPropertyPage)"/>
+        /// Overrides <see cref="PropertyEntryImpl.Removed(IPropertyPage)"/>
         /// </summary>
-        /// <param name="page">the IPropertyTreeView from which it was removed</param>
+        /// <param name="page">the property page from which it was removed</param>
         public override void Removed(IPropertyPage page)
         {
             if (propertyPage != null) propertyPage.OnSelectionChanged -= OnSelectionChanged;
@@ -2112,18 +2054,18 @@ namespace CADability
                 this.Projection.UseLineWidth = !value;
                 projectedModel.ForceRecalc(); // setzt das dirty Flag
                 this.Model.ClearDisplayLists();
-                if (base.propertyTreeView != null && subEntries != null)
+                if (base.propertyPage != null && subEntries != null)
                 {
                     for (int i = 0; i < subEntries.Length; ++i)
                     {
-                        if (subEntries[i].HelpLink == "ModelView.LineWidthMode")
+                        if (subEntries[i].ResourceId == "ModelView.LineWidthMode")
                         {
                             BooleanProperty lwprop = subEntries[i] as BooleanProperty;
                             if (lwprop != null) lwprop.Refresh();
                             break;
                         }
                     }
-                    propertyTreeView.Refresh(this);
+                    propertyPage.Refresh(this);
                 }
             }
         }
@@ -2351,7 +2293,7 @@ namespace CADability
         /// If true, the display lists are not regenerated automatically when the user zooms in and a finer triangulation would be needed; the model
         /// is displayed with the precision of the existing display lists. Use it to keep the display responsive with large models. Setting it repaints the view.
         /// </summary>
-        public bool SupressAutoRegeneration
+        public bool SuppressAutoRegeneration
         {
             get
             {
@@ -2521,7 +2463,7 @@ namespace CADability
             Projection pr = this.Projection;
             double factor, ddx, ddy;
             pr.GetPlacement(out factor, out ddx, out ddy);
-            BoundingCube bc = Model.Extent;
+            BoundingBox bc = Model.Extent;
             bc.MinMax(Model.MinExtend);
             BoundingRect ext = BoundingRect.EmptyBoundingRect;
             ext.MinMax(pr.DrawingPlane.Project(new GeoPoint(bc.Xmin, bc.Ymin, bc.Zmin)));
@@ -2988,36 +2930,29 @@ namespace CADability
                 if (handled)
                 {
                     projectionDirection.Refresh();
-                    if (viewDirectionModified) // sofort updaten bei Menueauswahl
+                    if (viewDirectionModified) // update at once when chosen from the menu
                     {
-                        if (false) // hier nicht, und wenn, dann auf Projection.SetDirectionAnimated beziehen (Settings.GlobalSettings.GetBoolValue("AnimateViewChange", true) && condorCtrl != null)
+                        if (distance == 0.0)
                         {
-                            // ... Projection.SetDirectionAnimated  ...
+                            ProjectedModel.SetViewDirection(viewDirection, false);
                         }
                         else
                         {
-                            if (distance == 0.0)
-                            {
-                                ProjectedModel.SetViewDirection(viewDirection, false);
-                            }
-                            else
-                            {
-                                GeoPoint fromHere;
-                                if (fixPointValid) fromHere = fixPoint - distance * viewDirection;
-                                else fromHere = GeoPoint.Origin - distance * viewDirection;
-                                ProjectedModel.SetViewDirection(fromHere, viewDirection, fixPoint, false);
-                            }
-
-                            viewDirectionModified = false;
-                            if (zoomTotal)
-                            {
-                                ZoomToRect(Model.GetExtentForZoomTotal(Projection) * 1.1);
-                            }
-                            // Repaint, wenn Projektionsrichtung sich ändert
-                            ForceInvalidateAll();
-                            canvas?.Invalidate();
-                            RecalcScrollPosition();
+                            GeoPoint fromHere;
+                            if (fixPointValid) fromHere = fixPoint - distance * viewDirection;
+                            else fromHere = GeoPoint.Origin - distance * viewDirection;
+                            ProjectedModel.SetViewDirection(fromHere, viewDirection, fixPoint, false);
                         }
+
+                        viewDirectionModified = false;
+                        if (zoomTotal)
+                        {
+                            ZoomToRect(Model.GetExtentForZoomTotal(Projection) * 1.1);
+                        }
+                        // repaint, the projection direction changed
+                        ForceInvalidateAll();
+                        canvas?.Invalidate();
+                        RecalcScrollPosition();
                     }
                 }
             }
@@ -3090,9 +3025,9 @@ namespace CADability
         private void OnModelsChanged(Project sender, Model model, bool added)
         {
             subEntries = null;
-            if (propertyTreeView != null)
+            if (propertyPage != null)
             {
-                propertyTreeView.Refresh(this);
+                propertyPage.Refresh(this);
             }
         }
         /// <summary>
@@ -3123,25 +3058,14 @@ namespace CADability
                 if (DisplayChangedEvent != null) DisplayChangedEvent(this, new DisplayChangeArg(DisplayChangeArg.Reasons.ScrollDown));
             }
         }
-        /// <summary>
-        /// Not implemented: always returns null. Kept for compatibility with earlier versions.
-        /// </summary>
-        /// <returns>null</returns>
-        [Obsolete("Removed in CADability 2.0: it returns null.")]
-        public Bitmap GetContentsAsBitmap()
-        {
-            {
-                return null;
-            }
-        }
 
         /// <summary>
         /// Enlarges the extent that is used to set up the depth range (near and far clipping planes) of the projection by the provided cube. Actions
         /// call it with the extent of the object they are constructing, so that feedback objects outside the model are not clipped. Passing an empty
         /// cube clears the additional extent.
         /// </summary>
-        /// <param name="bc">The cube to include, or <see cref="BoundingCube.EmptyBoundingCube"/> to reset</param>
-        public void SetAdditionalExtent(BoundingCube bc)
+        /// <param name="bc">The cube to include, or <see cref="BoundingBox.Empty"/> to reset</param>
+        public void SetAdditionalExtent(BoundingBox bc)
         {
             if (bc.IsEmpty) additionalExtent = bc; // this is the way to clear the additional extent
             else additionalExtent.MinMax(bc);
@@ -3150,7 +3074,7 @@ namespace CADability
         /// Intended to display the model transparent while an action shows its feedback inside the model; currently it only repaints the view.
         /// </summary>
         /// <param name="transparent">Not evaluated</param>
-        public void MakeEverythingTranparent(bool transparent)
+        public void MakeEverythingTransparent(bool transparent)
         {
             Invalidate();
         }

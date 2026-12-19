@@ -198,7 +198,7 @@ internal class Cluster : IQuadTreeInsertable
             }
             if (curves.Count == 0) return null;
             QuadTree qt = new QuadTree(ext);
-            qt.MaxDeepth = 8;
+            qt.MaxDepth = 8;
             qt.MaxListLen = 3;
             for (int i = 0; i < curves.Count; ++i)
             {
@@ -276,7 +276,7 @@ internal class Cluster : IQuadTreeInsertable
             // clusterSize = (ext.Width + ext.Height) * 1e-8;
             clusterSize = maxGap;
             clusterTree = new QuadTree(ext);
-            clusterTree.MaxDeepth = 8;
+            clusterTree.MaxDepth = 8;
             clusterTree.MaxListLen = 3;
             clusterSet = new();
             for (int i = 0; i < curves.Length; ++i)

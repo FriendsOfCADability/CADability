@@ -94,7 +94,7 @@ namespace CADability.UserInterface
             }
         }
 
-        #region IShowPropertyImpl Overrides
+        #region IPropertyEntry overrides
         /// <inheritdoc/>
         public override void Added(IPropertyPage pp)
         {
@@ -135,8 +135,8 @@ namespace CADability.UserInterface
             get
             {
                 List<MenuWithHandler> items = new List<MenuWithHandler>(MenuResource.LoadMenuDefinition("MenuId.Object.Line", false, this));
-                CreateContextMenueEvent?.Invoke(this, items);
-                line.GetAdditionalContextMenue(this, Frame, items);
+                CreateContextMenuEvent?.Invoke(this, items);
+                line.GetAdditionalContextMenu(this, Frame, items);
                 return items.ToArray();
             }
         }
@@ -207,7 +207,7 @@ namespace CADability.UserInterface
 
         // ModifyXxxWithMouse is reported by IShowProperties when "with the mouse"  
         // is selected in their context menu. Likewise, when dragging a hotspot via  
-        // IHotSpot.StartDrag, the corresponding IShowProperty is triggered for this event.  
+        // IHotSpot.StartDrag, the corresponding IPropertyEntry is triggered for this event.  
         // GeneralXxxActions are started, which communicate via IShowProperties.
         private void ModifyStartPointWithMouse(IPropertyEntry sender, bool startModifying)
         {
@@ -244,7 +244,7 @@ namespace CADability.UserInterface
         {
             if (HotspotChangedEvent != null)
             {
-                if (args.EventState == StateChangedArgs.State.Selected || args.EventState == StateChangedArgs.State.SubEntrySelected)
+                if (args.EventState == StateChangedArgs.State.Selected)
                 {
                     if (sender == startPointProperty)
                     {
@@ -314,7 +314,7 @@ namespace CADability.UserInterface
         #endregion
 
         #region IGeoObjectShowProperty Members
-        public event CADability.GeoObject.CreateContextMenueDelegate CreateContextMenueEvent;
+        public event CADability.GeoObject.CreateContextMenuDelegate CreateContextMenuEvent;
         IGeoObject IGeoObjectShowProperty.GetGeoObject()
         {
             return line;

@@ -6,7 +6,7 @@ namespace CADability.Tests
     /// <see cref="BSpline.SetCyclicalStartPoint(double)"/> moves the start of a closed spline, ImportStep uses it for edges
     /// that start somewhere along a closed curve. For periodic splines the result used to have the right start and end
     /// point but a wrong curve in between, because splitting a periodic spline yields parts that do not fit together.
-    /// ImportStep makes closed STEP splines periodic (<see cref="BSpline.IsClosed"/>) before it moves their start.
+    /// ImportStep makes closed STEP splines periodic (<see cref="BSpline.IsPeriodic"/>) before it moves their start.
     /// </summary>
     [TestClass]
     public class BSplineCyclicalStartPointTests
@@ -67,18 +67,18 @@ namespace CADability.Tests
                           new GeoPoint(10, -8, 0), new GeoPoint(2, -4, -1) };
             BSpline periodic = BSpline.Construct();
             Assert.IsTrue(periodic.ThroughPoints(points, 3, true));
-            Assert.IsTrue(periodic.IsClosed);
+            Assert.IsTrue(periodic.IsPeriodic);
 
             AssertRotated(periodic, periodic.SetCyclicalStartPoint(position), position);
         }
 
-        /// <summary>The way ImportStep closes a spline: the clamped spline is turned periodic by <see cref="BSpline.IsClosed"/>.</summary>
+        /// <summary>The way ImportStep closes a spline: the clamped spline is turned periodic by <see cref="BSpline.IsPeriodic"/>.</summary>
         [TestMethod]
-        public void SplineMadePeriodicByIsClosed()
+        public void SplineMadePeriodicByIsPeriodic()
         {
             BSpline periodic = ClosedCubic();
-            periodic.IsClosed = true;
-            Assert.IsTrue(periodic.IsClosed);
+            periodic.IsPeriodic = true;
+            Assert.IsTrue(periodic.IsPeriodic);
 
             AssertRotated(periodic, periodic.SetCyclicalStartPoint(0.35), 0.35);
         }

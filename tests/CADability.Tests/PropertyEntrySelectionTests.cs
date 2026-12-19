@@ -4,7 +4,7 @@ using CADability.UserInterface;
 namespace CADability.Tests
 {
     /// <summary>
-    /// Issue #544: entries that used to react to <see cref="IPropertyTreeView.FocusChangedEvent"/>, which is never raised,
+    /// Issue #544: entries that used to react to <c>IPropertyTreeView.FocusChangedEvent</c> (removed in 2.0), which is never raised,
     /// apply their deferred changes again: the grid when the edit of a distance ends, the drawing plane when the
     /// selection in the control center leaves a direction.
     /// </summary>
@@ -68,7 +68,7 @@ namespace CADability.Tests
             grid.Added(page);
             int changed = 0;
             grid.GridChangedEvent += (Grid sender) => changed++;
-            DoubleProperty dx = (DoubleProperty)grid.SubEntries[0];
+            DoubleProperty dx = (DoubleProperty)grid.SubItems[0];
             dx.Added(page);
 
             dx.StartEdit(true);
@@ -94,7 +94,7 @@ namespace CADability.Tests
             DrawingPlaneProperty dpp = new DrawingPlaneProperty(projection, frame);
             dpp.Added(page);
             // the page makes an entry the parent of the sub entries it shows under it
-            IPropertyEntry directionX = (IPropertyEntry)dpp.SubEntries[1];
+            IPropertyEntry directionX = dpp.SubItems[1];
             directionX.Parent = dpp;
             IPropertyEntry componentOfX = directionX.SubItems[0];
             componentOfX.Parent = directionX;

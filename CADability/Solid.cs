@@ -24,7 +24,7 @@ namespace CADability.GeoObject
             resourceIdInternal = "Solid.Object";
             attributeProperties = solid.GetAttributeProperties(frame);
         }
-        #region IShowPropertyImpl overrides
+        #region IPropertyEntry overrides
         public override PropertyEntryType Flags => PropertyEntryType.ContextMenu | PropertyEntryType.Selectable | PropertyEntryType.GroupTitle | PropertyEntryType.HasSubEntries;
         private IPropertyEntry[] subEntries;
         public override IPropertyEntry[] SubItems
@@ -70,7 +70,7 @@ namespace CADability.GeoObject
                     }
                     foreach (Shell shell in solid.Shells)
                     {
-                        IPropertyEntry sp = shell.GetShowProperties(base.Frame);
+                        IPropertyEntry sp = shell.GetPropertyEntry(base.Frame);
                         sp.ReadOnly = true;
                         se.Add(sp);
                     }
@@ -91,15 +91,15 @@ namespace CADability.GeoObject
             get
             {
                 List<MenuWithHandler> items = new List<MenuWithHandler>(MenuResource.LoadMenuDefinition("MenuId.Object.Solid", false, this));
-                CreateContextMenueEvent?.Invoke(this, items);
-                solid.GetAdditionalContextMenue(this, Frame, items);
+                CreateContextMenuEvent?.Invoke(this, items);
+                solid.GetAdditionalContextMenu(this, Frame, items);
                 return items.ToArray();
             }
         }
         #endregion
         #region IGeoObjectShowProperty Members
 
-        public event CreateContextMenueDelegate CreateContextMenueEvent;
+        public event CreateContextMenuDelegate CreateContextMenuEvent;
         IGeoObject IGeoObjectShowProperty.GetGeoObject()
         {
             return solid;
@@ -449,7 +449,7 @@ namespace CADability.GeoObject
         }
         #region IGeoObject Members
         /// <inheritdoc/>
-        public override IPropertyEntry GetShowProperties(IFrame Frame)
+        public override IPropertyEntry GetPropertyEntry(IFrame Frame)
         {
             return new ShowPropertySolid(this, Frame);
         }
@@ -547,17 +547,17 @@ namespace CADability.GeoObject
             }
         }
         /// <inheritdoc/>
-        public override BoundingCube GetBoundingCube()
+        public override BoundingBox GetBoundingBox()
         {
-            BoundingCube res = BoundingCube.EmptyBoundingCube;
+            BoundingBox res = BoundingBox.Empty;
             for (int i = 0; i < shells.Length; ++i)
             {
-                res.MinMax(shells[i].GetBoundingCube());
+                res.MinMax(shells[i].GetBoundingBox());
             }
             return res;
         }
         /// <inheritdoc/>
-        public override void PaintTo3DList(IPaintTo3D paintTo3D, ICategorizedDislayLists lists)
+        public override void PaintTo3DList(IPaintTo3D paintTo3D, ICategorizedDisplayLists lists)
         {   // wenn einzelne Faces verschiedene layer haben, dann...?
             if (Layer != null && Layer.Transparency > 0)
                 lists.Add(Layer, false, false, this); // in PaintTo3D wirds dann richtig gemacht
@@ -667,12 +667,12 @@ namespace CADability.GeoObject
         #endregion
         #region IOctTreeInsertable members
         /// <inheritdoc/>
-        public override BoundingCube GetExtent(double precision)
+        public override BoundingBox GetExtent(double precision)
         {
-            return GetBoundingCube();
+            return GetBoundingBox();
         }
         /// <inheritdoc/>
-        public override bool HitTest(ref BoundingCube cube, double precision)
+        public override bool HitTest(ref BoundingBox cube, double precision)
         {
             foreach (Shell sh in Shells)
             {
@@ -680,7 +680,7 @@ namespace CADability.GeoObject
             }
             if (octTreeAlsoCheckInside)
             {   // es könnte sein, dass die Box ganz innerhalb des Solids liegt
-                if (GetBoundingCube().Contains(cube))
+                if (GetBoundingBox().Contains(cube))
                 {
                     if (shells[0].Contains(cube.GetCenter())) return true;
                 }
@@ -777,14 +777,6 @@ namespace CADability.GeoObject
             }
         }
         /// <summary>
-        /// Which engine the boolean operations of <see cref="Solid"/> use: true (the default) ShapeIt's
-        /// <see cref="BooleanOperation"/>, which fillets, chamfers and PushPull use as well, false the older
-        /// <see cref="BRepOperation"/>. BooleanOperation solves every case of the boolean sweep and the tests that
-        /// BRepOperation solves, and some more. The old engine stays selectable for one release as a fallback, with the
-        /// environment variable CADABILITY_BOOLEAN_ENGINE=BRepOperation, and is removed afterwards.
-        /// </summary>
-        internal static bool UseBooleanOperation = System.Environment.GetEnvironmentVariable("CADABILITY_BOOLEAN_ENGINE") != "BRepOperation";
-        /// <summary>
         /// Unites the two solids and returns the union as a new solid; the operands are not modified. If the solids are
         /// disjunct (they do not overlap, touch or intersect), null is returned. Only the outer shell of each solid takes
         /// part in the operation, cavities (further entries of <see cref="Shells"/>) are ignored. The result has no layer or
@@ -795,17 +787,7 @@ namespace CADability.GeoObject
         /// <returns>union or null</returns>
         static public Solid Unite(Solid solid1, Solid solid2)
         {
-            if (UseBooleanOperation) return BooleanOperation.Unite(solid1, solid2);
-            BRepOperation bro = new BRepOperation(solid1.shells[0], solid2.shells[0], BRepOperation.Operation.union);
-            Shell[] res = bro.Result();
-            if (res.Length == 1)
-            {
-                return MakeSolid(res[0]);
-            }
-            else
-            {
-                return null;
-            }
+            return BooleanOperation.Unite(solid1, solid2);
         }
         /// <summary>
         /// Returns the intersection of two solids, i.e. those parts that are common to both solids, as new solids; the
@@ -819,16 +801,7 @@ namespace CADability.GeoObject
         /// <returns>array of common parts, empty when there are none</returns>
         static public Solid[] Intersect(Solid solid1, Solid solid2)
         {
-            if (UseBooleanOperation) return BooleanOperation.Intersect(solid1, solid2);
-            // hier fehlt noch der Löcherkäse: Solids mit mehreren Shells
-            BRepOperation bro = new BRepOperation(solid1.shells[0], solid2.shells[0], BRepOperation.Operation.intersection);
-            Shell[] res = bro.Result();
-            Solid[] sres = new Solid[res.Length];
-            for (int i = 0; i < res.Length; i++)
-            {
-                sres[i] = MakeSolid(res[i]);
-            }
-            return sres;
+            return BooleanOperation.Intersect(solid1, solid2);
         }
         /// <summary>
         /// Returns the difference of two solids as new solids: the second solid is removed from the first solid; the
@@ -836,8 +809,7 @@ namespace CADability.GeoObject
         /// solid lies inside the first one without touching it, the result is the first solid with the second one as a
         /// cavity (a second entry of <see cref="Shells"/>). It is a cavity as well, if it touches the first one from
         /// inside only in a line or a point, like a cylinder lying or a sphere standing on the bottom of a box: such a
-        /// contact cannot be told from a gap below the precision. (The older engine <see cref="BRepOperation"/> returns
-        /// a copy of the first solid then.) If the second solid contains the first solid, an
+        /// contact cannot be told from a gap below the precision. If the second solid contains the first solid, an
         /// empty array is returned. Subtracting may split the first solid into
         /// several parts. Only the outer shell of each solid takes part in the operation, cavities (further entries of
         /// <see cref="Shells"/>) are ignored. The result has no layer or colour, use <see cref="Project.SetDefaults"/>
@@ -848,19 +820,7 @@ namespace CADability.GeoObject
         /// <returns>the difference, one or more solids, or an empty array</returns>
         static public Solid[] Subtract(Solid first, Solid second)
         {
-            if (UseBooleanOperation) return BooleanOperation.Subtract(first, second) ?? new Solid[0];
-            // hier fehlt noch der Löcherkäse: Solids mit mehreren Shells
-            BRepOperation bro = new BRepOperation(first.shells[0], second.shells[0], BRepOperation.Operation.difference);
-            Shell[] res = bro.Result();
-            Solid[] sres = new Solid[res.Length];
-            for (int i = 0; i < res.Length; i++)
-            {
-                sres[i] = MakeSolid(res[i]);
-            }
-            Shell[] cavities = bro.Cavities;
-            if (sres.Length == 1 && cavities.Length > 0) sres[0] = MakeSolid(res[0], cavities); // the second solid is a cavity
-            if (sres.Length == 1 && bro.Unchanged) sres[0].flags |= Flags.unchanged;
-            return sres;
+            return BooleanOperation.Subtract(first, second) ?? new Solid[0];
         }
         /// <inheritdoc/>
         public override GeoObjectList Decompose()
@@ -893,17 +853,14 @@ namespace CADability.GeoObject
         }
         /// <summary>
         /// Splits the solid by a plane and returns the parts on both sides as new solids; this solid is not modified.
-        /// A plane that does not cut the solid (or only touches it) returns a single copy of it. Only the outer shell takes part,
-        /// cavities are ignored.
+        /// A plane that does not cut the solid (or only touches it) returns a single copy of it. Only the outer shell takes part, cavities
+        /// are ignored.
         /// </summary>
         /// <param name="pln">the plane</param>
         /// <returns>the parts of the solid</returns>
         public Solid[] SplitByPlane(Plane pln)
         {
-            // BooleanOperation, like Unite, Intersect and Subtract; it gives the same parts in the same order as BRepOperation,
-            // which threw for a plane that only touches the solid. The old engine stays selectable with
-            // CADABILITY_BOOLEAN_ENGINE=BRepOperation.
-            (Shell[] upper, Shell[] lower) = UseBooleanOperation ? BooleanOperation.SplitByPlane(Shells[0], pln) : BRepOperation.SplitByPlane(Shells[0], pln);
+            (Shell[] upper, Shell[] lower) = BooleanOperation.SplitByPlane(Shells[0], pln);
             List<Solid> res = new List<Solid>();
             foreach (Shell part in upper.Concat(lower))
             {
@@ -1193,32 +1150,6 @@ namespace CADability.GeoObject
             return brep;
         }
 
-        private class BRepOpAction : ConstructAction
-        {
-            private Solid solid;
-
-            public BRepOpAction(Solid solid)
-            {
-                this.solid = solid;
-            }
-            public override string GetID()
-            {
-                throw new NotImplementedException();
-            }
-            public override void OnSetAction()
-            {
-                base.OnSetAction();
-            }
-
-            public override bool OnCommand(string MenuId)
-            {
-                return base.OnCommand(MenuId);
-            }
-            public override bool OnUpdateCommand(string MenuId, CommandState CommandState)
-            {
-                return base.OnUpdateCommand(MenuId, CommandState);
-            }
-        }
 
         /// <summary>
         /// Returns true when the other solid has the same shells, faces and edges with the same geometry (within
@@ -1236,358 +1167,11 @@ namespace CADability.GeoObject
             return true;
         }
 
-        /// <summary>
-        /// Returns a menu, which is shown when there is a right click on the solid
-        /// </summary>
-        /// <param name="frame"></param>
-        /// <returns></returns>
-        internal MenuWithHandler[] GetContextMenu(IFrame frame)
-        {
-            List<MenuWithHandler> res = new List<MenuWithHandler>();
-            Model owner = this.Owner as Model;
-            if (owner != null)
-            {
-                GeoObjectList fromBox = owner.GetObjectsFromBox(this.GetExtent(0.0));
-                List<Solid> otherSolids = new List<Solid>();
-                for (int i = 0; i < fromBox.Count; i++)
-                {
-                    if (fromBox[i] is Solid sld && sld != this) otherSolids.Add(sld);
-                }
-                if (otherSolids.Count > 0)
-                {   // there are other solids close to this solid, it is not guaranteed that these other solids interfere with this solid
-                    MenuWithHandler mhSubtractFrom = new MenuWithHandler();
-                    mhSubtractFrom.ID = "MenuId.Solid.RemoveFrom";
-                    mhSubtractFrom.Text = StringTable.GetString("MenuId.Solid.RemoveFrom", StringTable.Category.label);
-                    mhSubtractFrom.Target = new BRepOpAction(this);
-                    res.Add(mhSubtractFrom);
-                    MenuWithHandler mhSubtractFromAll = new MenuWithHandler();
-                    mhSubtractFromAll.ID = "MenuId.Solid.RemoveFromAll";
-                    mhSubtractFromAll.Text = StringTable.GetString("MenuId.Solid.RemoveFromAll", StringTable.Category.label);
-                    mhSubtractFromAll.Target = new BRepOpWith(this, otherSolids, frame);
-                    res.Add(mhSubtractFromAll);
-                    MenuWithHandler mhSubtractAllFromThis = new MenuWithHandler();
-                    mhSubtractAllFromThis.ID = "MenuId.Solid.RemoveAll";
-                    mhSubtractAllFromThis.Text = StringTable.GetString("MenuId.Solid.RemoveAll", StringTable.Category.label);
-                    mhSubtractAllFromThis.Target = new BRepOpWith(this, otherSolids, frame);
-                    res.Add(mhSubtractAllFromThis);
-                    MenuWithHandler mhUniteWith = new MenuWithHandler();
-                    mhUniteWith.ID = "MenuId.Solid.UniteWith";
-                    mhUniteWith.Text = StringTable.GetString("MenuId.Solid.UniteWith", StringTable.Category.label);
-                    mhUniteWith.Target = new BRepOpAction(this);
-                    res.Add(mhUniteWith);
-                    MenuWithHandler mhUniteWithAll = new MenuWithHandler();
-                    mhUniteWithAll.ID = "MenuId.Solid.UniteWithAll";
-                    mhUniteWithAll.Text = StringTable.GetString("MenuId.Solid.UniteWithAll", StringTable.Category.label);
-                    mhUniteWithAll.Target = new BRepOpWith(this, otherSolids, frame);
-                    res.Add(mhUniteWithAll);
-                    MenuWithHandler mhIntersectWith = new MenuWithHandler();
-                    mhIntersectWith.ID = "MenuId.Solid.IntersectWith";
-                    mhIntersectWith.Text = StringTable.GetString("MenuId.Solid.IntersectWith", StringTable.Category.label);
-                    mhIntersectWith.Target = new BRepOpAction(this);
-                    res.Add(mhIntersectWith);
-                    MenuWithHandler mhSplitWith = new MenuWithHandler();
-                    mhSplitWith.ID = "MenuId.Solid.SplitWith";
-                    mhSplitWith.Text = StringTable.GetString("MenuId.Solid.SplitWith", StringTable.Category.label);
-                    mhSplitWith.Target = new BRepOpAction(this);
-                    res.Add(mhSplitWith);
-                    MenuWithHandler mhSplitWithAll = new MenuWithHandler();
-                    mhSplitWithAll.ID = "MenuId.Solid.SplitWithAll";
-                    mhSplitWithAll.Text = StringTable.GetString("MenuId.Solid.SplitWithAll", StringTable.Category.label);
-                    mhSplitWithAll.Target = new BRepOpWith(this, otherSolids, frame);
-                    res.Add(mhSplitWithAll);
-                }
-            }
-            MenuWithHandler mhtr = new MenuWithHandler();
-            if (this.Layer != null && this.Layer.Name == "CADability.Transparent")
-            {
-                mhtr.ID = "MenuId.MakeOpaque";
-                mhtr.Text = StringTable.GetString("MenuId.MakeOpaque", StringTable.Category.label);
-                mhtr.Target = SimpleMenuCommand.HandleCommand((menuId) =>
-                {   // reset the layer of this solid
-                    Layer layer = UserData.GetData("CADability.OriginalLayer") as Layer;
-                    if (layer != null)
-                    {
-                        Layer = layer;
-                        UserData.RemoveUserData("CADability.OriginalLayer");
-                    }
-                    else
-                    {
-                        Style sldstl = frame.Project.StyleList.GetDefault(Style.EDefaultFor.Solids);
-                        if (sldstl != null && sldstl.Layer != null) Layer = sldstl.Layer;
-                    }
-                    return true;
-                });
-                res.Add(mhtr);
-            }
-            else
-            {
-                mhtr.ID = "MenuId.MakeTransparent";
-                mhtr.Text = StringTable.GetString("MenuId.MakeTransparent", StringTable.Category.label);
-                mhtr.Target = SimpleMenuCommand.HandleCommand((menuId) =>
-                {   // reset the layer of this solid
-                    UserData.Add("CADability.OriginalLayer", Layer);
-                    Layer layer = frame.Project.LayerList.CreateOrFind("CADability.Transparent");
-                    layer.Transparency = 128; // should be configurable
-                    Layer = layer;
-                    return true;
-                });
-                res.Add(mhtr);
-            }
-            MenuWithHandler mhhide = new MenuWithHandler();
-            mhhide.ID = "MenuId.Solid.Hide"; // hide this solid
-            mhhide.Text = StringTable.GetString("MenuId.Solid.Hide", StringTable.Category.label);
-            mhhide.Target = SimpleMenuCommand.HandleCommand((menuId) =>
-            {
-                if (!UserData.ContainsData("CADability.OriginalLayer"))
-                {
-                    if (Layer == null)
-                    {
-                        Style sldstl = frame.Project.StyleList.GetDefault(Style.EDefaultFor.Solids);
-                        if (sldstl != null && sldstl.Layer != null) Layer = sldstl.Layer;
-                    }
-                    UserData.Add("CADability.OriginalLayer", Layer);
-                }
-                Layer layer = frame.Project.LayerList.CreateOrFind("CADability.Hidden");
-                Layer = layer;
-                if (frame.ActiveView is ModelView mv) mv.SetLayerVisibility(layer, false);
-                return true;
-            });
-            res.Add(mhhide);
-            MenuWithHandler mhsel = new MenuWithHandler();
-            mhsel.ID = "MenuId.Selection.Set";
-            mhsel.Text = StringTable.GetString("MenuId.Selection.Set", StringTable.Category.label);
-            mhsel.Target = new SetSelection(this, frame.ActiveAction as SelectObjectsAction);
-            res.Add(mhsel);
-            MenuWithHandler mhadd = new MenuWithHandler();
-            mhadd.ID = "MenuId.Selection.Add";
-            mhadd.Text = StringTable.GetString("MenuId.Selection.Add", StringTable.Category.label);
-            mhadd.Target = new SetSelection(this, frame.ActiveAction as SelectObjectsAction);
-            res.Add(mhadd);
-            MenuWithHandler mhremove = new MenuWithHandler();
-            mhremove.ID = "MenuId.Remove";
-            mhremove.Text = StringTable.GetString("MenuId.Remove", StringTable.Category.label);
-            mhremove.Target = SimpleMenuCommand.HandleCommand((menuId) =>
-            {
-                Model model = Owner as Model;
-                if (model != null) model.Remove(this);
-                return true;
-            });
-            res.Add(mhremove);
-            return res.ToArray();
-        }
 
         public Face FindFace(GeoPoint point3dOnFace)
         {
             var res = Shells[0].Faces.MinBy(f => Math.Abs(f.Distance(point3dOnFace)));
             return res;
-        }
-    }
-    /// <summary>
-    /// Command handler for the entries of the context menu of a <see cref="Solid"/> that apply a boolean operation to the
-    /// solid and all other solids whose extent overlaps it: "MenuId.Solid.RemoveFromAll" subtracts the solid from the
-    /// others, "MenuId.Solid.RemoveAll" subtracts the others from the solid, "MenuId.Solid.UniteWithAll" unites them all,
-    /// "MenuId.Solid.IntersectWithAll" keeps the common part and "MenuId.Solid.SplitWithAll" splits the solids into the
-    /// fragments made by their mutual intersections. The results replace the original solids in their owner (model or
-    /// block) within a single undo frame. Created by the solid when its context menu is built.
-    /// </summary>
-    [Obsolete("Removed in CADability 2.0: it belonged to a context menu that was never shown. Use Solid.Unite, Intersect, Subtract or SplitByPlane.")]
-    public class BRepOpWith : ICommandHandler
-    {
-        private Solid solid;
-        private List<Solid> other;
-        private IFrame frame;
-        /// <summary>
-        /// Creates the handler for <paramref name="solid"/> and the solids <paramref name="other"/> it interacts with.
-        /// </summary>
-        /// <param name="solid">the solid whose context menu is shown</param>
-        /// <param name="other">the other solids, those whose extent overlaps the extent of <paramref name="solid"/></param>
-        /// <param name="frame">the frame, whose project provides the undo frame</param>
-        public BRepOpWith(Solid solid, List<Solid> other, IFrame frame)
-        {
-            this.solid = solid;
-            this.other = other;
-            this.frame = frame;
-        }
-
-        bool ICommandHandler.OnCommand(string MenuId)
-        {
-            // make a collision detection of the solid with the other solids here. Maybe this object was constructed without ever beeing used as a command target
-            // so the collision detection in the constructor would be unnecessary.
-            // Collision detection is not reliable when the two solid only share a common face, i.e. we want to glue it together
-            //for (int i = other.Count-1; i >=0; --i)
-            //{
-            //    CollisionDetection cd = new CollisionDetection(solid.Shells[0], other[i].Shells[0]);
-            //    if (!cd.GetResult(Precision.eps, out _)) other.RemoveAt(i);
-            //}
-
-            switch (MenuId)
-            {
-                case "MenuId.Solid.RemoveFromAll":
-                    using (frame.Project.Undo.UndoFrame)
-                    {
-                        foreach (Solid sld in other)
-                        {
-                            Solid[] res = Solid.Subtract(sld, solid);
-                            if (res != null)
-                            {
-                                if (res.Length != 1 || !res[0].flags.HasFlag(Solid.Flags.unchanged))
-                                {
-                                    IGeoObjectOwner owner = sld.Owner;
-                                    owner.Remove(sld);
-                                    for (int i = 0; i < res.Length; i++)
-                                    {
-                                        owner.Add(res[i]);
-                                    }
-                                }
-                            }
-                        }
-                        solid.Owner.Remove(solid);
-                    }
-                    break;
-                case "MenuId.Solid.UniteWithAll":
-                    {
-                        using (frame.Project.Undo.UndoFrame)
-                        {
-                            Solid accumulate = solid;
-                            int count = 0;
-                            foreach (Solid sld in other)
-                            {
-                                Solid tmp = Solid.Unite(sld, accumulate);
-                                if (tmp != null)
-                                {
-                                    accumulate = tmp;
-                                    count++;
-                                    sld.Owner.Remove(sld);
-                                }
-                            }
-                            IGeoObjectOwner owner = solid.Owner;
-                            if (owner != null)
-                            {
-                                owner.Remove(solid);
-                                owner.Add(accumulate);
-                            }
-                        }
-                        // if (frame != null) frame.UIService.ShowMessageBox(StringTable.GetString("Menu.NotImplemented", StringTable.Category.label), StringTable.GetString("Error"), MessageBoxButtons.OK);
-                    }
-                    break;
-                case "MenuId.Solid.RemoveAll":
-                    using (frame.Project.Undo.UndoFrame)
-                    {
-                        List<Solid> fragments = new List<Solid>();
-                        fragments.Add(solid);
-                        foreach (Solid sld in other)
-                        {
-                            List<Solid> newfragments = new List<Solid>();
-                            for (int i = 0; i < fragments.Count; i++)
-                            {
-                                Solid[] res = Solid.Subtract(fragments[i], sld);
-                                if (res != null && res.Length > 0)
-                                {
-                                    newfragments.AddRange(res);
-                                }
-                                else
-                                {
-                                    newfragments.Add(fragments[i]);
-                                }
-                            }
-                            fragments = newfragments;
-                        }
-                        IGeoObjectOwner owner = solid.Owner;
-                        owner.Remove(solid);
-                        foreach (Solid sld in other)
-                        {
-                            owner.Remove(sld);
-                        }
-                        for (int i = 0; i < fragments.Count; i++)
-                        {
-                            owner.Add(fragments[i]);
-                        }
-                    }
-                    break;
-                case "MenuId.Solid.SplitWithAll":
-                    {
-                        List<Solid> fragments = new List<Solid>();
-                        fragments.Add(solid);
-                        foreach (Solid sld in other)
-                        {
-                            List<Solid> newfragments = new List<Solid>();
-                            for (int i = 0; i < fragments.Count; i++)
-                            {
-                                Solid[] res1 = Solid.Subtract(fragments[i], sld);
-                                Solid[] res2 = Solid.Subtract(sld, fragments[i]);
-                                Solid[] res3 = Solid.Intersect(fragments[i], sld);
-                                if (res1 != null && res1.Length > 0)
-                                {
-                                    if (res1 != null) newfragments.AddRange(res1);
-                                    if (res2 != null) newfragments.AddRange(res2);
-                                    if (res3 != null) newfragments.AddRange(res3);
-                                }
-                                else
-                                {
-                                    newfragments.Add(fragments[i]);
-                                }
-                            }
-                            fragments = newfragments;
-                        }
-                        IGeoObjectOwner owner = solid.Owner;
-                        owner.Remove(solid);
-                        foreach (Solid sld in other)
-                        {
-                            owner.Remove(sld);
-                        }
-                        for (int i = 0; i < fragments.Count; i++)
-                        {
-                            owner.Add(fragments[i]);
-                        }
-                    }
-                    break;
-                case "MenuId.Solid.IntersectWithAll":
-                    {
-                        List<Solid> fragments = new List<Solid>();
-                        fragments.Add(solid);
-                        foreach (Solid sld in other)
-                        {
-                            List<Solid> newfragments = new List<Solid>();
-                            for (int i = 0; i < fragments.Count; i++)
-                            {
-                                Solid[] res = Solid.Intersect(fragments[i], sld);
-                                if (res != null && res.Length > 0)
-                                {
-                                    newfragments.AddRange(res);
-                                }
-                                else
-                                {
-                                    newfragments.Add(fragments[i]);
-                                }
-                            }
-                            fragments = newfragments;
-                        }
-                        IGeoObjectOwner owner = solid.Owner;
-                        owner.Remove(solid);
-                        foreach (Solid sld in other)
-                        {
-                            owner.Remove(sld);
-                        }
-                        for (int i = 0; i < fragments.Count; i++)
-                        {
-                            owner.Add(fragments[i]);
-                        }
-                    }
-                    break;
-                default:
-                    frame.UIService.ShowMessageBox(StringTable.GetString("Menu.NotImplemented", StringTable.Category.label), StringTable.GetString("Error"), MessageBoxButtons.OK);
-                    break;
-            }
-            return false;
-        }
-
-        void ICommandHandler.OnSelected(MenuWithHandler selectedMenu, bool selected)
-        {
-        }
-
-        bool ICommandHandler.OnUpdateCommand(string MenuId, CommandState CommandState)
-        {
-            return true;
         }
     }
 }

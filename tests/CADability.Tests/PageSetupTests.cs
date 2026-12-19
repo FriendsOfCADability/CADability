@@ -1,7 +1,7 @@
 using CADability.GeoObject;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System.Runtime.CompilerServices;
-using System.Runtime.Serialization.Formatters.Binary;
+using CADability.LegacyBinary;
 using Path = System.IO.Path;
 
 namespace CADability.Tests
@@ -52,23 +52,11 @@ namespace CADability.Tests
         [DoNotParallelize] // enables the BinaryFormatter for the process
         public void A1xBinaryFileWithPageSettingsOpens()
         {
-            AppContext.SetSwitch("System.Runtime.Serialization.EnableUnsafeBinaryFormatterSerialization", true);
-            try
-            {
-#pragma warning disable SYSLIB0011 // the binary format is only read, for old files
-                new BinaryFormatter().Serialize(new MemoryStream(), 1);
-#pragma warning restore SYSLIB0011
-            }
-            catch (Exception e) when (e is NotSupportedException || e is PlatformNotSupportedException)
-            {
-                Assert.Inconclusive("this runtime has no BinaryFormatter: " + e.Message);
-            }
+            LegacyBinaryFiles.RequireBinaryFormatter();
             using (FileStream stream = File.OpenRead(CdbFile("pagesettings-1x-net48.cdb")))
             {
                 // the binary format has the private fields, where an unchanged printer name is empty: the default printer
-#pragma warning disable CS0618 // ReadFromStream is kept for old binary files
-                AssertLegacyPages(Project.ReadFromStream(stream), null, "pagesettings-1x-net48.cdb");
-#pragma warning restore CS0618
+                AssertLegacyPages(BinaryProjectFormat.Read(stream), null, "pagesettings-1x-net48.cdb");
             }
         }
 
@@ -107,11 +95,10 @@ namespace CADability.Tests
 
 #if WINDOWS
         [TestMethod]
-        public void APageSetupIsAppliedToAPrinterAndSavedOnNet8()
+        public void APageSetupIsAppliedToAPrinterAndReadBack()
         {
-            Project project = Project.CreateSimpleProject();
-            project.DefaultPageSetup = new PageSetup { PaperName = "A3", PaperKind = 8, PaperWidth = 1169 * Inch100, PaperHeight = 1654 * Inch100, Landscape = true, MarginLeft = 50 * Inch100, MarginRight = 60 * Inch100, MarginTop = 70 * Inch100, MarginBottom = 80 * Inch100 };
-            System.Drawing.Printing.PrintDocument document = project.PrintDocument; // what the page setup dialog works on
+            PageSetup pageSetup = new PageSetup { PaperName = "A3", PaperKind = 8, PaperWidth = 1169 * Inch100, PaperHeight = 1654 * Inch100, Landscape = true, MarginLeft = 50 * Inch100, MarginRight = 60 * Inch100, MarginTop = 70 * Inch100, MarginBottom = 80 * Inch100 };
+            using System.Drawing.Printing.PrintDocument document = CADability.Printing.Gdi.GdiPrinting.CreatePrintDocument(pageSetup); // what the page setup dialog works on
             if (!document.PrinterSettings.IsValid) Assert.Inconclusive("no printer installed");
             System.Drawing.Printing.PageSettings settings = document.DefaultPageSettings;
             bool hasA3 = document.PrinterSettings.PaperSizes.Cast<System.Drawing.Printing.PaperSize>().Any(p => p.RawKind == 8);
@@ -119,11 +106,17 @@ namespace CADability.Tests
             Assert.AreEqual((1169, 1654), (settings.PaperSize.Width, settings.PaperSize.Height));
             Assert.IsTrue(settings.Landscape);
             Assert.AreEqual((50, 60, 70, 80), (settings.Margins.Left, settings.Margins.Right, settings.Margins.Top, settings.Margins.Bottom));
-            // with a PrintDocument, CADability 1.x on .NET 8 could not save the project (PageSettings is not serializable there)
+            // what the dialogs give back, saved with the project
+            Project project = Project.CreateSimpleProject();
+            project.DefaultPageSetup = CADability.Printing.Gdi.GdiPrinting.ToPageSetup(settings);
             MemoryStream written = new MemoryStream();
             project.WriteToJson(written);
             PageSetup read = Project.ReadFromJson(new MemoryStream(written.ToArray())).DefaultPageSetup;
-            Assert.AreEqual(("A3", true), (read.PaperName, read.Landscape));
+            // the name of the paper is the one of the printer, which need not be "A3", e.g. "A3 (Skaliert)" (scaled) of a
+            // German driver for a printer that cannot print A3
+            Assert.AreEqual((settings.PaperSize.PaperName, settings.PaperSize.RawKind, true), (read.PaperName, read.PaperKind, read.Landscape));
+            Assert.AreEqual(1169 * Inch100, read.PaperWidth, 1e-9);
+            Assert.AreEqual(1654 * Inch100, read.PaperHeight, 1e-9);
             Assert.AreEqual(document.PrinterSettings.PrinterName, read.PrinterName);
         }
 #endif

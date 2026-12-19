@@ -8,7 +8,7 @@ namespace CADability
     /// The Grid settings, used only in class <see cref="Projection"/>.
     /// </summary>
     [Serializable]
-    public class Grid : IShowPropertyImpl, ISerializable
+    public class Grid : PropertyEntryImpl, ISerializable
     {
         private double dx;
         private double dy;
@@ -77,31 +77,31 @@ namespace CADability
                 show = value;
             }
         }
-        #region IShowPropertyImpl
-        /// <summary>
-        /// Overrides <see cref="IShowPropertyImpl.EntryType"/>,
-        /// returns <see cref="ShowPropertyEntryType.GroupTitle"/>.
-        /// </summary>
-        public override ShowPropertyEntryType EntryType
+        #region IPropertyEntry
+        /// <inheritdoc/>
+        public override PropertyEntryType Flags
         {
             get
             {
-                return ShowPropertyEntryType.GroupTitle;
+                PropertyEntryType flags = PropertyEntryType.Selectable;
+                flags |= PropertyEntryType.GroupTitle;
+                if (SubItems.Length > 0) flags |= PropertyEntryType.HasSubEntries;
+                return flags;
             }
         }
-        private IShowProperty[] subEntries;
+        private IPropertyEntry[] subEntries;
         private DoubleProperty dxProperty;
         private DoubleProperty dyProperty;
         private bool distanceModified; // dx or dy was changed in the property page, GridChangedEvent is still pending
         private MultipleChoiceProperty displayModeProperty;
         /// <inheritdoc/>
-        public override IShowProperty[] SubEntries
+        public override IPropertyEntry[] SubItems
         {
             get
             {
                 if (subEntries == null)
                 {
-                    subEntries = new IShowProperty[3];
+                    subEntries = new IPropertyEntry[3];
                     dxProperty = new DoubleProperty(base.Frame,"Grid.XDistance");
                     dyProperty = new DoubleProperty(base.Frame, "Grid.YDistance");
                     dxProperty.OnGetValue = () => XDistance;
@@ -124,8 +124,6 @@ namespace CADability
                 return subEntries;
             }
         }
-        /// <inheritdoc/>
-        public override int SubEntriesCount => SubEntries.Length;
 
         #endregion
         #region ISerializable Members

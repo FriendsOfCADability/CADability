@@ -112,7 +112,7 @@ namespace CADability
     /// and edits the time table in the control center. The schedules of a model are kept in <see cref="Model.AllSchedules"/>.
     /// </summary>
     [Serializable]
-    public class Schedule : IShowPropertyImpl, ISchedule, ICommandHandler, ISerializable, IDeserializationCallback, IJsonSerialize
+    public class Schedule : PropertyEntryImpl, ISchedule, ICommandHandler, ISerializable, IDeserializationCallback, IJsonSerialize
     {
         // Antrieb, Zeitpunkt, Position
         Dictionary<IDrive, SortedList<double, double>> steps;
@@ -135,11 +135,11 @@ namespace CADability
                 steps[drive] = addTo;
             }
             addTo[time] = position;
-            if (propertyTreeView != null)
+            if (propertyPage != null)
             {
                 subEntries = null;
-                propertyTreeView.Refresh(this);
-                propertyTreeView.OpenSubEntries(this, true);
+                propertyPage.Refresh(this);
+                propertyPage.OpenSubEntries(this, true);
             }
         }
         internal void DriveChanged(IDrive oldDrive, IDrive newDrive, double time, double position)
@@ -189,11 +189,11 @@ namespace CADability
                 if (steps.TryGetValue(drive, out toModify))
                 {
                     toModify.Remove(time);
-                    if (propertyTreeView != null)
+                    if (propertyPage != null)
                     {
                         subEntries = null;
-                        propertyTreeView.Refresh(this);
-                        propertyTreeView.OpenSubEntries(this, true);
+                        propertyPage.Refresh(this);
+                        propertyPage.OpenSubEntries(this, true);
                     }
                 }
             }
@@ -243,7 +243,7 @@ namespace CADability
         }
 
         #endregion
-        #region IShowProperty implementation
+        #region IPropertyEntry implementation
         /// <inheritdoc/>
         public override string LabelText
         {
@@ -257,62 +257,45 @@ namespace CADability
             }
         }
         /// <inheritdoc/>
-        public override ShowPropertyLabelFlags LabelType
+        public override PropertyEntryType Flags
         {
             get
             {
-                ShowPropertyLabelFlags res = ShowPropertyLabelFlags.Editable | ShowPropertyLabelFlags.Selectable | ShowPropertyLabelFlags.ContextMenu;
-                if (propertyTreeView != null)
+                PropertyEntryType res = PropertyEntryType.LabelEditable | PropertyEntryType.Selectable | PropertyEntryType.ContextMenu;
+                if (propertyPage != null)
                 {
-                    ShowPropertySchedules sps = propertyTreeView.GetParent(this) as ShowPropertySchedules;
+                    ShowPropertySchedules sps = Parent as ShowPropertySchedules;
                     if (sps != null)
                     {
-                        if (sps.ActiveSchedule == this) res |= ShowPropertyLabelFlags.Bold;
+                        if (sps.ActiveSchedule == this) res |= PropertyEntryType.Bold;
                     }
                 }
+                res |= PropertyEntryType.GroupTitle;
+                if (SubItems.Length > 0) res |= PropertyEntryType.HasSubEntries;
                 return res;
             }
         }
         /// <inheritdoc/>
-        public override void LabelChanged(string NewText)
+        protected override void LabelChanged(string NewText)
         {
             try
             {
                 Name = NewText;
-                if (propertyTreeView != null) propertyTreeView.Refresh(this);
+                if (propertyPage != null) propertyPage.Refresh(this);
             }
             catch (NameAlreadyExistsException) { }
         }
         /// <inheritdoc/>
         public override MenuWithHandler[] ContextMenu => MenuResource.LoadMenuDefinition("MenuId.Schedule", false, this);
-        /// <summary>
-        /// Overrides <see cref="IShowPropertyImpl.EntryType"/>,
-        /// returns <see cref="ShowPropertyEntryType.GroupTitle"/>.
-        /// </summary>
-        public override ShowPropertyEntryType EntryType
-        {
-            get
-            {
-                return ShowPropertyEntryType.GroupTitle;
-            }
-        }
-        IShowProperty[] subEntries;
+        IPropertyEntry[] subEntries;
         /// <inheritdoc/>
-        public override int SubEntriesCount
-        {
-            get
-            {
-                return SubEntries.Length;
-            }
-        }
-        /// <inheritdoc/>
-        public override IShowProperty[] SubEntries
+        public override IPropertyEntry[] SubItems
         {
             get
             {
                 if (subEntries == null)
                 {
-                    List<IShowProperty> res = new List<IShowProperty>();
+                    List<IPropertyEntry> res = new List<IPropertyEntry>();
                     foreach (KeyValuePair<IDrive, SortedList<double, double>> kv in steps)
                     {
                         foreach (KeyValuePair<double, double> tp in kv.Value)
@@ -332,23 +315,23 @@ namespace CADability
             switch (MenuId)
             {
                 case "MenuId.Schedule.NewPosition":
-                    propertyTreeView.OpenSubEntries(this, true); // damit gibts die subentries
-                    List<IShowProperty> tmp = new List<IShowProperty>(subEntries);
+                    propertyPage.OpenSubEntries(this, true); // damit gibts die subentries
+                    List<IPropertyEntry> tmp = new List<IPropertyEntry>(subEntries);
                     PositionProperty pp = new PositionProperty(this, driveList);
                     tmp.Add(pp);
                     subEntries = tmp.ToArray();
-                    propertyTreeView.Refresh(this);
-                    propertyTreeView.OpenSubEntries(pp, true);
-                    propertyTreeView.SelectEntry(pp); // besser wäre den ersten Eintrag davon
+                    propertyPage.Refresh(this);
+                    propertyPage.OpenSubEntries(pp, true);
+                    propertyPage.SelectEntry(pp); // besser wäre den ersten Eintrag davon
                     return true;
                 case "MenuId.Schedule.Sort":
-                    propertyTreeView.SelectEntry(this); // ends a running edit of a position entry, so its value is stored in steps
+                    propertyPage.SelectEntry(this); // ends a running edit of a position entry, so its value is stored in steps
                     subEntries = null;
-                    propertyTreeView.Refresh(this);
+                    propertyPage.Refresh(this);
                     return true;
                 case "MenuId.Schedule.MakeCurrent":
                     {
-                        ShowPropertySchedules sps = propertyTreeView.GetParent(this) as ShowPropertySchedules;
+                        ShowPropertySchedules sps = Parent as ShowPropertySchedules;
                         if (sps != null)
                         {
                             sps.ActiveSchedule = this;
@@ -357,7 +340,7 @@ namespace CADability
                     return true;
                 case "MenuId.Schedule.Remove":
                     {
-                        ShowPropertySchedules sps = propertyTreeView.GetParent(this) as ShowPropertySchedules;
+                        ShowPropertySchedules sps = Parent as ShowPropertySchedules;
                         if (sps != null)
                         {
                             sps.Remove(this);
@@ -466,7 +449,7 @@ namespace CADability
 
     }
 
-    internal class PositionProperty : IShowPropertyImpl, ICommandHandler
+    internal class PositionProperty : PropertyEntryImpl, ICommandHandler
     {
         IDrive drive;
         double time;
@@ -523,13 +506,15 @@ namespace CADability
                 return drive;
             }
         }
-        #region IShowProperty implementation
+        #region IPropertyEntry implementation
         /// <inheritdoc/>
-        public override ShowPropertyLabelFlags LabelType
+        public override PropertyEntryType Flags
         {
             get
             {
-                ShowPropertyLabelFlags res = ShowPropertyLabelFlags.Selectable | ShowPropertyLabelFlags.ContextMenu;
+                PropertyEntryType res = PropertyEntryType.Selectable | PropertyEntryType.ContextMenu;
+                res |= PropertyEntryType.GroupTitle;
+                if (SubItems.Length > 0) res |= PropertyEntryType.HasSubEntries;
                 return res;
             }
         }
@@ -546,34 +531,15 @@ namespace CADability
             }
         }
         public override MenuWithHandler[] ContextMenu => MenuResource.LoadMenuDefinition("MenuId.DrivePosition", false, this);
-        /// <summary>
-        /// Overrides <see cref="IShowPropertyImpl.EntryType"/>,
-        /// returns <see cref="ShowPropertyEntryType.GroupTitle"/>.
-        /// </summary>
-        public override ShowPropertyEntryType EntryType
-        {
-            get
-            {
-                return ShowPropertyEntryType.GroupTitle;
-            }
-        }
-        IShowProperty[] subEntries;
+        IPropertyEntry[] subEntries;
         /// <inheritdoc/>
-        public override int SubEntriesCount
-        {
-            get
-            {
-                return SubEntries.Length;
-            }
-        }
-        /// <inheritdoc/>
-        public override IShowProperty[] SubEntries
+        public override IPropertyEntry[] SubItems
         {
             get
             {
                 if (subEntries == null)
                 {
-                    List<IShowProperty> res = new List<IShowProperty>();
+                    List<IPropertyEntry> res = new List<IPropertyEntry>();
                     List<string> selections = new List<string>();
                     foreach (IDrive dv in driveList)
                     {
@@ -622,7 +588,7 @@ namespace CADability
         #endregion
     }
 
-    class ShowPropertySchedules : IShowPropertyImpl, ICommandHandler
+    class ShowPropertySchedules : PropertyEntryImpl, ICommandHandler
     {
         ScheduleList scheduleList;
         DriveList driveList;
@@ -643,55 +609,38 @@ namespace CADability
             set
             {
                 active = value;
-                if (subEntries != null && propertyTreeView != null)
+                if (subEntries != null && propertyPage != null)
                 {
                     for (int i = 0; i < subEntries.Length; ++i)
                     {
-                        propertyTreeView.Refresh(subEntries[i] as IPropertyEntry);
+                        propertyPage.Refresh(subEntries[i] as IPropertyEntry);
                     }
                 }
             }
         }
-        #region IShowProperty implementation
+        #region IPropertyEntry implementation
         /// <inheritdoc/>
-        public override ShowPropertyLabelFlags LabelType
+        public override PropertyEntryType Flags
         {
             get
             {
-                ShowPropertyLabelFlags res = ShowPropertyLabelFlags.Selectable | ShowPropertyLabelFlags.ContextMenu;
+                PropertyEntryType res = PropertyEntryType.Selectable | PropertyEntryType.ContextMenu;
+                res |= PropertyEntryType.GroupTitle;
+                if (SubItems.Length > 0) res |= PropertyEntryType.HasSubEntries;
                 return res;
             }
         }
         public override MenuWithHandler[] ContextMenu => MenuResource.LoadMenuDefinition("MenuId.ScheduleList", false, this);
-        /// <summary>
-        /// Overrides <see cref="IShowPropertyImpl.EntryType"/>,
-        /// returns <see cref="ShowPropertyEntryType.GroupTitle"/>.
-        /// </summary>
-        public override ShowPropertyEntryType EntryType
-        {
-            get
-            {
-                return ShowPropertyEntryType.GroupTitle;
-            }
-        }
-        IShowProperty[] subEntries;
+        IPropertyEntry[] subEntries;
         /// <inheritdoc/>
-        public override int SubEntriesCount
-        {
-            get
-            {
-                return SubEntries.Length;
-            }
-        }
-        /// <inheritdoc/>
-        public override IShowProperty[] SubEntries
+        public override IPropertyEntry[] SubItems
         {
             get
             {
                 if (subEntries == null)
                 {
-                    List<IShowProperty> res = new List<IShowProperty>();
-                    foreach (IShowProperty sp in scheduleList)
+                    List<IPropertyEntry> res = new List<IPropertyEntry>();
+                    foreach (IPropertyEntry sp in scheduleList)
                     {
                         res.Add(sp);
                     }
@@ -731,13 +680,13 @@ namespace CADability
                     if (active == null) active = sc;
                     scheduleList.Add(sc);
                     subEntries = null;
-                    propertyTreeView.Refresh(this);
-                    propertyTreeView.OpenSubEntries(this, true);
+                    propertyPage.Refresh(this);
+                    propertyPage.OpenSubEntries(this, true);
                     for (int i = 0; i < subEntries.Length; ++i)
                     {
                         if ((subEntries[i] as Schedule).Name == NewScheduleName)
                         {
-                            propertyTreeView.StartEditLabel(subEntries[i] as IPropertyEntry);
+                            propertyPage.StartEditLabel(subEntries[i] as IPropertyEntry);
                             break;
                         }
                     }
@@ -765,10 +714,10 @@ namespace CADability
                 if (scheduleList.Count > 0) active = scheduleList[0];
             }
             subEntries = null;
-            if (propertyTreeView != null)
+            if (propertyPage != null)
             {
-                propertyTreeView.Refresh(this);
-                propertyTreeView.OpenSubEntries(this, true);
+                propertyPage.Refresh(this);
+                propertyPage.OpenSubEntries(this, true);
             }
         }
         internal bool MayChangeName(Schedule schedule, string newName)

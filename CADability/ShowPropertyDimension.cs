@@ -209,8 +209,8 @@ namespace CADability.UserInterface
             get
             {
                 List<MenuWithHandler> items = new List<MenuWithHandler>(MenuResource.LoadMenuDefinition("MenuId.Object.Dimension", false, this));
-                CreateContextMenueEvent?.Invoke(this, items);
-                dimension.GetAdditionalContextMenue(this, Frame, items);
+                CreateContextMenuEvent?.Invoke(this, items);
+                dimension.GetAdditionalContextMenu(this, Frame, items);
                 return items.ToArray();
             }
         }
@@ -441,16 +441,16 @@ namespace CADability.UserInterface
             {
                 if (args.EventState == StateChangedArgs.State.OpenSubEntries)
                 {
-                    for (int i = 0; i < points.SubEntriesCount; ++i)
+                    for (int i = 0; i < points.SubItems.Length; ++i)
                     {
-                        if (points.SubEntries[i] is IHotSpot hsp) HotspotChangedEvent(hsp, HotspotChangeMode.Visible);
+                        if (points.SubItems[i] is IHotSpot hsp) HotspotChangedEvent(hsp, HotspotChangeMode.Visible);
                     }
                 }
                 else if (args.EventState == StateChangedArgs.State.CollapseSubEntries)
                 {
-                    for (int i = 0; i < points.SubEntriesCount; ++i)
+                    for (int i = 0; i < points.SubItems.Length; ++i)
                     {
-                        if (points.SubEntries[i] is IHotSpot hsp) HotspotChangedEvent(hsp, HotspotChangeMode.Invisible);
+                        if (points.SubItems[i] is IHotSpot hsp) HotspotChangedEvent(hsp, HotspotChangeMode.Invisible);
                     }
                 }
             }
@@ -748,7 +748,7 @@ namespace CADability.UserInterface
 
         #endregion
         #region IGeoObjectShowProperty Members
-        public event CreateContextMenueDelegate CreateContextMenueEvent;
+        public event CreateContextMenuDelegate CreateContextMenuEvent;
         IGeoObject IGeoObjectShowProperty.GetGeoObject()
         {
             return dimension;
@@ -782,11 +782,11 @@ namespace CADability.UserInterface
             }
             if (sender == dimLineRef)
             {
-                if (args.EventState == StateChangedArgs.State.Selected || args.EventState == StateChangedArgs.State.SubEntrySelected)
+                if (args.EventState == StateChangedArgs.State.Selected)
                 {
                     HotspotChangedEvent(dimLineRef, HotspotChangeMode.Selected);
                 }
-                else if (args.EventState == StateChangedArgs.State.UnSelected || args.EventState == StateChangedArgs.State.SubEntrySelected)
+                else if (args.EventState == StateChangedArgs.State.UnSelected)
                 {
                     HotspotChangedEvent(dimLineRef, HotspotChangeMode.Deselected);
                 }

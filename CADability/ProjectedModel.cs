@@ -199,7 +199,7 @@ namespace CADability
             if (NeedsRepaintEvent != null) NeedsRepaintEvent(this, new NeedsRepaintEventArg());
         }
 
-        void OnModelExtentChanged(BoundingCube newExtent)
+        void OnModelExtentChanged(BoundingBox newExtent)
         {   // der Grund: In ein Modell wird was großes eingefügt. Anschließend wird
             // die Traingulation aufgrund der Precision gemacht: Die kann ewig dauern, wenn hier
             // nicht ein passender Wert steht
@@ -291,16 +291,6 @@ namespace CADability
             recalcVisibility = true;
             model.InvalidateDisplayLists(); // raises NewDisplaylistAvailableEvent: OnNewDisplaylistAvailable requests the repaint
         }
-        /// <summary>
-        /// Obsolete, does nothing. It remains from the former GDI based display via a <see cref="PaintBuffer"/>; the
-        /// current display is connected with <see cref="Connect(IPaintTo3D)"/>.
-        /// </summary>
-        /// <param name="paintBuffer">Not used</param>
-        public void Connect(PaintBuffer paintBuffer)
-        {
-            // sollte nicht mehr drankommen
-            // paintBuffer.RepaintDrawingEvent += new CADability.PaintBuffer.Repaint(RepaintDrawing);
-        }
         private IPaintTo3D paintTo3D;
         /// <summary>
         /// Connects this projected model with the paint interface of a canvas; <see cref="ModelView"/> calls it when it gets
@@ -356,16 +346,6 @@ namespace CADability
             allUnscaled.Clear();
             dirty = true; // the cached display lists have been disposed, they must be rebuilt if this ProjectedModel is connected again
             this.paintTo3D = null;
-            Settings.GlobalSettings.SettingChangedEvent -= new SettingChangedDelegate(OnSettingChanged);
-        }
-        /// <summary>
-        /// Obsolete counterpart of <see cref="Connect(PaintBuffer)"/>, it only unsubscribes from the global settings.
-        /// </summary>
-        /// <param name="paintBuffer">Not used</param>
-        public void Disconnect(PaintBuffer paintBuffer)
-        {
-            // sollte nicht mehr drankommen
-            //paintBuffer.RepaintDrawingEvent -= new CADability.PaintBuffer.Repaint(RepaintDrawing);
             Settings.GlobalSettings.SettingChangedEvent -= new SettingChangedDelegate(OnSettingChanged);
         }
         internal event NeedsRepaintDelegate NeedsRepaintEvent;
@@ -463,7 +443,7 @@ namespace CADability
         /// Sets the projection to display the <see cref="Model.Extent"/> inside
         /// the given rectangle
         /// </summary>
-        /// <param name="ClientRect">The client rectangle of the CondorControl</param>
+        /// <param name="ClientRect">The client rectangle of the canvas</param>
         /// <param name="Factor">Additional Factor to show more or less</param>
         public void ZoomToModelExtent(Rectangle ClientRect, double Factor)
         {
@@ -1300,7 +1280,7 @@ namespace CADability
         /// Selects which intersection points <see cref="GetIntersectionParameters(ICurve, IntersectionMode)"/> returns:
         /// OnlyInside only the intersections within the parameter range of the curve; BothExtensions also the intersections
         /// on the extension of the curve beyond its start and its end (for curves that can be extended, see
-        /// <see cref="IExtentedableCurve"/>); StartExtension and EndExtension also use the extension, and for closed curves
+        /// <see cref="IExtendableCurve"/>); StartExtension and EndExtension also use the extension, and for closed curves
         /// (arcs) count an intersection outside the curve as lying before the start resp. behind the end;
         /// InsideAndSelfIntersection like OnlyInside plus the self intersections of the curve.
         /// </summary>
@@ -1340,11 +1320,11 @@ namespace CADability
                 GeoObjectList l = new GeoObjectList();
                 if (mode != IntersectionMode.OnlyInside && mode != IntersectionMode.InsideAndSelfIntersection)
                 {
-                    // Achtung, hier muss IExtentedableCurve implementiert werden
-                    if (Curve is IExtentedableCurve)
+                    // Achtung, hier muss IExtendableCurve implementiert werden
+                    if (Curve is IExtendableCurve)
                     {
                         // hier noch IntersectionMode genauer berücksichtigen, muss allerdings in Path und Polyline entsprechend implementiert werden
-                        l.AddRange(model.octTree.GetObjectsCloseTo((Curve as IExtentedableCurve).GetExtendedCurve(ExtentedableCurveDirection.both)));
+                        l.AddRange(model.octTree.GetObjectsCloseTo((Curve as IExtendableCurve).GetExtendedCurve(ExtendableCurveDirection.both)));
                     }
                     else
                     {

@@ -1462,7 +1462,7 @@ namespace CADability
             {   // this might be the case when the optimal plane geos through the origin
                 // then we need to move the point cloud
                 // a goo direction seems to be the axis direction where the extent is smallest
-                BoundingCube ext = new BoundingCube(points.ToArray());
+                BoundingBox ext = new BoundingBox(points.ToArray());
                 int ind;
                 if (ext.XDiff < ext.YDiff && ext.XDiff < ext.ZDiff) ind = 0;
                 else if (ext.YDiff < ext.XDiff && ext.YDiff < ext.ZDiff) ind = 1;
@@ -1523,7 +1523,7 @@ namespace CADability
                 A[i, 8] = 2 * points[i].z;
                 B[i] = -1;
             }
-            double size = new BoundingCube(points.ToArray()).Size;
+            double size = new BoundingBox(points.ToArray()).Size;
             Vector res = (Vector)A.Transpose().Multiply(A).Solve(A.Transpose().Multiply(B));
             if (res.IsValid())
             {
@@ -1570,7 +1570,7 @@ namespace CADability
                 Matrix Sinv = (Matrix)S.Inverse();
                 for (int i = 0; i < points.Length; i++)
                 {
-                    dbgp[i] = Sinv * (points[i] - new GeoVector(translate[0], translate[1], translate[2]));
+                    dbgp[i] = GeoPoint.Multiply(Sinv, (points[i] - new GeoVector(translate[0], translate[1], translate[2])));
                 }
                 ModOp mtoOrigin = new ModOp(Sinv.ToArray(), new GeoVector(0, 0, 0)) * ModOp.Translate(-new GeoVector(translate[0], translate[1], translate[2]));
                 for (int i = 0; i < points.Length; i++)
@@ -1578,127 +1578,6 @@ namespace CADability
                     dbgp[i] = mtoOrigin * points[i];
                 }
             }
-            return double.MaxValue;
-        }
-        [Obsolete("Removed in CADability 2.0. Use QuadricFit.")]
-        public static double QuadricFitOld(IArray<GeoPoint> points)
-        {
-            Vector<double> observedX = new DenseVector(points.Length); // there is no need to set values
-            Vector<double> observedY = new DenseVector(points.Length); // this is the data we want to achieve, namely 0.0
-
-            // translate the points to a cloud around the origin
-            GeoPoint center = new GeoPoint(points.ToArray());
-            GeoVector translation = center.ToVector();
-            for (int i = 0; i < points.Length; i++)
-            {
-                points[i] -= translation;
-            }
-            DenseMatrix derivs = DenseMatrix.Create(points.Length, 9, 0); // Jacobi Matrix 
-            for (int i = 0; i < points.Length; i++)
-            {
-                double x = points[i].x;
-                double y = points[i].y;
-                double z = points[i].z;
-
-                derivs[i, 0] = x * x;
-                derivs[i, 1] = 2 * x * y;
-                derivs[i, 2] = 2 * x * z;
-                derivs[i, 3] = 2 * x;
-                derivs[i, 4] = y * y;
-                derivs[i, 5] = 2 * y * z;
-                derivs[i, 6] = 2 * y;
-                derivs[i, 7] = z * z;
-                derivs[i, 8] = 2 * z;
-            }
-            // the quadric has the form a*x² + 2*b*x*y + 2*c*x*z + 2*d*x + e*y^2 + 2*f*y*z + 2*g*y + h*z^2 + 2*i*z == 1
-            LevenbergMarquardtMinimizer lm = new LevenbergMarquardtMinimizer(gradientTolerance: 1e-15, maximumIterations: 40);
-            IObjectiveModel iom = ObjectiveFunction.NonlinearModel(
-                new Func<Vector<double>, Vector<double>, Vector<double>>(delegate (Vector<double> vd, Vector<double> ox) // function
-                {
-                    DenseVector values = new double[points.Length];
-                    double A = vd[0];
-                    double B = vd[1];
-                    double C = vd[2];
-                    double D = vd[3];
-                    double E = vd[4];
-                    double F = vd[5];
-                    double G = vd[6];
-                    double H = vd[7];
-                    double I = vd[8];
-                    double J = -1.0;
-                    for (int i = 0; i < points.Length; i++)
-                    {
-                        double x = points[i].x;
-                        double y = points[i].y;
-                        double z = points[i].z;
-                        values[i] = H * z * z + 2 * F * y * z + 2 * C * x * z + 2 * I * z + E * y * y + 2 * B * x * y + 2 * G * y + A * x * x + 2 * D * x + J;
-                    }
-                    return values;
-                }),
-                new Func<Vector<double>, Vector<double>, Matrix<double>>(delegate (Vector<double> vd, Vector<double> ox) // derivatives
-                {
-                    return derivs; // this is independant of parameters
-                }), observedX, observedY);
-            NonlinearMinimizationResult mres;
-            System.Diagnostics.Stopwatch stopWatch = new System.Diagnostics.Stopwatch();
-            stopWatch.Start();
-            mres = lm.FindMinimum(iom, new DenseVector(new double[] { 1, 1, 1, 1, 1, 1, 1, 1, 1 }));
-            stopWatch.Stop();
-            if (mres.ReasonForExit == ExitCondition.Converged || mres.ReasonForExit == ExitCondition.RelativeGradient)
-            {
-                double A = mres.MinimizingPoint[0];
-                double B = mres.MinimizingPoint[1];
-                double C = mres.MinimizingPoint[2];
-                double D = mres.MinimizingPoint[3];
-                double E = mres.MinimizingPoint[4];
-                double F = mres.MinimizingPoint[5];
-                double G = mres.MinimizingPoint[6];
-                double H = mres.MinimizingPoint[7];
-                double I = mres.MinimizingPoint[8];
-                // matrix A according to https://de.wikipedia.org/wiki/Quadrik#Eigenschaften is [ [ a, b, c], [b, e, f], [c, f, h] ], matrix b is [d, g, i]
-                // the quadric has the form a*x² + 2*b*x*y + 2*c*x*z + 2*d*x + e*y^2 + 2*f*y*z + 2*g*y + h*z² + 2*i*z == 1
-                // intersection with xy-plane:
-                // E*y² + 2*B*x*y + 2*G*y + A*x² + 2*D*x == 1
-                Matrix AA = new DenseMatrix(3, 3, new double[] { A, B, C, B, E, F, C, F, H });
-                Evd<double> AAEvd = AA.Evd(Symmetricity.Symmetric);
-                Matrix<double> S = AAEvd.EigenVectors;
-                Matrix<double> dbg = S.Transpose().Multiply(AA.Multiply(S));
-                GeoPoint[] dbgp = new GeoPoint[points.Length];
-                Matrix Sinv = (Matrix)S.Inverse();
-                for (int i = 0; i < points.Length; i++)
-                {
-                    dbgp[i] = Sinv * points[i];
-                }
-                // dbgp ist Zylinder in Richtung x-Achse
-
-                GeoPoint2D[] xy = Solve2D(A, E, 2 * B, 2 * D, 2 * G, 1);
-                double d1 = xy[0] | xy[1];
-                double d2 = xy[2] | xy[3];
-                GeoPoint2D c1 = new GeoPoint2D(xy[0], xy[1]);
-                GeoPoint2D c2 = new GeoPoint2D(xy[2], xy[3]);
-                Geometry.PrincipalAxis(xy[0] - c1, xy[2] - c1, out GeoVector2D majorAxis, out GeoVector2D minorAxis);
-                Ellipse2D exy = new Ellipse2D(c1, majorAxis, minorAxis);
-                IGeoObject go = exy.MakeGeoObject(Plane.XYPlane);
-                go.Modify(ModOp.Translate(translation));
-                Line l1 = Line.TwoPoints(Plane.XYPlane.ToGlobal(xy[0]), Plane.XYPlane.ToGlobal(xy[1]));
-                l1.Modify(ModOp.Translate(translation));
-                Line l2 = Line.TwoPoints(Plane.XYPlane.ToGlobal(xy[2]), Plane.XYPlane.ToGlobal(xy[3]));
-                l2.Modify(ModOp.Translate(translation));
-                Line l3 = Line.TwoPoints(Plane.XYPlane.ToGlobal(xy[4]), Plane.XYPlane.ToGlobal(xy[5]));
-                l3.Modify(ModOp.Translate(translation));
-                Line l4 = Line.TwoPoints(Plane.XYPlane.ToGlobal(xy[6]), Plane.XYPlane.ToGlobal(xy[7]));
-                l4.Modify(ModOp.Translate(translation));
-                DebuggerContainer dc = new DebuggerContainer();
-                dc.Add(go);
-                dc.Add(l1);
-                dc.Add(l2);
-                dc.Add(l3);
-                dc.Add(l4);
-            }
-            else
-            {
-            }
-
             return double.MaxValue;
         }
 

@@ -319,8 +319,11 @@ namespace CADability.Curve2D
             }
             ClipRect clr = new ClipRect(Rect);
 
-            int StartQuadrant = start.Quadrant;
-            int EndQuadrant = (start + sweep).Quadrant;
+            // Angle.Quadrant rounds angles just below a quadrant boundary up and may yield 4 for an angle just below 2*pi.
+            // The switch statements below only know 0..3: with 4 they fell into the default case and tested a whole
+            // quarter circle that doesn't belong to the arc (UniteBug30)
+            int StartQuadrant = start.Quadrant % 4;
+            int EndQuadrant = (start + sweep).Quadrant % 4;
             int numQuads;
             if (sweep < 0.0) numQuads = StartQuadrant - EndQuadrant;
             else numQuads = EndQuadrant - StartQuadrant;
@@ -619,20 +622,6 @@ namespace CADability.Curve2D
         public override double MinDistance(ICurve2D Other)
         {
             return base.MinDistance(Other); // dort wird gleichermaßen für Bogen und Kreis gerechnet
-        }
-        /// <inheritdoc/>
-        public override void AddToGraphicsPath(System.Drawing.Drawing2D.GraphicsPath path, bool forward)
-        {
-            if (forward)
-            {
-                path.AddArc((float)(Center.x - Radius), (float)(Center.y - Radius), (float)(2 * Radius),
-                    (float)(2 * Radius), (float)(start.Degree), (float)(sweep.Degree));
-            }
-            else
-            {
-                path.AddArc((float)(Center.x - Radius), (float)(Center.y - Radius), (float)(2 * Radius),
-                    (float)(2 * Radius), (float)((start + sweep).Degree), (float)(-sweep.Degree));
-            }
         }
         /// <inheritdoc/>
         public override IQuadTreeInsertable GetExtendedHitTest()

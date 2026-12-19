@@ -73,7 +73,7 @@ namespace CADability
     /// Internal helper, not an entry point of the API.
     /// </summary>
     /// <typeparam name="T">Element type</typeparam>
-    public class CombinedEnumerable<T> : IEnumerable<T>, IEnumerator<T>, IEnumerator
+    internal class CombinedEnumerable<T> : IEnumerable<T>, IEnumerator<T>, IEnumerator
     {
         IEnumerable<T>[] toEnumerate;
         int currentIndex;
@@ -151,7 +151,7 @@ namespace CADability
     /// <see cref="Extensions.LookUp{T}"/>. Internal helper, not an entry point of the API.
     /// </summary>
     /// <typeparam name="T">Element type</typeparam>
-    public class LookedUpEnumerable<T> : IEnumerable<T>, IEnumerator<T>, IEnumerator
+    internal class LookedUpEnumerable<T> : IEnumerable<T>, IEnumerator<T>, IEnumerator
     {
         IEnumerable<T> toEnumerate;
         IEnumerator<T> currentEnumerator;
@@ -267,7 +267,7 @@ namespace CADability
                 return first;
             }
         }
-        public static Matrix RowVector(params GeoVector[] v)
+        internal static Matrix RowVector(params GeoVector[] v)
         {
             double[,] A = new double[3, v.Length];
             for (int i = 0; i < v.Length; ++i)
@@ -278,7 +278,7 @@ namespace CADability
             }
             return DenseMatrix.OfArray(A);
         }
-        public static Matrix ColumnVector(params GeoVector[] v1)
+        internal static Matrix ColumnVector(params GeoVector[] v1)
         {
             double[,] A = new double[v1.Length, 3];
             for (int i = 0; i < v1.Length; ++i)
@@ -289,11 +289,11 @@ namespace CADability
             }
             return DenseMatrix.OfArray(A);
         }
-        public static bool IsValid(this Matrix matrix)
+        internal static bool IsValid(this Matrix matrix)
         {
             return matrix.RowCount > 0 && !double.IsNaN(matrix[0, 0]) && !double.IsInfinity(matrix[0, 0]);
         }
-        public static bool IsValid(this Vector v)
+        internal static bool IsValid(this Vector v)
         {
             return v.Count > 0 && !double.IsNaN(v[0]) && !double.IsInfinity(v[0]);
         }
@@ -440,7 +440,7 @@ namespace CADability
         }
 
     }
-    public static class SortedListSearchExtensions
+    internal static class SortedListSearchExtensions
     {
         // Erstes Index >= key (LowerBound), oder list.Count wenn alle < key
         public static int LowerBound<TKey, TValue>(this SortedList<TKey, TValue> list, TKey key)

@@ -374,31 +374,31 @@ namespace CADability.Actions
             public static implicit operator GeoPoint(DefaultGeoPoint rg)
             {
                 if (rg.isDefined) return rg.point;
-                IView CondorView = null;
+                IView view = null;
                 if (rg.activeAction == null)
                 {
                     if (FrameImpl.MainFrame != null)
                     {
                         if (FrameImpl.MainFrame.ActiveView != null)
                         {
-                            CondorView = FrameImpl.MainFrame.ActiveView;
+                            view = FrameImpl.MainFrame.ActiveView;
                         }
                     }
                 }
                 else
                 {
-                    CondorView = rg.activeAction.Frame.ActiveView;
+                    view = rg.activeAction.Frame.ActiveView;
                 }
-                if (CondorView == null) return new GeoPoint(0.0, 0.0, 0.0); // absoluter Notausgang, 
-                if (!(CondorView is IActionInputView)) return new GeoPoint(0.0, 0.0, 0.0); // absoluter Notausgang, 
+                if (view == null) return new GeoPoint(0.0, 0.0, 0.0); // last resort
+                if (!(view is IActionInputView)) return new GeoPoint(0.0, 0.0, 0.0); // last resort
                                                                                            // wenn es überhaupt keinen View gibt, sollte nie vorkommen
                 switch (rg.startValue)
                 {
                     default:
                     case StartValue.CenterView:
-                        Rectangle r = CondorView.DisplayRectangle;
+                        Rectangle r = view.DisplayRectangle;
                         Point p = new Point(r.Left + r.Width / 2, r.Top + r.Height / 2);
-                        if (CondorView.Projection.Height > 0 && CondorView.Projection.Width > 0) return CondorView.Projection.DrawingPlanePoint(p);
+                        if (view.Projection.Height > 0 && view.Projection.Width > 0) return view.Projection.DrawingPlanePoint(p);
                         else return GeoPoint.Origin;
                     case StartValue.CenterModel:
                         throw new NotImplementedException();
@@ -729,7 +729,7 @@ namespace CADability.Actions
             void Init(ConstructAction a); // hier die Referenz nach außen halten (ConstructAction)
             void Refresh(); // Darstellung soll refresht werden (nur wenn nötig)
             IPropertyEntry BuildShowProperty(); // Die Darstellung im Controlcenter wird erzeugt
-            IPropertyEntry GetShowProperty();
+            IPropertyEntry GetPropertyEntry();
             bool OnEnter(IPropertyEntry sender, KeyEventArgs args);
             void OnMouse(MouseEventArgs e, MouseState mouseState, IView vw); // Reaktion auf Mausbewegung
             void Activate(ActivationMode activationMode); // dieses Objekt bekommt den Input oder verliert ihn
@@ -738,7 +738,7 @@ namespace CADability.Actions
             void OnActionDone(); // die Aktion wird explizit abgeschlossen
             bool HasHotspot { get; }
             GeoPoint HotspotPosition { get; }
-            Image HotSpotIcon { get; }
+            RasterImage HotSpotIcon { get; }
             bool IsFixed();
             void SetFixed(bool isFixed);
         }
@@ -915,10 +915,10 @@ namespace CADability.Actions
             void IInputObject.Refresh()
             {
             }
-            SeperatorProperty sepprop;
+            SeparatorProperty sepprop;
             IPropertyEntry IInputObject.BuildShowProperty()
             {
-                sepprop = new SeperatorProperty(ResourceId);
+                sepprop = new SeparatorProperty(ResourceId);
                 return sepprop;
             }
 
@@ -942,7 +942,7 @@ namespace CADability.Actions
             void IInputObject.OnActionDone()
             {
             }
-            IPropertyEntry IInputObject.GetShowProperty()
+            IPropertyEntry IInputObject.GetPropertyEntry()
             {
                 return sepprop;
             }
@@ -960,7 +960,7 @@ namespace CADability.Actions
                 get { return GeoPoint.Origin; }
             }
 
-            Image IInputObject.HotSpotIcon
+            RasterImage IInputObject.HotSpotIcon
             {
                 get { return null; }
             }
@@ -1077,7 +1077,7 @@ namespace CADability.Actions
             void IInputObject.OnActionDone()
             {
             }
-            IPropertyEntry IInputObject.GetShowProperty()
+            IPropertyEntry IInputObject.GetPropertyEntry()
             {
                 return buttonProperty;
             }
@@ -1096,7 +1096,7 @@ namespace CADability.Actions
                 get { return GeoPoint.Origin; }
             }
 
-            Image IInputObject.HotSpotIcon
+            RasterImage IInputObject.HotSpotIcon
             {
                 get { return null; }
             }
@@ -1119,7 +1119,7 @@ namespace CADability.Actions
         }
         /// <summary>
         /// An input object that groups other property entries under one expandable node in the property page of the
-        /// action. It does not take input itself; the entries to show are provided with <see cref="SetShowProperties"/>
+        /// action. It does not take input itself; the entries to show are provided with <see cref="SetPropertyEntries"/>
         /// and may be replaced while the action runs (e.g. the split curve action shows one entry per section of the
         /// curve). Add it to the action with <see cref="ConstructAction.SetInput"/>.
         /// </summary>
@@ -1141,7 +1141,7 @@ namespace CADability.Actions
             /// action runs, in which case the property page is refreshed.
             /// </summary>
             /// <param name="contents">The entries to show</param>
-            public void SetShowProperties(IPropertyEntry[] contents)
+            public void SetPropertyEntries(IPropertyEntry[] contents)
             {
                 if (simplePropertyGroup == null)
                 {
@@ -1169,10 +1169,10 @@ namespace CADability.Actions
                 }
             }
             /// <summary>
-            /// Returns the property entries currently shown in this container, as set by <see cref="SetShowProperties"/>.
+            /// Returns the property entries currently shown in this container, as set by <see cref="SetPropertyEntries"/>.
             /// </summary>
             /// <returns>The sub-entries of the container, or null if none have been set</returns>
-            public IPropertyEntry[] GetShowProperties()
+            public IPropertyEntry[] GetPropertyEntries()
             {
                 if (simplePropertyGroup == null)
                 {
@@ -1226,7 +1226,7 @@ namespace CADability.Actions
             {
             }
 
-            IPropertyEntry IInputObject.GetShowProperty()
+            IPropertyEntry IInputObject.GetPropertyEntry()
             {
                 return simplePropertyGroup;
             }
@@ -1245,7 +1245,7 @@ namespace CADability.Actions
                 get { return GeoPoint.Origin; }
             }
 
-            Image IInputObject.HotSpotIcon
+            RasterImage IInputObject.HotSpotIcon
             {
                 get { return null; }
             }
@@ -1597,7 +1597,7 @@ namespace CADability.Actions
                     case ActivationMode.ByHotspot: (this as IInputObject).SetFixed(false); break;
                 }
             }
-            IPropertyEntry IInputObject.GetShowProperty()
+            IPropertyEntry IInputObject.GetPropertyEntry()
             {
                 return angleProperty;
             }
@@ -1625,7 +1625,7 @@ namespace CADability.Actions
                     return GeoPoint.Origin;
                 }
             }
-            Image IInputObject.HotSpotIcon { get { return null; } }
+            RasterImage IInputObject.HotSpotIcon { get { return null; } }
 
             void IInputObject.OnActionDone()
             {
@@ -2053,13 +2053,13 @@ namespace CADability.Actions
                     return GeoPoint.Origin;
                 }
             }
-            Image IInputObject.HotSpotIcon { get { return null; } }
+            RasterImage IInputObject.HotSpotIcon { get { return null; } }
             void IInputObject.OnActionDone()
             {   // versuchsweise defaultLength setzen, wenn die Aktion zu ende geht
                 // das müsste noch in den anderen Fällen berücksichtigt werden
                 if (defaultLength != null) defaultLength.Length = Length;
             }
-            IPropertyEntry IInputObject.GetShowProperty()
+            IPropertyEntry IInputObject.GetPropertyEntry()
             {
                 return lengthProperty;
             }
@@ -2225,7 +2225,7 @@ namespace CADability.Actions
                     DoubleValue = val;
                 }
             }
-            private void OnModifyWithMouse(IShowProperty sender, bool StartModifying)
+            private void OnModifyWithMouse(IPropertyEntry sender, bool StartModifying)
             {
                 (this as IInputObject).SetFixed(false);
                 constructAction.SetCurrentInputIndex(this, true);
@@ -2390,12 +2390,12 @@ namespace CADability.Actions
                     return GeoPoint.Origin;
                 }
             }
-            Image IInputObject.HotSpotIcon { get { return null; } }
+            RasterImage IInputObject.HotSpotIcon { get { return null; } }
 
             void IInputObject.OnActionDone()
             {
             }
-            IPropertyEntry IInputObject.GetShowProperty()
+            IPropertyEntry IInputObject.GetPropertyEntry()
             {
                 return doubleProperty;
             }
@@ -2742,7 +2742,7 @@ namespace CADability.Actions
                 }
                 SnapPointFinder.DidSnapModes DidSnap;
                 GeoPoint p = constructAction.SnapPoint(e, vw, out DidSnap);
-                if (canOverrideDrawingPlane && DidSnap == SnapPointFinder.DidSnapModes.DidSnapToFaceSurface && vw is ModelView snapView && snapView.LastSnapPlane.IsValid()) constructAction.OverrideDrawingPlane = snapView.LastSnapPlane;
+                if (canOverrideDrawingPlane && DidSnap == SnapPointFinder.DidSnapModes.DidSnapToFaceSurface && vw.LastSnapPlane.IsValid()) constructAction.OverrideDrawingPlane = vw.LastSnapPlane;
                 // for inputs with drawing plane override capability, set the drawing plane according to the snapped face
                 // reset it only if the snap was not to a face surface and canOverrideDrawingPlane is true.
                 // for inputs with canOverrideDrawingPlane==false, the drawing plane is not changed.
@@ -2826,7 +2826,7 @@ namespace CADability.Actions
                     }
                 }
             }
-            IPropertyEntry IInputObject.GetShowProperty()
+            IPropertyEntry IInputObject.GetPropertyEntry()
             {
                 return geoPointProperty;
             }
@@ -2863,7 +2863,7 @@ namespace CADability.Actions
                 }
                 else
                 {
-                    IShowProperty[] subentries = geoPointProperty.SubEntries;
+                    IPropertyEntry[] subentries = geoPointProperty.SubItems;
                     DoubleProperty ZProperty = subentries[subentries.Length - 1] as DoubleProperty;
                     if (sender == ZProperty)
                     {
@@ -2888,7 +2888,7 @@ namespace CADability.Actions
                     return Point;
                 }
             }
-            Image IInputObject.HotSpotIcon
+            RasterImage IInputObject.HotSpotIcon
             {
                 get
                 {
@@ -3321,10 +3321,10 @@ namespace CADability.Actions
                     return GeoPoint.Origin;
                 }
             }
-            Image IInputObject.HotSpotIcon { get { return null; } }
+            RasterImage IInputObject.HotSpotIcon { get { return null; } }
 
             void IInputObject.OnActionDone() { }
-            IPropertyEntry IInputObject.GetShowProperty()
+            IPropertyEntry IInputObject.GetPropertyEntry()
             {
                 return geoVectorProperty;
             }
@@ -3361,7 +3361,7 @@ namespace CADability.Actions
                 }
                 else
                 {
-                    IShowProperty[] subentries = geoVectorProperty.SubEntries;
+                    IPropertyEntry[] subentries = geoVectorProperty.SubItems;
                     DoubleProperty ZProperty = subentries[subentries.Length - 1] as DoubleProperty;
                     if (sender == ZProperty)
                     {
@@ -3481,7 +3481,7 @@ namespace CADability.Actions
                     this.val = val;
                 }
             }
-            private void OnModifyWithMouse(IShowProperty sender, bool StartModifying)
+            private void OnModifyWithMouse(IPropertyEntry sender, bool StartModifying)
             {
                 (this as IInputObject).SetFixed(false);
                 constructAction.SetCurrentInputIndex(this, true);
@@ -3660,11 +3660,11 @@ namespace CADability.Actions
                     return GeoPoint.Origin;
                 }
             }
-            Image IInputObject.HotSpotIcon { get { return null; } }
+            RasterImage IInputObject.HotSpotIcon { get { return null; } }
             void IInputObject.OnActionDone()
             {
             }
-            IPropertyEntry IInputObject.GetShowProperty()
+            IPropertyEntry IInputObject.GetPropertyEntry()
             {
                 return lengthProperty;
             }
@@ -3992,10 +3992,10 @@ namespace CADability.Actions
                     return GeoPoint.Origin;
                 }
             }
-            Image IInputObject.HotSpotIcon { get { return null; } }
+            RasterImage IInputObject.HotSpotIcon { get { return null; } }
             void IInputObject.OnActionDone() { }
 
-            IPropertyEntry IInputObject.GetShowProperty()
+            IPropertyEntry IInputObject.GetPropertyEntry()
             {
                 return booleanProperty;
             }
@@ -4127,7 +4127,7 @@ namespace CADability.Actions
             public void SetChoices(string[] choices)
             {
                 if (choices == null || choices.Length == 0) throw new ArgumentException("at least one choice is required", nameof(choices));
-                string[] oldChoices = directValues ?? StringTable.GetSplittedStrings(resourceIdValues);
+                string[] oldChoices = directValues ?? StringTable.GetSplitStrings(resourceIdValues);
                 string selected = (oldChoices != null && choice >= 0 && choice < oldChoices.Length) ? oldChoices[choice] : null;
                 directValues = (string[])choices.Clone();
                 int newChoice = selected != null ? Array.IndexOf(directValues, selected) : -1;
@@ -4264,14 +4264,12 @@ namespace CADability.Actions
             {
                 string[] values;
                 if (directValues != null) values = directValues;
-                else values = StringTable.GetSplittedStrings(resourceIdValues);
+                else values = StringTable.GetSplitStrings(resourceIdValues);
                 multipleChoiceProperty = new MultipleChoiceProperty(ResourceId, values, Choice >= 0 && Choice < values.Length ? values[Choice] : null);
                 if (UnselectedText != null) multipleChoiceProperty.SetUnselectedText(UnselectedText);
                 // multipleChoiceProperty.BooleanChanged += new BooleanChangedDelegate(BooleanChanged);
                 // multipleChoiceProperty.SetSelection(Choice);
                 multipleChoiceProperty.ValueChangedEvent += new ValueChangedDelegate(PropertyOnValueChanged);
-                // multipleChoiceProperty.OnGetChoice += new Condor.UserInterface.multipleChoiceProperty.GetBooleanDelegate(PropertyOnGetChoice);
-                // multipleChoiceProperty.OnSetBoolean += new Condor.UserInterface.BooleanProperty.SetBooleanDelegate(PropertyOnSetBoolean);
                 multipleChoiceProperty.ReadOnly = ReadOnly;
                 multipleChoiceProperty.PropertyEntryChangedStateEvent += new PropertyEntryChangedStateDelegate(OnPropertyStateChanged);
                 return multipleChoiceProperty;
@@ -4325,9 +4323,9 @@ namespace CADability.Actions
                     return GeoPoint.Origin;
                 }
             }
-            Image IInputObject.HotSpotIcon { get { return null; } }
+            RasterImage IInputObject.HotSpotIcon { get { return null; } }
             void IInputObject.OnActionDone() { }
-            IPropertyEntry IInputObject.GetShowProperty()
+            IPropertyEntry IInputObject.GetPropertyEntry()
             {
                 return multipleChoiceProperty;
             }
@@ -4535,7 +4533,7 @@ namespace CADability.Actions
                     return GeoPoint.Origin;
                 }
             }
-            Image IInputObject.HotSpotIcon { get { return null; } }
+            RasterImage IInputObject.HotSpotIcon { get { return null; } }
             void IInputObject.OnActionDone()
             {   // der Anwender hat auf "fertig" gedrückt.
                 // wenn der aktive Index ein neuer Punkt ist, dann müssen wir den entfernen
@@ -4545,7 +4543,7 @@ namespace CADability.Actions
                     forwardTo.RemoveGeoPoint(-1);
                 }
             }
-            IPropertyEntry IInputObject.GetShowProperty()
+            IPropertyEntry IInputObject.GetPropertyEntry()
             {
                 return multiGeoPointProperty;
             }
@@ -4638,7 +4636,7 @@ namespace CADability.Actions
             }
             internal IPropertyEntry GetActiveEntry()
             {
-                if (activeIndex >= 0 && activeIndex < multiGeoPointProperty.SubEntries.Length)
+                if (activeIndex >= 0 && activeIndex < multiGeoPointProperty.SubItems.Length)
                     return multiGeoPointProperty.SubItems[activeIndex];
                 else return null;
             }
@@ -5070,13 +5068,13 @@ namespace CADability.Actions
                     return GeoPoint.Origin;
                 }
             }
-            Image IInputObject.HotSpotIcon { get { return null; } }
+            RasterImage IInputObject.HotSpotIcon { get { return null; } }
 
             void IInputObject.OnActionDone()
             {
                 if (SelectedCurve != null) constructAction.feedBack.RemoveSelected(SelectedCurve);
             }
-            IPropertyEntry IInputObject.GetShowProperty()
+            IPropertyEntry IInputObject.GetPropertyEntry()
             {
                 return curvesProperty;
             }
@@ -5414,12 +5412,12 @@ namespace CADability.Actions
                     return GeoPoint.Origin;
                 }
             }
-            Image IInputObject.HotSpotIcon { get { return null; } }
+            RasterImage IInputObject.HotSpotIcon { get { return null; } }
             void IInputObject.OnActionDone()
             {
                 if (selectedGeoObject != null) constructAction.feedBack.RemoveSelected(selectedGeoObject);
             }
-            IPropertyEntry IInputObject.GetShowProperty()
+            IPropertyEntry IInputObject.GetPropertyEntry()
             {
                 return geoObjectProperty;
             }
@@ -5718,12 +5716,12 @@ namespace CADability.Actions
                     return GeoPoint.Origin;
                 }
             }
-            Image IInputObject.HotSpotIcon { get { return null; } }
+            RasterImage IInputObject.HotSpotIcon { get { return null; } }
             void IInputObject.OnActionDone()
             {
                 if (selectedBRepObject != null) constructAction.feedBack.RemoveSelected(BRepObjectToGeoObject(selectedBRepObject));
             }
-            IPropertyEntry IInputObject.GetShowProperty()
+            IPropertyEntry IInputObject.GetPropertyEntry()
             {
                 return bRepObjectProperty;
             }
@@ -5979,7 +5977,7 @@ namespace CADability.Actions
             {
             }
 
-            IPropertyEntry IInputObject.GetShowProperty()
+            IPropertyEntry IInputObject.GetPropertyEntry()
             {
                 return stringProperty;
             }
@@ -6012,7 +6010,7 @@ namespace CADability.Actions
                 }
             }
 
-            Image IInputObject.HotSpotIcon
+            RasterImage IInputObject.HotSpotIcon
             {
                 get
                 {
@@ -6254,7 +6252,7 @@ namespace CADability.Actions
                 editBox = null;
             }
 
-            IPropertyEntry IInputObject.GetShowProperty()
+            IPropertyEntry IInputObject.GetPropertyEntry()
             {
                 return editBox;
             }
@@ -6288,7 +6286,7 @@ namespace CADability.Actions
                 }
             }
 
-            Image IInputObject.HotSpotIcon
+            RasterImage IInputObject.HotSpotIcon
             {
                 get
                 {
@@ -6553,7 +6551,7 @@ namespace CADability.Actions
             void IInputObject.OnActionDone()
             {
             }
-            IPropertyEntry IInputObject.GetShowProperty()
+            IPropertyEntry IInputObject.GetPropertyEntry()
             {
                 return intProperty;
             }
@@ -6581,7 +6579,7 @@ namespace CADability.Actions
                     return new GeoPoint();
                 }
             }
-            Image IInputObject.HotSpotIcon
+            RasterImage IInputObject.HotSpotIcon
             {
                 get
                 {
@@ -6608,7 +6606,7 @@ namespace CADability.Actions
             }
             #endregion
 
-            //			private void OnStateChanged(IShowProperty sender, StateChangedArgs args)
+            //			private void OnStateChanged(IPropertyEntry sender, StateChangedArgs args)
             //			{
             //				if (constructAction.GetCurrentInputObject()==this) 
             //				{
@@ -6833,7 +6831,7 @@ namespace CADability.Actions
                     // neues aktives Objekt muss mit den Attributeingaben verbunden werden
                     if (SubProperties != null)
                     {
-                        foreach (IShowProperty sp in SubProperties)
+                        foreach (IPropertyEntry sp in SubProperties)
                         {
                             if (sp is StyleSelectionProperty)
                             {
@@ -7118,7 +7116,7 @@ namespace CADability.Actions
             {
                 if (vw is IActionInputView)
                 {
-                    (vw as IActionInputView).SetAdditionalExtent(BoundingCube.EmptyBoundingCube);
+                    (vw as IActionInputView).SetAdditionalExtent(BoundingBox.Empty);
                 }
             }
 
@@ -7239,12 +7237,12 @@ namespace CADability.Actions
             CurrentMousePoint = new Point(e.X, e.Y);
             if (e.Button == MouseButtons.Right)
             {
-                bool useContextMenue = true;
-                if (vw is IActionInputView && !(vw as IActionInputView).AllowContextMenu) useContextMenue = false;
+                bool useContextMenu = true;
+                if (vw is IActionInputView && !(vw as IActionInputView).AllowContextMenu) useContextMenu = false;
                 IInputObject io = GetCurrentInputObject();
                 if (io != null)
                 {
-                    IPropertyEntry sp = io.GetShowProperty();
+                    IPropertyEntry sp = io.GetPropertyEntry();
                     if (io is MultiPointInput)
                     {
                         sp = (io as MultiPointInput).GetActiveEntry();
@@ -7271,7 +7269,7 @@ namespace CADability.Actions
                                 ConstructRightButton.Add(menuitem);
                             }
                             ConstructRightButton.AddRange(cm);
-                            if (useContextMenue) vw.Canvas.ShowContextMenu(ConstructRightButton.ToArray(), e.Location);
+                            if (useContextMenu) vw.Canvas.ShowContextMenu(ConstructRightButton.ToArray(), e.Location);
                         }
                         else
                         {
@@ -7287,7 +7285,7 @@ namespace CADability.Actions
                                 mh.OnSelected = OnMenuItemSelected; // also sets the target to this
                                 ConstructRightButton.Add(mh);
                             }
-                            if (useContextMenue) vw.Canvas.ShowContextMenu(ConstructRightButton.ToArray(), e.Location);
+                            if (useContextMenu) vw.Canvas.ShowContextMenu(ConstructRightButton.ToArray(), e.Location);
                         }
                     }
                 }
@@ -7361,7 +7359,7 @@ namespace CADability.Actions
                     string hspcur = "HandArrow";
                     vw.SetCursor(hspcur);
                     io.Activate(ActivationMode.ByHotspot);
-                    io.GetShowProperty().Select();
+                    io.GetPropertyEntry().Select();
                     OnMouse(e, MouseState.ClickDown, vw);
                 }
                 else
@@ -7422,7 +7420,7 @@ namespace CADability.Actions
                 }
                 if ((Frame.UIService.ModifierKeys & Keys.Control) == 0)
                 {   // nur wenn nicht Control, dann weitergeben
-                    if (io.OnEnter(io.GetShowProperty(), kea))
+                    if (io.OnEnter(io.GetPropertyEntry(), kea))
                     {   // versuchsweise Ctrl+Enter nicht weiterleiten, da es den TreeView aufklappt
                         return true;
                     }
@@ -7438,9 +7436,9 @@ namespace CADability.Actions
             {
                 int ci = currentInputIndex;
 
-                if (InputDefinitions[ci] != null && InputDefinitions[ci].GetShowProperty() != null && InputDefinitions[ci].GetShowProperty().Flags.HasFlag(PropertyEntryType.HasSubEntries))
+                if (InputDefinitions[ci] != null && InputDefinitions[ci].GetPropertyEntry() != null && InputDefinitions[ci].GetPropertyEntry().Flags.HasFlag(PropertyEntryType.HasSubEntries))
                 {
-                    propertyTreeView.OpenSubEntries(InputDefinitions[ci].GetShowProperty(), !InputDefinitions[ci].GetShowProperty().IsOpen);
+                    propertyTreeView.OpenSubEntries(InputDefinitions[ci].GetPropertyEntry(), !InputDefinitions[ci].GetPropertyEntry().IsOpen);
                     return true;
                 }
                 return false;
@@ -7461,13 +7459,13 @@ namespace CADability.Actions
             int ci = currentInputIndex;
             if (ci >= 0)
             {
-                if (InputDefinitions[ci] != null && InputDefinitions[ci].GetShowProperty() != null && InputDefinitions[ci].GetShowProperty().IsOpen) return false;
+                if (InputDefinitions[ci] != null && InputDefinitions[ci].GetPropertyEntry() != null && InputDefinitions[ci].GetPropertyEntry().IsOpen) return false;
                 SetNextInputIndex(true, true);
             }
             return ci != currentInputIndex; // true (handled), if the input field changed to the next input
         }
 
-        #region Implementierung von IShowProperty
+        #region Implementierung von IPropertyEntry
         #endregion
         private IInputObject GetCurrentInputObject()
         {
@@ -7478,7 +7476,7 @@ namespace CADability.Actions
         {
             for (int i = 0; i < InputDefinitions.Length; ++i)
             {
-                IPropertyEntry ip = InputDefinitions[i].GetShowProperty();
+                IPropertyEntry ip = InputDefinitions[i].GetPropertyEntry();
                 if (ip == sp)
                 {
                     return InputDefinitions[i];
@@ -7525,7 +7523,7 @@ namespace CADability.Actions
                 {
                     InputDefinitions[i].Activate(ActivationMode.BySelection);
                     InputChanged(InputDefinitions[i]);
-                    if (propertyTreeView != null) propertyTreeView.SelectEntry(InputDefinitions[i].GetShowProperty());
+                    if (propertyTreeView != null) propertyTreeView.SelectEntry(InputDefinitions[i].GetPropertyEntry());
                 }
                 else
                 {
@@ -7679,7 +7677,7 @@ namespace CADability.Actions
                 IInputObject io = FindInputObject(ic.GetHandledProperty());
                 if (io is MultiPointInput)
                 {
-                    pd.SelectEntry(io.GetShowProperty());
+                    pd.SelectEntry(io.GetPropertyEntry());
                     (io as MultiPointInput).contextMenuIsActive = false;
                     (io as MultiPointInput).FixActivePoint();
                 }
@@ -7696,7 +7694,7 @@ namespace CADability.Actions
                 if (io != null)
                 {
                     io.Activate(ActivationMode.BySelection); // damit der Fokus gesetzt wird (ActivateMouse ??)
-                    if (propertyTreeView != null) propertyTreeView.SelectEntry(io.GetShowProperty());
+                    if (propertyTreeView != null) propertyTreeView.SelectEntry(io.GetPropertyEntry());
                 }
             }
             // das mehrfache Einfügen macht nichts
@@ -7760,7 +7758,7 @@ namespace CADability.Actions
         /// </summary>
         public override void OnRemoveAction()
         {
-            if (backgroundTask != null) backgroundTask.Abort();
+            CancelBackgroundTask();
             ActiveObject = null; // damit alles abgemeldet wird
                                  // die InputDefinitions enthalten möglicherweise Referenzen auf DefaultValues,
                                  // welche Ihrerseits die letzte Aktion kennnen. Diese sind global und sollen hier
@@ -7935,12 +7933,12 @@ namespace CADability.Actions
                 {
                     GeoPoint p = InputDefinitions[i].HotspotPosition;
                     PointF pf = View.Projection.ProjectF(p);
-                    Image hsi = InputDefinitions[i].HotSpotIcon;
+                    RasterImage hsi = InputDefinitions[i].HotSpotIcon;
                     if (hsi != null)
                     {
                         paintTo3D.SetColor(infocolor);
-                        paintTo3D.PrepareIcon(hsi as Bitmap); // not inside a display list
-                        paintTo3D.DisplayIcon(p, hsi as Bitmap);
+                        paintTo3D.PrepareIcon(hsi); // not inside a display list
+                        paintTo3D.DisplayIcon(p, hsi);
                     }
                     else
                     {
@@ -7974,110 +7972,125 @@ namespace CADability.Actions
          * Die Aktion kann bei OnDone im Falle noch nicht fertig berechneter Ergebnisse den base Aufruf von OnDone aufschieben und diesen erst
          * in der Callback Methode ausführen. Dann kann man immer noch Escape drücken, wenns zu lange dauart (Vervielfältigen, Schraffur)
          */
-        Thread backgroundTask;
-        bool finishedBackgroundTask;
-        Delegate CallbackOnDone;
-        private void StartThread(object pars)
-        {   // das läuft im background thread
-            //System.Diagnostics.Trace.WriteLine("StartThread");
-            try
-            {
-                finishedBackgroundTask = false;
-                Delegate MethodToInvoke = (pars as object[])[0] as Delegate;
-                CallbackOnDone = (pars as object[])[1] as Delegate;
-                object[] invokeParameters = (pars as object[])[2] as object[];
-                MethodToInvoke.DynamicInvoke(invokeParameters);
-                lock (this)
-                {   // das ist der kritische Punkt, man muss bei WaitForBackgroundTask entscheiden können
-                    // ob wir noch davor oder schon danach sind
-                    finishedBackgroundTask = true;
-                }
-                // wenn MethodToInvoke fertig ist, dann wird im thread des Frames CallbackOnDone aufgerufen
-                CallbackOnDone.DynamicInvoke();
-            }
-            catch (ThreadAbortException) { } // hat nichts gemacht, wieder weg damit
-            catch (Exception e)
-            {
-                // this is a dedicated thread: an unhandled exception here would terminate the whole process
-                // without any message. The callback is not invoked, the action simply has no result.
-                System.Diagnostics.Trace.WriteLine("ConstructAction background task failed: " + e.Message);
-            }
-            backgroundTask = null; // um anzuzeigen, dass wir fertig sind
-                                   //System.Diagnostics.Trace.WriteLine("StartThread-Done");
-        }
+        // Cancellation is cooperative: Thread.Abort is not supported on .NET Core, so a cancelled
+        // or superseded task runs to its end and its result is discarded. Each start or cancel
+        // increments backgroundGeneration; only the task of the current generation may deliver.
+        // The callback is posted to the SynchronizationContext of the thread that started the
+        // task (the UI thread), because it typically sets the active object or changes input
+        // properties, which update UI controls.
+        private readonly object backgroundLock = new object();
+        private int backgroundGeneration;
+        private int backgroundCallbackDoneGeneration;
+        private Thread backgroundTask; // the thread of the current generation, null when none is pending
+        private Delegate backgroundCallback;
+        private object backgroundResult;
+        private int backgroundResultGeneration; // the generation whose result is in backgroundResult
+
         /// <summary>
-        /// Runs <paramref name="MethodToInvoke"/> on a separate thread, e.g. to compute a new active object while the user
-        /// goes on moving the mouse, and invokes <paramref name="CallbackOnDone"/> once it has completed. The callback runs on
-        /// the background thread as well (or on the calling thread when <see cref="WaitForBackgroundTask"/> finishes the
-        /// task), so UI work must be marshalled by the caller. Only one background task per action is supported: check
-        /// <see cref="IsBackgroundTaskActive"/> and call <see cref="CancelBackgroundTask"/> before starting a new one. If
-        /// the method throws, the task ends without invoking the callback.
+        /// Runs <paramref name="MethodToInvoke"/> in a background thread. When it is done,
+        /// <paramref name="CallbackOnDone"/> is called in the context of the thread which started the task
+        /// (the UI thread). If <paramref name="CallbackOnDone"/> takes one parameter, it receives the
+        /// return value of <paramref name="MethodToInvoke"/>. A task which has been cancelled or superseded
+        /// by a newer one never calls its callback.
         /// </summary>
-        /// <param name="MethodToInvoke">The method to run in the background; it receives <paramref name="invokeParameters"/></param>
-        /// <param name="CallbackOnDone">Parameterless method invoked after <paramref name="MethodToInvoke"/> has completed</param>
-        /// <param name="invokeParameters">The arguments passed to <paramref name="MethodToInvoke"/></param>
         protected void StartBackgroundTask(Delegate MethodToInvoke, Delegate CallbackOnDone, params object[] invokeParameters)
         {
-            //System.Diagnostics.Trace.WriteLine("StartBackgroundTask");
-            backgroundTask = new Thread(new ParameterizedThreadStart(StartThread));
-            backgroundTask.Start(new object[] { MethodToInvoke, CallbackOnDone, invokeParameters });
-            //System.Diagnostics.Trace.WriteLine("StartBackgroundTask-Done");
+            SynchronizationContext syncContext = SynchronizationContext.Current;
+            Thread thread = new Thread(() =>
+            {
+                object result;
+                try
+                {
+                    result = MethodToInvoke.DynamicInvoke(invokeParameters);
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Trace.WriteLine("Background task failed: " + ex.ToString());
+                    lock (backgroundLock)
+                    {
+                        if (backgroundTask == Thread.CurrentThread) backgroundTask = null;
+                    }
+                    return;
+                }
+                int myGeneration;
+                lock (backgroundLock)
+                {
+                    if (backgroundTask != Thread.CurrentThread) return; // cancelled or superseded
+                    myGeneration = backgroundGeneration;
+                    backgroundResult = result;
+                    backgroundResultGeneration = myGeneration;
+                }
+                if (syncContext != null) syncContext.Post(_ => RunBackgroundCallback(myGeneration), null);
+                else RunBackgroundCallback(myGeneration);
+            });
+            thread.IsBackground = true;
+            lock (backgroundLock)
+            {
+                ++backgroundGeneration;
+                backgroundTask = thread;
+                backgroundCallback = CallbackOnDone;
+                backgroundResult = null;
+            }
+            thread.Start();
+        }
+        private void RunBackgroundCallback(int generation)
+        {
+            Delegate callback;
+            object result;
+            lock (backgroundLock)
+            {
+                if (generation != backgroundGeneration || backgroundResultGeneration != generation || backgroundCallbackDoneGeneration == generation) return;
+                backgroundCallbackDoneGeneration = generation;
+                backgroundTask = null;
+                callback = backgroundCallback;
+                result = backgroundResult;
+                backgroundResult = null;
+            }
+            if (callback == null) return;
+            if (callback.Method.GetParameters().Length == 1) callback.DynamicInvoke(result);
+            else callback.DynamicInvoke();
         }
         /// <summary>
-        /// True while a task started with <see cref="StartBackgroundTask"/> is running (including its callback).
+        /// True, while a background task is running or its callback has not yet been called.
         /// </summary>
         protected bool IsBackgroundTaskActive
         {
             get
             {
-                return backgroundTask != null;
+                lock (backgroundLock) return backgroundTask != null;
             }
         }
         /// <summary>
-        /// Aborts the running background task (see <see cref="StartBackgroundTask"/>) and waits until its thread has ended.
-        /// The callback is not invoked. Does nothing when no task is running.
+        /// Cancels the current background task: its callback will not be called. The thread itself
+        /// runs to its end, its result is discarded.
         /// </summary>
         protected void CancelBackgroundTask()
         {
-            //System.Diagnostics.Trace.WriteLine("CancelBackgroundTask");
-            Thread tmp = backgroundTask; // backgroundTask wird null bei Abort
-            if (tmp != null)
+            lock (backgroundLock)
             {
-                tmp.Abort();
-                tmp.Join();
+                ++backgroundGeneration;
+                backgroundTask = null;
+                backgroundCallback = null;
+                backgroundResult = null;
             }
-            //System.Diagnostics.Trace.WriteLine("CancelBackgroundTask-Done");
         }
         /// <summary>
-        /// Blocks, showing the wait cursor, until the running background task has finished, so that its result is
-        /// available, e.g. in <see cref="OnDone"/>. If the computation has already completed but the callback has not run
-        /// yet, the callback is invoked here on the calling thread. Does nothing when no task is running.
+        /// Waits for the current background task and calls its callback synchronously, if that
+        /// has not happened yet. Must be called from the thread which started the task.
         /// </summary>
         protected void WaitForBackgroundTask()
         {
-            //System.Diagnostics.Trace.WriteLine("WaitForBackgroundTask");
-            if (backgroundTask != null)
+            Thread thread;
+            int generation;
+            lock (backgroundLock)
             {
-                CurrentMouseView.Canvas.Cursor = "WaitCursor";
-                bool stop = false;
-                lock (this)
-                {   // sind wir schon über den kritischen Punkt in der Ausführung, d.h. ist die Berechnung schon fertig
-                    if (finishedBackgroundTask)
-                        stop = true;
-                }
-                if (stop)
-                {   // hier abbrechen, da wir schon über den kritischen Punkt sind und syncCallBack nicht mehr rechtzeitig gesetzt werden konnte
-                    backgroundTask.Abort();
-                    CallbackOnDone.DynamicInvoke();
-                }
-                else
-                {   // hier sind wir sicher, dass vor dem kritischen Punkt syncCallBack auf false gesetzt wurde
-                    // also können wir Join aufrufen. Join funktioniert nicht mit BeginInvoke/EndInvoke, da
-                    // mit Join dieser Thread blockiert wird und EndInvoke diesen Thread braucht
-                    backgroundTask.Join();
-                }
+                thread = backgroundTask;
+                generation = backgroundGeneration;
             }
-            //System.Diagnostics.Trace.WriteLine("WaitForBackgroundTask-Done");
+            if (thread == null) return;
+            // Join cannot deadlock: the background thread only posts the callback, it never waits for this thread
+            if (thread.IsAlive) thread.Join();
+            RunBackgroundCallback(generation); // no-op, if the posted callback already ran
         }
         #endregion
 

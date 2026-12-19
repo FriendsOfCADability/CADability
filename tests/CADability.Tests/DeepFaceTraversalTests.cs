@@ -8,7 +8,7 @@ namespace CADability.Tests
 {
     /// <summary>
     /// Regression for issue #486: the faces of a shell were collected by a recursive depth first search
-    /// (Make3D.extractConnectedFaces, BRepOperation.extractConnectedFaces, BRepSelfIntersection.collectFaces), which nests
+    /// (Make3D.extractConnectedFaces and the since removed BRepOperation.extractConnectedFaces and BRepSelfIntersection.collectFaces), which nests
     /// once per connected face. A few thousand faces overflowed the stack, and a StackOverflowException terminates the
     /// process. The tests run on a thread with a small stack, so that the old recursion fails with far fewer faces than it
     /// does on a 1 MB stack.

@@ -33,7 +33,7 @@ namespace CADability
     /// </summary>
     internal class EdgeReference : IManageUserData
     {
-        public static string UserDataName = "CADability.EdgeReference"; // mit diesem Namen wird es in der UserData Liste gehalten
+        public static readonly string UserDataName = "CADability.EdgeReference"; // mit diesem Namen wird es in der UserData Liste gehalten
         public Edge referencedEdge;
         public EdgeReference previous; // gehörte vorher zu dieser Edge
         public EdgeReference(Edge referencedEdge)
@@ -48,7 +48,7 @@ namespace CADability
             return new EdgeReference(referencedEdge);
         }
 
-        CADability.UserInterface.IShowProperty IManageUserData.GetShowProperty()
+        CADability.UserInterface.IPropertyEntry IManageUserData.GetPropertyEntry()
         {
             return null;
         }
@@ -200,7 +200,6 @@ namespace CADability
         private bool forwardOnSecondaryFace;
         private IGeoObject owner; // es gibt nur einen Besitzer, wenn sie zu zwei Faces gehört, dann ist es mindestens ein Shell
         private Edge isPartOf;
-        internal BRepOperation.EdgeInfo edgeInfo; // only used for BRepOperation
         private double startAtOriginal, endAtOriginal; // start und endparameter auf dem originaledge (wenn isPartOf true ist)
         internal static int hashCodeCounter = 0; // jedes Face bekommt eine Nummer, damit ist es für den HasCode Algorithmus einfach
         private int hashCode;
@@ -3347,7 +3346,7 @@ namespace CADability
 
         internal static List<Vertex> RecalcVertices(IEnumerable<Edge> edges)
         {
-            BoundingCube ext = BoundingCube.EmptyBoundingCube;
+            BoundingBox ext = BoundingBox.Empty;
             List<Vertex> allVertices = new List<Vertex>();
             foreach (Edge edg in edges)
             {
@@ -3373,7 +3372,7 @@ namespace CADability
             for (int i = 0; i < allVertices.Count; i++)
             {
                 bool duplicateFound = false;
-                Vertex[] close = vertexOctTree.GetObjectsFromBox(new BoundingCube(allVertices[i].Position, prec));
+                Vertex[] close = vertexOctTree.GetObjectsFromBox(new BoundingBox(allVertices[i].Position, prec));
                 for (int j = 0; j < close.Length; j++)
                 {
                     if ((allVertices[i].Position | close[j].Position) < prec)
@@ -3490,16 +3489,6 @@ namespace CADability
             v2.RemoveEdge(this);
         }
 
-        internal void SurfaceChanged(ISurface oldSurface, ISurface newSurface)
-        {
-            // oder eine ICurve Methode machen, die das implementiert
-            if (curve3d is InterpolatedDualSurfaceCurve)
-            {
-                (curve3d as InterpolatedDualSurfaceCurve).ReplaceSurface(oldSurface, newSurface);
-                if (curveOnPrimaryFace is ProjectedCurve pcp && pcp.IsCurveOfIntersection) pcp.ReplaceSurface(oldSurface, newSurface);
-                if (curveOnSecondaryFace is ProjectedCurve pcs && pcs.IsCurveOfIntersection) pcs.ReplaceSurface(oldSurface, newSurface);
-            }
-        }
 
         internal void CheckConsistency()
         {
@@ -3569,42 +3558,6 @@ namespace CADability
                 edge1.v1.AddEdge(edge1);
                 edge2.v2.AddEdge(edge2);
             }
-        }
-        /// <summary>
-        /// Find a loop (closed list of connected edges) starting with this edges and using edges from the provided (available) set.
-        /// </summary>
-        /// <param name="available"></param>
-        /// <param name="onThisFace"></param>
-        /// <returns></returns>
-        internal List<Edge> FindLoop(HashSet<Edge> available, Face onThisFace)
-        {
-            List<Edge> res = new List<Edge>();
-            res.Add(this);
-            Vertex startVertex = StartVertex(onThisFace);
-            Vertex endVertex = EndVertex(onThisFace);
-            while (startVertex != endVertex)
-            {
-                Edge goOnWith = null;
-                foreach (Edge edg in endVertex.AllEdges)
-                {
-                    if (available.Contains(edg) && edg.StartVertex(onThisFace) == endVertex)
-                    {
-                        goOnWith = edg;
-                        break;
-                    }
-                }
-                if (goOnWith != null)
-                {
-                    endVertex = goOnWith.EndVertex(onThisFace);
-                    res.Add(goOnWith);
-                    if (res.Count > available.Count) break;// there is a inner loop in "available"
-                }
-                else
-                {
-                    break; // loop not closed
-                }
-            }
-            return res;
         }
 
         int IExportStep.Export(ExportStep export, bool topLevel)
@@ -3713,14 +3666,6 @@ namespace CADability
             }
             return false;
         }
-        internal MenuWithHandler[] GetContextMenu(IFrame frame)
-        {
-            MenuWithHandler mhdist = new MenuWithHandler();
-            mhdist.ID = "MenuId.Parametrics.DistanceTo";
-            mhdist.Text = StringTable.GetString("MenuId.Parametrics.DistanceTo", StringTable.Category.label);
-            mhdist.Target = new ParametricsDistanceActionOld(this, frame);
-            return new MenuWithHandler[] { mhdist };
-        }
         /// <summary>
         /// Returns the face of this edge, which is not in <paramref name="forbiddenFaces"/>.
         /// Returns null if both or none of primary and secondary face is in forbiddenFaces;
@@ -3737,13 +3682,13 @@ namespace CADability
 
         #region IOctTreeInsertable Members
         // implement with the 3D curve, poles are only partially implemented
-        public BoundingCube GetExtent(double precision)
+        public BoundingBox GetExtent(double precision)
         {
             if (curve3d != null) return (curve3d as IOctTreeInsertable).GetExtent(precision);
-            return new BoundingCube(Vertex1.Position);
+            return new BoundingBox(Vertex1.Position);
         }
 
-        public bool HitTest(ref BoundingCube cube, double precision)
+        public bool HitTest(ref BoundingBox cube, double precision)
         {
             if (curve3d != null) return (curve3d as IOctTreeInsertable).HitTest(ref cube, precision);
             return cube.Contains(Vertex1.Position);

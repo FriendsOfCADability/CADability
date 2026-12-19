@@ -157,7 +157,7 @@ namespace CADability
         /// solution of a linear system. Throws an <see cref="ApplicationException"/> when the vector has a different length.
         /// </summary>
         /// <param name="d">vector with the three components</param>
-        public GeoPoint(Vector d)
+        internal GeoPoint(Vector d)
         {
             if (d.Count == 3)
             {
@@ -351,7 +351,7 @@ namespace CADability
         /// <param name="m">the 3x3 matrix</param>
         /// <param name="p">the point</param>
         /// <returns>the transformed point</returns>
-        public static GeoPoint operator *(Matrix m, GeoPoint p)
+        internal static GeoPoint Multiply(Matrix m, GeoPoint p)
         {
             System.Diagnostics.Debug.Assert(m.ColumnCount == 3 && m.RowCount == 3);
             return new GeoPoint(m[0, 0] * p.x + m[0, 1] * p.y + m[0, 2] * p.z, m[1, 0] * p.x + m[1, 1] * p.y + m[1, 2] * p.z, m[2, 0] * p.x + m[2, 1] * p.y + m[2, 2] * p.z);
@@ -828,7 +828,7 @@ namespace CADability
         /// <param name="m">the 3x3 matrix</param>
         /// <param name="v">the vector</param>
         /// <returns>the transformed vector</returns>
-        public static GeoVector operator *(Matrix m, GeoVector v)
+        internal static GeoVector Multiply(Matrix m, GeoVector v)
         {
             System.Diagnostics.Debug.Assert(m.ColumnCount == 3 && m.RowCount == 3);
             return new GeoVector(m[0, 0] * v.x + m[0, 1] * v.y + m[0, 2] * v.z, m[1, 0] * v.x + m[1, 1] * v.y + m[1, 2] * v.z, m[2, 0] * v.x + m[2, 1] * v.y + m[2, 2] * v.z);
@@ -926,7 +926,7 @@ namespace CADability
         /// The squared length of this vector (x*x + y*y + z*z). Cheaper than <see cref="Length"/> because no square root is
         /// taken; use it when lengths are only compared.
         /// </summary>
-        public double LengthSqared
+        public double LengthSquared
         {
             get { return x * x + y * y + z * z; }
         }
@@ -1334,7 +1334,7 @@ namespace CADability
         /// </summary>
         /// <param name="ext">the cube to clip with</param>
         /// <returns>the clipped axis as a line</returns>
-        public Line Clip(BoundingCube ext)
+        public Line Clip(BoundingBox ext)
         {
             Line res = Line.Construct();
             if (ext.ClipAxis(this, out GeoPoint startPoint, out GeoPoint endPoint))
@@ -1687,13 +1687,13 @@ namespace CADability
         /// <summary>
         /// The origin (0.0, 0.0). This is a static field rather than a property for speed; do not assign to it.
         /// </summary>
-        public static GeoPoint2D Origin = new GeoPoint2D(0.0, 0.0);
+        public static readonly GeoPoint2D Origin = new GeoPoint2D(0.0, 0.0);
         /// <summary>
         /// A point marked as invalid, both components are NaN. Returned by methods that could not compute a point; test
         /// with <see cref="IsValid"/>, because comparisons with NaN are always false. This is a static field rather than a
         /// property for speed; do not assign to it.
         /// </summary>
-        public static GeoPoint2D Invalid = new GeoPoint2D(double.NaN, double.NaN); // changed from maxvalue to nan, hopefully with no side effects!
+        public static readonly GeoPoint2D Invalid = new GeoPoint2D(double.NaN, double.NaN); // changed from maxvalue to nan, hopefully with no side effects!
         /// <summary>
         /// True, when neither component is NaN, false for <see cref="Invalid"/> and for points that could not be computed.
         /// Infinite components are not detected, unlike <see cref="GeoPoint.IsValid"/>.
@@ -1743,7 +1743,7 @@ namespace CADability
         /// A non-generic <see cref="IComparer"/> that orders points by their x-component only, for use with
         /// <see cref="Array.Sort(Array, IComparer)"/>. <see cref="GeoPoint2DICompareX"/> is the generic counterpart.
         /// </summary>
-        public static IComparer CompareX = new GeoPoint2DCompareX();
+        public static readonly IComparer CompareX = new GeoPoint2DCompareX();
         /// <summary>
         /// Comparer that orders <see cref="GeoPoint2D"/> objects by their x-component only; points with equal x-components
         /// are considered equal regardless of y. Use with <see cref="List{T}.Sort(IComparer{T})"/>. <see cref="CompareX"/>

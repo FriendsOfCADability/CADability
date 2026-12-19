@@ -1,4 +1,4 @@
-using CADability.Attribute;
+﻿using CADability.Attribute;
 using CADability.Curve2D;
 using CADability.GeoObject;
 using CADability.Shapes;
@@ -19,6 +19,30 @@ using PlaneSurface = CADability.GeoObject.PlaneSurface;
 
 namespace CADability.DXF
 {
+    /// <summary>
+    /// The AutoCAD version of a DXF or DWG file that <see cref="Export"/> writes. The names are the AutoCAD releases that
+    /// introduced the format; each format is read by that release and all later ones.
+    /// </summary>
+    public enum DxfVersion
+    {
+        /// <summary>AutoCAD Release 13 (AC1012).</summary>
+        R13,
+        /// <summary>AutoCAD Release 14 (AC1014).</summary>
+        R14,
+        /// <summary>AutoCAD 2000, 2000i and 2002 (AC1015): the default and the most widely readable format.</summary>
+        AutoCad2000,
+        /// <summary>AutoCAD 2004 to 2006 (AC1018).</summary>
+        AutoCad2004,
+        /// <summary>AutoCAD 2007 to 2009 (AC1021).</summary>
+        AutoCad2007,
+        /// <summary>AutoCAD 2010 to 2012 (AC1024).</summary>
+        AutoCad2010,
+        /// <summary>AutoCAD 2013 to 2017 (AC1027).</summary>
+        AutoCad2013,
+        /// <summary>AutoCAD 2018 and later (AC1032).</summary>
+        AutoCad2018,
+    }
+
     /// <summary>
     /// Writes the model space of a <see cref="Project"/> to a DXF or DWG file with ACadSharp. Points, lines, ellipses,
     /// polylines, splines, paths, text, dimensions, hatches and blocks become the corresponding DXF entities; faces, shells and
@@ -51,9 +75,12 @@ namespace CADability.DXF
         /// setting "DxfDwg.ExportDimension" is read here; it decides whether dimensions are written as DIMENSION entities or as
         /// blocks.
         /// </summary>
-        /// <param name="version">the AutoCAD version of the file; AC1015 (AutoCAD 2000) is the default and the most widely readable</param>
-        [CLSCompliant(false)] // ACadVersion comes from ACadSharp, which is not CLS compliant
-        public Export(ACadVersion version = ACadVersion.AC1015)
+        /// <param name="version">the AutoCAD version of the file; <see cref="DxfVersion.AutoCad2000"/> is the default and the most widely readable</param>
+        public Export(DxfVersion version = DxfVersion.AutoCad2000) : this(ToACadVersion(version))
+        {
+        }
+
+        internal Export(ACadVersion version)
         {
             doc = new CadDocument(version);
             doc.Header.AngularDirection = AngularDirection.CounterClockWise;
@@ -66,6 +93,22 @@ namespace CADability.DXF
             dimensionsAsDimension = Settings.GlobalSettings.GetIntValue("DxfDwg.ExportDimension", 0) == 1;
             if (version <= ACadVersion.AC1015)
                 RemovePostR2000Objects();
+        }
+
+        private static ACadVersion ToACadVersion(DxfVersion version)
+        {
+            switch (version)
+            {
+                case DxfVersion.R13: return ACadVersion.AC1012;
+                case DxfVersion.R14: return ACadVersion.AC1014;
+                case DxfVersion.AutoCad2000: return ACadVersion.AC1015;
+                case DxfVersion.AutoCad2004: return ACadVersion.AC1018;
+                case DxfVersion.AutoCad2007: return ACadVersion.AC1021;
+                case DxfVersion.AutoCad2010: return ACadVersion.AC1024;
+                case DxfVersion.AutoCad2013: return ACadVersion.AC1027;
+                case DxfVersion.AutoCad2018: return ACadVersion.AC1032;
+                default: throw new ArgumentOutOfRangeException(nameof(version));
+            }
         }
 
         /// <summary>
@@ -187,7 +230,7 @@ namespace CADability.DXF
         {
             try
             {
-                BoundingCube ext = model.Extent;
+                BoundingBox ext = model.Extent;
                 if (!ext.IsEmpty)
                 {
                     doc.Header.ModelSpaceExtMin = new XYZ(ext.Xmin, ext.Ymin, ext.Zmin);
@@ -507,7 +550,7 @@ namespace CADability.DXF
                 else
                 {
                     face.GetTriangulation(triangulationPrecision, out GeoPoint[] pts, out GeoPoint2D[] uvPts,
-                        out int[] triIdx, out BoundingCube ext);
+                        out int[] triIdx, out BoundingBox ext);
                     var mesh = new ACadSharp.Entities.Mesh();
                     foreach (var pt in pts) mesh.Vertices.Add(ToXYZ(pt));
                     for (int i = 0; i + 2 < triIdx.Length; i += 3)
@@ -534,7 +577,7 @@ namespace CADability.DXF
                 else
                 {
                     face.GetTriangulation(triangulationPrecision, out GeoPoint[] pts, out GeoPoint2D[] uvPts,
-                        out int[] triIdx, out BoundingCube ext);
+                        out int[] triIdx, out BoundingBox ext);
                     List<short[]> idxList = new List<short[]>();
                     for (int i = 0; i + 2 < triIdx.Length; i += 3)
                         idxList.Add(new short[] {
@@ -577,7 +620,7 @@ namespace CADability.DXF
                 mesh[argb] = mc = (new List<XYZ>(), new List<short[]>());
             short offset = (short)(mc.Item1.Count + 1);
             face.GetTriangulation(triangulationPrecision, out GeoPoint[] pts, out GeoPoint2D[] uvPts,
-                out int[] triIdx, out BoundingCube ext);
+                out int[] triIdx, out BoundingBox ext);
             for (int i = 0; i + 2 < triIdx.Length; i += 3)
                 mc.Item2.Add(new short[] {
                     (short)(triIdx[i] + offset),
@@ -693,9 +736,6 @@ namespace CADability.DXF
             // Collapsing them into spaces (or leaving a raw '\n' in a TEXT value, which the
             // DXF writer escapes to "^J") turns multi-line texts into unreadable single lines.
             var textString = text.TextString.Replace("\r\n", "\n").Replace("\r", "\n");
-            System.Drawing.FontStyle fs = System.Drawing.FontStyle.Regular;
-            if (text.Bold) fs |= System.Drawing.FontStyle.Bold;
-            if (text.Italic) fs |= System.Drawing.FontStyle.Italic;
 
             // TextSize is the em height of the font, while the DXF height (group 40) is the
             // height of the capital letters, which AutoCAD and other viewers scale the font to.
@@ -710,7 +750,9 @@ namespace CADability.DXF
                     if (string.Equals(existing.Name, fontName, StringComparison.OrdinalIgnoreCase)) { textStyle = existing; break; }
                 if (textStyle == null)
                 {
-                    textStyle = new ACadSharp.Tables.TextStyle(fontName) { Filename = fontName + ".ttf" };
+                    // a stroke font names the SHX font it stands for (txt, romans, ...), which every DXF program has
+                    string shx = text.IsStrokeFont ? StrokeFonts.ShxFileName(fontName) : null;
+                    textStyle = new ACadSharp.Tables.TextStyle(fontName) { Filename = shx != null ? shx + ".shx" : fontName + ".ttf" };
                     doc.TextStyles.Add(textStyle);
                 }
                 createdTextStyles[fontName] = textStyle;
@@ -734,26 +776,32 @@ namespace CADability.DXF
             GeoVector lineDir = text.LineDirection.Normalized;
             GeoVector glyphDir = text.GlyphDirection.Normalized;
             GeoVector normal = lineDir ^ glyphDir;
+            // DXF anchors a text aligned at the top or in the middle at its capital letters, see Text.DxfAnchorOffset;
+            // the import adds the same offset again.
+            GeoPoint location = text.Location - text.DxfAnchorOffset(text.Alignment) * text.TextSize * glyphDir;
 
             // Compute rotation in OCS using the Arbitrary Axis Algorithm.
             // ACadSharp stores angles in radians and converts them to degrees when writing
             // (DxfReferenceType.IsAngle), so hand it radians — not degrees.
-            Plane ocsPlane = Import.Plane(ToXYZ(text.Location), ToXYZ(normal));
+            Plane ocsPlane = Import.Plane(ToXYZ(location), ToXYZ(normal));
             GeoVector2D dir2D = ocsPlane.Project(lineDir);
             double rotation = Math.Atan2(dir2D.y, dir2D.x);
 
             // A DXF TEXT is single-line by definition. Anything with explicit line breaks or
             // an automatic wrapping width has to go out as MTEXT, otherwise the line structure
-            // is lost and the remaining lines end up merged into the first one.
-            if (textString.IndexOf('\n') >= 0 || text.ColumnWidth > 0)
-                return BuildMText(text, textString, height, textStyle, hAlign, vAlign, normal, lineDir);
+            // is lost and the remaining lines end up merged into the first one. So does a text
+            // with symbols of geometric tolerancing, which only an MTEXT can switch to the font
+            // gdt for, see ToMTextValue.
+            if (textString.IndexOf('\n') >= 0 || text.ColumnWidth > 0 || HasGdtSymbol(textString))
+                return BuildMText(text, textString, height, textStyle, hAlign, vAlign, normal, lineDir, location);
+            textString = textString.Replace(DiameterSign, "%%c");
 
             // Group 10 (InsertPoint) always holds the text anchor so viewers that ignore
             // group 11 still render text at the correct position.
             // Group 11 (AlignmentPoint) is set to the same anchor, for every alignment:
             // ACadSharp writes group 11 in any case, see below.
             // Both points are read in the OCS that the normal spans, not in world coordinates.
-            XYZ anchor = WcsToOcs(text.Location, normal);
+            XYZ anchor = WcsToOcs(location, normal);
             var res = new ACadSharp.Entities.TextEntity
             {
                 Value = textString,
@@ -783,7 +831,7 @@ namespace CADability.DXF
         /// </summary>
         private ACadSharp.Entities.MText BuildMText(GeoObject.Text text, string textString, double height,
             ACadSharp.Tables.TextStyle textStyle, TextHorizontalAlignment hAlign,
-            TextVerticalAlignmentType vAlign, GeoVector normal, GeoVector lineDir)
+            TextVerticalAlignmentType vAlign, GeoVector normal, GeoVector lineDir, GeoPoint location)
         {
             // MTEXT anchors the whole text block at one of nine attachment points, which is
             // exactly what CADability's Alignment/LineAlignment pair describes.
@@ -801,12 +849,18 @@ namespace CADability.DXF
                 case TextVerticalAlignmentType.Middle: row = 1; break;
                 default: row = 2; break; // Bottom and Baseline
             }
+            // MTEXT has no width factor of its own; a width code at the start stretches the whole text, and the
+            // import reads it from there.
+            string value = ToMTextValue(textString);
+            double widthFactor = text.LineDirection.Length / text.GlyphDirection.Length;
+            if (widthFactor > 0.0 && Math.Abs(widthFactor - 1.0) > 1e-9)
+                value = "\\W" + widthFactor.ToString("0.##########", System.Globalization.CultureInfo.InvariantCulture) + ";" + value;
             var res = new ACadSharp.Entities.MText
             {
-                Value = ToMTextValue(textString),
+                Value = value,
                 Height = height,
                 Style = textStyle,
-                InsertPoint = ToXYZ(text.Location),
+                InsertPoint = ToXYZ(location),
                 Normal = ToXYZ(normal),
                 AttachmentPoint = (AttachmentPointType)(row * 3 + column + 1),
             };
@@ -831,15 +885,48 @@ namespace CADability.DXF
             return res;
         }
 
+        // The diameter sign, which AutoCAD writes as the control code %%c and draws in every font
+        private const string DiameterSign = "\u2300";
+
+        /// <summary>
+        /// True if <paramref name="value"/> has a symbol of geometric tolerancing other than the diameter sign: the
+        /// fonts of other programs mostly lack these characters, the SHX font gdt has them, see
+        /// <see cref="StrokeFonts.TryGetGdtLetter"/>.
+        /// </summary>
+        private static bool HasGdtSymbol(string value)
+        {
+            foreach (char c in value)
+            {
+                if (c != DiameterSign[0] && StrokeFonts.TryGetGdtLetter(c, out _)) return true;
+            }
+            return false;
+        }
+
         /// <summary>
         /// Escapes a plain string for use as an MTEXT value: the MTEXT format characters have
-        /// to be escaped and line breaks become the paragraph code "\P".
+        /// to be escaped and line breaks become the paragraph code "\P". The diameter sign becomes
+        /// the control code %%c, and the other symbols of geometric tolerancing the letters for
+        /// which the SHX font gdt shows them, in a group with that font: "{\Fgdt;x}" for the depth
+        /// (↧). The import turns them back into the symbols.
         /// </summary>
         private static string ToMTextValue(string value)
         {
             var sb = new System.Text.StringBuilder(value.Length + 8);
-            foreach (char c in value)
+            for (int i = 0; i < value.Length; ++i)
             {
+                char c = value[i];
+                if (c != DiameterSign[0] && StrokeFonts.TryGetGdtLetter(c, out char letter))
+                {
+                    // one group for symbols that follow each other
+                    sb.Append("{\\Fgdt;").Append(letter);
+                    while (i + 1 < value.Length && value[i + 1] != DiameterSign[0] && StrokeFonts.TryGetGdtLetter(value[i + 1], out letter))
+                    {
+                        sb.Append(letter);
+                        ++i;
+                    }
+                    sb.Append('}');
+                    continue;
+                }
                 switch (c)
                 {
                     case '\\': sb.Append("\\\\"); break;
@@ -847,6 +934,7 @@ namespace CADability.DXF
                     case '}': sb.Append("\\}"); break;
                     case '\n': sb.Append("\\P"); break;
                     case '\r': break;
+                    case '\u2300': sb.Append("%%c"); break;
                     default: sb.Append(c); break;
                 }
             }
@@ -1047,7 +1135,8 @@ namespace CADability.DXF
                 && prefix.StartsWith(DXF.Import.ArcLengthSymbol, StringComparison.Ordinal))
                 prefix = prefix.Substring(DXF.Import.ArcLengthSymbol.Length);
             string text = prefix + dim.GetDimText(0) + dim.GetPostfix(0);
-            if (!string.IsNullOrEmpty(text)) entity.Text = text;
+            // the text of a DIMENSION is formatted like an MTEXT
+            if (!string.IsNullOrEmpty(text)) entity.Text = ToMTextValue(text);
             try
             {
                 // group 11 is a point in the OCS
@@ -1224,11 +1313,12 @@ namespace CADability.DXF
 
             var spline = new ACadSharp.Entities.Spline();
             spline.Degree = bspline.Degree;
-            // The flags are what follows from the curve: closed when it ends where it starts, planar (with the normal of
-            // its plane) or even linear, rational with weights. What the writing program merely declared, e.g. periodic
-            // for a spline with clamped knots, is not part of the curve and cannot be written back (issue 173).
+            // The flags are what follows from the curve: closed when it ends where it starts (ICurve.IsClosed, which also
+            // holds for a clamped spline, issue 409), planar (with the normal of its plane) or even linear, rational with
+            // weights. What the writing program merely declared, e.g. periodic for a spline with clamped knots, is not part
+            // of the curve and cannot be written back (issue 173).
             ICurve curve = bspline;
-            spline.IsClosed = bspline.IsClosed || Precision.IsEqual(curve.StartPoint, curve.EndPoint);
+            spline.IsClosed = curve.IsClosed;
             if (bspline.HasWeights) spline.Flags |= SplineFlags.Rational;
             switch (curve.GetPlanarState())
             {
@@ -1327,7 +1417,7 @@ namespace CADability.DXF
                     GeoVector normal = elli.Plane.Normal;
                     Plane dxfPlane = Import.Plane(ToXYZ(elli.Center), ToXYZ(normal));
                     GeoObject.Ellipse aligned = GeoObject.Ellipse.Construct();
-                    if (elli.CounterClockWise)
+                    if (elli.CounterClockwise)
                     {
                         aligned.SetArcPlaneCenterStartEndPoint(dxfPlane, dxfPlane.Project(elli.Center),
                             dxfPlane.Project(elli.StartPoint), dxfPlane.Project(elli.EndPoint), dxfPlane, true);

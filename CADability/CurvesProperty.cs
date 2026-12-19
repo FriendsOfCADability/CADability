@@ -8,13 +8,13 @@ namespace CADability.UserInterface
     /// Selecting another sub entry raises <see cref="SelectionChangedEvent"/>, which lets the user choose among
     /// several candidate curves.
     /// </summary>
-    internal class CurvesProperty : IShowPropertyImpl
+    internal class CurvesProperty : PropertyEntryImpl
     {
         private IFrame frame;
         private ICurve[] curves;
         private ICurve selectedCurve;
         private bool highlight;
-        private IShowProperty[] subEntries;
+        private IPropertyEntry[] subEntries;
         public delegate void SelectionChangedDelegate(CurvesProperty cp, ICurve selectedCurve);
         public event SelectionChangedDelegate SelectionChangedEvent;
         private string contextMenuId; // MenueId für ContextMenu
@@ -30,10 +30,10 @@ namespace CADability.UserInterface
             this.curves = curves;
             this.selectedCurve = selectedCurve;
             subEntries = null; // weg damit, damit es neu gemacht wird
-            if (propertyTreeView != null)
+            if (propertyPage != null)
             {
-                propertyTreeView.Refresh(this);
-                if (curves.Length > 0) propertyTreeView.OpenSubEntries(this, true);
+                propertyPage.Refresh(this);
+                if (curves.Length > 0) propertyPage.OpenSubEntries(this, true);
             }
         }
         public void SetSelectedCurve(ICurve curve)
@@ -56,44 +56,31 @@ namespace CADability.UserInterface
             set
             {
                 highlight = value;
-                if (propertyTreeView != null) propertyTreeView.Refresh(this);
+                if (propertyPage != null) propertyPage.Refresh(this);
             }
         }
-        #region IShowPropertyImpl Overrides
+        #region IPropertyEntry overrides
         /// <inheritdoc/>
-        public override ShowPropertyLabelFlags LabelType
+        public override PropertyEntryType Flags
         {
             get
             {
-                ShowPropertyLabelFlags res = ShowPropertyLabelFlags.Selectable;
-                if (contextMenuId != null) res |= ShowPropertyLabelFlags.ContextMenu;
-                if (highlight) res |= ShowPropertyLabelFlags.Highlight;
+                PropertyEntryType res = PropertyEntryType.Selectable;
+                if (contextMenuId != null) res |= PropertyEntryType.ContextMenu;
+                if (highlight) res |= PropertyEntryType.Highlight;
+                res |= PropertyEntryType.GroupTitle;
+                if (curves.Length > 0) res |= PropertyEntryType.HasSubEntries;
                 return res;
             }
         }
-        public override ShowPropertyEntryType EntryType
-        {
-            get
-            {
-                return ShowPropertyEntryType.GroupTitle;
-            }
-        }
         /// <inheritdoc/>
-        public override int SubEntriesCount
-        {
-            get
-            {
-                return curves.Length;
-            }
-        }
-        /// <inheritdoc/>
-        public override IShowProperty[] SubEntries
+        public override IPropertyEntry[] SubItems
         {
             get
             {
                 if (subEntries == null)
                 {
-                    subEntries = new IShowProperty[curves.Length];
+                    subEntries = new IPropertyEntry[curves.Length];
                     for (int i = 0; i < curves.Length; ++i)
                     {
                         CurveProperty cp = new CurveProperty(curves[i]);

@@ -24,7 +24,7 @@ namespace CADability
     /// also be dragged with <see cref="ModifyLayoutPatch"/>.
     /// </summary>
     [Serializable]
-    internal class LayoutPatch : IShowPropertyImpl, ICommandHandler, ISerializable
+    internal class LayoutPatch : PropertyEntryImpl, ICommandHandler, ISerializable
     {
         // die zu speichernden Daten
         private Model model;
@@ -76,7 +76,7 @@ namespace CADability
                     model.GeoObjectDidChangeEvent -= OnModelChanged;
                 }
                 model = value;
-                if (model != null && propertyTreeView != null) // nämlich nur, wenn es angezeigt wird
+                if (model != null && propertyPage != null) // nämlich nur, wenn es angezeigt wird
                 {
                     model.GeoObjectAddedEvent += OnModelChanged;
                     model.GeoObjectRemovedEvent += OnModelChanged;
@@ -154,11 +154,20 @@ namespace CADability
         {
             visibleLayersSp?.Refresh();
         }
-        #region IShowPropertyImpl
+        #region IPropertyEntry
         /// <inheritdoc/>
-        public override ShowPropertyLabelFlags LabelType => ShowPropertyLabelFlags.Selectable | ShowPropertyLabelFlags.Editable | ShowPropertyLabelFlags.ContextMenu;
+        public override PropertyEntryType Flags
+        {
+            get
+            {
+                PropertyEntryType flags = PropertyEntryType.Selectable | PropertyEntryType.LabelEditable | PropertyEntryType.ContextMenu;
+                flags |= PropertyEntryType.GroupTitle;
+                if (SubItems.Length > 0) flags |= PropertyEntryType.HasSubEntries;
+                return flags;
+            }
+        }
 
-        public override void LabelChanged(string newText)
+        protected override void LabelChanged(string newText)
         {
             bool ok = true;
             foreach (var t in layout.Patches)
@@ -175,14 +184,12 @@ namespace CADability
             }
             else
             {   // nicht umbenennen, alten Wert anzeigen
-                propertyTreeView.Refresh(this);
+                propertyPage.Refresh(this);
             }
         }
-        IShowProperty[] subEntries;
-        /// <inheritdoc/>
-        public override int SubEntriesCount => SubEntries.Length;
+        IPropertyEntry[] subEntries;
 
-        public override IShowProperty[] SubEntries
+        public override IPropertyEntry[] SubItems
         {
             get
             {
@@ -253,7 +260,7 @@ namespace CADability
                     showHiddenLines.BooleanValue = Projection.ShowFaces;
                     showHiddenLines.BooleanChangedEvent += OnShowHiddenLinesChanged;
 
-                    subEntries = new IShowProperty[] {visibleLayersSp,scalingProperty,modelSelection,projectionDirection,
+                    subEntries = new IPropertyEntry[] {visibleLayersSp,scalingProperty,modelSelection,projectionDirection,
                                                         showHiddenLines,horPos,verPos,left,bottom,width,height};
                 }
                 return subEntries;
@@ -349,20 +356,9 @@ namespace CADability
                 if (viewDirectionModified)
                 {
                     OnSetProjectionDirection(Projection.Direction);
-                    propertyTreeView.SelectEntry(projectionDirection);
+                    propertyPage.SelectEntry(projectionDirection);
                     projectionDirection.Refresh();
                 }
-            }
-        }
-        /// <summary>
-        /// Overrides <see cref="IShowPropertyImpl.EntryType"/>,
-        /// returns <see cref="ShowPropertyEntryType.GroupTitle"/>.
-        /// </summary>
-        public override ShowPropertyEntryType EntryType
-        {
-            get
-            {
-                return ShowPropertyEntryType.GroupTitle;
             }
         }
         internal void RefreshShowProperties()
@@ -514,7 +510,7 @@ namespace CADability
                     {
                         Projection = project.GetProjectedModel(i).Projection.Clone();
                         projectionDirection.SetGeoVector(Projection.Direction);
-                        propertyTreeView.SelectEntry(projectionDirection);
+                        propertyPage.SelectEntry(projectionDirection);
                         projectionDirection.Refresh();
                         Projection = project.GetProjectedModel(i).Projection.Clone();
                         // und noch zentrieren (von unten kopiert)
@@ -582,7 +578,7 @@ namespace CADability
                     Center(Layout.HorizontalCenter.unchanged, Layout.VerticalCenter.top);
                     return true;
                 case "MenuId.LayoutPatch.Rename":
-                    propertyTreeView.StartEditLabel(this);
+                    propertyPage.StartEditLabel(this);
                     return true;
                 case "MenuId.LayoutPatch.Remove":
                     layout.RemovePatch(this);

@@ -6552,6 +6552,51 @@ namespace CADability.GeoObject
         }
 
         /// <summary>
+        /// Triangulates a face on a ruled surface whose normal turns along the rulings in strips across the rulings
+        /// (see <see cref="RuledFaceStrips"/>). Returns false, and leaves the triangulation untouched, for all other faces
+        /// and when a strip cannot be triangulated; the face is then triangulated as a whole.
+        /// </summary>
+        private bool TriangulateTwistedRuledFace(GeoPoint2D[][] polylines, double precision)
+        {
+            GeoPoint2D[][][] strips = RuledFaceStrips.Split(polylines, surface, precision);
+            if (strips == null) return false;
+            List<GeoPoint2D> sumTriUv = new List<GeoPoint2D>();
+            List<GeoPoint> sumTriPoint = new List<GeoPoint>();
+            List<int> sumTriInd = new List<int>();
+            bool incomplete = false;
+            for (int i = 0; i < strips.Length; ++i)
+            {
+                GeoPoint2D[] tmpTriUv;
+                GeoPoint[] tmpTriPoint;
+                int[] tmpTriInd;
+                Triangulation t;
+                try
+                {
+                    t = new Triangulation(strips[i], surface, precision * InteriorPrecisionFactor, 0.17);
+                    if (t.innerIntersection) return false;
+                    t.GetSimpleTriangles(out tmpTriUv, out tmpTriPoint, out tmpTriInd, true);
+                }
+                catch (ApplicationException)
+                {   // a strip that cannot be triangulated
+                    return false;
+                }
+                if (tmpTriInd.Length == 0) return false;
+                incomplete |= t.ReachedMaxTriangles;
+                for (int j = 0; j < tmpTriInd.Length; ++j) sumTriInd.Add(tmpTriInd[j] + sumTriPoint.Count);
+                sumTriPoint.AddRange(tmpTriPoint);
+                sumTriUv.AddRange(tmpTriUv);
+            }
+            triangulationIncomplete |= incomplete;
+            lock (lockTriangulationData)
+            {
+                triangleUVPoint = sumTriUv.ToArray();
+                trianglePoint = sumTriPoint.ToArray();
+                triangleIndex = sumTriInd.ToArray();
+                triangleBVH = null;
+            }
+            return true;
+        }
+        /// <summary>
         /// Set by <see cref="Triangulate(double)"/>, when a triangulation stopped at its maximum number of triangles before the
         /// precision was reached (<see cref="Triangulation.ReachedMaxTriangles"/>).
         /// </summary>
@@ -6759,6 +6804,11 @@ namespace CADability.GeoObject
                 }
                 // double dbga = this.area.Area;
 #endif
+                if (TriangulateTwistedRuledFace(polylines.ToArray(), precision))
+                {
+                    triangleExtent = BoundingBox.Empty; // needs to be recalculated
+                    return;
+                }
                 Triangulation t = new Triangulation(polylines.ToArray(), surface, precision * InteriorPrecisionFactor, 0.17);
                 if (!t.innerIntersection)
                 {

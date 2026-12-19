@@ -1939,8 +1939,9 @@ namespace CADability.GeoObject
                 if (colorDef != null) paintTo3D.SetColor(colorDef.Color);
             }
 
-            if (lineWidth != null) paintTo3D.SetLineWidth(lineWidth);
-            if (linePattern != null) paintTo3D.SetLinePattern(linePattern);
+            // always set both, null included: an object without line width or pattern must not keep those of the object painted before
+            paintTo3D.SetLineWidth(lineWidth);
+            paintTo3D.SetLinePattern(linePattern);
             if ((paintTo3D.Capabilities & PaintCapabilities.CanDoArcs) != 0)
             {
                 paintTo3D.Arc(Center, MajorAxis, MinorAxis, startParameter, sweepParameter);

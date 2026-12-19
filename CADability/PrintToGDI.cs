@@ -1475,6 +1475,55 @@ namespace CADability
         bool checkCoverage;
         double lineWidthFactor;
 
+        /// <summary>
+        /// Where the graphics of a page has its origin, measured from the upper left corner of the paper in hundredths of an
+        /// inch. A printer draws from the corner of the area it can print on, which lies the hard margins
+        /// (<see cref="PageSettings.HardMarginX"/>, <see cref="PageSettings.HardMarginY"/>) inside the paper; a print preview
+        /// draws from the corner of the paper. The translation of <see cref="PrintDocument.OriginAtMargins"/> does not count,
+        /// because the transformation of <see cref="PaperToPage"/> replaces it.
+        /// </summary>
+        /// <param name="sender">The print document that raised <see cref="PrintDocument.PrintPage"/>; for anything else the
+        /// page is taken to be printed, not previewed</param>
+        /// <param name="e">The page to print on</param>
+        /// <returns>The position of the origin on the paper</returns>
+        internal static PointF GraphicsOrigin(object sender, PrintPageEventArgs e)
+        {
+            if (sender is PrintDocument document && document.PrintController != null && document.PrintController.IsPreview) return PointF.Empty;
+            try
+            {
+                return new PointF(e.PageSettings.HardMarginX, e.PageSettings.HardMarginY);
+            }
+            catch (InvalidPrinterException)
+            {
+                return PointF.Empty;
+            }
+        }
+        /// <summary>
+        /// The transformation from the paper of a layout, in mm with the origin in the lower left corner and y upwards, to the
+        /// graphics of a page, in hundredths of an inch with y downwards and the origin at <paramref name="graphicsOrigin"/>.
+        /// </summary>
+        /// <param name="paperHeight">The height of the paper in mm</param>
+        /// <param name="graphicsOrigin">Where the graphics has its origin, see <see cref="GraphicsOrigin"/></param>
+        /// <returns>The transformation, which the caller disposes</returns>
+        internal static System.Drawing.Drawing2D.Matrix PaperToPage(double paperHeight, PointF graphicsOrigin)
+        {
+            double fctpap = 100 / 25.4; // the page is always in hundredths of an inch
+            return new System.Drawing.Drawing2D.Matrix((float)fctpap, 0.0f, 0.0f, (float)-fctpap, -graphicsOrigin.X, (float)(paperHeight * fctpap - graphicsOrigin.Y));
+        }
+        /// <summary>
+        /// The largest deviation from the exact curve, in model units, of a patch rendered into a bitmap: 0.05 mm on the
+        /// paper, which nobody sees at the resolution of a printer, or a thousandth of the model if that is finer. A
+        /// thousandth of the model alone printed a circle of 50 mm in a drawing of 300 mm with visible corners.
+        /// </summary>
+        internal static double BitmapPrecision(LayoutPatch patch)
+        {
+            double model = patch.Model.Extent.Size / 1000;
+            patch.Projection.GetPlacement(out double factor, out _, out _);
+            double onPaper = factor > 0.0 && !double.IsInfinity(factor) ? 0.05 / factor : model;
+            if (model > 0.0 && model < onPaper) return model;
+            return onPaper > 0.0 ? onPaper : model;
+        }
+
         [Obsolete("Removed in CADability 2.0 together with GDI2DView. Print a LayoutView with the constructor that takes one.")]
         public PrintToGDI(GDI2DView gdiView)
         {
@@ -1607,12 +1656,12 @@ namespace CADability
             try
             {
                 currentGraphics = e.Graphics;
-                Rectangle r = e.PageBounds; // ist IMMER in 100 dpi
-                                            // die Pixelauflösung des Druckers ist in e.Graphics.DpiX bzw. DpiY
+                Rectangle r = e.PageBounds; // always in hundredths of an inch
+                                            // the resolution of the printer is in e.Graphics.DpiX and DpiY
                 double fctpap = 100 / 25.4;
-                //double fct = 100 / 25.4;
-                double fct = e.Graphics.DpiX / 25.4; // das ist die echte Auflösung
-                                                     // fct /= 2; war nur ein Test
+                double fct = e.Graphics.DpiX / 25.4; // the real resolution
+                // a printer draws from the corner of its printable area, a preview from the corner of the paper
+                PointF graphicsOrigin = GraphicsOrigin(sender, e);
                 e.Graphics.PageScale = (float)(1.0);
 
                 bool paintOnBitmap;
@@ -1642,7 +1691,7 @@ namespace CADability
                         }
                         else
                         {
-                            currentGraphics.Transform = new System.Drawing.Drawing2D.Matrix((float)fctpap, 0.0f, 0.0f, (float)-fctpap, 0.0f, (float)(layoutView.Layout.PaperHeight * fctpap));
+                            currentGraphics.Transform = PaperToPage(layoutView.Layout.PaperHeight, graphicsOrigin);
                         }
 
                         BoundingRect ext;
@@ -1840,7 +1889,9 @@ namespace CADability
                 {
                     currentGraphics.Dispose();
                     RectangleF src = new RectangleF(0f, 0f, (float)width, (float)height);
-                    RectangleF dest = new RectangleF(0f, 0f, (float)e.PageBounds.Width, (float)e.PageBounds.Height);
+                    // the bitmap covers the whole paper; no translation of OriginAtMargins, as for the vector graphics
+                    e.Graphics.ResetTransform();
+                    RectangleF dest = new RectangleF(-graphicsOrigin.X, -graphicsOrigin.Y, (float)e.PageBounds.Width, (float)e.PageBounds.Height);
                     e.Graphics.DrawImage(bmp, dest, src, GraphicsUnit.Pixel);
                 }
             }
@@ -2179,19 +2230,33 @@ namespace CADability
 
 #endregion
         }
+        /// <summary>
+        /// The width of a printed line in mm on the paper when the object has no line width: a thin line, as the screen shows
+        /// it with one pixel. 0.25 mm is the thin line of ISO 128 and the default line weight of DXF.
+        /// </summary>
+        internal const double ThinLineWidth = 0.25;
+        /// <summary>
+        /// The width of the pen for the current line width, in the units of the graphics: mm on the paper when a layout is
+        /// printed. A line without a line width is a thin line (<see cref="ThinLineWidth"/>), so are the glyphs of stroke fonts.
+        /// </summary>
+        private double PenWidth()
+        {
+            // lineWidthFactor is usually 1.0
+            if (currentLineWidth != null && currentLineWidth.Scale == LineWidth.Scaling.Device)
+                return currentLineWidth.Width * lineWidthFactor;
+            else if (currentLineWidth != null)
+                return currentLineWidth.Width * lineWidthFactor * currentProjection.WorldToDeviceFactor;
+            else if (layoutView != null)
+                return ThinLineWidth;
+            else
+                return 1.0; // a GDI2DView or rendering into a bitmap (PrintToBitmap): as before
+        }
         private Pen MakePen()
         {
             Color clr;
             clr = currentColor;
-            Pen res;
-            // lineWidthFactor ist gewöhnlich 1.0
-            if (currentLineWidth != null && currentLineWidth.Scale == LineWidth.Scaling.Device)
-                res = new Pen(clr, (float)(currentLineWidth.Width * lineWidthFactor));
-            else if (currentLineWidth != null)
-                res = new Pen(clr, (float)(currentLineWidth.Width * lineWidthFactor * currentProjection.WorldToDeviceFactor));
-            else
-                res = new Pen(clr, 1.0f);
-            if (res.Width == 0.0) res.Width = 0.1f; // 0.1 mm als dünnste Linie, ist wichtig bei Drucken über Bitmap 
+            Pen res = new Pen(clr, (float)PenWidth());
+            if (res.Width == 0.0) res.Width = 0.1f; // 0.1 mm as the thinnest line, important when printing via a bitmap
             if (currentLinePattern != null && currentLinePattern.Pattern.Length > 0)
             {
                 float[] fpattern = new float[currentLinePattern.Pattern.Length];
@@ -2412,8 +2477,8 @@ namespace CADability
             {
                 for (int i = 0; i < points.Length - 1; ++i)
                 {
-                    double w = 1.0;
-                    if (currentLineWidth != null) w = currentLineWidth.Width;
+                    // a layout: the points are on the paper, the width is too; otherwise as before
+                    double w = layoutView != null ? PenWidth() : (currentLineWidth != null ? currentLineWidth.Width : 1.0);
                     double[] pat = null;
                     if (currentLinePattern != null) pat = currentLinePattern.Pattern;
                     PrintLine pl = new PrintLine(projection * points[i], projection * points[i + 1], currentColor, w, pat, 0.0);

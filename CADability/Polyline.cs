@@ -932,9 +932,9 @@ namespace CADability.GeoObject
             {
                 if (colorDef != null) paintTo3D.SetColor(colorDef.Color);
             }
-            if (lineWidth != null) paintTo3D.SetLineWidth(lineWidth);
-            if (linePattern != null) paintTo3D.SetLinePattern(linePattern);
-            else paintTo3D.SetLinePattern(null);
+            // always set both, null included: an object without line width or pattern must not keep those of the object painted before
+            paintTo3D.SetLineWidth(lineWidth);
+            paintTo3D.SetLinePattern(linePattern);
             if (IsClosed)
             {
                 GeoPoint[] v = new GeoPoint[vertex.Length + 1];

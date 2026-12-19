@@ -580,7 +580,6 @@ namespace CADability.Printing.Gdi
         public override void Print(Graphics gr, bool doShading)
         {
             Pen pen = new Pen(color, (float)width);
-            PrintToGDI.MakeRound(pen);
             if (pattern != null && pattern.Length > 0)
             {
                 // if (pen.Width == 0.0) pen.Width = 1.0f;
@@ -2071,22 +2070,12 @@ namespace CADability.Printing.Gdi
             else
                 return 1.0; // rendering into a bitmap (PrintToBitmap): as before
         }
-        /// <summary>
-        /// Round ends and corners: lines drawn piece by piece, like the arcs of a circle, then join without notches.
-        /// </summary>
-        internal static void MakeRound(Pen pen)
-        {
-            pen.StartCap = LineCap.Round;
-            pen.EndCap = LineCap.Round;
-            pen.LineJoin = LineJoin.Round;
-        }
         private Pen MakePen()
         {
             Color clr;
             clr = currentColor;
             Pen res = new Pen(clr, (float)PenWidth());
             if (res.Width == 0.0) res.Width = 0.1f; // 0.1 mm as the thinnest line, important when printing via a bitmap
-            MakeRound(res);
             if (currentLinePattern != null && currentLinePattern.Pattern.Length > 0)
             {
                 float[] fpattern = new float[currentLinePattern.Pattern.Length];

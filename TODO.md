@@ -1354,7 +1354,7 @@ marked "proposed" are candidates found on the way and still need a decision.
   (uses `SettingsGlobalFileName`), and delete the removed `IPaintTo3D`
   members from its renderers. Done 2026-12-18; LogiCAL builds against the
   published preview.3. Open there: its tests on Windows.
-- [ ] Tests of the 2.0 branch on Windows (net10.0-windows), first run
+- [x] Tests of the 2.0 branch on Windows (net10.0-windows), first run
   2026-12-19: 1737 passed, 2 failed, both depending on the machine.
   `APageSetupIsAppliedToAPrinterAndReadBack` expected the paper name "A3",
   the driver calls its A3 paper "A3 (Skaliert)": the test now expects the
@@ -1366,8 +1366,10 @@ marked "proposed" are candidates found on the way and still need a decision.
   USE_TYPO_METRICS) and Lato 1.104 as `Lato-*.ttf` (cell 1974/426), both
   registered. The reader gives GDI's metrics for the file GDI takes, but
   the managed provider took the other one. The test now compares with the
-  file of GDI when several are installed and names them. Open: rerun on
-  Windows.
+  file of GDI when several are installed and names them. Second run on the
+  same machine with df5506d4: 1739 passed, 0 failed, 3 skipped (the
+  boolean cases UniteBug1 and ChamferBug2, and the glyph report, which runs
+  on request only).
   - [x] Which file wins, decided 2026-12-19: left as it is. GDI takes the
     file loaded first, whatever its version (checked by loading both Lato
     versions privately under another name in both orders), and Windows

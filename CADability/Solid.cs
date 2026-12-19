@@ -982,7 +982,7 @@ namespace CADability.GeoObject
             for (int i = 0; i < shells.Length; ++i)
             {
                 shells[i].Owner = this;
-                shells[i].Layer = this.Layer;
+                shells[i].Layer = this.LayerOrFromParent;
                 shells[i].WillChangeEvent += new ChangeDelegate(OnWillChange);
                 shells[i].DidChangeEvent += new ChangeDelegate(OnDidChange);
             }
@@ -993,7 +993,7 @@ namespace CADability.GeoObject
             for (int i = 0; i < shells.Length; ++i)
             {
                 shells[i].Owner = this;
-                shells[i].Layer = this.Layer;
+                shells[i].Layer = this.LayerOrFromParent;
                 shells[i].WillChangeEvent += new ChangeDelegate(OnWillChange);
                 shells[i].DidChangeEvent += new ChangeDelegate(OnDidChange);
             }

@@ -622,6 +622,12 @@ namespace CADability.GeoObject
         }
 #endif
         private Layer layer;
+        /// <summary>
+        /// True when the layer of this object is the layer of the object that owns it (<see cref="CADability.Attribute.Layer.FromParent"/>).
+        /// <see cref="layer"/> is only a fallback then, for the time the object is not owned by a GeoObject: the layer it
+        /// had where it was copied or read from, or null.
+        /// </summary>
+        private bool layerFromParent;
         private Style style;
         private SortedList userAttributes;
         private bool visible;
@@ -1221,6 +1227,8 @@ namespace CADability.GeoObject
             }
             set
             {
+                // taken out of its parent, an object with the layer "from parent" shows the layer it had there
+                if (layerFromParent && owner is IGeoObject parent && !(value is IGeoObject)) layer = parent.Layer;
                 owner = value;
             }
         }
@@ -1236,7 +1244,7 @@ namespace CADability.GeoObject
         public virtual bool IsAttributeUsed(object attribute)
         {
             if (attribute == null) return false;
-            if (layer == attribute) return true;
+            if (Layer == attribute) return true; // also the layer of the parent, which this object is displayed on
             for (int i = 0; i < NumChildren; ++i)
             {
                 if (Child(i).IsAttributeUsed(attribute)) return true;
@@ -1265,7 +1273,7 @@ namespace CADability.GeoObject
         {   // wird aufgerufen, wenn die Eigenschaft eine Attributes geändert wurde (also z.B.
             // der RGB Wert von ColorDef oder die Sichtbarkeit eines Layers, nicht wenn
             // z.B. die Eigenschaft "Layer" dieses Objektes geändert wurde.
-            if (attribute == layer) // Layer haben alle ist ja hier in IGeoObjectimpl definiert
+            if (attribute == Layer) // every GeoObject has a layer, which may be the layer of the parent
             {
                 using (new Changing(this, true, true, "AttributeChanged", attribute))
                 {
@@ -1340,7 +1348,12 @@ namespace CADability.GeoObject
                 ILineWidth cdFrom = ToCopyFrom as ILineWidth;
                 if (cdTo != null) cdTo.LineWidth = cdFrom.LineWidth;
             }
-            this.Layer = ToCopyFrom.Layer;
+            if (ToCopyFrom is IGeoObjectImpl copyFromImpl && copyFromImpl.layerFromParent)
+            {   // a layer "from parent" stays "from parent" in the copy, which shows the layer of the original until it has a parent
+                this.Layer = Layer.FromParent;
+                layer = ToCopyFrom.Layer;
+            }
+            else this.Layer = ToCopyFrom.Layer;
             // ob Userdata.Clone hier stehen soll ist nicht ganz klar
             // eigeltich in jedem Clone(), aber von dort aus wird CopyAttributes()
             // aufgerufen, und von wo sonst noch?
@@ -1349,7 +1362,7 @@ namespace CADability.GeoObject
         }
         private void CollectAttributes(List<INamedAttribute> attributes)
         {
-            attributes.Add(layer);
+            attributes.Add(Layer);
             if (this is IColorDef)
                 attributes.Add((this as IColorDef).ColorDef);
             if (this is ILineWidth)
@@ -1546,7 +1559,7 @@ namespace CADability.GeoObject
         public virtual void GetObjectData(SerializationInfo info, StreamingContext context)
         {
             info.AddValue("UserData", userData);
-            info.AddValue("Layer", layer);
+            info.AddValue("Layer", Layer); // a layer "from parent" is written as the layer it resolves to
             info.AddValue("Style", style);
             info.AddValue("UserAttributes", userAttributes);
             info.AddValue("Actuator", actuator);
@@ -1643,7 +1656,8 @@ namespace CADability.GeoObject
                     l = layer.Clone();
                     alc.LayerList.Add(l);
                 }
-                this.Layer = l;
+                if (layerFromParent) layer = l; // only the fallback, the layer still comes from the parent
+                else this.Layer = l;
             }
             IColorDef icolorDef = this as IColorDef;
             if (icolorDef != null && icolorDef.ColorDef != null)
@@ -1859,7 +1873,7 @@ namespace CADability.GeoObject
         public virtual void PaintTo3DList(IPaintTo3D paintTo3D, ICategorizedDisplayLists lists)
         {   // muss von komplexen Objekten überschrieben werden, hier nur für linienartige
             PrePaintTo3D(paintTo3D);
-            lists.Add(layer, false, true, this);
+            lists.Add(Layer, false, true, this);
         }
         //public IPaintTo3DList GetDisplayList(IPaintTo3D paintTo3D)
         //{
@@ -1945,6 +1959,8 @@ namespace CADability.GeoObject
         }
         /// <summary>
         /// Sets the provided layer and color to this object and propagates these attributes to the owned objects.
+        /// Only missing attributes are set: a color that is null or "from parent", and a layer that is null or, for an
+        /// object that is not owned by another GeoObject, <see cref="CADability.Attribute.Layer.FromParent"/>.
         /// </summary>
         /// <param name="layer">Layer to set</param>
         /// <param name="colorDef">Color to set</param>
@@ -1958,13 +1974,25 @@ namespace CADability.GeoObject
                 }
                 colorDef = (this as IColorDef).ColorDef; // wozu ?? für die ChildObjekte (s.u.) !!
             }
-            if (this.layer == null) this.layer = layer;
-            layer = this.layer; // nach unten weiterreichen
-            if (OwnedItems != null)
+            if (layerFromParent)
             {
-                for (int i = 0; i < OwnedItems.Length; ++i)
+                // The layer of the parent (Layer.FromParent): an object that still has a parent shows that layer
+                // already and keeps following it. An object without one, like the copy that Decompose takes out of
+                // a block, gets the layer as its own.
+                if (!(owner is IGeoObject))
                 {
-                    OwnedItems[i].PropagateAttributes(layer, colorDef);
+                    this.layer = layer;
+                    layerFromParent = false;
+                }
+            }
+            else if (this.layer == null) this.layer = layer;
+            layer = Layer; // pass it on to the owned objects
+            IGeoObject[] ownedItems = OwnedItems;
+            if (ownedItems != null)
+            {
+                for (int i = 0; i < ownedItems.Length; ++i)
+                {
+                    ownedItems[i].PropagateAttributes(layer, colorDef);
                 }
             }
         }
@@ -2058,18 +2086,38 @@ namespace CADability.GeoObject
         /// <summary>
         /// Fully implements <see cref="ILayer.Layer"/>. Stores the layer in a private member.
         /// Setting raises the <see cref="WillChangeEvent"/> and <see cref="DidChangeEvent"/>.
+        /// <para>Setting <see cref="CADability.Attribute.Layer.FromParent"/> makes the layer of this object follow the
+        /// layer of the object that owns it, typically the <see cref="Block"/> it belongs to (like layer "0" inside a
+        /// block in AutoCAD): the getter then returns the layer of that owner, which may in turn come from its owner.
+        /// While the object is not owned by another GeoObject, the getter returns null, or, for an object taken or
+        /// copied out of a block (<see cref="Block.Remove(int)"/>, <see cref="IGeoObject.Clone"/>, a file or the
+        /// clipboard), the layer it had there. It never returns the placeholder itself; <see cref="IsLayerFromParent"/> tells whether the layer comes
+        /// from the parent. Setting any other layer (or null) ends this.</para>
         /// </summary>
         public virtual Layer Layer
         {
-            get => layer;
+            get => layerFromParent && owner is IGeoObject parent ? parent.Layer : layer;
             set
             {
-                using (ChangingAttribute.Create(this, layer))
+                // undo restores "from parent" through the placeholder, not the layer it resolved to
+                using (ChangingAttribute.Create(this, LayerOrFromParent))
                 {
-                    layer = value;
+                    layerFromParent = ReferenceEquals(value, Layer.FromParent);
+                    layer = layerFromParent ? null : value;
                 }
             }
         }
+        /// <summary>
+        /// True when the layer of this object is "from parent": <see cref="CADability.Attribute.Layer.FromParent"/> was
+        /// set as its <see cref="Layer"/>, and <see cref="Layer"/> returns the layer of the object that owns this object
+        /// (see there). A DXF or DWG import sets this for the contents of a block that are on layer "0".
+        /// </summary>
+        public bool IsLayerFromParent => layerFromParent;
+        /// <summary>
+        /// What to set as the <see cref="Layer"/> of another object to give it the layer setting of this one:
+        /// <see cref="CADability.Attribute.Layer.FromParent"/> when the layer comes from the parent, the layer otherwise.
+        /// </summary>
+        internal Layer LayerOrFromParent => layerFromParent ? Layer.FromParent : layer;
         /// <summary>
         /// Fully implements <see cref="IStyle.Style"/>. Stores the style in a private member.
         /// Setting raises the <see cref="WillChangeEvent"/> and <see cref="DidChangeEvent"/>.
@@ -2225,7 +2273,11 @@ namespace CADability.GeoObject
         public virtual void GetObjectData(IJsonWriteData data)
         {
             data.AddProperty("UserData", userData);
-            if (layer != null) data.AddProperty("Layer", layer);
+            // A layer "from parent" is written together with the layer it resolves to: a CADability that does not know
+            // "LayerFromParent" (before 2.1) then reads the object on that layer, as the DXF import left it there.
+            Layer toWrite = Layer;
+            if (toWrite != null) data.AddProperty("Layer", toWrite);
+            if (layerFromParent) data.AddProperty("LayerFromParent", true);
             if (style != null) data.AddProperty("Style", style);
             if (userAttributes != null) data.AddProperty("UserAttributes", userAttributes);
             if (actuator != null) data.AddProperty("Actuator", actuator);
@@ -2244,6 +2296,7 @@ namespace CADability.GeoObject
             // "UserData" in older files, and the empty UserData of the constructor must not be replaced by null then
             userData = data.GetPropertyOrDefault<UserData>("UserData") ?? new UserData();
             layer = data.GetPropertyOrDefault<Layer>("Layer");
+            layerFromParent = data.GetPropertyOrDefault<bool>("LayerFromParent"); // layer is only the fallback then
             style = data.GetPropertyOrDefault<Style>("Style");
             userAttributes = data.GetPropertyOrDefault<SortedList>("UserAttributes");
             actuator = data.GetPropertyOrDefault<IDrive>("Actuator");

@@ -299,8 +299,8 @@ namespace CADability.DXF
                     entities[i].IsInvisible = !geoObject.IsVisible;
                     // each DIMENSION of a chain, or the INSERT of its picture, stands for the whole dimension
                     if (geoObject is GeoObject.Dimension) SetUserData(entities[i], geoObject);
-                    if (geoObject.Layer == null) continue;
-                    entities[i].Layer = GetOrCreateLayer(geoObject.Layer);
+                    if (IsLayerFromParent(geoObject)) entities[i].Layer = doc.Layers[ACadSharp.Tables.Layer.DefaultName];
+                    else if (geoObject.Layer != null) entities[i].Layer = GetOrCreateLayer(geoObject.Layer);
                 }
                 return entities;
             }
@@ -367,6 +367,12 @@ namespace CADability.DXF
                 }
             }
         }
+
+        /// <summary>
+        /// Whether the object is on the layer of the block it belongs to (<see cref="CADability.Attribute.Layer.FromParent"/>).
+        /// An object with that setting that is in no block is written on the layer it shows.
+        /// </summary>
+        private static bool IsLayerFromParent(IGeoObject go) => go is IGeoObjectImpl impl && impl.IsLayerFromParent && go.Owner is IGeoObject;
 
         private ACadSharp.Tables.Layer GetOrCreateLayer(CADability.Attribute.Layer cadLayer)
         {
@@ -1570,7 +1576,11 @@ namespace CADability.DXF
             {
                 entity.Color = ToAcadColor(cd.ColorDef.Color);
             }
-            if (go.Layer != null)
+            // The layer of the parent is what layer "0" means inside a block definition: the entity is drawn on the
+            // layer of the INSERT. Written on the layer it resolves to, it would stay there when the INSERT is moved.
+            if (IsLayerFromParent(go))
+                entity.Layer = doc.Layers[ACadSharp.Tables.Layer.DefaultName];
+            else if (go.Layer != null)
                 entity.Layer = GetOrCreateLayer(go.Layer);
             if (go is ILinePattern ilp && ilp.LinePattern != null)
                 entity.LineType = GetOrCreateLineType(ilp.LinePattern);

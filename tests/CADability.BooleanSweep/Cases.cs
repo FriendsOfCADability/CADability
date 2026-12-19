@@ -17,6 +17,15 @@ namespace CADability.BooleanSweep
         public bool LineOrPointContact;
         /// <summary>B lies inside A for d &gt;= 0 and touches its hull at d == 0: A - B is a cavity touching the hull.</summary>
         public bool BInsideA;
+        /// <summary>Whether the solids have no common point at the offset d, so they have no union. Mostly this is a gap, d &gt; 0.</summary>
+        public Func<double, bool> Disjoint = d => d > 0.0;
+        /// <summary>
+        /// The area of the faces which are |d| apart. For offsets up to 1e-5 the faces may be taken as coincident, and the result may
+        /// be bounded by either of them: a layer of this area and the thickness |d| is accepted as a deviation of the volume. Only
+        /// needed where the layer changes the volume without changing the exact result at d == 0, e.g. for two boxes of almost
+        /// the same size.
+        /// </summary>
+        public double NearCoincidentArea;
     }
 
     internal sealed class SweepCase
@@ -50,7 +59,7 @@ namespace CADability.BooleanSweep
                 double e = Expected(Offset);
                 double scale = Math.Max(Variant.VolumeA(Offset), Variant.VolumeB(Offset));
                 double tol = 1e-7 * scale + 1e-6 * e + 1e-9;
-                if (Math.Abs(Offset) <= 1e-5) tol += Math.Abs(e - Expected(0.0));
+                if (Math.Abs(Offset) <= 1e-5) tol += Math.Abs(e - Expected(0.0)) + Variant.NearCoincidentArea * Math.Abs(Offset);
                 return tol;
             }
         }
@@ -87,7 +96,7 @@ namespace CADability.BooleanSweep
             // a box near the face x == 0 of a long bar (issue #168): its face at x == d, it reaches to x == 20
             yield return new Variant
             {
-                Family = "long-bar-box", Name = "face-near-the-bar",
+                Family = "long-bar-box", Name = "face-near-the-bar", Disjoint = d => false,
                 A = d => Box(0, 0, 0, 40, 3000, 80), B = d => Box(d, -50, 10, 20 - d, 80, 40),
                 VolumeA = d => 40 * 3000 * 80, VolumeB = d => (20 - d) * 80 * 40, Common = d => (20 - Math.Max(0, d)) * 30 * 40,
             };
@@ -107,7 +116,7 @@ namespace CADability.BooleanSweep
             };
             yield return new Variant
             {
-                Family = "cylinder-box", Name = "inside-on-the-bottom", LineOrPointContact = true, BInsideA = true,
+                Family = "cylinder-box", Name = "inside-on-the-bottom", Disjoint = d => false, LineOrPointContact = true, BInsideA = true,
                 A = d => Box(0, 0, 0, 10, 10, 10), B = d => Cylinder(new GeoPoint(2, 5, 3 + d), 3 * GeoVector.ZAxis, 6 * GeoVector.XAxis),
                 VolumeA = cube10, VolumeB = d => 54 * Math.PI, Common = d => 6 * (9 * Math.PI - Segment(3, -d)),
             };
@@ -115,13 +124,13 @@ namespace CADability.BooleanSweep
             // holes: a cylinder of radius 2 in the box, the blind one from z == 4 to 10 + d, the through one from -d to 10 + d
             yield return new Variant
             {
-                Family = "hole", Name = "blind",
+                Family = "hole", Name = "blind", Disjoint = d => false,
                 A = d => Box(0, 0, 0, 10, 10, 10), B = d => Cylinder(new GeoPoint(5, 5, 4), 2 * GeoVector.XAxis, (6 + d) * GeoVector.ZAxis),
                 VolumeA = cube10, VolumeB = d => 4 * Math.PI * (6 + d), Common = d => 4 * Math.PI * (Math.Min(10, 10 + d) - 4),
             };
             yield return new Variant
             {
-                Family = "hole", Name = "through",
+                Family = "hole", Name = "through", Disjoint = d => false,
                 A = d => Box(0, 0, 0, 10, 10, 10), B = d => Cylinder(new GeoPoint(5, 5, -d), 2 * GeoVector.XAxis, (10 + 2 * d) * GeoVector.ZAxis),
                 VolumeA = cube10, VolumeB = d => 4 * Math.PI * (10 + 2 * d), Common = d => 4 * Math.PI * Math.Min(10, 10 + 2 * d),
             };
@@ -129,19 +138,19 @@ namespace CADability.BooleanSweep
             // two cylinders of radius 5
             yield return new Variant
             {
-                Family = "cylinder-cylinder", Name = "parallel-axes-apart-by-d",
+                Family = "cylinder-cylinder", Name = "parallel-axes-apart-by-d", Disjoint = d => false,
                 A = d => Cylinder(GeoPoint.Origin, 5 * GeoVector.XAxis, 10 * GeoVector.ZAxis), B = d => Cylinder(new GeoPoint(d, 0, -5), 5 * GeoVector.XAxis, 20 * GeoVector.ZAxis),
                 VolumeA = d => 250 * Math.PI, VolumeB = d => 500 * Math.PI, Common = d => 10 * Lens(5, Math.Abs(d)),
             };
             yield return new Variant
             {
-                Family = "cylinder-cylinder", Name = "same-axis-radius-5+d",
+                Family = "cylinder-cylinder", Name = "same-axis-radius-5+d", Disjoint = d => false,
                 A = d => Cylinder(GeoPoint.Origin, 5 * GeoVector.XAxis, 10 * GeoVector.ZAxis), B = d => Cylinder(new GeoPoint(0, 0, -5), (5 + d) * GeoVector.XAxis, 20 * GeoVector.ZAxis),
                 VolumeA = d => 250 * Math.PI, VolumeB = d => 20 * Math.PI * (5 + d) * (5 + d), Common = d => 10 * Math.PI * Math.Pow(Math.Min(5, 5 + d), 2),
             };
             yield return new Variant
             {
-                Family = "cylinder-cylinder", Name = "crossing-radius-5+d",
+                Family = "cylinder-cylinder", Name = "crossing-radius-5+d", Disjoint = d => false,
                 A = d => Cylinder(new GeoPoint(0, 0, -10), 5 * GeoVector.XAxis, 20 * GeoVector.ZAxis), B = d => Cylinder(new GeoPoint(-10, 0, 0), (5 + d) * GeoVector.YAxis, 20 * GeoVector.XAxis),
                 VolumeA = d => 500 * Math.PI, VolumeB = d => 20 * Math.PI * (5 + d) * (5 + d), Common = d => CrossedCylinders(5, 5 + d),
             };
@@ -155,7 +164,7 @@ namespace CADability.BooleanSweep
             };
             yield return new Variant
             {
-                Family = "sphere-box", Name = "inside-on-the-bottom", LineOrPointContact = true, BInsideA = true,
+                Family = "sphere-box", Name = "inside-on-the-bottom", Disjoint = d => false, LineOrPointContact = true, BInsideA = true,
                 A = d => Box(0, 0, 0, 10, 10, 10), B = d => Make3D.MakeSphere(new GeoPoint(5, 5, 4 + d), 4),
                 VolumeA = cube10, VolumeB = d => 256 * Math.PI / 3, Common = d => 256 * Math.PI / 3 - Cap(4, -d),
             };
@@ -165,19 +174,19 @@ namespace CADability.BooleanSweep
             double barVolume = 100 * (800 - (9 - 9 * Math.PI / 4));
             yield return new Variant
             {
-                Family = "fillet-bar-box", Name = "covering-the-rounding",
+                Family = "fillet-bar-box", Name = "covering-the-rounding", Disjoint = d => false,
                 A = d => FilletBar(100), B = d => Box(-1, -50, d, 21, 80, 10),
                 VolumeA = d => barVolume, VolumeB = d => 21 * 80 * 10, Common = d => 30 * ProfileArea(-1, 20, d, d + 10),
             };
             yield return new Variant
             {
-                Family = "fillet-bar-box", Name = "starting-on-the-rounding",
+                Family = "fillet-bar-box", Name = "starting-on-the-rounding", Disjoint = d => false,
                 A = d => FilletBar(100), B = d => Box(1.5, -50, d, 18.5, 80, 10),
                 VolumeA = d => barVolume, VolumeB = d => 18.5 * 80 * 10, Common = d => 30 * ProfileArea(1.5, 20, d, d + 10),
             };
             yield return new Variant
             {
-                Family = "fillet-bar-box", Name = "covering-the-rounding-tilted-3e-8",
+                Family = "fillet-bar-box", Name = "covering-the-rounding-tilted-3e-8", Disjoint = d => false,
                 A = d => FilletBar(100),
                 B = d =>
                 {
@@ -193,9 +202,257 @@ namespace CADability.BooleanSweep
             double revolvedVolume = RevolvedSlice(0, 9);
             yield return new Variant
             {
-                Family = "revolved-bspline-box", Name = "cut-at-z-5+d",
+                Family = "revolved-bspline-box", Name = "cut-at-z-5+d", Disjoint = d => false,
                 A = d => RevolvedBSpline(), B = d => Box(-20, -20, 5 + d, 40, 40, 10),
                 VolumeA = d => revolvedVolume, VolumeB = d => 40 * 40 * 10, Common = d => RevolvedSlice(5 + d, 15 + d),
+            };
+
+            foreach (Variant v in MoreVariants()) yield return v;
+        }
+
+        static Solid Cone(GeoPoint baseCentre, GeoVector height, double r1, double r2)
+        {
+            GeoVector x = Math.Abs(height.x) < 1e-9 ? GeoVector.XAxis : GeoVector.YAxis;
+            return Make3D.MakeCone(baseCentre, x, height, r1, r2);
+        }
+
+        /// <summary>The volume of a frustum of height <paramref name="h"/> with the radii <paramref name="r1"/> and <paramref name="r2"/>.</summary>
+        static double Frustum(double r1, double r2, double h) => h <= 0 ? 0 : Math.PI * h / 3 * (r1 * r1 + r1 * r2 + r2 * r2);
+
+        static IEnumerable<Variant> MoreVariants()
+        {
+            Func<double, double> cube10 = d => 1000.0;
+            Func<double, double> neg = d => Math.Max(0, -d);
+
+            // cones: a frustum standing on the box, and a cone whose apex touches the box
+            yield return new Variant
+            {
+                Family = "cone-box", Name = "standing-on-the-box",
+                A = d => Box(0, 0, 0, 10, 10, 10), B = d => Cone(new GeoPoint(5, 5, 10 + d), 6 * GeoVector.ZAxis, 3, 1),
+                VolumeA = cube10, VolumeB = d => Frustum(3, 1, 6), Common = d => Frustum(3, 3 - neg(d) / 3, neg(d)),
+            };
+            yield return new Variant
+            {
+                Family = "cone-box", Name = "apex-on-the-box", LineOrPointContact = true,
+                A = d => Box(0, 0, 0, 10, 10, 10), B = d => Cone(new GeoPoint(5, 5, 10 + d), 6 * GeoVector.ZAxis, 0, 3),
+                VolumeA = cube10, VolumeB = d => Frustum(0, 3, 6), Common = d => Frustum(0, neg(d) / 2, neg(d)),
+            };
+            yield return new Variant
+            {
+                Family = "cone-cone", Name = "same-axis-radii+d", Disjoint = d => false, NearCoincidentArea = 230,
+                A = d => Cone(GeoPoint.Origin, 10 * GeoVector.ZAxis, 5, 2), B = d => Cone(GeoPoint.Origin, 10 * GeoVector.ZAxis, 5 + d, 2 + d),
+                VolumeA = d => Frustum(5, 2, 10), VolumeB = d => Frustum(5 + d, 2 + d, 10), Common = d => Frustum(5 + Math.Min(0, d), 2 + Math.Min(0, d), 10),
+            };
+
+            // tori
+            yield return new Variant
+            {
+                Family = "torus-box", Name = "lying-on-the-box", LineOrPointContact = true,
+                A = d => Box(0, 0, 0, 10, 10, 10), B = d => Make3D.MakeTorus(new GeoPoint(5, 5, 11 + d), GeoVector.ZAxis, 3, 1),
+                VolumeA = cube10, VolumeB = d => 2 * Math.PI * Math.PI * 3, Common = d => 2 * Math.PI * 3 * Segment(1, -d),
+            };
+            yield return new Variant
+            {
+                Family = "torus-torus", Name = "same-centre-line-radius-1+d", Disjoint = d => false,
+                A = d => Make3D.MakeTorus(GeoPoint.Origin, GeoVector.ZAxis, 3, 1), B = d => Make3D.MakeTorus(GeoPoint.Origin, GeoVector.ZAxis, 3, 1 + d),
+                VolumeA = d => 2 * Math.PI * Math.PI * 3, VolumeB = d => 2 * Math.PI * Math.PI * 3 * (1 + d) * (1 + d), Common = d => 2 * Math.PI * Math.PI * 3 * Math.Pow(1 + Math.Min(0, d), 2),
+            };
+
+            // spheres
+            yield return new Variant
+            {
+                Family = "sphere-sphere", Name = "same-centre-radius-5+d", Disjoint = d => false,
+                A = d => Make3D.MakeSphere(GeoPoint.Origin, 5), B = d => Make3D.MakeSphere(GeoPoint.Origin, 5 + d),
+                VolumeA = d => 500 * Math.PI / 3, VolumeB = d => 4 * Math.PI / 3 * Math.Pow(5 + d, 3), Common = d => 4 * Math.PI / 3 * Math.Pow(5 + Math.Min(0, d), 3),
+            };
+            yield return new Variant
+            {
+                Family = "sphere-sphere", Name = "touching", LineOrPointContact = true,
+                A = d => Make3D.MakeSphere(GeoPoint.Origin, 5), B = d => Make3D.MakeSphere(new GeoPoint(10 + d, 0, 0), 5),
+                VolumeA = d => 500 * Math.PI / 3, VolumeB = d => 500 * Math.PI / 3, Common = d => 2 * Cap(5, -d / 2),
+            };
+            yield return new Variant
+            {
+                Family = "sphere-cylinder", Name = "sphere-radius-5+d-in-the-cylinder", Disjoint = d => false, LineOrPointContact = true, BInsideA = true,
+                A = d => Cylinder(new GeoPoint(0, 0, -10), 5 * GeoVector.XAxis, 20 * GeoVector.ZAxis), B = d => Make3D.MakeSphere(GeoPoint.Origin, 5 + d),
+                VolumeA = d => 500 * Math.PI, VolumeB = d => 4 * Math.PI / 3 * Math.Pow(5 + d, 3),
+                Common = d => 4 * Math.PI / 3 * (Math.Pow(5 + d, 3) - (d > 0 ? Math.Pow((5 + d) * (5 + d) - 25, 1.5) : 0)),
+            };
+            yield return new Variant
+            {
+                Family = "sphere-box", Name = "in-a-corner", LineOrPointContact = true, BInsideA = true, Disjoint = d => false,
+                A = d => Box(0, 0, 0, 10, 10, 10), B = d => Make3D.MakeSphere(new GeoPoint(3 + d, 3 + d, 3 + d), 3),
+                VolumeA = cube10, VolumeB = d => 36 * Math.PI, Common = d => 36 * Math.PI - 3 * Cap(3, -d),
+            };
+
+            // boxes
+            yield return new Variant
+            {
+                Family = "box-box", Name = "in-a-corner", BInsideA = true, Disjoint = d => false, NearCoincidentArea = 75,
+                A = d => Box(0, 0, 0, 10, 10, 10), B = d => Box(5, 5, 5, 5 + d, 5 + d, 5 + d),
+                VolumeA = cube10, VolumeB = d => Math.Pow(5 + d, 3), Common = d => Math.Pow(5 + Math.Min(0, d), 3),
+            };
+            yield return new Variant
+            {
+                Family = "box-box", Name = "window-through", Disjoint = d => false, BInsideA = true,
+                A = d => Box(0, 0, 0, 10, 10, 10), B = d => Box(3, -d, 2, 4, 10 + 2 * d, 6),
+                VolumeA = cube10, VolumeB = d => 24 * (10 + 2 * d), Common = d => 24 * Math.Min(10, 10 + 2 * d),
+            };
+            yield return new Variant
+            {
+                Family = "box-box", Name = "pocket-to-the-bottom", Disjoint = d => false, NearCoincidentArea = 36,
+                A = d => Box(0, 0, 0, 10, 10, 10), B = d => Box(2, 2, d, 6, 6, 12),
+                VolumeA = cube10, VolumeB = d => 36 * 12, Common = d => 36 * (10 - Math.Max(0, d)),
+            };
+            yield return new Variant
+            {
+                Family = "box-box", Name = "same-box-size-10+d", Disjoint = d => false, NearCoincidentArea = 600,
+                A = d => Box(0, 0, 0, 10, 10, 10), B = d => Box(0, 0, 0, 10 + d, 10 + d, 10 + d),
+                VolumeA = cube10, VolumeB = d => Math.Pow(10 + d, 3), Common = d => Math.Pow(10 + Math.Min(0, d), 3),
+            };
+            yield return new Variant
+            {
+                Family = "box-box", Name = "crossing-with-flush-top", Disjoint = d => false,
+                A = d => Box(0, 0, 0, 10, 10, 10), B = d => Box(-5, 3, 5, 20, 4, 5 + d),
+                VolumeA = cube10, VolumeB = d => 80 * (5 + d), Common = d => 40 * (5 + Math.Min(0, d)),
+            };
+            yield return new Variant
+            {
+                Family = "box-box", Name = "edge-on-the-face", LineOrPointContact = true,
+                A = d => Box(0, 0, 0, 10, 10, 10),
+                B = d =>
+                {
+                    Solid box = Box(0, 2, 0, 4, 6, 4);
+                    box.Modify(ModOp.Rotate(GeoPoint.Origin, GeoVector.YAxis, new SweepAngle(-Math.PI / 4)));
+                    box.Modify(ModOp.Translate(5, 0, 10 + d));
+                    return box;
+                },
+                VolumeA = cube10, VolumeB = d => 96, Common = d => 6 * neg(d) * neg(d),
+            };
+            yield return new Variant
+            {
+                Family = "box-box", Name = "inside-the-face-tilted-1e-6",
+                A = d => Box(0, 0, 0, 10, 10, 10),
+                B = d =>
+                {
+                    Solid box = Box(2, 2, 10 + d, 6, 6, 5);
+                    box.Modify(ModOp.Rotate(new GeoPoint(5, 5, 10 + d), GeoVector.XAxis, new SweepAngle(1e-6)));
+                    return box;
+                },
+                VolumeA = cube10, VolumeB = d => 180, Common = d => 36 * neg(d),
+            };
+
+            // cylinders
+            yield return new Variant
+            {
+                Family = "cylinder-box", Name = "tangent-to-the-sides-radius-5+d", Disjoint = d => false,
+                A = d => Box(0, 0, 0, 10, 10, 10), B = d => Cylinder(new GeoPoint(5, 5, -5), (5 + d) * GeoVector.XAxis, 20 * GeoVector.ZAxis),
+                VolumeA = cube10, VolumeB = d => 20 * Math.PI * (5 + d) * (5 + d), Common = d => 10 * (Math.PI * (5 + d) * (5 + d) - 4 * Segment(5 + d, d)),
+            };
+            yield return new Variant
+            {
+                Family = "cylinder-box", Name = "axis-in-the-face", Disjoint = d => false,
+                A = d => Box(0, 0, 0, 10, 10, 10), B = d => Cylinder(new GeoPoint(-5, 5, 10 + d), 3 * GeoVector.YAxis, 20 * GeoVector.XAxis),
+                VolumeA = cube10, VolumeB = d => 180 * Math.PI, Common = d => 10 * Segment(3, 3 - d),
+            };
+            yield return new Variant
+            {
+                Family = "cylinder-cylinder", Name = "end-to-end",
+                A = d => Cylinder(GeoPoint.Origin, 5 * GeoVector.XAxis, 10 * GeoVector.ZAxis), B = d => Cylinder(new GeoPoint(0, 0, 10 + d), 5 * GeoVector.XAxis, 10 * GeoVector.ZAxis),
+                VolumeA = d => 250 * Math.PI, VolumeB = d => 250 * Math.PI, Common = d => 25 * Math.PI * neg(d),
+            };
+            yield return new Variant
+            {
+                Family = "cylinder-cylinder", Name = "end-to-end-radius-3",
+                A = d => Cylinder(GeoPoint.Origin, 5 * GeoVector.XAxis, 10 * GeoVector.ZAxis), B = d => Cylinder(new GeoPoint(0, 0, 10 + d), 3 * GeoVector.YAxis, 10 * GeoVector.ZAxis),
+                VolumeA = d => 250 * Math.PI, VolumeB = d => 90 * Math.PI, Common = d => 9 * Math.PI * neg(d),
+            };
+            yield return new Variant
+            {
+                Family = "cylinder-box", Name = "tangent-to-the-sides-seam-turned",
+                A = d => Box(0, 0, 0, 10, 10, 10), B = d => Cylinder(new GeoPoint(5, 5, -5), (5 + d) * new GeoVector(Math.Cos(0.5), Math.Sin(0.5), 0), 20 * GeoVector.ZAxis),
+                VolumeA = cube10, VolumeB = d => 20 * Math.PI * (5 + d) * (5 + d), Common = d => 10 * (Math.PI * (5 + d) * (5 + d) - 4 * Segment(5 + d, d)),
+                Disjoint = d => false,
+            };
+            yield return new Variant
+            {
+                Family = "cylinder-box", Name = "hole-tangent-to-a-side",
+                A = d => Box(0, 0, 0, 10, 10, 10), B = d => Cylinder(new GeoPoint(3 - d, 5, -5), 3 * new GeoVector(Math.Cos(0.5), Math.Sin(0.5), 0), 20 * GeoVector.ZAxis),
+                VolumeA = cube10, VolumeB = d => 180 * Math.PI, Common = d => 10 * (9 * Math.PI - Segment(3, d)),
+                Disjoint = d => false,
+            };
+            yield return new Variant
+            {
+                Family = "cylinder-box", Name = "standing-flush-with-the-edges",
+                A = d => Box(0, 0, 0, 10, 10, 10), B = d => Cylinder(new GeoPoint(5, 5, 10 + d), 5 * new GeoVector(Math.Cos(0.5), Math.Sin(0.5), 0), 10 * GeoVector.ZAxis),
+                VolumeA = cube10, VolumeB = d => 250 * Math.PI, Common = d => 25 * Math.PI * neg(d),
+            };
+            yield return new Variant
+            {
+                Family = "cylinder-box", Name = "lying-on-the-box-seam-turned", LineOrPointContact = true,
+                A = d => Box(0, 0, 0, 10, 10, 10), B = d => Cylinder(new GeoPoint(-5, 5, 15 + d), 5 * new GeoVector(0, Math.Cos(0.5), Math.Sin(0.5)), 20 * GeoVector.XAxis),
+                VolumeA = cube10, VolumeB = d => 25 * Math.PI * 20, Common = d => 10 * Segment(5, -d),
+            };
+            yield return new Variant
+            {
+                Family = "cylinder-cylinder", Name = "side-by-side", LineOrPointContact = true,
+                A = d => Cylinder(GeoPoint.Origin, 5 * GeoVector.XAxis, 10 * GeoVector.ZAxis), B = d => Cylinder(new GeoPoint(8 + d, 0, 2), 3 * GeoVector.YAxis, 10 * GeoVector.ZAxis),
+                VolumeA = d => 250 * Math.PI, VolumeB = d => 90 * Math.PI, Common = d => 8 * TwoCircles(5, 3, 8 + d),
+            };
+            yield return new Variant
+            {
+                Family = "cylinder-cylinder", Name = "inside-touching-in-a-line", BInsideA = true,
+                A = d => Cylinder(GeoPoint.Origin, 5 * GeoVector.XAxis, 10 * GeoVector.ZAxis), B = d => Cylinder(new GeoPoint(2 - d, 0, 2), 3 * GeoVector.YAxis, 6 * GeoVector.ZAxis),
+                VolumeA = d => 250 * Math.PI, VolumeB = d => 54 * Math.PI, Common = d => 6 * TwoCircles(5, 3, 2 - d),
+                Disjoint = d => false,
+            };
+            yield return new Variant
+            {
+                Family = "sphere-sphere", Name = "inside-touching-in-a-point", BInsideA = true,
+                A = d => Make3D.MakeSphere(GeoPoint.Origin, 5), B = d => Make3D.MakeSphere(new GeoPoint(0.6 * (3 - d), 0, 0.8 * (3 - d)), 2),
+                VolumeA = d => 500 * Math.PI / 3, VolumeB = d => 32 * Math.PI / 3, Common = d => TwoSpheres(5, 2, 3 - d),
+                Disjoint = d => false,
+            };
+            yield return new Variant
+            {
+                Family = "torus-cylinder", Name = "cylinder-radius-2+d-in-the-torus", LineOrPointContact = true,
+                A = d => Make3D.MakeTorus(GeoPoint.Origin, GeoVector.ZAxis, 3, 1), B = d => Cylinder(new GeoPoint(0, 0, -5), (2 + d) * GeoVector.XAxis, 10 * GeoVector.ZAxis),
+                VolumeA = d => 2 * Math.PI * Math.PI * 3, VolumeB = d => 10 * Math.PI * (2 + d) * (2 + d),
+                Common = d => d <= 0 ? 0 : Simpson(rho => 4 * Math.PI * rho * Math.Sqrt(Math.Max(0, 1 - (rho - 3) * (rho - 3))), 2, 2 + d, 2000),
+                Disjoint = d => d < 0.0,
+            };
+            // the boxes of box-box, turned in space: no face is parallel to a coordinate plane
+            ModOp turned = ModOp.Rotate(new GeoPoint(1, 2, 3), new GeoVector(1, 2, 3), new SweepAngle(0.7));
+            Solid Turned(Solid s) { s.Modify(turned); return s; }
+            yield return new Variant { Family = "box-box-turned", Name = "inside-the-face", A = d => Turned(Box(0, 0, 0, 10, 10, 10)), B = d => Turned(Box(2, 2, 10 + d, 6, 6, 5)), VolumeA = cube10, VolumeB = d => 180, Common = d => 36 * Math.Max(0, -d) };
+            yield return new Variant { Family = "box-box-turned", Name = "over-an-edge", A = d => Turned(Box(0, 0, 0, 10, 10, 10)), B = d => Turned(Box(5, 2, 10 + d, 10, 6, 5)), VolumeA = cube10, VolumeB = d => 300, Common = d => 30 * Math.Max(0, -d) };
+            yield return new Variant { Family = "box-box-turned", Name = "flush-sides", A = d => Turned(Box(0, 0, 0, 10, 10, 10)), B = d => Turned(Box(0, 0, 10 + d, 10, 10, 5)), VolumeA = cube10, VolumeB = d => 500, Common = d => 100 * Math.Max(0, -d) };
+            yield return new Variant
+            {
+                Family = "box-box-turned", Name = "in-a-corner", BInsideA = true, Disjoint = d => false, NearCoincidentArea = 75,
+                A = d => Turned(Box(0, 0, 0, 10, 10, 10)), B = d => Turned(Box(5, 5, 5, 5 + d, 5 + d, 5 + d)),
+                VolumeA = cube10, VolumeB = d => Math.Pow(5 + d, 3), Common = d => Math.Pow(5 + Math.Min(0, d), 3),
+            };
+            yield return new Variant
+            {
+                Family = "cylinder-box-turned", Name = "standing-on-the-box",
+                A = d => Turned(Box(0, 0, 0, 10, 10, 10)), B = d => Turned(Cylinder(new GeoPoint(5, 5, 10 + d), 3 * GeoVector.XAxis, 10 * GeoVector.ZAxis)),
+                VolumeA = cube10, VolumeB = d => 90 * Math.PI, Common = d => 9 * Math.PI * Math.Max(0, -d),
+            };
+            yield return new Variant
+            {
+                Family = "cylinder-box-turned", Name = "through-hole",
+                A = d => Turned(Box(0, 0, 0, 10, 10, 10)), B = d => Turned(Cylinder(new GeoPoint(5, 5, -d), 2 * GeoVector.XAxis, (10 + 2 * d) * GeoVector.ZAxis)),
+                VolumeA = cube10, VolumeB = d => 4 * Math.PI * (10 + 2 * d), Common = d => 4 * Math.PI * Math.Min(10, 10 + 2 * d),
+                Disjoint = d => false,
+            };
+            // a pin of radius 2 + d in a hole of radius 2 through the cube, its ends flush with the cube
+            yield return new Variant
+            {
+                Family = "pin-in-hole", Name = "flush-pin-radius-2+d", Disjoint = d => d < 0.0, NearCoincidentArea = 126,
+                A = d => Solid.Subtract(Box(0, 0, 0, 10, 10, 10), Cylinder(new GeoPoint(5, 5, -1), 2 * GeoVector.XAxis, 12 * GeoVector.ZAxis))[0],
+                B = d => Cylinder(new GeoPoint(5, 5, 0), (2 + d) * GeoVector.YAxis, 10 * GeoVector.ZAxis),
+                VolumeA = d => 1000 - 40 * Math.PI, VolumeB = d => 10 * Math.PI * (2 + d) * (2 + d), Common = d => 10 * Math.PI * (Math.Pow(2 + Math.Max(0, d), 2) - 4),
             };
         }
 
@@ -269,6 +526,24 @@ namespace CADability.BooleanSweep
 
         /// <summary>The volume of the cap of a sphere of radius <paramref name="r"/> of height <paramref name="h"/>.</summary>
         static double Cap(double r, double h) => h <= 0 ? 0 : Math.PI * h * h * (3 * r - h) / 3;
+
+        /// <summary>The common area of two circles with the radii <paramref name="r1"/> and <paramref name="r2"/> whose centres are <paramref name="s"/> apart.</summary>
+        static double TwoCircles(double r1, double r2, double s)
+        {
+            if (s >= r1 + r2) return 0;
+            if (s <= Math.Abs(r1 - r2)) return Math.PI * Math.Pow(Math.Min(r1, r2), 2);
+            double x = (s * s + r1 * r1 - r2 * r2) / (2 * s); // the distance of the common chord from the first centre
+            return Segment(r1, r1 - x) + Segment(r2, r2 - (s - x));
+        }
+
+        /// <summary>The common volume of two spheres with the radii <paramref name="r1"/> and <paramref name="r2"/> whose centres are <paramref name="s"/> apart.</summary>
+        static double TwoSpheres(double r1, double r2, double s)
+        {
+            if (s >= r1 + r2) return 0;
+            if (s <= Math.Abs(r1 - r2)) return 4 * Math.PI / 3 * Math.Pow(Math.Min(r1, r2), 3);
+            double x = (s * s + r1 * r1 - r2 * r2) / (2 * s);
+            return Cap(r1, r1 - x) + Cap(r2, r2 - (s - x));
+        }
 
         /// <summary>The common area of two circles of radius <paramref name="r"/> whose centres are <paramref name="s"/> apart.</summary>
         static double Lens(double r, double s) => s >= 2 * r ? 0 : 2 * r * r * Math.Acos(s / (2 * r)) - s / 2 * Math.Sqrt(4 * r * r - s * s);

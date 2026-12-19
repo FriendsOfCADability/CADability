@@ -4,7 +4,7 @@ A console tool that runs the boolean operations of pairs of solids in near-coinc
 the results with the exact ones (issue #400). It rebuilds the sweep made for #168, which was not part of the repository.
 
 It is not a test project: `dotnet test` does not run it, and it is not part of `CADability.sln`. A full run takes about four
-minutes on four cores.
+minutes on four cores for the first 792 cases and about three times as long for all 2332.
 
 ## Running it
 
@@ -30,7 +30,7 @@ Options:
 
 ## The cases
 
-18 variants of a pair of solids A and B, each at 11 offsets d and with 4 operations (A − B, B − A, A ∩ B, A ∪ B): 792 cases.
+53 variants of a pair of solids A and B, each at 11 offsets d and with 4 operations (A − B, B − A, A ∩ B, A ∪ B): 2332 cases.
 d < 0 means that the solids reach into each other by |d|, d > 0 a gap, d = 0 contact. The offsets are ±2.5e-3, ±1e-5,
 ±1e-6, ±3e-7, ±1e-7 and 0. The precision of an operation is 1e-6 of the size of the smaller solid, about 1e-5 here, so the
 small offsets lie at and below it.
@@ -45,6 +45,26 @@ small offsets lie at and below it.
 - a bar with a rounded edge and a box near the plane the rounding is tangent to (issue #168): covering the rounding,
   starting on it, and tilted by 3e-8
 - a solid of `Make3D.Rotate` with a BSpline profile (a `SurfaceOfRevolution`) and a box cutting it at the height 5 + d
+
+Added in December 2026 (`Cases.MoreVariants`), to find what the first 18 variants did not show:
+
+- cones: standing on the box, with the apex on it, and two cones on the same axis whose radii differ by d
+- tori: lying on the box, two tori with the same centre line and the radii 1 and 1 + d, and a torus around a cylinder of the
+  radius 2 + d, which touches it from inside at d = 0
+- spheres: the same centre with the radii 5 and 5 + d, touching each other from outside and from inside, in a cylinder of the
+  same radius, and in a corner of the box
+- box/box: in a corner, a window through the cube, a pocket down to the bottom, the same box of the size 10 + d, crossing with
+  a flush top, an edge on the face, and inside the face tilted by 1e-6
+- cylinder/box: tangent to the four sides with the radius 5 + d (also with the seam turned away from the points of contact),
+  a hole tangent to a side, the axis in the top face, standing flush with the edges of the top face, lying on the box with the
+  seam turned
+- cylinder/cylinder: end to end with the same and with a smaller radius, side by side, inside and touching in a line, and a
+  pin flush in a hole of the radius 2 + d
+- the first box/box and cylinder/box variants turned in space, so that no face is parallel to a coordinate plane
+
+A variant says where its solids are apart (`Variant.Disjoint`, by default d > 0; some overlap at every d, the cylinder in the
+torus is apart for d < 0). Where faces of the size F lie within 1e-5 of each other, the result may take them as the same
+face, and the tolerance grows by F · |d| (`Variant.NearCoincidentArea`).
 
 `Cases.cs` gives the exact volumes of A, B and A ∩ B as functions of d, partly by numeric integration.
 
@@ -69,11 +89,11 @@ shows a broken result, where some faces of it cannot be integrated and fall back
 
 ## baseline.csv
 
-The latest result, with `BooleanOperation`, the default engine of the `Solid` booleans: 770 OK, 22 LIMITATION, no failures,
-exceptions, timeouts or crashes. The 22 are unions which are not one solid: the six unions of solids 2.5e-3 apart
-(`box-box/*`, `cylinder-box/lying-on-the-box`, `cylinder-box/standing-on-the-box` and `sphere-box/on-the-box` at 0.0025), and
-the unions of a cylinder lying and of a sphere standing on the box at the offsets from -1e-6 to 1e-5, where they touch in a
-line or a point within the precision.
+The latest result: 2235 OK, 97 LIMITATION, no failures, exceptions, timeouts or crashes. The first 792 cases are 770 OK and
+22 LIMITATION. All 97 are unions which are not one solid: the unions of solids which are apart (2.5e-3, and the cylinder
+inside the torus without touching it), and the unions of solids which touch in a line or a point within the precision (a
+cylinder, a torus or a box with an edge lying on the box, a sphere or the apex of a cone standing on it, two spheres, two
+cylinders side by side, the torus around the cylinder), at the offsets from -1e-6 to 1e-5.
 
 History:
 - `master` at a96f42bd (14 October 2026): 594 OK, 58 VOLUME, 63 EMPTY, 33 LIMITATION.
@@ -100,6 +120,10 @@ History:
   of the first solid being returned unchanged: the last 4 cases of `*/inside-on-the-bottom/*/AMinusB` fixed, none broken.
 - Version 2.0 removed `BRepOperation` and with it the `LIMITATION` status for a solid touching the inside of another one,
   which only that engine returned unchanged.
+- 35 variants added (December 2026), 1540 cases. On the code before, 36 of them threw (the spheres with the same centre) and others
+  were wrong or empty (the cylinder tangent to the sides of the cube at 1e-5, the torus around the cylinder for every d
+  where they do not touch, the cylinder standing flush with the edges at -1e-5, the cylinders side by side at -1e-5). All
+  fixed, none of the 792 cases before changed.
 
 Replace it with the `sweep.csv` of a newer run when a change fixes cases, so the next comparison starts from there.
 

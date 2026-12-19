@@ -757,7 +757,11 @@ namespace CADability
                             double pos = knownIntersectionCurves[i].PositionOf(v.Position);
                             if (pos > Precision.eps && pos < 1 - Precision.eps)
                             {
-                                if (knownIntersectionCurves[i].DistanceTo(v.Position) < Precision.eps)
+                                // within the precision of the operation, as the vertices are merged: the vertex where the bottom circle
+                                // of a cylinder, which reaches 1e-5 into a cube, touches an edge of the top face, is merged with the
+                                // vertex on that edge and lies 5e-6 above the circle. With Precision.eps it was not on the circle, the
+                                // circle was not split there, and the same circle came once more as the intersection of the surfaces.
+                                if (knownIntersectionCurves[i].DistanceTo(v.Position) < Math.Max(Precision.eps, precision))
                                 {
                                     usedVerticedByKnownIntersections.Add(v);
                                     break;
@@ -1086,7 +1090,8 @@ namespace CADability
                             if (j1IsOnBorder && j2IsOnBorder)
                             {
                                 GeoPoint middle = c3ds[i].PointAt((u1 + u2) / 2.0);
-                                if (LeavesFaceBetweenBorderPoints(fc1, middle) || LeavesFaceBetweenBorderPoints(fc2, middle)) continue;
+                                GeoPoint start = c3ds[i].PointAt(u1), end = c3ds[i].PointAt(u2);
+                                if (LeavesFaceBetweenBorderPoints(fc1, start, middle, end) || LeavesFaceBetweenBorderPoints(fc2, start, middle, end)) continue;
                             }
                         }
 
@@ -2850,21 +2855,26 @@ namespace CADability
             return dir.Normalized * otherDir.Normalized < -0.5;
         }
         /// <summary>
-        /// Whether <paramref name="middle"/>, the middle of a piece of an intersection curve between two points on the border of
-        /// <paramref name="face"/>, which is not inside the face, lies outside of it by more than a grazing contact
-        /// (<see cref="MaxGrazingDepth"/>): the curve leaves the face between the two points and is no intersection edge there.
-        /// E.g. a cylinder standing in a cube and reaching 1e-5 through its sides: its circle in the plane of the top face
-        /// leaves the top face by 1e-5 between two points 2e-2 apart. The circle was kept there as an edge on the top
-        /// face, so the cylinder was not cut along the sides, and cylinder - cube was the whole cylinder.
+        /// Whether a piece of an intersection curve from <paramref name="start"/> to <paramref name="end"/>, both on the border of
+        /// <paramref name="face"/>, whose <paramref name="middle"/> is not inside the face, lies outside of it there by more than
+        /// a grazing contact (<see cref="MaxGrazingDepth"/>): the curve leaves the face between the two points and is no
+        /// intersection edge there. E.g. a cylinder standing in a cube and reaching 1e-5 through its sides: its circle in the
+        /// plane of the top face leaves the top face by 1e-5 between two points 2e-2 apart. The circle was kept there as an edge
+        /// on the top face, so the cylinder was not cut along the sides, and cylinder - cube was the whole cylinder.
+        /// A curve which runs along the border, as far outside at both ends as in the middle, does not leave the face: the plane
+        /// through a cylinder 1e-5 beside its axis cuts it in a line 1e-5 beside the seam, which is an intersection edge on both
+        /// halves of the cylinder.
         /// </summary>
-        private bool LeavesFaceBetweenBorderPoints(Face face, GeoPoint middle)
+        private bool LeavesFaceBetweenBorderPoints(Face face, GeoPoint start, GeoPoint middle, GeoPoint end)
         {
             if (precision <= 0.0) return false;
             GeoPoint2D uv = face.Surface.PositionOf(middle);
             // Contains accepts points close to the border and moves the point into the period of the face; a point which is
             // exactly on the border or inside stays
             if (face.Contains(ref uv, true) && face.Area.GetPosition(uv, face.Domain.Size * 1e-9) != Border.Position.Outside) return false;
-            return face.DistanceToEdges(middle) > MaxGrazingDepth * precision;
+            // the end closer to the border counts: the seam of the other face may end the piece where it is outside
+            double atTheEnds = Math.Min(face.DistanceToEdges(start), face.DistanceToEdges(end));
+            return face.DistanceToEdges(middle) > atTheEnds + MaxGrazingDepth * precision;
         }
         /// <summary>
         /// Whether the surface of <paramref name="face"/>, which has the same surface as <paramref name="other"/> within the precision, lies
@@ -4181,6 +4191,27 @@ namespace CADability
                 GeoPoint2D uv = fc.Area.GetSomeInnerPoint();
                 bool inside = IsInsideShell(fc.Surface.PointAt(uv), fc.Surface.GetNormal(uv), shell, out bool decided);
                 if (decided) return inside;
+            }
+            // No ray along a normal decided: each of them meets the other shell at a border of a face or tangentially. E.g. a torus
+            // around a cylinder on its axis, with the seam of the cylinder in the plane where the faces of the torus meet: the
+            // normals in the middle of the faces of the torus pass through the axis and hit the seam and the edge opposite of it.
+            // Taken as "not inside", torus - cylinder was empty and the union was the cylinder alone. Any other direction from the
+            // same point answers the question as well.
+            foreach (Face fc in faces)
+            {
+                GeoPoint2D uv = fc.Area.GetSomeInnerPoint();
+                GeoPoint point = fc.Surface.PointAt(uv);
+                GeoVector normal = fc.Surface.GetNormal(uv);
+                GeoVector du = fc.Surface.UDirection(uv), dv = fc.Surface.VDirection(uv);
+                if (Precision.IsNullVector(normal) || Precision.IsNullVector(du) || Precision.IsNullVector(dv)) continue;
+                normal.Norm();
+                du.Norm();
+                dv.Norm();
+                foreach ((double a, double b) in new[] { (0.31, 0.17), (-0.23, 0.41), (0.13, -0.37), (-0.43, -0.29) })
+                {
+                    bool inside = IsInsideShell(point, normal + a * du + b * dv, shell, out bool decided);
+                    if (decided) return inside;
+                }
             }
             return false;
         }

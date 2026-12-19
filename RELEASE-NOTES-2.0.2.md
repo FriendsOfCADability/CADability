@@ -7,3 +7,11 @@
 ## Fixes
 
 - **A curve without line width or line pattern is painted without them** (`Line`, `Polyline`, `Ellipse`, `BSpline` and `GeneralCurve.PaintTo3D`). These curves set the line width and the pattern of the `IPaintTo3D` only when they had one, so a curve without them was painted with the width and pattern of whatever was painted before it: on the screen, in display lists and when printing. They now always pass their own, `null` included, which every `IPaintTo3D` paints as the thinnest line, without a pattern. Drawings in which objects without line width happened to look wide because of a neighbour now show them thin. The bug dates back to 1.x.
+- **Boolean operations of solids in near-coincident positions.** Five wrong results found with new cases of the boolean sweep (`tests/CADability.BooleanSweep`, now 2332 cases instead of 792) are fixed:
+  - Two spheres with the same centre and the same radius, or radii closer than the precision of the operation (1e-6 of the size of the solids), threw a `NullReferenceException` in `Solid.Unite`, `Intersect` and `Subtract`. They are taken as the same sphere now.
+  - A cylinder standing in a cube and reaching through its sides by very little (1e-5 to 1e-4 for a radius of 5) had no intersection and no union with the cube, and cylinder − cube returned the whole cylinder.
+  - A torus around a cylinder which it does not touch: torus − cylinder was empty, and the union returned the cylinder alone instead of `null`. The same could happen to any solid whose face normals happen to pass through edges of the other solid.
+  - A cylinder standing on a cube with its bottom circle touching the edges of the top face, 1e-5 or less inside the cube, had no union with it.
+  - Two cylinders side by side, one reaching 1e-5 into the other: a narrow face of the difference was triangulated as a band around the whole cylinder, so the result was drawn wrongly and `Solid.Volume` was off. The same could happen on any cylindrical face bounded by an arc of another cylinder that touches it from outside.
+
+  Results that were already right do not change.

@@ -1278,6 +1278,13 @@ marked "proposed" are candidates found on the way and still need a decision.
   against preview.4 (see above). LogiCAL moved from preview.4 to 2.0.0 the
   same day: the public API is unchanged since preview.4, its tests pass on
   Windows (unit tests 3478 passed / 0 failed / 11 skipped).
+- [ ] Release 2.0.1: the printing fixes of #611 (hard margins, thin lines,
+  bitmaps with 0.05 mm and the printer resolution). Version and release
+  notes are set; after the merge start *Publish NuGet Package* by hand on
+  `master`, check `Your package was pushed.` for all three packages, tag
+  `v2.0.1` and create the GitHub release with `RELEASE-NOTES-2.0.1.md`.
+  Then raise LogiCAL to 2.0.1: its Direct3D bitmap printing needs the
+  printer resolution of the bitmap for thin lines.
 - [x] Changed since preview.3 (in preview.4):
   the font lists of texts and dimension styles offer the SHX fonts with a
   stroke font substitute (`StrokeFonts.ShxNames`, "txt.shx", ...), and the

@@ -909,20 +909,17 @@ namespace CADability
 
         private void OnPrintPage(object sender, PrintPageEventArgs e)
         {
-            Rectangle r = e.PageBounds; // ist IMMER in 100 dpi
-            // die Pixelauflösung des Druckers ist in e.Graphics.DpiX bzw. DpiY
-            double fctpap = 100 / 25.4;
-            //double fct = 100 / 25.4;
-            double fct = e.Graphics.DpiX / 25.4; // das ist die echte Auflösung
-
-            // fct /= 2; war nur ein Test
+            // the page bounds are always in hundredths of an inch, the resolution of the printer is in DpiX and DpiY
+            double fct = e.Graphics.DpiX / 25.4; // the real resolution
+            // a printer draws from the corner of its printable area, a preview from the corner of the paper
+            PointF graphicsOrigin = PrintToGDI.GraphicsOrigin(sender, e);
 
             e.Graphics.PageScale = (float)(1.0);
 
             for (int i = 0; i < layout.PatchCount; ++i)
             {
                 LayoutPatch lp = layout.Patches[i];
-                e.Graphics.Transform = new System.Drawing.Drawing2D.Matrix((float)fctpap, 0.0f, 0.0f, (float)-fctpap, 0.0f, (float)(layout.PaperHeight * fctpap));
+                e.Graphics.Transform = PrintToGDI.PaperToPage(layout.PaperHeight, graphicsOrigin);
 
                 BoundingRect ext;
                 if (lp.Area != null)
@@ -946,8 +943,10 @@ namespace CADability
                 int bitmapwidth = (int)(clipRectangle.Width * fct);
                 int bitmapheight = (int)(clipRectangle.Height * fct);
                 PaintToBitmap = new System.Drawing.Bitmap(bitmapwidth, bitmapheight);
+                // the resolution of the printer, so that the renderer can convert widths in mm on the paper to pixels
+                PaintToBitmap.SetResolution(e.Graphics.DpiX, e.Graphics.DpiY);
 
-                IPaintTo3D ipaintTo3D = Frame.UIService.CreatePaintInterface(PaintToBitmap, lp.Model.Extent.Size / 1000);
+                IPaintTo3D ipaintTo3D = Frame.UIService.CreatePaintInterface(PaintToBitmap, PrintToGDI.BitmapPrecision(lp));
                 ipaintTo3D.MakeCurrent();
                 ipaintTo3D.Clear(Color.White);
                 ipaintTo3D.AvoidColor(Color.White);

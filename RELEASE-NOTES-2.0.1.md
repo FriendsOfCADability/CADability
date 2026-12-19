@@ -1,10 +1,8 @@
 # CADability 2.0.1
 
-*Not released yet: these notes grow with the fixes on master until 2.0.1 is released.*
+CADability 2.0.1 is on [nuget.org](https://www.nuget.org/packages/CADability/2.0.1). Patch release with fixes of printing layouts with the package CADability.Printing.Gdi: the hard margins of the printer, lines without line width, and the precision and resolution of patches printed as bitmaps.
 
-Patch release with fixes of printing with the package CADability.Printing.Gdi.
-
-> **No recompilation needed.** 2.0.1 is source and binary compatible with 2.0.0: no public API of CADability, CADability.LegacyBinary or CADability.Printing.Gdi is added, removed or changed.
+> **No recompilation needed.** 2.0.1 is source and binary compatible with 2.0.0: no public API of CADability, CADability.LegacyBinary or CADability.Printing.Gdi is added, removed or changed. Only the code of CADability.Printing.Gdi changed; CADability and CADability.LegacyBinary go out with the same version number, as always. CADability.Printing.Gdi 2.0.1 requires exactly CADability 2.0.1, so an application that prints updates both packages together.
 
 ## Fixes
 

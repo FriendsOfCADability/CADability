@@ -1576,12 +1576,10 @@ namespace CADability.Printing.Gdi
             try
             {
                 currentGraphics = e.Graphics;
-                Rectangle r = e.PageBounds; // ist IMMER in 100 dpi
-                                            // die Pixelauflösung des Druckers ist in e.Graphics.DpiX bzw. DpiY
-                double fctpap = 100 / 25.4;
-                //double fct = 100 / 25.4;
-                double fct = e.Graphics.DpiX / 25.4; // das ist die echte Auflösung
-                                                     // fct /= 2; war nur ein Test
+                // the page bounds are always in hundredths of an inch, the resolution of the printer is in DpiX and DpiY
+                double fct = e.Graphics.DpiX / 25.4; // the real resolution
+                // a printer draws from the corner of its printable area, a preview from the corner of the paper
+                PointF graphicsOrigin = GdiPrinting.GraphicsOrigin(sender, e);
                 e.Graphics.PageScale = (float)(1.0);
 
                 bool paintOnBitmap = Settings.GlobalSettings.GetBoolValue("Printing.GDIBitmap", false);
@@ -1609,7 +1607,7 @@ namespace CADability.Printing.Gdi
                         }
                         else
                         {
-                            currentGraphics.Transform = new System.Drawing.Drawing2D.Matrix((float)fctpap, 0.0f, 0.0f, (float)-fctpap, 0.0f, (float)(layoutView.Layout.PaperHeight * fctpap));
+                            currentGraphics.Transform = GdiPrinting.PaperToPage(layoutView.Layout.PaperHeight, graphicsOrigin);
                         }
 
                         BoundingRect ext;
@@ -1707,7 +1705,9 @@ namespace CADability.Printing.Gdi
                 {
                     currentGraphics.Dispose();
                     RectangleF src = new RectangleF(0f, 0f, (float)width, (float)height);
-                    RectangleF dest = new RectangleF(0f, 0f, (float)e.PageBounds.Width, (float)e.PageBounds.Height);
+                    // the bitmap covers the whole paper; no translation of OriginAtMargins, as for the vector graphics
+                    e.Graphics.ResetTransform();
+                    RectangleF dest = new RectangleF(-graphicsOrigin.X, -graphicsOrigin.Y, (float)e.PageBounds.Width, (float)e.PageBounds.Height);
                     e.Graphics.DrawImage(bmp, dest, src, GraphicsUnit.Pixel);
                 }
             }
@@ -2049,19 +2049,33 @@ namespace CADability.Printing.Gdi
 
 #endregion
         }
+        /// <summary>
+        /// The width of a printed line in mm on the paper when the object has no line width: a thin line, as the screen shows
+        /// it with one pixel. 0.25 mm is the thin line of ISO 128 and the default line weight of DXF.
+        /// </summary>
+        internal const double ThinLineWidth = 0.25;
+        /// <summary>
+        /// The width of the pen for the current line width, in the units of the graphics: mm on the paper when a layout is
+        /// printed. A line without a line width is a thin line (<see cref="ThinLineWidth"/>), so are the glyphs of stroke fonts.
+        /// </summary>
+        private double PenWidth()
+        {
+            // lineWidthFactor is usually 1.0
+            if (currentLineWidth != null && currentLineWidth.Scale == LineWidth.Scaling.Device)
+                return currentLineWidth.Width * lineWidthFactor;
+            else if (currentLineWidth != null)
+                return currentLineWidth.Width * lineWidthFactor * currentProjection.WorldToDeviceFactor;
+            else if (layoutView != null)
+                return ThinLineWidth;
+            else
+                return 1.0; // rendering into a bitmap (PrintToBitmap): as before
+        }
         private Pen MakePen()
         {
             Color clr;
             clr = currentColor;
-            Pen res;
-            // lineWidthFactor ist gewöhnlich 1.0
-            if (currentLineWidth != null && currentLineWidth.Scale == LineWidth.Scaling.Device)
-                res = new Pen(clr, (float)(currentLineWidth.Width * lineWidthFactor));
-            else if (currentLineWidth != null)
-                res = new Pen(clr, (float)(currentLineWidth.Width * lineWidthFactor * currentProjection.WorldToDeviceFactor));
-            else
-                res = new Pen(clr, 1.0f);
-            if (res.Width == 0.0) res.Width = 0.1f; // 0.1 mm als dünnste Linie, ist wichtig bei Drucken über Bitmap 
+            Pen res = new Pen(clr, (float)PenWidth());
+            if (res.Width == 0.0) res.Width = 0.1f; // 0.1 mm as the thinnest line, important when printing via a bitmap
             if (currentLinePattern != null && currentLinePattern.Pattern.Length > 0)
             {
                 float[] fpattern = new float[currentLinePattern.Pattern.Length];
@@ -2258,8 +2272,8 @@ namespace CADability.Printing.Gdi
             {
                 for (int i = 0; i < points.Length - 1; ++i)
                 {
-                    double w = 1.0;
-                    if (currentLineWidth != null) w = currentLineWidth.Width;
+                    // a layout: the points are on the paper, the width is too; a bitmap (PrintToBitmap) as before
+                    double w = layoutView != null ? PenWidth() : (currentLineWidth != null ? currentLineWidth.Width : 1.0);
                     double[] pat = null;
                     if (currentLinePattern != null) pat = currentLinePattern.Pattern;
                     PrintLine pl = new PrintLine(projection * points[i], projection * points[i + 1], currentColor, w, pat, 0.0);

@@ -162,6 +162,13 @@ None left: all of them have been fixed.
 
 ## Found while fixing (not yet addressed)
 
+- [ ] Port the printing fixes of 2.0.1 to `release/1.x` (wrong results since
+  1.x, see *Maintenance of 1.x* in `CLAUDE.md`): the layout moved by the
+  hard margins of the printer, and lines without line width printed 1 mm
+  thick (`RELEASE-NOTES-2.0.1.md`). In 1.x the code is
+  `CADability/PrintToGDI.cs` and the printing of `LayoutView`. Found
+  2026-12-19 with a test page on a Canon GX6500 (hard margins 3.3/4.8 mm).
+
 - [ ] In the Debug configuration nine tests of `CADability.Tests` fail on a
   `Debug.Assert` or `Debug.Fail` of the kernel, which MSTest turns into a
   failure (found 2026-12-17, the same on a0f4634f before the last 2.0

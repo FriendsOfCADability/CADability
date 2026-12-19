@@ -149,7 +149,7 @@ namespace CADability.Printing.Gdi
             PrintPageEventHandler onPrintPage;
             Func<Bitmap, double, IPaintTo3D> bitmapRenderer = BitmapRenderer;
             if (bitmapRenderer == null || Settings.GlobalSettings.GetIntValue("Printing.PrintingMode", 0) == 1) onPrintPage = new PrintToGDI(layoutView).OnPrintPage;
-            else onPrintPage = (sender, e) => PrintPatchesAsBitmaps(layoutView.Layout, e, bitmapRenderer);
+            else onPrintPage = (sender, e) => PrintPatchesAsBitmaps(layoutView.Layout, sender, e, bitmapRenderer);
             printDocument.PrintPage += onPrintPage;
             try
             {
@@ -165,18 +165,69 @@ namespace CADability.Printing.Gdi
         }
 
         /// <summary>
+        /// Where the graphics of a page has its origin, measured from the upper left corner of the paper in hundredths of an
+        /// inch. A printer draws from the corner of the area it can print on, which lies the hard margins
+        /// (<see cref="PageSettings.HardMarginX"/>, <see cref="PageSettings.HardMarginY"/>) inside the paper; a print preview
+        /// draws from the corner of the paper. The translation of <see cref="PrintDocument.OriginAtMargins"/> does not count,
+        /// because the transformation of <see cref="PaperToPage"/> replaces it.
+        /// </summary>
+        /// <param name="sender">The print document that raised <see cref="PrintDocument.PrintPage"/>; for anything else the
+        /// page is taken to be printed, not previewed</param>
+        /// <param name="e">The page to print on</param>
+        /// <returns>The position of the origin on the paper</returns>
+        internal static PointF GraphicsOrigin(object sender, PrintPageEventArgs e)
+        {
+            if (sender is PrintDocument document && document.PrintController != null && document.PrintController.IsPreview) return PointF.Empty;
+            try
+            {
+                return new PointF(e.PageSettings.HardMarginX, e.PageSettings.HardMarginY);
+            }
+            catch (InvalidPrinterException)
+            {
+                return PointF.Empty;
+            }
+        }
+
+        /// <summary>
+        /// The transformation from the paper of a layout, in mm with the origin in the lower left corner and y upwards, to the
+        /// graphics of a page, in hundredths of an inch with y downwards and the origin at <paramref name="graphicsOrigin"/>.
+        /// </summary>
+        /// <param name="paperHeight">The height of the paper in mm</param>
+        /// <param name="graphicsOrigin">Where the graphics has its origin, see <see cref="GraphicsOrigin"/></param>
+        /// <returns>The transformation, which the caller disposes</returns>
+        internal static System.Drawing.Drawing2D.Matrix PaperToPage(double paperHeight, PointF graphicsOrigin)
+        {
+            double fctpap = 1.0 / HundredthInch;
+            return new System.Drawing.Drawing2D.Matrix((float)fctpap, 0.0f, 0.0f, (float)-fctpap, -graphicsOrigin.X, (float)(paperHeight * fctpap - graphicsOrigin.Y));
+        }
+
+        /// <summary>
+        /// The largest deviation from the exact curve, in model units, of a patch rendered into a bitmap: 0.05 mm on the
+        /// paper, which nobody sees at the resolution of a printer, or a thousandth of the model if that is finer. A
+        /// thousandth of the model alone printed a circle of 50 mm in a drawing of 300 mm with visible corners.
+        /// </summary>
+        internal static double BitmapPrecision(LayoutPatch patch)
+        {
+            double model = patch.Model.Extent.Size / 1000;
+            patch.Projection.GetPlacement(out double factor, out _, out _);
+            double onPaper = factor > 0.0 && !double.IsInfinity(factor) ? 0.05 / factor : model;
+            if (model > 0.0 && model < onPaper) return model;
+            return onPaper > 0.0 ? onPaper : model;
+        }
+
+        /// <summary>
         /// Renders each patch of the layout with <paramref name="bitmapRenderer"/> into a bitmap at the resolution of the
         /// printer and draws it on the page.
         /// </summary>
-        private static void PrintPatchesAsBitmaps(Layout layout, PrintPageEventArgs e, Func<Bitmap, double, IPaintTo3D> bitmapRenderer)
+        private static void PrintPatchesAsBitmaps(Layout layout, object sender, PrintPageEventArgs e, Func<Bitmap, double, IPaintTo3D> bitmapRenderer)
         {
-            double fctpap = 100 / 25.4; // the page is always in hundredths of an inch
             double fct = e.Graphics.DpiX / 25.4; // the real resolution of the printer
+            PointF graphicsOrigin = GraphicsOrigin(sender, e);
             e.Graphics.PageScale = 1.0f;
             for (int i = 0; i < layout.PatchCount; ++i)
             {
                 LayoutPatch lp = layout.Patches[i];
-                e.Graphics.Transform = new System.Drawing.Drawing2D.Matrix((float)fctpap, 0.0f, 0.0f, (float)-fctpap, 0.0f, (float)(layout.PaperHeight * fctpap));
+                e.Graphics.Transform = PaperToPage(layout.PaperHeight, graphicsOrigin);
                 BoundingRect ext;
                 if (lp.Area != null) ext = lp.Area.Extent;
                 else ext = new BoundingRect(0.0, 0.0, layout.PaperWidth, layout.PaperHeight);
@@ -186,7 +237,9 @@ namespace CADability.Printing.Gdi
                 Rectangle clipRectangle = Rectangle.FromLTRB((int)ll.x, (int)ll.y, (int)ur.x, (int)ur.y);
                 using (Bitmap paintToBitmap = new Bitmap((int)(clipRectangle.Width * fct), (int)(clipRectangle.Height * fct)))
                 {
-                    IPaintTo3D ipaintTo3D = bitmapRenderer(paintToBitmap, lp.Model.Extent.Size / 1000);
+                    // the resolution of the printer, so that the renderer can convert widths in mm on the paper to pixels
+                    paintToBitmap.SetResolution(e.Graphics.DpiX, e.Graphics.DpiY);
+                    IPaintTo3D ipaintTo3D = bitmapRenderer(paintToBitmap, BitmapPrecision(lp));
                     ipaintTo3D.MakeCurrent();
                     ipaintTo3D.Clear(Color.White);
                     ipaintTo3D.AvoidColor(Color.White);

@@ -806,6 +806,12 @@ operation yet (b34c416 adds it to ShapeIt's runner). Both are done since, see th
 - [x] `claude/shapeit-kernel-fixes` (the ShapeIt ports of 2026-12-14 above) merged into the 2.0 branch
   (2026-12-18) instead of a 1.11.1. The BRep cases came over without the `MasterStatus` markers, which 2.0 no longer
   has; the fixes are in `RELEASE-NOTES-2.0.0.md`.
+- [ ] Release 1.11.1 from master (#609, merged 2026-12-19): the fixes on
+  master since 1.11.0, #603 to #607, and ACadSharp 3.8.94 instead of 3.8.49.
+  Notes in `RELEASE-NOTES-1.11.1.md`. Open: *Publish NuGet Package* on
+  `master`, tag `v1.11.1`, GitHub release. Master merged into the 2.0 branch
+  (2026-12-19): only the version and this file conflicted, 2.0 keeps its
+  version.
 
 ## Documentation
 

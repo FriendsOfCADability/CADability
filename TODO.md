@@ -168,6 +168,9 @@ None left: all of them have been fixed.
   thick (`RELEASE-NOTES-2.0.1.md`). In 1.x the code is
   `CADability/PrintToGDI.cs` and the printing of `LayoutView`. Found
   2026-12-19 with a test page on a Canon GX6500 (hard margins 3.3/4.8 mm).
+  Port the fix of 2.0.2 as well: a curve without line width or pattern kept
+  those of the object painted before (`Line`, `Polyline`, `Ellipse`,
+  `BSpline`, `GeneralCurve.PaintTo3D`; the same code in 1.x).
 
 - [ ] In the Debug configuration nine tests of `CADability.Tests` fail on a
   `Debug.Assert` or `Debug.Fail` of the kernel, which MSTest turns into a

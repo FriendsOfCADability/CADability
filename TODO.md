@@ -1353,7 +1353,10 @@ marked "proposed" are candidates found on the way and still need a decision.
   start-up (it relied on the automatic loading), adapt `CadLanguageTest`
   (uses `SettingsGlobalFileName`), and delete the removed `IPaintTo3D`
   members from its renderers. Done 2026-12-18; LogiCAL builds against the
-  published preview.3. Open there: its tests on Windows.
+  published preview.3. Its tests on Windows ran 2026-12-19 against
+  preview.4: unit tests 3477 passed, 0 failed (11 skipped: no database
+  server, customer dumps missing), UI tests against LocalDB 1338 passed,
+  0 failed (9 skipped: the license server dialog).
 - [x] Tests of the 2.0 branch on Windows (net10.0-windows), first run
   2026-12-19: 1737 passed, 2 failed, both depending on the machine.
   `APageSetupIsAppliedToAPrinterAndReadBack` expected the paper name "A3",

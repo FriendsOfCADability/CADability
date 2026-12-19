@@ -43,8 +43,7 @@ namespace CADability.Tests
         /// A sphere inside a box, whose pole is 1e-6 or 1e-5 above the bottom of the box, i.e. within the precision of the operation
         /// but not touching (boolean sweep, sphere-box/inside-on-the-bottom). The merge of ShapeIt's kernel took the end of the seam
         /// at the pole as an intersection with the bottom (Face.AddCurveEndsOnSurface), so the sphere was taken as touching the inside
-        /// of the box, and the box was returned unchanged. BRepOperation only adds such ends where they are tangential contacts with
-        /// an overlapping face; ShapeIt's BooleanOperation still gets them.
+        /// of the box, and the box was returned unchanged. BooleanOperation still gets the end of the edge on the face.
         /// </summary>
         [TestMethod]
         [DataRow(1e-6)]
@@ -61,8 +60,6 @@ namespace CADability.Tests
             Edge seam = inner.Shells[0].Edges.First(e => e.Curve3D != null && Math.Min(e.Curve3D.StartPoint.z, e.Curve3D.EndPoint.z) < 1e-4);
             double precision = 1e-5;
             bottom.IntersectAndPosition(seam, out GeoPoint[] ip, out _, out _, out _, precision);
-            Assert.AreEqual(0, ip.Length, "the pole is no intersection for BRepOperation");
-            bottom.IntersectAndPosition(seam, out ip, out _, out _, out _, precision, true);
             Assert.AreEqual(1, ip.Length, "BooleanOperation gets the pole as an end of the edge on the face");
         }
 

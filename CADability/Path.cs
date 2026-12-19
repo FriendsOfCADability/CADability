@@ -48,7 +48,7 @@ namespace CADability.GeoObject
     /// </summary>
     [Serializable()]
     public class Path : IGeoObjectImpl, IColorDef, ILinePattern, ILineWidth, ICurve,
-        IGeoObjectOwner, ISerializable, IDeserializationCallback, IExtentedableCurve, IJsonSerialize, IJsonSerializeDone
+        IGeoObjectOwner, ISerializable, IDeserializationCallback, IExtendableCurve, IJsonSerialize, IJsonSerializeDone
     {
         /// <summary>
         /// Intended to select how <see cref="SetPoint(int, GeoPoint, ModificationMode)"/> adapts the two curves that meet in the
@@ -245,24 +245,6 @@ namespace CADability.GeoObject
         /// </summary>
         public static event ConstructedDelegate Constructed;
         #endregion
-        //		private void RecalcPlane()
-        //		{
-        //			if (inPlane!=null) return; // schon berechnet
-        //			GeoPoint [] pts = new GeoPoint[subCurves.Length];
-        //			for (int i=0; i<subCurves.Length; ++i)
-        //			{
-        //				pts[i] = subCurves[i].StartPoint;
-        //			}
-        //			double maxDist;
-        //			Plane pln = Plane.FromPoints(pts,out maxDist);
-        //			if (maxDist>Precision.eps) return;
-        //			for (int i=0; i<subCurves.Length; ++i)
-        //			{
-        //				if (subCurves[i].GetPlanarState()==Condor.PlanarState.NonPlanar) return;
-        //				if (!subCurves[i].IsInPlane(pln)) return;
-        //			}
-        //			inPlane = new PlaneRef(pln);
-        //		}
         /// <summary>
         /// Needed for JsonSerialize
         /// </summary>
@@ -473,7 +455,7 @@ namespace CADability.GeoObject
                 GeoPoint lastEndPoint = BeginWith.EndPoint;
                 do
                 {
-                    BoundingCube ext = new BoundingCube(lastEndPoint);
+                    BoundingBox ext = new BoundingBox(lastEndPoint);
                     IGeoObject[] list = model.octTree.GetObjectsFromBox(ext);
                     ICurve found = null;
                     for (int i = 0; i < list.Length; ++i)
@@ -515,7 +497,7 @@ namespace CADability.GeoObject
                 lastEndPoint = BeginWith.StartPoint;
                 do
                 {
-                    BoundingCube ext = new BoundingCube(lastEndPoint);
+                    BoundingBox ext = new BoundingBox(lastEndPoint);
                     IGeoObject[] list = model.octTree.GetObjectsFromBox(ext);
                     ICurve found = null;
                     for (int i = 0; i < list.Length; ++i)
@@ -567,7 +549,7 @@ namespace CADability.GeoObject
         }
         //public static Path[] CreateFromCurves(ICurve[] curves)
         //{
-        //    BoundingCube bc = BoundingCube.EmptyBoundingCube;
+        //    BoundingBox bc = BoundingBox.Empty;
         //    for (int i = 0; i < curves.Length; i++)
         //    {
         //        bc.MinMax(curves[i].GetExtent());
@@ -1301,7 +1283,7 @@ namespace CADability.GeoObject
             }
         }
         /// <inheritdoc/>
-        public override IPropertyEntry GetShowProperties(IFrame Frame)
+        public override IPropertyEntry GetPropertyEntry(IFrame Frame)
         {
             return new ShowPropertyPath(this, Frame);
         }
@@ -1394,12 +1376,12 @@ namespace CADability.GeoObject
             }
         }
         /// <inheritdoc/>
-        public override BoundingCube GetBoundingCube()
+        public override BoundingBox GetBoundingBox()
         {
-            BoundingCube res = BoundingCube.EmptyBoundingCube;
+            BoundingBox res = BoundingBox.Empty;
             for (int i = 0; i < subCurves.Length; ++i)
             {
-                res.MinMax(subCurves[i].GetBoundingCube());
+                res.MinMax(subCurves[i].GetBoundingBox());
             }
             return res;
         }
@@ -1474,12 +1456,12 @@ namespace CADability.GeoObject
         #endregion
         #region IOctTreeInsertable members
         /// <inheritdoc/>
-        public override BoundingCube GetExtent(double precision)
+        public override BoundingBox GetExtent(double precision)
         {
-            return GetBoundingCube();
+            return GetBoundingBox();
         }
         /// <inheritdoc/>
-        public override bool HitTest(ref BoundingCube cube, double precision)
+        public override bool HitTest(ref BoundingBox cube, double precision)
         {
             for (int i = 0; i < subCurves.Length; ++i)
             {
@@ -2199,7 +2181,7 @@ namespace CADability.GeoObject
             return position * Length;
         }
 
-        BoundingCube ICurve.GetExtent()
+        BoundingBox ICurve.GetExtent()
         {
             return GetExtent(0.0);
         }
@@ -2207,7 +2189,7 @@ namespace CADability.GeoObject
         {
             return false;
         }
-        bool ICurve.HitTest(BoundingCube cube)
+        bool ICurve.HitTest(BoundingBox cube)
         {
             return HitTest(ref cube, 0.0);
         }
@@ -2530,9 +2512,9 @@ namespace CADability.GeoObject
             }
         }
 
-        #region IExtentedableCurve Members
+        #region IExtendableCurve Members
 
-        IOctTreeInsertable IExtentedableCurve.GetExtendedCurve(ExtentedableCurveDirection direction)
+        IOctTreeInsertable IExtendableCurve.GetExtendedCurve(ExtendableCurveDirection direction)
         {
             return new InfinitePath(this);
         }
@@ -2580,7 +2562,7 @@ namespace CADability.GeoObject
     }
     /// <summary>
     /// The infinitely extended version of a <see cref="Path"/>, as returned by
-    /// <see cref="IExtentedableCurve.GetExtendedCurve(ExtentedableCurveDirection)"/>. It is only used to filter the
+    /// <see cref="IExtendableCurve.GetExtendedCurve(ExtendableCurveDirection)"/>. It is only used to filter the
     /// objects of an octree that are close to the extended path: the first and the last segment of an open path are
     /// replaced by their infinite extensions (if the segments can be extended), the other segments are used as they
     /// are. Since the extensions reach in both directions, more objects than needed may be found, which only costs
@@ -2601,25 +2583,25 @@ namespace CADability.GeoObject
             {
                 subCurves[i] = this.thePath.Curve(i);
             }
-            if (this.thePath.Curve(0) is IExtentedableCurve && !this.thePath.IsClosed)
+            if (this.thePath.Curve(0) is IExtendableCurve && !this.thePath.IsClosed)
             {
-                subCurves[0] = (this.thePath.Curve(0) as IExtentedableCurve).GetExtendedCurve(ExtentedableCurveDirection.forward);
+                subCurves[0] = (this.thePath.Curve(0) as IExtendableCurve).GetExtendedCurve(ExtendableCurveDirection.forward);
                 infinite = true;
             }
             int l = this.thePath.CurveCount - 1;
-            if (this.thePath.Curve(l) is IExtentedableCurve && !this.thePath.IsClosed)
+            if (this.thePath.Curve(l) is IExtendableCurve && !this.thePath.IsClosed)
             {
-                subCurves[l] = (this.thePath.Curve(l) as IExtentedableCurve).GetExtendedCurve(ExtentedableCurveDirection.backward);
+                subCurves[l] = (this.thePath.Curve(l) as IExtendableCurve).GetExtendedCurve(ExtendableCurveDirection.backward);
                 infinite = true;
             }
         }
         #region IOctTreeInsertable Members
 
-        BoundingCube IOctTreeInsertable.GetExtent(double precision)
+        BoundingBox IOctTreeInsertable.GetExtent(double precision)
         {
             if (infinite)
             {
-                return BoundingCube.InfiniteBoundingCube;
+                return BoundingBox.Infinite;
             }
             else
             {
@@ -2627,7 +2609,7 @@ namespace CADability.GeoObject
             }
         }
 
-        bool IOctTreeInsertable.HitTest(ref BoundingCube cube, double precision)
+        bool IOctTreeInsertable.HitTest(ref BoundingBox cube, double precision)
         {
             for (int i = 0; i < subCurves.Length; ++i)
             {

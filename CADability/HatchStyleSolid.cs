@@ -49,7 +49,7 @@ namespace CADability.Attribute
             return res;
         }
         /// <inheritdoc/>
-        public override IShowProperty GetShowProperty()
+        public override IPropertyEntry GetPropertyEntry()
         {
             return null;
         }

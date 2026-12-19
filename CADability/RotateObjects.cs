@@ -303,10 +303,10 @@ namespace CADability.Actions
 
             base.SetInput(refPointInput, rotAngleInput, startPointInput, endPointInput, rotateLineInput, srcPlane, trgPlane, offset, copy);
 
-            BoundingCube result = BoundingCube.EmptyBoundingCube;
+            BoundingBox result = BoundingBox.Empty;
             foreach (IGeoObject go in originals)
             {
-                result.MinMax(go.GetBoundingCube());
+                result.MinMax(go.GetBoundingBox());
             }
             GeoPoint blockCenter = result.GetCenter();
             block.RefPoint = blockCenter;

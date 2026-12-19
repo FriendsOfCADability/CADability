@@ -115,9 +115,9 @@ namespace CADability.UserInterface
             if (toWatch != null) toWatch.DidChangeEvent += new ChangeDelegate(GeoObjectDidChange);
         }
         /// <summary>
-        /// Overrides <see cref="IShowPropertyImpl.Removed(IPropertyPage)"/>
+        /// Overrides <see cref="PropertyEntryImpl.Removed(IPropertyPage)"/>
         /// </summary>
-        /// <param name="propertyTreeView">the IPropertyTreeView from which it was removed</param>
+        /// <param name="propertyTreeView">the property page from which it was removed</param>
         public override void Removed(IPropertyPage propertyTreeView)
         {
             base.Removed(propertyTreeView);

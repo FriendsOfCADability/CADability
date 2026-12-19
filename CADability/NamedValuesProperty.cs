@@ -13,7 +13,7 @@ namespace CADability
     /// added via the context menu, renamed and removed.
     /// </summary>
     [Serializable]
-    internal class NamedValuesProperty : IShowPropertyImpl, ICommandHandler, ISerializable, IJsonSerialize
+    internal class NamedValuesProperty : PropertyEntryImpl, ICommandHandler, ISerializable, IJsonSerialize
     {
         private Hashtable namedValues;
         public NamedValuesProperty()
@@ -51,18 +51,18 @@ namespace CADability
                 }
                 namedValues[name] = val;
             }
-            if (propertyTreeView != null)
+            if (propertyPage != null)
             {
                 subEntries = null;
-                propertyTreeView.OpenSubEntries(this, false);
-                propertyTreeView.OpenSubEntries(this, true);
+                propertyPage.OpenSubEntries(this, false);
+                propertyPage.OpenSubEntries(this, true);
                 if (editName)
                 {
                     Frame.SetControlCenterFocus("Project", null, false, false);
                     IPropertyEntry sp = FindEntry(name);
                     if (sp != null)
                     {
-                        propertyTreeView.StartEditLabel(sp);
+                        propertyPage.StartEditLabel(sp);
                     }
                 }
             }
@@ -83,25 +83,17 @@ namespace CADability
             return sb.ToString();
         }
         public Hashtable Table { get { return namedValues; } }
-        #region IShowPropertyImpl Overrides
-        private IShowProperty[] subEntries;
-        /// <summary>
-        /// Overrides <see cref="IShowPropertyImpl.EntryType"/>, 
-        /// returns <see cref="ShowPropertyEntryType.GroupTitle"/>.
-        /// </summary>
-        public override ShowPropertyEntryType EntryType
-        {
-            get
-            {
-                return ShowPropertyEntryType.GroupTitle;
-            }
-        }
+        #region IPropertyEntry overrides
+        private IPropertyEntry[] subEntries;
         /// <inheritdoc/>
-        public override ShowPropertyLabelFlags LabelType
+        public override PropertyEntryType Flags
         {
             get
             {
-                return ShowPropertyLabelFlags.Selectable | ShowPropertyLabelFlags.ContextMenu | ShowPropertyLabelFlags.ContextMenu;
+                PropertyEntryType flags = PropertyEntryType.Selectable | PropertyEntryType.ContextMenu;
+                flags |= PropertyEntryType.GroupTitle;
+                if (SubItems.Length > 0) flags |= PropertyEntryType.HasSubEntries;
+                return flags;
             }
         }
         public override MenuWithHandler[] ContextMenu
@@ -109,14 +101,6 @@ namespace CADability
             get
             {
                 return MenuResource.LoadMenuDefinition("MenuId.NamedValues", false, this);
-            }
-        }
-        /// <inheritdoc/>
-        public override int SubEntriesCount
-        {
-            get
-            {
-                return SubEntries.Length;
             }
         }
         private class LabelTextComparer : IComparer
@@ -133,7 +117,7 @@ namespace CADability
 
             #endregion
         }
-        public override IShowProperty[] SubEntries
+        public override IPropertyEntry[] SubItems
         {
             get
             {
@@ -181,7 +165,7 @@ namespace CADability
                         }
                     }
                     res.Sort(new LabelTextComparer());
-                    subEntries = res.ToArray(typeof(IShowProperty)) as IShowProperty[];
+                    subEntries = res.ToArray(typeof(IPropertyEntry)) as IPropertyEntry[];
                 }
                 return subEntries;
             }
@@ -191,7 +175,7 @@ namespace CADability
         #region ICommandHandler Members
         private IPropertyEntry FindEntry(string name)
         {
-            for (int i = 0; i < SubEntries.Length; ++i)
+            for (int i = 0; i < SubItems.Length; ++i)
             {
                 if ((subEntries[i] as IPropertyEntry).Label == name)
                     return subEntries[i] as IPropertyEntry;
@@ -203,11 +187,11 @@ namespace CADability
             if (namedValues.ContainsKey(name))
             {
                 namedValues.Remove(name);
-                if (propertyTreeView != null)
+                if (propertyPage != null)
                 {
                     subEntries = null;
-                    propertyTreeView.Refresh(this);
-                    propertyTreeView.OpenSubEntries(this, true);
+                    propertyPage.Refresh(this);
+                    propertyPage.OpenSubEntries(this, true);
                 }
             }
         }
@@ -235,9 +219,9 @@ namespace CADability
                     {
                         string name = MenuId.Remove(0, "MenuId.NamedValue.EditName.".Length);
                         IPropertyEntry sp = FindEntry(name);
-                        if (sp != null && propertyTreeView != null)
+                        if (sp != null && propertyPage != null)
                         {
-                            propertyTreeView.StartEditLabel(sp);
+                            propertyPage.StartEditLabel(sp);
                         }
                         return true;
                     }
@@ -254,15 +238,15 @@ namespace CADability
         private void ReflectNewEntry(string name)
         {
             subEntries = null;
-            if (propertyTreeView != null)
+            if (propertyPage != null)
             {
-                propertyTreeView.Refresh(this);
-                propertyTreeView.OpenSubEntries(this, true); // damit extistiert auch subEntries
-                for (int i = 0; i < SubEntries.Length; ++i)
+                propertyPage.Refresh(this);
+                propertyPage.OpenSubEntries(this, true); // damit extistiert auch subEntries
+                for (int i = 0; i < SubItems.Length; ++i)
                 {
-                    if (subEntries[i].LabelText == name)
+                    if (subEntries[i].Label == name)
                     {
-                        propertyTreeView.SelectEntry(subEntries[i] as IPropertyEntry);
+                        propertyPage.SelectEntry(subEntries[i] as IPropertyEntry);
                         break;
                     }
                 }
@@ -308,17 +292,17 @@ namespace CADability
             namedValues.Remove(oldName);
             namedValues[newName] = val;
             // immer Refresh, damit die Menues mit den neuen Namen aufgebaut werden
-            if (propertyTreeView != null && subEntries != null)
+            if (propertyPage != null && subEntries != null)
             {
                 subEntries = null; // löschen
-                propertyTreeView.Refresh(this);
-                propertyTreeView.OpenSubEntries(this, false);
-                propertyTreeView.OpenSubEntries(this, true);
-                for (int i = 0; i < SubEntries.Length; ++i)
+                propertyPage.Refresh(this);
+                propertyPage.OpenSubEntries(this, false);
+                propertyPage.OpenSubEntries(this, true);
+                for (int i = 0; i < SubItems.Length; ++i)
                 {
-                    if (subEntries[i].LabelText == newName)
+                    if (subEntries[i].Label == newName)
                     {
-                        propertyTreeView.SelectEntry(subEntries[i] as IPropertyEntry);
+                        propertyPage.SelectEntry(subEntries[i] as IPropertyEntry);
                         break;
                     }
                 }

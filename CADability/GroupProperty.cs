@@ -32,7 +32,7 @@
             this.subEntries = subEntries;
             propertyPage?.Refresh(this);
         }
-        #region IShowProperty Members
+        #region IPropertyEntry Members
 
         /// <inheritdoc/>
         public override PropertyEntryType Flags
@@ -49,14 +49,7 @@
         {
             this.flags = flags;
         }
-        /// <summary>
-        /// Overrides <see cref="IShowPropertyImpl.SubEntriesCount"/>, 
-        /// returns the number of subentries in this property view.
-        /// </summary>
-        /// <summary>
-        /// Overrides <see cref="IShowPropertyImpl.SubEntries"/>, 
-        /// returns the subentries in this property view.
-        /// </summary>
+        /// <inheritdoc/>
         public override IPropertyEntry[] SubItems
         {
             get

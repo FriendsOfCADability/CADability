@@ -696,7 +696,7 @@ namespace CADability.GeoObject
         /// <see cref="PointAt(double)"/>, <see cref="PositionOf(GeoPoint2D)"/>, <see cref="DirectionAt(double)"/> and
         /// <see cref="Reverse"/> are implemented; cloning, copying and splitting throw.
         /// </summary>
-        public class HyperbolaHelp : GeneralCurve2D
+        internal class HyperbolaHelp : GeneralCurve2D
         {
             /// <summary>
             /// Parameters of the hyperbola in the unit system: <c>a</c> is the distance of the line from the axis (semi-axis in x),
@@ -776,7 +776,7 @@ namespace CADability.GeoObject
         /// surface by intersecting this curve with the 2d basis curve; it is no longer used by CADability. Points and
         /// directions are delegated to <see cref="HyperbolaHelp"/>; cloning, copying and splitting are not implemented and throw.
         /// </summary>
-        public class Hyperbola : GeneralCurve2D
+        internal class Hyperbola : GeneralCurve2D
         {
             /// <summary>
             /// Copies of the corresponding values of <see cref="h"/>: the shift of the center in y, the semi-axis in y and the
@@ -1155,7 +1155,7 @@ namespace CADability.GeoObject
             List<IPropertyEntry> se = new List<IPropertyEntry>();
             if (curveToRotate is IGeoObject go)
             {
-                se.Add(go.GetShowProperties(frame) as IPropertyEntry);
+                se.Add(go.GetPropertyEntry(frame) as IPropertyEntry);
             }
             GeoPointProperty loc = new GeoPointProperty(frame, "SurfaceOfRevolution.AxisLocation");
             loc.ReadOnly = true;

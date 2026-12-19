@@ -28,7 +28,7 @@ namespace CADability.Tests
             return file;
         }
 
-        private static BoundingCube Extent(string file)
+        private static BoundingBox Extent(string file)
         {
             try
             {
@@ -42,7 +42,7 @@ namespace CADability.Tests
             }
         }
 
-        private static void AssertSize(BoundingCube extent, double x, double y, double z)
+        private static void AssertSize(BoundingBox extent, double x, double y, double z)
         {
             double tolerance = 1e-6 * Math.Max(x, Math.Max(y, z));
             Assert.AreEqual(x, extent.Xmax - extent.Xmin, tolerance, "x");
@@ -65,7 +65,7 @@ namespace CADability.Tests
         [DataRow(MillimetreUnit, 1.0)]
         public void part_is_scaled_to_millimetres(string unit, double millimetresPerUnit)
         {
-            BoundingCube extent = Extent(WriteVariant("issue101.stp", MillimetreUnit, unit));
+            BoundingBox extent = Extent(WriteVariant("issue101.stp", MillimetreUnit, unit));
             AssertSize(extent, 250 * millimetresPerUnit, 250 * millimetresPerUnit, 40 * millimetresPerUnit);
         }
 
@@ -86,7 +86,7 @@ namespace CADability.Tests
         {
             const string placement = "#70=CARTESIAN_POINT('',(0.0,0.0,0.0));";
             const string movedPlacement = "#70=CARTESIAN_POINT('',(100.0,200.0,300.0));";
-            BoundingCube millimetre = Extent(WriteVariant("issue66_fma_02.stp", placement, movedPlacement));
+            BoundingBox millimetre = Extent(WriteVariant("issue66_fma_02.stp", placement, movedPlacement));
 
             string text = File.ReadAllText(StepFile("issue66_fma_02.stp")).Replace("\r\n", "\n");
             text = text.Replace(placement, movedPlacement);
@@ -101,7 +101,7 @@ namespace CADability.Tests
             }
             string file = Path.Combine(Path.GetTempPath(), "cadability-unit-assembly-" + Guid.NewGuid().ToString("N") + ".stp");
             File.WriteAllText(file, text);
-            BoundingCube scaled = Extent(file);
+            BoundingBox scaled = Extent(file);
 
             double f = millimetresPerUnit;
             double tolerance = 1e-6 * f * millimetre.Size;

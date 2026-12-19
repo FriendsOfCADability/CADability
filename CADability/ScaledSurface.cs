@@ -55,10 +55,6 @@ namespace CADability
             return scale * original.PositionOf(p);
         }
 
-        [Obsolete("Use DerivativeAt.")]
-        public void DerivationAt(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv) => DerivativeAt(uv, out location, out du, out dv);
-        [Obsolete("Use Derivative2At.")]
-        public void Derivation2At(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv, out GeoVector duu, out GeoVector dvv, out GeoVector duv) => Derivative2At(uv, out location, out du, out dv, out duu, out dvv, out duv);
         public void DerivativeAt(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv)
         {
             original.DerivativeAt(unscale * uv, out location, out du, out dv); // du und dv noch skalieren?
@@ -232,12 +228,12 @@ namespace CADability
             throw new NotImplementedException();
         }
 
-        public bool HitTest(BoundingCube cube, double umin, double umax, double vmin, double vmax)
+        public bool HitTest(BoundingBox cube, double umin, double umax, double vmin, double vmax)
         {
             throw new NotImplementedException();
         }
 
-        public bool HitTest(BoundingCube cube, out GeoPoint2D uv)
+        public bool HitTest(BoundingBox cube, out GeoPoint2D uv)
         {
             throw new NotImplementedException();
         }
@@ -257,7 +253,7 @@ namespace CADability
             throw new NotImplementedException();
         }
 
-        public BoundingCube GetPatchExtent(BoundingRect uvPatch, bool rough)
+        public BoundingBox GetPatchExtent(BoundingRect uvPatch, bool rough)
         {
             throw new NotImplementedException();
         }
@@ -380,10 +376,6 @@ namespace CADability
             throw new NotImplementedException();
         }
 
-        public MenuWithHandler[] GetContextMenuForParametrics(IFrame frame, Face face)
-        {
-            throw new NotImplementedException();
-        }
         public IPropertyEntry GetPropertyEntry(IFrame frame)
         {
             return new GroupProperty("ScaledSurface", new IPropertyEntry[0]);

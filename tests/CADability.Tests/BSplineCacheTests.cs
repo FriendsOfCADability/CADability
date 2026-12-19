@@ -74,7 +74,7 @@ namespace CADability.Tests
             ICurve curve = bsp;
             // fill the caches
             double lengthBefore = curve.Length;
-            BoundingCube extentBefore = curve.GetExtent();
+            BoundingBox extentBefore = curve.GetExtent();
             ExplicitPCurve3D before = ((IExplicitPCurve3D)bsp).GetExplicitPCurve3D();
             Assert.IsTrue(lengthBefore > 0 && !extentBefore.IsEmpty);
 
@@ -82,7 +82,7 @@ namespace CADability.Tests
             curve.Reverse();
             ICurve fresh = FreshCopy(bsp);
             Assert.AreEqual(fresh.Length, curve.Length, 1e-9, "the trimmed curve kept its old length");
-            BoundingCube extent = curve.GetExtent(), freshExtent = fresh.GetExtent();
+            BoundingBox extent = curve.GetExtent(), freshExtent = fresh.GetExtent();
             double[] got = { extent.Xmin, extent.Xmax, extent.Ymin, extent.Ymax, extent.Zmin, extent.Zmax };
             double[] expected = { freshExtent.Xmin, freshExtent.Xmax, freshExtent.Ymin, freshExtent.Ymax, freshExtent.Zmin, freshExtent.Zmax };
             for (int i = 0; i < 6; i++) Assert.AreEqual(expected[i], got[i], 1e-6, "the trimmed curve kept its old extent");

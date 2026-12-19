@@ -32,14 +32,14 @@ dotnet test tests/CADability.Tests/CADability.Tests.csproj
 dotnet test tests/CADability.ImportTests/CADability.ImportTests.csproj
 ```
 
-On non-Windows systems the test project targets `net8.0` instead of `net8.0-windows` and does not
+On non-Windows systems the test project targets `net10.0` instead of `net10.0-windows` and does not
 reference CADability.Forms. Therefore:
 
 * the bitmap comparisons (OpenGL rendering via `PaintToOpenGL`) are skipped, the geometry checks of
   those tests still run,
 * tests that need text (GDI) are reported as inconclusive (skipped).
 
-A newer .NET runtime is sufficient, the tests roll forward if .NET 8 is not installed.
+A newer .NET runtime is sufficient, the tests roll forward if .NET 10 is not installed.
 
 # Coverage in Visual Studio
 

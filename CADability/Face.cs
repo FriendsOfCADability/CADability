@@ -42,8 +42,8 @@ namespace CADability.GeoObject
             get
             {
                 List<MenuWithHandler> menuWithHandlers = new List<MenuWithHandler>();
-                CreateContextMenueEvent?.Invoke(this, menuWithHandlers);
-                face.GetAdditionalContextMenue(this, Frame, menuWithHandlers);
+                CreateContextMenuEvent?.Invoke(this, menuWithHandlers);
+                face.GetAdditionalContextMenu(this, Frame, menuWithHandlers);
                 return menuWithHandlers.ToArray();
             }
         }
@@ -69,7 +69,7 @@ namespace CADability.GeoObject
                     {
                         if (edge.Curve3D != null)
                         {
-                            IPropertyEntry sp = edge.Curve3D.GetShowProperties(base.Frame);
+                            IPropertyEntry sp = edge.Curve3D.GetPropertyEntry(base.Frame);
                             sp.ReadOnly = true;
                             edgeprops.Add(sp);
                         }
@@ -87,7 +87,7 @@ namespace CADability.GeoObject
 
         #region IGeoObjectShowProperty Members
 
-        public event CreateContextMenueDelegate CreateContextMenueEvent;
+        public event CreateContextMenuDelegate CreateContextMenuEvent;
 
         public IGeoObject GetGeoObject()
         {
@@ -235,7 +235,7 @@ namespace CADability.GeoObject
         internal static int hashCodeCounter = 0; // jedes Face bekommt eine Nummer, damit ist es für den HasCode Algorithmus einfach
         private int hashCode;
         internal Face isPartialFaceOf; // Teilface von diesem wird nicht mehr benutzt
-        private BoundingCube extent;
+        private BoundingBox extent;
         private Vertex[] vertices;
         private string name;
 
@@ -282,7 +282,7 @@ namespace CADability.GeoObject
             lockTriangulationRecalc = new object();
             lockTriangulationData = new object();
             hashCode = System.Threading.Interlocked.Increment(ref hashCodeCounter) - 1;
-            extent = BoundingCube.EmptyBoundingCube;
+            extent = BoundingBox.Empty;
             if (Constructed != null) Constructed(this);
             DebugBreak.OnFaceCreated(hashCode); // breaks if this hashCode was requested, e.g. via command line "-f:47"
         }
@@ -417,7 +417,7 @@ namespace CADability.GeoObject
                 }
                 // a face bounded only by vertex loops covers its whole surface, if the surface is closed (issue #593)
                 bool onlyVertexLoops = loops.TrueForAll(loop => loop.TrueForAll(sed => sed.curve == null));
-                BoundingCube loopExtend = BoundingCube.EmptyBoundingCube;
+                BoundingBox loopExtend = BoundingBox.Empty;
                 for (int i = loops.Count - 1; i >= 0; --i)
                 {
                     if (loops[i].Count == 1 && loops[i][0].curve == null && loops[i][0].vertex1 == loops[i][0].vertex1)
@@ -642,7 +642,7 @@ namespace CADability.GeoObject
                 // self intersecting loop. Of course a loop cannot intersect itself, but in some files they do (83855_elp11b.stp)
                 // We try here to remove smaller parts
                 double vprec = Math.Min(precision, minCurveLength / 10.0);
-                BoundingCube vertexExtent = BoundingCube.EmptyBoundingCube;
+                BoundingBox vertexExtent = BoundingBox.Empty;
                 HashSet<Vertex> allVertices = new HashSet<Vertex>();
                 for (int i = 0; i < loops.Count; i++)
                 {
@@ -3039,7 +3039,7 @@ namespace CADability.GeoObject
                                         Edge[] replacementEdgesA = replacementEdges.ToArray();
                                         if (!SortEdges(onOtherFace.PrimaryFace, onOtherFace.StartVertex(onOtherFace.PrimaryFace), onOtherFace.EndVertex(onOtherFace.PrimaryFace), replacementEdgesA))
                                         {   // maybe we have a imprecision with the vertices
-                                            BoundingCube vext = BoundingCube.EmptyBoundingCube;
+                                            BoundingBox vext = BoundingBox.Empty;
                                             foreach (Vertex vertex in allVertices)
                                             {
                                                 vext.MinMax(vertex.Position);
@@ -3332,24 +3332,6 @@ namespace CADability.GeoObject
             }
         }
 
-        internal Face[] SplitUv(GeoPoint2D uv1)
-        {
-            List<Face> res = new List<Face>();
-            BoundingRect ext = Area.GetExtent();
-            ext.Inflate(ext.Size * 0.01);
-            // Border.Position pos = Area.GetPosition(uv1);
-            Line2D l2d = new Line2D(new GeoPoint2D(ext.Left, uv1.y), new GeoPoint2D(ext.Right, uv1.y));
-            Border bdr = new Border(l2d);
-            CompoundShape cs = Area.Split(bdr);
-            l2d = new Line2D(new GeoPoint2D(uv1.x, ext.Bottom), new GeoPoint2D(uv1.x, ext.Top));
-            bdr = new Border(l2d);
-            cs = cs.Split(bdr);
-            for (int i = 0; i < cs.SimpleShapes.Length; i++)
-            {
-                res.Add(Face.MakeFace(surface, cs.SimpleShapes[i]));
-            }
-            return res.ToArray();
-        }
 
         private static void Connect3dCurves(ICurve crv1, bool forward1, ICurve crv2, bool forward2)
         {
@@ -3662,7 +3644,7 @@ namespace CADability.GeoObject
         protected virtual void SetSurface(ISurface surface)
         {   // nur intern zu verwenden
             this.surface = surface;
-            extent = BoundingCube.EmptyBoundingCube;
+            extent = BoundingBox.Empty;
         }
         /// <summary>
         /// Replaces the edges of this face by new edges made from the 2d shape <paramref name="outline"/> in the parameter space
@@ -3781,7 +3763,7 @@ namespace CADability.GeoObject
             {
                 e.Owner = this;
             }
-            extent = BoundingCube.EmptyBoundingCube;
+            extent = BoundingBox.Empty;
             orientedOutward = true;
             if (sortEdges)
             {
@@ -5701,7 +5683,7 @@ namespace CADability.GeoObject
             {
                 surface = value;
                 if (surface is ISurfaceImpl si && outline != null) si.Domain = Domain;
-                extent = BoundingCube.EmptyBoundingCube;
+                extent = BoundingBox.Empty;
             }
         }
         internal ISurface internalSurface
@@ -5767,11 +5749,11 @@ namespace CADability.GeoObject
             // bei einem Modify werden ja nicht die Kurven sondern nur die surface verändert
             // so muss auch nur das rückgängig gemacht werden
             this.surface.CopyData(copyface.surface);
-            extent = BoundingCube.EmptyBoundingCube;
+            extent = BoundingBox.Empty;
             ClearTriangulation();
         }
         /// <inheritdoc/>
-        public override IPropertyEntry GetShowProperties(IFrame Frame)
+        public override IPropertyEntry GetPropertyEntry(IFrame Frame)
         {
             return new ShowPropertyFace(this, Frame);
         }
@@ -6039,43 +6021,6 @@ namespace CADability.GeoObject
             }
             return false;
         }
-        /// <summary>
-        /// Find a chain of edges from the Vertex <paramref name="from"/> to the Vertex <paramref name="to"/>.
-        /// </summary>
-        /// <param name="from"></param>
-        /// <param name="to"></param>
-        /// <returns></returns>
-        internal Edge[] FindEdgeChain(Vertex from, Vertex to)
-        {
-            var fromEdges = new HashSet<Edge>(from.AllEdges);
-            fromEdges.IntersectWith(this.AllEdgesSet); // use this intersection, because there might be intersection edges, which don't belong to this outline and holes edges
-            Edge startWith = null;
-            foreach (Edge edge in fromEdges)
-            {
-                if (edge.StartVertex(this) == from)
-                {
-                    startWith = edge;
-                    break;
-                }
-            }
-            List<Edge> res = new List<Edge>();
-            if (startWith != null) // there must be one
-            {
-                res.Add(startWith);
-                while (startWith.EndVertex(this) != to)
-                {
-                    if (startWith.EndVertex(this) == from)
-                    {   // loop is closed without hitting "to"
-                        return new Edge[0];
-                    }
-                    startWith = GetNextEdge(startWith);
-                    res.Add(startWith);
-                }
-                return res.ToArray();
-            }
-            return new Edge[0]; // should not happen
-
-        }
 
         /// <summary>
         /// Replaces the surface of this face by (a clone of) <paramref name="surface"/>, which must have the same geometry but
@@ -6224,21 +6169,6 @@ namespace CADability.GeoObject
             res.CopyAttributes(this);
             return res;
         }
-        internal Face CloneWithVertices()
-        {
-            Dictionary<Edge, Edge> ed = new Dictionary<Edge, Edge>();
-            Face res = this.Clone(ed, new Dictionary<Vertex, Vertex>());
-            foreach (KeyValuePair<Edge, Edge> kv in ed)
-            {
-                kv.Value.UseVertices(kv.Key.Vertex1, kv.Key.Vertex2);
-            }
-            Vertex[] vtxs = res.Vertices;
-            res.CopyAttributes(this);
-#if DEBUG
-            //System.Diagnostics.Trace.Assert(res.CheckConsitency());
-#endif
-            return res;
-        }
         /// <summary>
         /// This surface modification leaves the face in an invalid state, the edges muste be modified accordingly
         /// </summary>
@@ -6249,7 +6179,7 @@ namespace CADability.GeoObject
             BoundingRect ext = (surface as ISurfaceImpl).Domain;
             surface = surface.GetModified(m);
             (surface as ISurfaceImpl).Domain = ext; // needed for BoxedSurface
-            extent = BoundingCube.EmptyBoundingCube;
+            extent = BoundingBox.Empty;
         }
         /// <summary>
         /// Applies <paramref name="m"/> to the surface (and to the cached triangulation) of this face only. The edges are not
@@ -6282,7 +6212,7 @@ namespace CADability.GeoObject
                         {
                             trianglePoint[i] = m * trianglePoint[i];
                         }
-                        triangleExtent = BoundingCube.EmptyBoundingCube;
+                        triangleExtent = BoundingBox.Empty;
                     }
                     triangleBVH = null;
                 }
@@ -6291,7 +6221,7 @@ namespace CADability.GeoObject
             int tc1 = System.Environment.TickCount;
             //System.Diagnostics.Trace.WriteLine("ModifySurface: " + this.hashCode.ToString() + ", " + (tc1 - tc0).ToString());
 #endif
-            extent = BoundingCube.EmptyBoundingCube;
+            extent = BoundingBox.Empty;
         }
         /// <inheritdoc/>
         public override void Modify(ModOp m)
@@ -6311,7 +6241,7 @@ namespace CADability.GeoObject
                 //    vtx.Modify(m);
                 //}
                 vertices = null;
-                extent = BoundingCube.EmptyBoundingCube;
+                extent = BoundingBox.Empty;
             }
         }
         /// <inheritdoc/>
@@ -6367,13 +6297,13 @@ namespace CADability.GeoObject
         }
 
         /// <inheritdoc/>
-        public override BoundingCube GetBoundingCube()
+        public override BoundingBox GetBoundingBox()
         {
             if (extent.IsEmpty && surface != null)
             {
                 // we need to check both the outline and the holes: a (non periodic) cylinder may have two cricles as edges
                 // we must consider both edges (one of which is a hole)
-                extent = BoundingCube.EmptyBoundingCube;
+                extent = BoundingBox.Empty;
                 foreach (Edge edge in Edges)
                 {
                     if (edge.Curve3D != null)
@@ -6399,22 +6329,22 @@ namespace CADability.GeoObject
         private GeoPoint2D[] triangleUVPoint;
         private int[] triangleIndex;
         private double trianglePrecision;
-        private BoundingCube triangleExtent;
+        private BoundingBox triangleExtent;
         private BVHTree triangleBVH;
-        private class TraingleOctTree : IOctTreeInsertable
+        private class TriangleOctTree : IOctTreeInsertable
         {
             public int Index;
             public Face thisFace;   // Rückverweis
-            public TraingleOctTree(Face thisFace, int index)
+            public TriangleOctTree(Face thisFace, int index)
             {
                 this.thisFace = thisFace;
                 this.Index = index;
             }
             #region IOctTreeInsertable Members
 
-            BoundingCube IOctTreeInsertable.GetExtent(double precision)
+            BoundingBox IOctTreeInsertable.GetExtent(double precision)
             {
-                BoundingCube res = BoundingCube.EmptyBoundingCube;
+                BoundingBox res = BoundingBox.Empty;
                 lock (thisFace.lockTriangulationData)
                 {
                     res.MinMax(thisFace.trianglePoint[thisFace.triangleIndex[Index]]);
@@ -6424,7 +6354,7 @@ namespace CADability.GeoObject
                 return res;
             }
 
-            bool IOctTreeInsertable.HitTest(ref BoundingCube cube, double precision)
+            bool IOctTreeInsertable.HitTest(ref BoundingBox cube, double precision)
             {
                 lock (thisFace.lockTriangulationData)
                 {
@@ -6859,7 +6789,7 @@ namespace CADability.GeoObject
 #if DEBUG
                     DebuggerContainer dc3d = new DebuggerContainer();
                     DebuggerContainer dc2d = new DebuggerContainer();
-                    BoundingCube bc = BoundingCube.EmptyBoundingCube;
+                    BoundingBox bc = BoundingBox.Empty;
                     for (int i = 0; i < trianglePoint.Length; i++)
                     {
                         bc.MinMax(trianglePoint[i]);
@@ -6926,7 +6856,6 @@ namespace CADability.GeoObject
                         for (int k = 0; k < multiPolyLines[j].Length; ++k)
                         {
                             Polyline2D p2d = new Polyline2D(multiPolyLines[j][k]);
-                            Color clr = new Color();
                             dcm.Add(p2d, Color.Red, j * 100 + k);
                         }
                     }
@@ -6958,7 +6887,7 @@ namespace CADability.GeoObject
                                 }
                             }
 #if DEBUG
-                            BoundingCube bc = BoundingCube.EmptyBoundingCube;
+                            BoundingBox bc = BoundingBox.Empty;
                             for (int k = 0; k < tmpTriPoint.Length; k++)
                             {
                                 bc.MinMax(tmpTriPoint[k]);
@@ -6978,7 +6907,7 @@ namespace CADability.GeoObject
             catch (ApplicationException)
             {   // something went wrong with the triangulation. This should not happen and needs to be debugged and fixed
             }
-            triangleExtent = BoundingCube.EmptyBoundingCube; // needs to be recalculated
+            triangleExtent = BoundingBox.Empty; // needs to be recalculated
         }
         /// <summary>
         /// Returns true, when the <paramref name="otherFace"/> has a geometrically equal surface
@@ -7014,7 +6943,7 @@ namespace CADability.GeoObject
         /// <returns>Array of inner intersection curves</returns>
         public ICurve[] GetInnerIntersection(Face other)
         {
-            if (!this.GetBoundingCube().Interferes(other.GetBoundingCube())) return new ICurve[0];
+            if (!this.GetBoundingBox().Interferes(other.GetBoundingBox())) return new ICurve[0];
             if (surface is PlaneSurface)
             {   // there is no inner intersection with a plane and one of these surfaces (i.e. all intersection curves must also intersect
                 if (other.surface is CylindricalSurface || other.surface is ConicalSurface || other.surface is SurfaceOfLinearExtrusion || other.surface is SurfaceOfRevolution) return new ICurve[0];
@@ -7039,16 +6968,6 @@ namespace CADability.GeoObject
             return res.ToArray();
         }
 
-        /// <summary>
-        /// Obsolete, use <see cref="GetInnerIntersection(Face)"/>.
-        /// </summary>
-        /// <param name="other">the other face</param>
-        /// <returns>the inner intersection curves</returns>
-        [Obsolete("Has been renamed to \"GetInnerIntersection\"")]
-        public ICurve[] Intersect(Face other)
-        {
-            return GetInnerIntersection(other);
-        }
 
         /// <summary>
         /// Computes a triangulation of this face without using or filling the cached triangulation (see
@@ -7280,7 +7199,7 @@ namespace CADability.GeoObject
                 int tc1 = System.Environment.TickCount - tc0;
                 // System.Diagnostics.Trace.WriteLine("Triangulierung: " + this.hashCode.ToString() + ", " + tc1.ToString());
 #if DEBUG
-                BoundingCube bc = BoundingCube.EmptyBoundingCube;
+                BoundingBox bc = BoundingBox.Empty;
                 for (int i = 0; i < trianglePoint.Length; i++)
                 {
                     bc.MinMax(trianglePoint[i]);
@@ -7450,7 +7369,7 @@ namespace CADability.GeoObject
                 if (precision == 0.0)
                 {
                     if (trianglePrecision > 0.0) return; // dann wird die bereits bestehende Triangulierung genommen
-                    precision = this.GetBoundingCube().Size / 10; // wenn noch nie dargestellt und mit precision 0.0 aufgerufen, dann halt irgendwas nehmen
+                    precision = this.GetBoundingBox().Size / 10; // wenn noch nie dargestellt und mit precision 0.0 aufgerufen, dann halt irgendwas nehmen
                                                                   // kommt bei LTB vor.
                                                                   // throw new ApplicationException("internal error"); // darf nicht vorkommen
                 }
@@ -7463,15 +7382,15 @@ namespace CADability.GeoObject
                 // triangleOctTree is implemented but not used. Could maybe used in Face.HitTest
                 //if (trianglePoint != null)
                 //{
-                //    triangleExtent = BoundingCube.EmptyBoundingCube;
+                //    triangleExtent = BoundingBox.Empty;
                 //    for (int i = 0; i < trianglePoint.Length; ++i)
                 //    {
                 //        triangleExtent.MinMax(trianglePoint[i]);
                 //    }
-                //    triangleOctTree = new OctTree<TraingleOctTree>(triangleExtent, precision);
+                //    triangleOctTree = new OctTree<TriangleOctTree>(triangleExtent, precision);
                 //    for (int i = 0; i < triangleIndex.Length; i = i + 3)
                 //    {
-                //        triangleOctTree.AddObject(new TraingleOctTree(this, i));
+                //        triangleOctTree.AddObject(new TriangleOctTree(this, i));
                 //    }
                 //}
                 return;
@@ -7670,7 +7589,7 @@ namespace CADability.GeoObject
             }
         }
         /// <inheritdoc/>
-        public override void PaintTo3DList(IPaintTo3D paintTo3D, ICategorizedDislayLists lists)
+        public override void PaintTo3DList(IPaintTo3D paintTo3D, ICategorizedDisplayLists lists)
         {
             if (Layer != null && Layer.Transparency > 0)
                 lists.Add(Layer, false, false, this); // so kommts in die transparentliste
@@ -7850,10 +7769,10 @@ namespace CADability.GeoObject
         #endregion
         #region IOctTreeInsertable members
         /// <inheritdoc/>
-        public override BoundingCube GetExtent(double precision)
+        public override BoundingBox GetExtent(double precision)
         {
             // if (trianglePoint == null) AssureTriangles(precision); // eine muss es geben
-            return GetBoundingCube();
+            return GetBoundingBox();
             //if (trianglePoint == null) AssureTriangles(precision); // eine muss es geben
             //lock (lockTriangulationRecalc)
             //{
@@ -7870,7 +7789,7 @@ namespace CADability.GeoObject
             //            }
             //        }
             //    }
-            //    BoundingCube dbg = GetBoundingCube();
+            //    BoundingBox dbg = GetBoundingBox();
             //    if (dbg.Size > triangleExtent.Size*1.1)
             //    {
             //    }
@@ -7886,10 +7805,10 @@ namespace CADability.GeoObject
                 {
                     if (triangleIndex != null)
                     {
-                        BoundingCube[] boundingBoxes = new BoundingCube[triangleIndex.Length / 3];
+                        BoundingBox[] boundingBoxes = new BoundingBox[triangleIndex.Length / 3];
                         for (int i = 0; i < boundingBoxes.Length; i++)
                         {
-                            boundingBoxes[i] = new BoundingCube(trianglePoint[triangleIndex[3 * i]], trianglePoint[triangleIndex[3 * i + 1]], trianglePoint[triangleIndex[3 * i + 2]]);
+                            boundingBoxes[i] = new BoundingBox(trianglePoint[triangleIndex[3 * i]], trianglePoint[triangleIndex[3 * i + 1]], trianglePoint[triangleIndex[3 * i + 2]]);
                         }
                         triangleBVH = new BVHTree(boundingBoxes, 3, BVHBuildStrategy.MedianSplit);
                     }
@@ -7981,23 +7900,23 @@ namespace CADability.GeoObject
         /// <summary>
         /// Tests whether this face interferes with the cube <paramref name="bc"/>: true if a vertex of the face lies in the
         /// cube, an edge passes through it, or the surface passes through the cube at a point inside the face. The test is
-        /// exact, it does not use the triangulation. <see cref="HitTest(ref BoundingCube, double)"/> is the general entry
+        /// exact, it does not use the triangulation. <see cref="HitTest(ref BoundingBox, double)"/> is the general entry
         /// point for this test.
         /// </summary>
         /// <param name="bc">the cube to test</param>
         /// <returns>true if face and cube have a point in common</returns>
-        public bool HitBoundingCube(BoundingCube bc)
+        public bool HitBoundingBox(BoundingBox bc)
         {
-            return HitBoundingCube(bc, GetBoundingCube());
+            return HitBoundingBox(bc, GetBoundingBox());
         }
         /// <summary>
-        /// Same as <see cref="HitBoundingCube(BoundingCube)"/>. <paramref name="fbc"/>, the extent of this face, was once used
+        /// Same as <see cref="HitBoundingBox(BoundingBox)"/>. <paramref name="fbc"/>, the extent of this face, was once used
         /// for a shortcut that is now disabled and is ignored.
         /// </summary>
         /// <param name="bc">the cube to test</param>
-        /// <param name="fbc">the bounding cube of this face, not used</param>
+        /// <param name="fbc">the bounding box of this face, not used</param>
         /// <returns>true if face and cube have a point in common</returns>
-        public bool HitBoundingCube(BoundingCube bc, BoundingCube fbc)
+        public bool HitBoundingBox(BoundingBox bc, BoundingBox fbc)
         {
             //  any vertex in the cube?
             Vertex[] v = Vertices;
@@ -8040,11 +7959,11 @@ namespace CADability.GeoObject
         }
 
         /// <inheritdoc/>
-        public override bool HitTest(ref BoundingCube cube, double precision)
+        public override bool HitTest(ref BoundingBox cube, double precision)
         {
             // if (!GetExtent(precision).Interferes(cube)) return false;
             SimpleShape forecArea = Area;
-            return HitBoundingCube(cube);
+            return HitBoundingBox(cube);
             ////if (surface is OffsetSurface || surface is NurbsSurface) // das führt zu extrem feinen Triangulierungen
             ////{
             ////    AssureTriangles(precision);
@@ -8052,7 +7971,7 @@ namespace CADability.GeoObject
             //if (trianglePoint == null || trianglePrecision > precision * 2)
             //{   // das ist die bessere da exakte Methode, das mit der Triangulierung sollte abgeschafft werden
             //    // macht aber ein paar Probleme bei z.B. bei 1362241.stp
-            //    return HitBoundingCube(cube);
+            //    return HitBoundingBox(cube);
             //}
             //lock (lockTriangulationData)
             //{
@@ -8064,13 +7983,6 @@ namespace CADability.GeoObject
             //return false;
         }
         // Hit-test for the interior of the face. the edges have already been tested
-        internal bool HitTestWithoutEdges(ref BoundingCube cube, double precision)
-        {
-            // since the edges and vertices have already been tested we only have to test whether the cube interferes with the surface at all
-            // and if so, whether an arbitrary uv point inside the cube is inside the bounds of the face.
-            GeoPoint2D uv;
-            return (Surface.HitTest(cube, out uv) && Contains(ref uv, false));
-        }
         /// <inheritdoc/>
         public override bool HitTest(Projection projection, BoundingRect rect, bool onlyInside)
         {
@@ -8126,9 +8038,9 @@ namespace CADability.GeoObject
                 {
                     for (int i = 0; i < triangleIndex.Length; i += 3)
                     {
-                        if (!BoundingCube.UnitBoundingCube.Contains(area.ToUnitBox * trianglePoint[triangleIndex[i]])) return false;
-                        if (!BoundingCube.UnitBoundingCube.Contains(area.ToUnitBox * trianglePoint[triangleIndex[i + 1]])) return false;
-                        if (!BoundingCube.UnitBoundingCube.Contains(area.ToUnitBox * trianglePoint[triangleIndex[i + 2]])) return false;
+                        if (!BoundingBox.UnitCube.Contains(area.ToUnitBox * trianglePoint[triangleIndex[i]])) return false;
+                        if (!BoundingBox.UnitCube.Contains(area.ToUnitBox * trianglePoint[triangleIndex[i + 1]])) return false;
+                        if (!BoundingBox.UnitCube.Contains(area.ToUnitBox * trianglePoint[triangleIndex[i + 2]])) return false;
                     }
                 }
                 return true;
@@ -8151,7 +8063,7 @@ namespace CADability.GeoObject
                         GeoPoint p1 = area.ToUnitBox * trianglePoint[triangleIndex[i]];
                         GeoPoint p2 = area.ToUnitBox * trianglePoint[triangleIndex[i + 1]];
                         GeoPoint p3 = area.ToUnitBox * trianglePoint[triangleIndex[i + 2]];
-                        if (BoundingCube.UnitBoundingCube.Interferes(ref p1, ref p2, ref p3)) return true;
+                        if (BoundingBox.UnitCube.Interferes(ref p1, ref p2, ref p3)) return true;
                     }
                 }
                 return false;
@@ -8980,7 +8892,7 @@ namespace CADability.GeoObject
             }
             hashCode = System.Threading.Interlocked.Increment(ref hashCodeCounter) - 1;
             DebugBreak.OnFaceCreated(hashCode);
-            extent = BoundingCube.EmptyBoundingCube;
+            extent = BoundingBox.Empty;
             lockTriangulationRecalc = new object();
             lockTriangulationData = new object();
         }
@@ -9200,35 +9112,6 @@ namespace CADability.GeoObject
                 }
             }
             return res;
-        }
-        /// <summary>
-        /// The provided edge is removed from this face and replaced by an identical edge. Both edges now only have primaryFace set
-        /// </summary>
-        /// <param name="edge"></param>
-        internal void SeperateEdge(Edge edge)
-        {
-            Edge newEdge = edge.CloneWithVertices();
-            newEdge.SetPrimary(this, edge.Curve2D(this), edge.Forward(this));
-            edge.DisconnectFromFace(this);
-            for (int i = 0; i < outline.Length; i++)
-            {
-                if (outline[i] == edge)
-                {
-                    outline[i] = newEdge;
-                    return;
-                }
-            }
-            for (int i = 0; i < holes.Length; i++)
-            {
-                for (int j = 0; j < holes[i].Length; j++)
-                {
-                    if (holes[i][j] == edge)
-                    {
-                        holes[i][j] = newEdge;
-                        return;
-                    }
-                }
-            }
         }
         /// <summary>
         /// Incorporates the given edge into this face: the edge of the outline that is geometrically the same
@@ -9462,7 +9345,7 @@ namespace CADability.GeoObject
         /// <param name="triangleUVPoint">Resulting 2d points</param>
         /// <param name="triangleIndex">Triangle indizes</param>
         /// <param name="triangleExtent">Extent of the triangles</param>
-        public void GetTriangulation(double precision, out GeoPoint[] trianglePoint, out GeoPoint2D[] triangleUVPoint, out int[] triangleIndex, out BoundingCube triangleExtent)
+        public void GetTriangulation(double precision, out GeoPoint[] trianglePoint, out GeoPoint2D[] triangleUVPoint, out int[] triangleIndex, out BoundingBox triangleExtent)
         {
             AssureTriangles(precision);
             trianglePoint = this.trianglePoint;
@@ -9591,17 +9474,17 @@ namespace CADability.GeoObject
             AssureTriangles(precision);
         }
         /// <summary>
-        /// The intersection points of the curve of <paramref name="edg"/> with this face, and where they are on the face.
-        /// <paramref name="addCurveEnds"/>: also return the ends of the edge which lie on the surface within <paramref name="prec"/>
-        /// although the intersection did not find them (see <see cref="RawEdgeIntersection"/>).
+        /// The intersection points of the curve of <paramref name="edg"/> with this face, and where they are on the face, including
+        /// the ends of the edge which lie on the surface within <paramref name="prec"/> although the intersection did not find them
+        /// (see <see cref="RawEdgeIntersection"/>).
         /// </summary>
-        internal void IntersectAndPosition(Edge edg, out GeoPoint[] ip, out GeoPoint2D[] uvOnFace, out double[] uOnCurve3D, out Border.Position[] position, double prec = 0.0, bool addCurveEnds = false)
+        internal void IntersectAndPosition(Edge edg, out GeoPoint[] ip, out GeoPoint2D[] uvOnFace, out double[] uOnCurve3D, out Border.Position[] position, double prec = 0.0)
         {
             // DebugShowEdgeIntersection(edg) is a place for a breakpoint, not to be called always: it triangulates the
             // face (changing its state compared to a release build) and threw a PlaneException for the degenerate
             // triangles at the pole of a sphere
             if (prec == 0.0) prec = Precision.eps;
-            RawEdgeIntersection(surface, GetUVBounds(), Domain, edg.Curve3D, prec, addCurveEnds, out GeoPoint[] ips, out GeoPoint2D[] uvOnFaces, out double[] uOnCurve3Ds);
+            RawEdgeIntersection(surface, GetUVBounds(), Domain, edg.Curve3D, prec, out GeoPoint[] ips, out GeoPoint2D[] uvOnFaces, out double[] uOnCurve3Ds);
             ClassifyEdgeIntersections(ips, uvOnFaces, uOnCurve3Ds, prec, out ip, out uvOnFace, out uOnCurve3D, out position, edg.Curve3D.Length);
         }
 #if DEBUG
@@ -9640,14 +9523,11 @@ namespace CADability.GeoObject
         /// no access to a face, an edge or a vertex here.
         /// </para>
         /// <para>
-        /// <paramref name="addCurveEnds"/>: also return the ends of the curve which lie on the surface within <paramref name="prec"/>,
-        /// although the intersection did not find them. ShapeIt's <see cref="BooleanOperation"/> needs them for tangential contacts.
-        /// Master's <see cref="BRepOperation"/> must not get them: it adds an end of an edge only where it is a tangential contact
-        /// with an overlapping face (BRepOperation.AddGrazingContacts). Taken unconditionally, the pole of a sphere 1e-6 above the
-        /// bottom of a box it lies in is a contact, and the box minus the sphere is returned unchanged as a touching subtraction.
+        /// It also returns the ends of the curve which lie on the surface within <paramref name="prec"/>, although the intersection
+        /// did not find them: <see cref="BooleanOperation"/> needs them for tangential contacts.
         /// </para>
         /// </summary>
-        internal static void RawEdgeIntersection(ISurface surface, BoundingRect uvBounds, BoundingRect domain, ICurve curve, double prec, bool addCurveEnds,
+        internal static void RawEdgeIntersection(ISurface surface, BoundingRect uvBounds, BoundingRect domain, ICurve curve, double prec,
             out GeoPoint[] ips, out GeoPoint2D[] uvOnFaces, out double[] uOnCurve3Ds)
         {
             surface.Intersect(curve, uvBounds, out ips, out uvOnFaces, out uOnCurve3Ds);
@@ -9699,7 +9579,7 @@ namespace CADability.GeoObject
             // An edge which ends on this surface within the precision is not always found by the intersection
             // above: when the edge meets the surface tangentially there, the curve may stay a hair outside the
             // surface, so there is no intersection at all within Precision.eps.
-            if (addCurveEnds) AddCurveEndsOnSurface(surface, curve, prec, ref ips, ref uvOnFaces, ref uOnCurve3Ds);
+            AddCurveEndsOnSurface(surface, curve, prec, ref ips, ref uvOnFaces, ref uOnCurve3Ds);
             // a tangential intersection may be found more than once, at slightly different positions
             MergeTangentialDuplicates(surface, curve, prec, ref ips, ref uvOnFaces, ref uOnCurve3Ds);
         }
@@ -9747,7 +9627,7 @@ namespace CADability.GeoObject
                         }
                     }
                     if (!added)
-                    {   // BRepOperation needs the point if it is close egnough to an edge
+                    {   // the point is needed if it is close enough to an edge (introduced for the BRepOperation of version 1.x)
                         foreach (Edge edge in Edges)
                         {
                             if (edge.Curve3D != null)
@@ -9893,7 +9773,7 @@ namespace CADability.GeoObject
             List<double> luOnCurve3D = new List<double>();
             for (int i = 0; i < ips.Length; ++i)
             {
-                if (Contains(ref uvOnFaces[i], true) && uOnCurve3Ds[i] >= -1e-6 && uOnCurve3Ds[i] <= 1.0 + 1e-6) // geändert auf 1e-6, da wir in BRepIntersection das so brauchen
+                if (Contains(ref uvOnFaces[i], true) && uOnCurve3Ds[i] >= -1e-6 && uOnCurve3Ds[i] <= 1.0 + 1e-6) // 1e-6, as the BRepOperation of version 1.x needed it
                 {
                     lip.Add(ips[i]);
                     luvOnFace.Add(uvOnFaces[i]);
@@ -10600,262 +10480,6 @@ namespace CADability.GeoObject
             return null; // gibt zwar Singularitäten, aber nicht innerhalb
         }
 
-        internal List<Face> SplitSeam()
-        {
-            // Faces, die in sich geschlossen sind, also einen Saum, eine innere Kante haben, sollen hier aufgeteilt
-            // werden, so dass die innere Kante verschwindet. Das ist hier ziemlich umständlich implementiert und wäre
-            // vermutlich besser auf der reinen 2D Ebene zu machen, wenn die 2d Kurven nur ihre Edges kennen
-            // würden. Die benachbarrten Faces müssen natürlich konsistent bleiben...
-
-            //1427 in Program.cdb hängt hier
-            if (!surface.IsUPeriodic && !surface.IsVPeriodic) return null;
-            bool splitu;
-            splitu = surface.IsUPeriodic; // kann aber beides sein
-            Edge seamEdge = null;
-            for (int i = 0; i < outline.Length; ++i)
-            {
-                if (outline[i].IsPeriodicEdge && !outline[i].IsSingular())
-                {
-                    seamEdge = outline[i];
-                    break;
-                }
-            }
-            if (seamEdge == null) return null;
-            SimpleShape dbgss = this.Area; // ohne diesen Aufruf gehts manchmal schief
-            BoundingRect ext = GetUVBounds();
-            List<Face> res = new List<Face>();
-            if (surface.IsVPeriodic && surface.IsUPeriodic)
-            {
-                GeoVector2D sdir = seamEdge.Curve2D(this).StartDirection;
-                splitu = Math.Abs(sdir.y) > Math.Abs(sdir.x); // die Richtung des Saums geht nach v, also u splitten
-            }
-            GeoPoint2D sp, ep;
-            double halfPeriod;
-            if (!splitu)
-            {
-                double v = (ext.Bottom + ext.Top) / 2.0;
-                sp = new GeoPoint2D(ext.Left, v);
-                ep = new GeoPoint2D(ext.Right, v);
-                halfPeriod = surface.VPeriod / 2.0;
-                if (ext.Height < surface.VPeriod * 0.999) return null;
-            }
-            else
-            {
-                double u = (ext.Right + ext.Left) / 2.0;
-                sp = new GeoPoint2D(u, ext.Bottom);
-                ep = new GeoPoint2D(u, ext.Top);
-                halfPeriod = surface.UPeriod / 2.0;
-                if (ext.Width < surface.UPeriod * 0.999) return null;
-            }
-            Line2D intersectWith = new Line2D(sp, ep);
-            Edge[] all = AllEdges;
-            for (int i = 0; i < all.Length; ++i) all[i].Orient();
-            SortedList<double, Vertex> splitPoints = new SortedList<double, Vertex>();
-            // Alle Kanten werden an den Schnittpunkten mit der horizontalen oder vertikalen u/v Linie
-            // aufgetrennt. Die betreffenden Kanten werden entfernt und neue Kanten werden eingeführt.
-            // zusätzliche neue Kanten entstehen durch die Verbindungen der neuen Vertices.
-#if DEBUG
-            DebuggerContainer dc = new DebuggerContainer();
-#endif
-            ICurve2D[] used = new ICurve2D[all.Length];
-            for (int i = 0; i < all.Length; ++i)
-            {
-                ICurve2D c2d = all[i].Curve2D(this, used);
-                used[i] = c2d;
-                GeoPoint2DWithParameter[] ips = c2d.Intersect(sp, ep);
-                SortedList<double, Vertex> sortedVertices = new SortedList<double, Vertex>(ips.Length);
-
-                for (int j = 0; j < ips.Length; ++j)
-                {
-                    if (all[i].Curve3D != null)
-                    {
-                        double pos = all[i].Curve3D.PositionOf(surface.PointAt(ips[j].p));
-                        if (pos > 0.0 && pos < 1.0)
-                        {
-                            Vertex v = new Vertex(surface.PointAt(ips[j].p));
-                            v.AddPositionOnFace(this, ips[j].p);
-                            sortedVertices[pos] = v;
-                            splitPoints[ips[j].par2] = v;
-                        }
-                    }
-                }
-                if (sortedVertices.Count > 0)
-                {
-                    Edge[] splitted = all[i].Split(sortedVertices, Precision.eps);
-#if DEBUG
-                    for (int j = 0; j < splitted.Length; ++j)
-                    {
-                        dc.Add(splitted[j].Curve2D(this), System.Drawing.Color.Blue, j);
-                    }
-#endif
-                    // diese kante aus den vertices entfernen
-                    all[i].Vertex1.RemoveEdge(all[i]);
-                    all[i].Vertex2.RemoveEdge(all[i]);
-                }
-#if DEBUG
-                else
-                {
-                    dc.Add(c2d, System.Drawing.Color.Yellow, i);
-                }
-#endif
-            }
-            // jetzt werden neue faces erzeugt, indem man einmal die neuen Edges nur vorwärts und einmal nur rückwärts benutzt
-            // die neuen Kanten:
-            HashSet<Edge> intersectionEdges = new HashSet<Edge>();
-            // TODO: wenn splitPoints.Count nicht gerade ist, dann andere Position nehmen:
-            // whileschleife, die nicht abbricht oder so...
-            for (int i = 0; i < splitPoints.Count - 1; i = i + 2)
-            {
-                Line2D l2d = intersectWith.Trim(splitPoints.Keys[i], splitPoints.Keys[i + 1]) as Line2D;
-                ICurve c3d = surface.Make3dCurve(l2d);
-                Edge spl = new Edge(this, c3d);
-                spl.SetPrimary(this, l2d, true);
-                spl.SetSecondary(this, l2d.CloneReverse(true), false);
-                spl.MakeVertices(splitPoints.Values[i], splitPoints.Values[i + 1]);
-                intersectionEdges.Add(spl);
-#if DEBUG
-                dc.Add(l2d, System.Drawing.Color.Turquoise, i);
-#endif
-            }
-            foreach (Edge e in intersectionEdges)
-            {
-                e.Orient();
-            }
-            // wie werden die periodic edges verwendet? Hier erstmal alle sammeln
-            HashSet<Edge> periodicEdges = new HashSet<Edge>();
-            for (int i = 0; i < all.Length; ++i)
-            {
-                if (all[i].IsPeriodicEdge) periodicEdges.Add(all[i]);
-            }
-            // Im folgenden werden die intersection edges einmal vorwärts und einmal rückwärts verwendet.
-            // Aber die Richtung der Saumkanten ist nicht eindeutig und wird durch forwardOnPrimaryFace
-            // gegeben, obwohl beide faces gleich sind. Deshalb werden in der 1. Schleife alle periodic Edges
-            // so umgedreht, dass sie für den 1. teil richtig sind. Für den 2. Teil werden dann alle amgedreht
-            // so dass man in der 2. Schleife davon ausgehen kann, dass sie schon richtig sind
-            HashSet<Edge> intersectionEdgesCopy = new HashSet<Edge>(intersectionEdges);
-            while (intersectionEdges.Count > 0)
-            {
-                List<Edge> outline = new List<Edge>();
-                Edge startWith = intersectionEdges.First();
-                intersectionEdges.Remove(startWith);
-                outline.Add(startWith);
-                Vertex stopAt = startWith.Vertex1;
-                Vertex current = startWith.Vertex2;
-                GeoPoint2D currentPosition = startWith.EndPosition(this);
-                while (current != stopAt)
-                {
-                    Predicate<Edge> leftOfSplit = delegate (Edge e)
-                    {   // liefert alle Kanten, die von current ausgehen
-                        // if (outline.Contains(e)) return false;
-                        if (intersectionEdgesCopy.Contains(e)) return e.Vertex1 == current; // intersection edge
-                        else if (e.IsPeriodicEdge && !outline.Contains(e))
-                        {
-                            return (e.Vertex1 == current) || (e.Vertex2 == current); // wer dreht ihn dann um??
-                        }
-                        else if (e.StartVertex(this) == current)
-                        {   // hier noch ausschließen, dass eine naht Kante in der richtigen Richtung
-                            // betrachtet wird und dass kein Verbindungsweg über die Naht hinaus gewählt wird
-                            return (e.StartPosition(this) | currentPosition) < halfPeriod;
-                        }
-                        return false;
-                    };
-                    List<Edge> edges = current.ConditionalEdges(leftOfSplit);
-                    // es muss immer genau einen geben, Mehrdeutigkeiten sollte es nicht geben
-                    // wenn doch, mit anderer Schnittposition versuchen
-                    if (edges.Count == 1)
-                    {
-                        startWith = edges[0];
-                        if (intersectionEdges.Contains(startWith))
-                        {
-                            current = startWith.Vertex2;
-                            intersectionEdges.Remove(startWith);
-                            currentPosition = startWith.EndPosition(this);
-                        }
-                        else
-                        {
-                            if (startWith.IsPeriodicEdge)
-                            {   // die ist u.U. falschrum
-                                if (startWith.StartVertex(this) == current)
-                                {
-                                    current = startWith.EndVertex(this);
-                                    currentPosition = startWith.EndPosition(this);
-                                }
-                                else
-                                {
-                                    // diese Saum-Kante wird in ihrer zweiten und nicht in ihrer ersten Form verwendet
-                                    startWith.ExchangeFaces();
-                                    current = startWith.EndVertex(this);
-                                    currentPosition = startWith.EndPosition(this);
-                                }
-                            }
-                            else
-                            {
-                                current = startWith.EndVertex(this);
-                                currentPosition = startWith.EndPosition(this);
-                            }
-                        }
-                        outline.Add(startWith);
-                    }
-                    else break; // sollte nicht vorkommen
-                }
-                // TODO: Löcher berücksichtigen
-                Face fc = this.Split(outline, null); // Löcher noch unberücksichtigt
-                res.Add(fc); // das sind die links von der Schnittcurve
-            }
-            foreach (Edge e in periodicEdges)
-            {
-                e.ExchangeFaces(); // jetzt werden alle periodic edges so gedreht, das das primaryface relevant ist
-                                   // damit sind sie für den 2. Durchlauf richtigrum
-            }
-            intersectionEdges.Clear(); // sollte eh leer sein, wenn nicht, exception
-            intersectionEdges.UnionWith(intersectionEdgesCopy); // leichter so zu schreiben
-            while (intersectionEdges.Count > 0)
-            {
-                List<Edge> outline = new List<Edge>();
-                Edge startWith = intersectionEdges.First();
-                intersectionEdges.Remove(startWith);
-                outline.Add(startWith);
-                Vertex stopAt = startWith.Vertex2; // jetzt rückwärts auf denselben
-                Vertex current = startWith.Vertex1;
-                GeoPoint2D currentPosition = startWith.EndPosition(this);
-                while (current != stopAt)
-                {
-                    Predicate<Edge> leftOfSplit = delegate (Edge e)
-                    {   // liefert alle Kanten, die von current ausgehen
-                        if (intersectionEdgesCopy.Contains(e)) return e.Vertex2 == current; // die laufen rückwärts
-                        if (e.IsPeriodicEdge) return e.EndVertex(this) == current;
-                        if (e.StartVertex(this) == current)
-                        {
-                            return (e.StartPosition(this) | currentPosition) < halfPeriod;
-                        }
-                        return false;
-                    };
-                    List<Edge> edges = current.ConditionalEdges(leftOfSplit);
-                    // es muss immer genau einen geben, Mehrdeutigkeiten sollte es nicht geben
-                    // wenn doch, mit anderer Schnittposition versuchen
-                    if (edges.Count == 1)
-                    {
-                        startWith = edges[0];
-                        if (intersectionEdges.Contains(startWith))
-                        {
-                            current = startWith.Vertex1;
-                            intersectionEdges.Remove(startWith);
-                            currentPosition = startWith.StartPosition(this);
-                        }
-                        else
-                        {
-                            current = startWith.EndVertex(this);
-                            currentPosition = startWith.EndPosition(this);
-                        }
-                        outline.Add(startWith);
-                    }
-                    else break; // sollte nicht vorkommen
-                }
-                Face fc = this.Split(outline, null); // Löcher noch unberücksichtigt
-                res.Add(fc); // das sind die links von der Schnittcurve
-            }
-            return res;
-        }
 
         /// <param name="allowClosedEdges">see <see cref="combineEdges"/></param>
         internal void CombineConnectedSameSurfaceEdges(bool allowClosedEdges = true)
@@ -10923,8 +10547,8 @@ namespace CADability.GeoObject
             ICurve combined = Curves.Combine(curve1, curve2, Precision.eps);
             if (combined == null) return false; // too many problems, when the curves cannot easily be combined
             // BooleanOperation (ShapeIt's boolean operations, used by fillets, chamfers, PushPull, MakeHollow and offsets)
-            // does not support closed edges and refuses a closed result. BRepOperation and the parametrics do support
-            // them (and parametrics prefer them), so for them two halves of a circle are still combined.
+            // does not support closed edges and refuses a closed result. The parametrics do support them (and prefer
+            // them), so for them two halves of a circle are still combined.
             if (!allowClosedEdges && combined.IsClosed) return false;
             Face otherface = edg1.OtherFace(this);
             if (edg2.OtherFace(this) != otherface) return false; // the other face of both edges must be the same
@@ -10956,7 +10580,6 @@ namespace CADability.GeoObject
             if (!edg1.Forward(this)) edg1.ReverseCurve3D();
             if (!edg2.Forward(this)) edg2.ReverseCurve3D();
             // do single closed edges make problems? For parametric operations we would prefer them
-            // not sure, how BRepOperation can deal with it
             // if ((edg1.EndVertex(this) == edg2.StartVertex(this)) && (edg1.StartVertex(this) == edg2.EndVertex(this))) return false; // do not create closed edges
 
             // now edg1 and edg2 are both forward oriented on this face and edg1 precedes edg2
@@ -11785,7 +11408,7 @@ namespace CADability.GeoObject
             holes = lholes.ToArray();
             InvalidateArea();
             this.vertices = null;
-            this.extent = BoundingCube.EmptyBoundingCube;
+            this.extent = BoundingBox.Empty;
             // this.ForceTriangulation(trianglePrecision);
             trianglePoint = null;
             SimpleShape ss = Area;
@@ -12265,8 +11888,8 @@ namespace CADability.GeoObject
                 translation = ModOp.Identity;
                 return false;
             }
-            BoundingCube ext1 = BoundingCube.EmptyBoundingCube;
-            BoundingCube ext2 = BoundingCube.EmptyBoundingCube;
+            BoundingBox ext1 = BoundingBox.Empty;
+            BoundingBox ext2 = BoundingBox.Empty;
             for (int i = 0; i < faces1.Length; i++)
             {
                 ext1.MinMax(faces1[i].GetExtent(precision / 2.0));
@@ -12295,7 +11918,7 @@ namespace CADability.GeoObject
                         // die gleiche Fläche, aber möglicherweise verschiedene uv-Systeme
                         SimpleShape fc2m = fc2.Area.GetModified(firstToSecond);
                         ModOp2D xTo1;
-                        if (fc2m.isCongruent(fc1.Area, sig1, out xTo1, precision))
+                        if (fc2m.IsCongruent(fc1.Area, sig1, out xTo1, precision))
                         {
                             if (Math.Abs(xTo1.Factor - 1.0) < 1e-6)
                             {
@@ -12317,7 +11940,7 @@ namespace CADability.GeoObject
                 // die gleiche Fläche, aber möglicherweise verschiedene uv-Systeme
                 SimpleShape fc2m = other.Area.GetModified(firstToSecond);
                 ModOp2D xTo1;
-                if (fc2m.isCongruent(this.Area, signature, out xTo1, precision))
+                if (fc2m.IsCongruent(this.Area, signature, out xTo1, precision))
                 {
                     if (Math.Abs(xTo1.Factor - 1.0) < 1e-6)
                     {
@@ -12485,31 +12108,6 @@ namespace CADability.GeoObject
                 }
                 return af;
             }
-        }
-        /// <summary>
-        /// Returns a menu, which is shown when there is a right click on the face
-        /// </summary>
-        /// <param name="frame"></param>
-        /// <returns></returns>
-        internal MenuWithHandler[] GetContextMenu(IFrame frame)
-        {
-            List<MenuWithHandler> res = new List<MenuWithHandler>();
-            MenuWithHandler mhdist = new MenuWithHandler();
-            mhdist.ID = "MenuId.Parametrics.DistanceTo";
-            mhdist.Text = StringTable.GetString("MenuId.Parametrics.DistanceTo", StringTable.Category.label);
-            mhdist.Target = new ParametricsDistanceActionOld(this, frame);
-            res.Add(mhdist);
-            MenuWithHandler mhsel = new MenuWithHandler();
-            mhsel.ID = "MenuId.Selection.Set";
-            mhsel.Text = StringTable.GetString("MenuId.Selection.Set", StringTable.Category.label);
-            mhsel.Target = new SetSelection(this, frame.ActiveAction as SelectObjectsAction);
-            MenuWithHandler mhadd = new MenuWithHandler();
-            mhadd.ID = "MenuId.Selection.Add";
-            mhadd.Text = StringTable.GetString("MenuId.Selection.Add", StringTable.Category.label);
-            mhadd.Target = new SetSelection(this, frame.ActiveAction as SelectObjectsAction);
-            res.Add(mhsel);
-            res.Add(mhadd);
-            return res.ToArray();
         }
 
         /// <summary>

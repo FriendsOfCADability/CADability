@@ -60,7 +60,7 @@ namespace CADability.ImportTests
             Text text = MakeText("only 6 days left", 12.0);
             // stretched to twice the width
             text.LineDirection = 2.0 * text.LineDirection;
-            BoundingCube extent = text.GetBoundingCube();
+            BoundingBox extent = text.GetBoundingBox();
 
             string file = Export(text);
             Assert.AreEqual(2.0, ReadSingleText(file).WidthFactor, 1e-9, "group 41 carries the stretch");
@@ -68,7 +68,7 @@ namespace CADability.ImportTests
             Text back = ReimportSingle(file);
             Assert.AreEqual(text.TextSize, back.TextSize, 1e-6, "TextSize");
             Assert.AreEqual(text.LineDirection.Length, back.LineDirection.Length, 1e-6, "length of the line direction");
-            BoundingCube backExtent = back.GetBoundingCube();
+            BoundingBox backExtent = back.GetBoundingBox();
             Assert.AreEqual(extent.Xmin, backExtent.Xmin, 1e-6);
             Assert.AreEqual(extent.Xmax, backExtent.Xmax, 1e-6);
             Assert.AreEqual(extent.Ymin, backExtent.Ymin, 1e-6);
@@ -81,7 +81,7 @@ namespace CADability.ImportTests
             Text text = MakeText("first line\nsecond line", 12.0);
             text.LineSpacing = 1.4;
             text.Alignment = Text.AlignMode.Bottom; // MTEXT has no baseline attachment
-            BoundingCube extent = text.GetBoundingCube();
+            BoundingBox extent = text.GetBoundingBox();
 
             string file = Export(text);
             ACadSharp.Entities.MText written = ACadSharp.IO.DxfReader.Read(file).Entities.OfType<ACadSharp.Entities.MText>().Single();
@@ -90,7 +90,7 @@ namespace CADability.ImportTests
             Text back = ReimportSingle(file);
             Assert.AreEqual(text.TextSize, back.TextSize, 1e-6, "TextSize");
             Assert.AreEqual(text.LineSpacing, back.LineSpacing, 1e-6, "LineSpacing");
-            BoundingCube backExtent = back.GetBoundingCube();
+            BoundingBox backExtent = back.GetBoundingBox();
             Assert.AreEqual(extent.Ymin, backExtent.Ymin, 1e-6);
             Assert.AreEqual(extent.Ymax, backExtent.Ymax, 1e-6);
         }
@@ -114,8 +114,8 @@ namespace CADability.ImportTests
         /// </summary>
         private static double OutlineHeight(Text text)
         {
-            BoundingCube ext = BoundingCube.EmptyBoundingCube;
-            foreach (IGeoObject go in text.GetOutline()) ext.MinMax(go.GetBoundingCube());
+            BoundingBox ext = BoundingBox.Empty;
+            foreach (IGeoObject go in text.GetOutline()) ext.MinMax(go.GetBoundingBox());
             return ext.Ymax - ext.Ymin;
         }
 

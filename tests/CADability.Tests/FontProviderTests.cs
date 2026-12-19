@@ -51,7 +51,7 @@ namespace CADability.Tests
                 Text text = MakeText("Liberation Sans", "Hello", 10.0);
                 GeoObjectList outline = text.GetOutline();
                 Assert.IsTrue(outline.Count > 0, "the text has an outline");
-                BoundingCube ext = text.GetBoundingCube();
+                BoundingBox ext = text.GetBoundingBox();
                 Assert.IsFalse(ext.IsEmpty);
 
                 // the width of the text is the sum of the advance widths and the kerning of the font
@@ -64,7 +64,7 @@ namespace CADability.Tests
                     if (i > 0) advance += font.GetKerning(font.GetGlyphIndex(s[i - 1]), font.GetGlyphIndex(s[i]));
                 }
                 double width = 10.0 * advance / font.UnitsPerEm;
-                Assert.AreEqual(width, text.GetBoundingCube().Xmax - text.GetBoundingCube().Xmin, 0.15 * 10.0, "the extent is about the advance width (the glyphs do not fill their whole advance)");
+                Assert.AreEqual(width, text.GetBoundingBox().Xmax - text.GetBoundingBox().Xmin, 0.15 * 10.0, "the extent is about the advance width (the glyphs do not fill their whole advance)");
             });
         }
 
@@ -96,7 +96,7 @@ namespace CADability.Tests
                     // the extent and the glyphs for painting are empty instead of failing, an explicit request for the outline throws
                     FontCache.GlobalFontCache.Get("Arial", 0, 'A', out double width, null);
                     Text text = MakeText("Arial", "no font", 1.0);
-                    text.GetBoundingCube();
+                    text.GetBoundingBox();
                     Assert.ThrowsException<InvalidOperationException>(() => text.GetOutline());
                 });
             }

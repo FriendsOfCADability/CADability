@@ -1905,101 +1905,6 @@ namespace CADability
         }
 
         /// <summary>
-        /// Tangential lines to two circles, returned as pairs of points
-        /// </summary>
-        /// <param name="center1"></param>
-        /// <param name="radius1"></param>
-        /// <param name="center2"></param>
-        /// <param name="radius2"></param>
-        /// <returns></returns>
-        [Obsolete("Removed in CADability 2.0. Use TangentCC.")]
-        public static GeoPoint2D[] TangentCCOld(GeoPoint2D center1, double radius1, GeoPoint2D center2, double radius2)
-        {
-            double d = center1 | center2;
-            if (d < radius1 || d < radius2) return new GeoPoint2D[0];
-            GeoPoint2D[] res;
-            if (d > radius1 + radius2) res = new GeoPoint2D[8];
-            else res = new GeoPoint2D[4];
-            bool exchange;
-            if (radius1 > radius2)
-            {
-                double tmp = radius1;
-                radius1 = radius2;
-                radius2 = tmp;
-                GeoPoint2D tmpc = center1;
-                center1 = center2;
-                center2 = tmpc;
-                exchange = true;
-            }
-            else exchange = false;
-#if DEBUG
-            DebuggerContainer dc = new DebuggerContainer();
-            dc.Add(new Circle2D(center1, radius1));
-            dc.Add(new Circle2D(center2, radius2));
-#endif
-            GeoPoint2D[] tan = TangentPointCircle(center1, center2, radius2 - radius1); // must be two points
-            if (tan == null || tan.Length != 2)
-                throw new InvalidOperationException("TangentPointCircle did not return the expected tangent points.");
-
-            // must be 2 points
-            GeoVector2D v = tan[0] - center2;
-            v.Length = radius1;
-            res[0] = center1 + v;
-            v.Length = radius2;
-            res[1] = center2 + v;
-            v = tan[1] - center2;
-            v.Length = radius1;
-            res[2] = center1 + v;
-            v.Length = radius2;
-            res[3] = center2 + v;
-            if (d > radius1 + radius2)
-            {
-                // two more tangents
-                v = center2 - center1;
-                v.Length = radius1 * d / (radius1 + radius2);
-                GeoPoint2D c = center1 + v; // homothetic center 
-                GeoPoint2D[] tan1 = TangentPointCircle(c, center1, radius1);
-                if (tan1 == null || tan1.Length != 2)
-                    throw new InvalidOperationException("TangentPointCircle did not return the expected tangent points.");
-
-                GeoPoint2D[] tan2 = TangentPointCircle(c, center2, radius2);
-                if (tan2 == null || tan2.Length != 2)
-                    throw new InvalidOperationException("TangentPointCircle did not return the expected tangent points.");
-
-                // must be two points for each
-                if (Geometry.OnSameSide(tan1[0], tan2[0], center1, center2))
-                {
-                    res[4] = tan1[0];
-                    res[5] = tan2[1];
-                    res[6] = tan1[1];
-                    res[7] = tan2[0];
-                }
-                else
-                {
-                    res[4] = tan1[0];
-                    res[5] = tan2[0];
-                    res[6] = tan1[1];
-                    res[7] = tan2[1];
-                }
-            }
-            if (exchange)
-            {
-                for (int i = 0; i < res.Length; i += 2)
-                {
-                    GeoPoint2D tmp = res[i];
-                    res[i] = res[i + 1];
-                    res[i + 1] = tmp;
-                }
-            }
-#if DEBUG
-            for (int i = 0; i < res.Length; i += 2)
-            {
-                dc.Add(new Line2D(res[i], res[i + 1]));
-            }
-#endif
-            return res;
-        }
-        /// <summary>
         /// Returns the intersection points of two circles in 2d.
         /// The result may contain 0 to 2 points.
         /// </summary>
@@ -3849,7 +3754,7 @@ namespace CADability
         /// <returns>The coordinates of <paramref name="toRebase"/> with respect to the three axes.</returns>
         public static GeoVector ReBase(GeoVector toRebase, GeoVector sysDirx, GeoVector sysDiry, GeoVector sysDirz)
         {
-            return new GeoVector(toRebase * sysDirx / sysDirx.LengthSqared, toRebase * sysDiry / sysDiry.LengthSqared, toRebase * sysDirz / sysDirz.LengthSqared);
+            return new GeoVector(toRebase * sysDirx / sysDirx.LengthSquared, toRebase * sysDiry / sysDiry.LengthSquared, toRebase * sysDirz / sysDirz.LengthSquared);
             //Matrix m = new Matrix(sysDirx, sysDiry, sysDirz);
             //Matrix s = m.SaveSolveTranspose(new Matrix(toRebase));
             //if (s != null)
@@ -4235,30 +4140,6 @@ namespace CADability
         }
 
         /// <summary>
-        /// Unfinished experiment: was intended to find an implicit polynomial f(x,y,z)=0 of the given degree that approximates
-        /// the surface in the given parameter range. The method computes nothing and has no effect; do not use it.
-        /// </summary>
-        /// <param name="uv">parameter range of the surface</param>
-        /// <param name="surface">the surface to approximate</param>
-        /// <param name="maxDegree">maximum degree of the polynomial</param>
-        public static void FindImplicitPolynomialForm(BoundingRect uv, ISurface surface, int maxDegree)
-        {
-            // maxDegree==6: 89 Koeffizienten, 2: 11 Koeffizienten
-            List<Tripel<int, int, int>> coeff = GetCoeff(maxDegree);
-
-            Matrix m = new DenseMatrix(coeff.Count, coeff.Count);
-            // suche coeff.Count viele gleichverteilte Punkte auf der surface
-            // für jeden Punkt gibt es eine zeile in der matrix, die mit GetPolyFormCoeff bestimmt wird.
-            // der vektor B ist 0
-            // die Lösung sind die Koeffizienten des Polynoms in x, y, und z
-
-
-            // Wenn wir später den Schnitt einer solchen Form mit einer Linie suchen, dann  muss die Linie in die Form
-            // x = a*u, y = b*u, z = c*u, Dann können wir aus den Koeffizienten mit LinearCoeff u^n, u^(n-1) .. u, const herausholen und das Polynom in u^n lösen
-
-        }
-
-        /// <summary>
         /// Returns the smallest double that is greater than <paramref name="value"/>, i.e. the next representable floating
         /// point number in positive direction. Used to round limits up, e.g. for the cubes of an <see cref="OctTree{T}"/>,
         /// so that adjacent intervals have no gaps.
@@ -4290,7 +4171,7 @@ namespace CADability
         /// <param name="axisPnt"></param>
         /// <param name="axisDir"></param>
         /// <returns>true if a solution could be found</returns>
-        public static bool AxisThrouoghFourLines(GeoPoint[] p, GeoVector[] v, out GeoPoint[] axisPnt, out GeoVector[] axisDir)
+        public static bool AxisThroughFourLines(GeoPoint[] p, GeoVector[] v, out GeoPoint[] axisPnt, out GeoVector[] axisDir)
         {
             axisPnt = null; // preset for return false
             axisDir = null;

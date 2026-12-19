@@ -3,7 +3,7 @@ using CADability.GeoObject;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System.Drawing;
 using System.Runtime.CompilerServices;
-using System.Runtime.Serialization.Formatters.Binary;
+using CADability.LegacyBinary;
 using Icon = CADability.GeoObject.Icon;
 using Path = System.IO.Path;
 
@@ -135,9 +135,7 @@ namespace CADability.Tests
             Assert.AreEqual(new GeoPoint(5, 5, 0), icon.Location, file);
 #if WINDOWS
             // GDI+ decodes the bytes to the pixels the 1.x bitmap had
-#pragma warning disable CS0618 // the GDI+ bitmap is obsolete, but it is what the old files contained
-            Bitmap bitmap = png.Bitmap;
-#pragma warning restore CS0618
+            Bitmap bitmap = CADability.Printing.Gdi.GdiImages.ToGdiBitmap(new RasterImage(png.ImageData));
             for (int x = 0; x < 7; ++x)
                 for (int y = 0; y < 5; ++y)
                     Assert.AreEqual(Color.FromArgb(255, 28 * x, 50 * y, 128).ToArgb(), bitmap.GetPixel(x, y).ToArgb(), $"{file}: pixel {x}, {y}");
@@ -158,22 +156,10 @@ namespace CADability.Tests
         [DataRow("pictures-1x-net48.cdb", true)]
         public void A1xBinaryFileWithPicturesOpens(string file, bool jpegKept)
         {
-            AppContext.SetSwitch("System.Runtime.Serialization.EnableUnsafeBinaryFormatterSerialization", true);
-            try
-            {
-#pragma warning disable SYSLIB0011 // the binary format is only read, for old files
-                new BinaryFormatter().Serialize(new MemoryStream(), 1);
-#pragma warning restore SYSLIB0011
-            }
-            catch (Exception e) when (e is NotSupportedException || e is PlatformNotSupportedException)
-            {
-                Assert.Inconclusive("this runtime has no BinaryFormatter: " + e.Message);
-            }
+            LegacyBinaryFiles.RequireBinaryFormatter();
             using (FileStream stream = File.OpenRead(CdbFile(file)))
             {
-#pragma warning disable CS0618 // ReadFromStream is kept for old binary files
-                AssertLegacyPictures(Project.ReadFromStream(stream), file, jpegKept);
-#pragma warning restore CS0618
+                AssertLegacyPictures(BinaryProjectFormat.Read(stream), file, jpegKept);
             }
         }
 
@@ -205,31 +191,44 @@ namespace CADability.Tests
         }
 
         [TestMethod]
-        public void APictureIsPaintedWithGdiOrAsItsOutline()
+        public void APictureIsPaintedWithItsImageOnEveryPlatform()
         {
+            // the kernel hands the encoded image to the paint interface, which decodes it (CADability 2.0)
             Picture picture = Picture.Construct();
             picture.Set(Png3x2, GeoPoint.Origin, new GeoVector(30, 0, 0), new GeoVector(0, 20, 0));
             RecordingPaintTo3D paint = new RecordingPaintTo3D();
             picture.PrePaintTo3D(paint);
             picture.PaintTo3D(paint);
-#if WINDOWS
-            Assert.AreEqual(1, paint.Bitmaps.Count, "GDI+ decodes the image");
+            Assert.AreEqual(1, paint.Bitmaps.Count);
             Assert.AreEqual((3, 2), (paint.Bitmaps[0].Width, paint.Bitmaps[0].Height));
-#else
-            // without GDI+ the image is not decoded, and the outline shows where the picture is
+            Assert.AreEqual("png", paint.Bitmaps[0].Format);
+            CollectionAssert.AreEqual(Png3x2, paint.Bitmaps[0].GetData());
+            Assert.AreEqual(0, paint.Polylines.Count, "no outline when there is an image");
+            // painted again: the same instance, so that a paint interface can cache the decoded image
+            picture.PaintTo3D(paint);
+            Assert.AreSame(paint.Bitmaps[0], paint.Bitmaps[1]);
+        }
+
+        [TestMethod]
+        public void APictureWithoutImageIsPaintedAsItsOutline()
+        {
+            Picture picture = Picture.Construct();
+            picture.Set(null, GeoPoint.Origin, new GeoVector(30, 0, 0), new GeoVector(0, 20, 0));
+            RecordingPaintTo3D paint = new RecordingPaintTo3D();
+            picture.PrePaintTo3D(paint);
+            picture.PaintTo3D(paint);
             Assert.AreEqual(0, paint.Bitmaps.Count);
             Assert.AreEqual(1, paint.Polylines.Count);
             CollectionAssert.AreEqual(new[] { GeoPoint.Origin, new GeoPoint(30, 0, 0), new GeoPoint(30, 20, 0), new GeoPoint(0, 20, 0), GeoPoint.Origin }, paint.Polylines[0]);
-#endif
         }
 
         private class RecordingPaintTo3D : IPaintTo3D
         {
             public List<GeoPoint[]> Polylines { get; } = new List<GeoPoint[]>();
-            public List<Bitmap> Bitmaps { get; } = new List<Bitmap>();
+            public List<RasterImage> Bitmaps { get; } = new List<RasterImage>();
 
             public void Polyline(GeoPoint[] points) { Polylines.Add(points); }
-            public void RectangularBitmap(Bitmap bitmap, GeoPoint location, GeoVector directionWidth, GeoVector directionHeight) { Bitmaps.Add(bitmap); }
+            public void RectangularBitmap(RasterImage bitmap, GeoPoint location, GeoVector directionWidth, GeoVector directionHeight) { Bitmaps.Add(bitmap); }
 
             #region unused IPaintTo3D members
             public bool PaintSurfaces => true;
@@ -240,8 +239,6 @@ namespace CADability.Tests
             public double PixelToWorld => 1.0;
             public bool SelectMode { get; set; }
             public Color SelectColor { get; set; }
-            public bool DelayText { get; set; }
-            public bool DelayAll { get; set; }
             public bool TriangulateText { get; set; }
             public bool DontRecalcTriangulation { get; set; }
             public PaintCapabilities Capabilities => PaintCapabilities.Standard;
@@ -253,25 +250,21 @@ namespace CADability.Tests
             public void AvoidColor(Color color) { }
             public void SetLineWidth(LineWidth lineWidth) { }
             public void SetLinePattern(LinePattern pattern) { }
-            public void FilledPolyline(GeoPoint[] points) { }
             public void Points(GeoPoint[] points, float size, PointSymbol pointSymbol) { }
             public void Triangle(GeoPoint[] vertex, GeoVector[] normals, int[] indextriples) { }
-            public void PrepareText(string fontName, string textString, FontStyle fontStyle) { }
+            public void PrepareText(string fontName, string textString, CADability.Substitutes.FontStyle fontStyle) { }
             public void PreparePointSymbol(PointSymbol pointSymbol) { }
-            public void PrepareIcon(Bitmap icon) { }
-            public void PrepareBitmap(Bitmap bitmap, int xoffset, int yoffset) { }
-            public void PrepareBitmap(Bitmap bitmap) { }
-            public void Text(GeoVector lineDirection, GeoVector glyphDirection, GeoPoint location, string fontName, string textString, FontStyle fontStyle, CADability.GeoObject.Text.AlignMode alignment, CADability.GeoObject.Text.LineAlignMode lineAlignment) { }
+            public void PrepareIcon(RasterImage icon) { }
+            public void PrepareBitmap(RasterImage bitmap, int xoffset, int yoffset) { }
+            public void PrepareBitmap(RasterImage bitmap) { }
+            public void Text(GeoVector lineDirection, GeoVector glyphDirection, GeoPoint location, string fontName, string textString, CADability.Substitutes.FontStyle fontStyle, CADability.GeoObject.Text.AlignMode alignment, CADability.GeoObject.Text.LineAlignMode lineAlignment) { }
             public void List(IPaintTo3DList paintThisList) { }
             public void SelectedList(IPaintTo3DList paintThisList, int wobbleRadius) { }
-            public void Nurbs(GeoPoint[] poles, double[] weights, double[] knots, int degree) { }
             public void Line2D(int sx, int sy, int ex, int ey) { }
-            public void Line2D(PointF p1, PointF p2) { }
             public void FillRect2D(PointF p1, PointF p2) { }
-            public void Point2D(int x, int y) { }
-            public void DisplayIcon(GeoPoint p, Bitmap icon) { }
-            public void DisplayBitmap(GeoPoint p, Bitmap bitmap) { }
-            public void SetProjection(Projection projection, BoundingCube boundingCube) { }
+            public void DisplayIcon(GeoPoint p, RasterImage icon) { }
+            public void DisplayBitmap(GeoPoint p, RasterImage bitmap) { }
+            public void SetProjection(Projection projection, BoundingBox boundingBox) { }
             public void Clear(Color background) { }
             public void Resize(int width, int height) { }
             public void OpenList(string name = null) { }

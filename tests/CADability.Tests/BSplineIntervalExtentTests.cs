@@ -10,11 +10,11 @@ namespace CADability.Tests
     [TestClass]
     public class BSplineIntervalExtentTests
     {
-        private static BoundingCube IntervalExtent(BSpline bsp, double pmin, double pmax)
+        private static BoundingBox IntervalExtent(BSpline bsp, double pmin, double pmax)
         {
             MethodInfo mi = typeof(BSpline).GetMethod("GetIntervalExtent", BindingFlags.NonPublic | BindingFlags.Instance);
             Assert.IsNotNull(mi, "BSpline.GetIntervalExtent not found");
-            return (BoundingCube)mi.Invoke(bsp, new object[] { pmin, pmax });
+            return (BoundingBox)mi.Invoke(bsp, new object[] { pmin, pmax });
         }
 
         /// <summary>
@@ -23,19 +23,19 @@ namespace CADability.Tests
         /// </summary>
         private static void CheckInterval(BSpline bsp, double pmin, double pmax, double tightness, string name)
         {
-            BoundingCube box = IntervalExtent(bsp, pmin, pmax);
-            BoundingCube sampleBox = BoundingCube.EmptyBoundingCube;
+            BoundingBox box = IntervalExtent(bsp, pmin, pmax);
+            BoundingBox sampleBox = BoundingBox.Empty;
             const int samples = 4000;
             for (int i = 0; i <= samples; ++i)
             {
                 sampleBox.MinMax(bsp.PointAtParam(pmin + i * (pmax - pmin) / samples));
             }
             double eps = Math.Max(sampleBox.DiagonalLength, 1.0) * 1e-9;
-            BoundingCube boxExp = box;
+            BoundingBox boxExp = box;
             boxExp.Expand(eps);
             Assert.IsTrue(boxExp.Contains(sampleBox),
                 name + ": interval extent misses curve points: " + box + " vs samples " + sampleBox);
-            BoundingCube sampleExp = sampleBox;
+            BoundingBox sampleExp = sampleBox;
             sampleExp.Expand(Math.Max(sampleBox.DiagonalLength, 1.0) * tightness);
             Assert.IsTrue(sampleExp.Contains(box),
                 name + ": interval extent too loose: " + box + " vs samples " + sampleBox);

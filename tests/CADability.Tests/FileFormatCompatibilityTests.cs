@@ -99,9 +99,8 @@ namespace CADability.Tests
                 {
                     if (!(edge.Curve3D is InterpolatedDualSurfaceCurve)) continue;
                     ICurve2D c2d = edge.Curve2D(face);
-#pragma warning disable CS0618 // the class of version 1.9.2
-                    Assert.IsInstanceOfType(c2d, typeof(InterpolatedDualSurfaceCurve.ProjectedCurve));
-#pragma warning restore CS0618
+                    // the class of version 1.9.2, internal since 2.0
+                    Assert.AreEqual("CADability.InterpolatedDualSurfaceCurve+ProjectedCurve", c2d.GetType().FullName);
                     Assert.IsInstanceOfType(c2d, typeof(ProjectedCurve));
                     for (int i = 0; i <= 8; i++)
                     {

@@ -188,6 +188,74 @@ namespace CADability
         /// Return null, if you don't handle this type name (but another event consumer does)
         /// </summary>
         public static event ResolveTypeDelegate ResolveType;
+
+        private static readonly object allowedSync = new object();
+        private static readonly HashSet<Type> registeredTypes = new HashSet<Type>();
+        private static readonly HashSet<Assembly> registeredAssemblies = new HashSet<Assembly>();
+        /// <summary>
+        /// Allows a file to create objects of <paramref name="type"/> although it implements neither
+        /// <see cref="IJsonSerialize"/> nor belongs to CADability, e.g. a type of the application that implements
+        /// <see cref="ISerializable"/> and is kept in <see cref="UserData"/>. See <see cref="RegisterAssembly"/> for all
+        /// types of an assembly.
+        /// </summary>
+        /// <remarks>
+        /// A file names the types of its objects, and reading it calls the constructors of these types. So that a file
+        /// cannot make the reader create any type of any loaded assembly, it creates only the types that are meant to be
+        /// read: those that implement <see cref="IJsonSerialize"/>, those of the assemblies of CADability, the primitive
+        /// types, enums, strings and the collections of System.Collections, arrays and generic types made of these, the
+        /// types returned by a handler of <see cref="ResolveType"/>, and the types registered here. An object of any other
+        /// type is read as an unknown object and its file entry is kept, as for a type that no longer exists.
+        /// </remarks>
+        public static void RegisterType(Type type)
+        {
+            if (type == null) throw new ArgumentNullException(nameof(type));
+            lock (allowedSync) registeredTypes.Add(type);
+        }
+        /// <summary>
+        /// Allows a file to create objects of every type of <paramref name="assembly"/>, see <see cref="RegisterType"/>.
+        /// </summary>
+        public static void RegisterAssembly(Assembly assembly)
+        {
+            if (assembly == null) throw new ArgumentNullException(nameof(assembly));
+            lock (allowedSync) registeredAssemblies.Add(assembly);
+        }
+        /// <summary>
+        /// True if a file may create objects of <paramref name="type"/>, see <see cref="RegisterType"/>.
+        /// </summary>
+        internal static bool IsTypeAllowed(Type type)
+        {
+            if (type == null) return false;
+            if (type.HasElementType) return IsTypeAllowed(type.GetElementType()); // arrays
+            if (type.IsGenericType && !type.IsGenericTypeDefinition)
+                return IsTypeAllowed(type.GetGenericTypeDefinition()) && type.GetGenericArguments().All(IsTypeAllowed);
+            if (type.IsPrimitive || type.IsEnum || type == typeof(object) || type == typeof(string) || type == typeof(decimal)
+                || type == typeof(DateTime) || type == typeof(DateTimeOffset) || type == typeof(TimeSpan) || type == typeof(Guid)
+                || type == typeof(Nullable<>)) return true;
+            if (typeof(IJsonSerialize).IsAssignableFrom(type)) return true;
+            Assembly assembly = type.Assembly;
+            if (assembly == typeof(JsonSerialize).Assembly || IsSignedLikeCADability(assembly)) return true;
+            string assemblyName = assembly.GetName().Name;
+            if ((type.Namespace == "System.Collections" || type.Namespace == "System.Collections.Generic")
+                && (assembly == typeof(object).Assembly || assemblyName == "System.Collections" || assemblyName == "System"
+                    || assemblyName == "mscorlib" || assemblyName == "netstandard")) return true;
+            lock (allowedSync) return registeredTypes.Contains(type) || registeredAssemblies.Contains(assembly);
+        }
+        private static readonly byte[] cadabilityKeyToken = typeof(JsonSerialize).Assembly.GetName().GetPublicKeyToken();
+        /// <summary>
+        /// The packages of CADability (CADability.Forms, CADability.LegacyBinary, CADability.Printing.Gdi) are signed with
+        /// the key of CADability, other assemblies are not, whatever they are called.
+        /// </summary>
+        private static bool IsSignedLikeCADability(Assembly assembly)
+        {
+            byte[] token = assembly.GetName().GetPublicKeyToken();
+            return cadabilityKeyToken != null && cadabilityKeyToken.Length > 0 && token != null && token.SequenceEqual(cadabilityKeyToken);
+        }
+        private void ReportNotAllowed(string typeName)
+        {
+            SerializationException error = new SerializationException("The type " + typeName + " is not read from a file unless it is registered with JsonSerialize.RegisterType or RegisterAssembly; the object is read as an unknown object.");
+            ReadErrors.Add(error);
+            if (System.Diagnostics.Debugger.IsLogging()) System.Diagnostics.Debugger.Log(0, nameof(JsonSerialize), error.Message + Environment.NewLine);
+        }
         /// <summary>
         /// Name of the application that uses CADability (e.g. "ShapeIt"). When set together with
         /// <see cref="ApplicationVersion"/>, every saved file gets an "Application" block next to the
@@ -720,7 +788,7 @@ namespace CADability
             if (string.IsNullOrEmpty(name)) return null;
             name = RenamedTypes.Resolve(name);
             Type res = Type.GetType(name, false);
-            if (res != null) return res;
+            if (res != null) return IsTypeAllowed(res) ? res : null;
             Assembly[] loaded = AppDomain.CurrentDomain.GetAssemblies();
             Type FindInLoaded(string typeName, bool ignoreCase) => loaded.Select(a => a.GetType(typeName, false, ignoreCase)).FirstOrDefault(t => t != null);
             try
@@ -734,7 +802,9 @@ namespace CADability
             {
                 res = null;
             }
-            return res ?? FindInLoaded(name, false);
+            res = res ?? FindInLoaded(name, false);
+            // a type a file may not create is treated like one that cannot be found, see RegisterType
+            return IsTypeAllowed(res) ? res : null;
         }
         /// <summary>
         /// Replaces references ("#n", read as ulong) in a json array and all its nested arrays by the created objects.
@@ -1149,6 +1219,11 @@ namespace CADability
                     else
                     {
                         Type tpe = Type.GetType(RenamedTypes.Resolve(typename));
+                        if (tpe == null || !IsTypeAllowed(tpe))
+                        {   // left out: the constructor of the object finds the value missing and the object is read as null
+                            ReportNotAllowed(typename);
+                            continue;
+                        }
                         if (tpe.IsEnum)
                         {
                             string[] names = Enum.GetNames(tpe);
@@ -1361,18 +1436,20 @@ namespace CADability
                     for (int i = 0; i < la.Length; i++) loadedAssemblies[la[i].FullName.Split(',')[0]] = la[i];
                 }
 
-                Type tp = null;
-                // a GDI+ bitmap of a picture or icon in a file of CADability 1.x: only its image file bytes are read, so that
-                // the file opens without GDI+ (issue #412)
-                if (LegacyImageData.IsGdiImageType(typeName)) tp = typeof(LegacyImageData);
-                // the page settings in a file of CADability 1.x: their values are read into a PageSetup (issue #412)
-                if (LegacyPrintingData.IsPrintingType(typeName)) tp = typeof(LegacyPrintingData);
+                // a GDI+ bitmap or the page settings in a file of CADability 1.x are read without GDI+ (issue #412)
+                Type tp = RenamedTypes.LegacySubstitute(null, typeName);
+                bool substitute = tp != null;
                 if (tp == null && assemblyName == null && typeName.StartsWith("System.Drawing.")) assemblyName = "System.Drawing"; // this is for old files, where System.Drawing objects where handled different
                 if (tp == null && assemblyName == null) tp = Type.GetType(typeName);
                 if (tp == null && assemblyName != null)
-                {   // without an assembly name the type was looked for in CADability above: a type that does not exist in this
-                    // version (a newer or a removed one) is left to ResolveType or becomes a JsonProxyType
+                {   // without an assembly name the type was looked for in CADability above: a type that no longer exists there
+                    // (e.g. GDI2DView, removed in 2.0) is left to ResolveType or becomes a JsonProxyType
                     if (loadedAssemblies.TryGetValue(assemblyName, out Assembly assembly)) tp = assembly.GetType(typeName);
+                }
+                if (tp != null && !substitute && !IsTypeAllowed(tp))
+                {   // the file must not decide which constructors are called, see RegisterType
+                    ReportNotAllowed(tp.AssemblyQualifiedName);
+                    tp = typeof(JsonProxyType);
                 }
                 if (tp == null)
                 {
@@ -1560,7 +1637,7 @@ namespace CADability
             {
                 if (objectCount > 0)
                 {
-                    Seperator();
+                    Separator();
                     // outStream.Write("\n"); // only very small difference in size, but much better readable
                 }
                 object obj = queue.Dequeue();
@@ -1603,7 +1680,7 @@ namespace CADability
             outStream.Write("]");
             firstEntry.Pop();
         }
-        private void Seperator()
+        private void Separator()
         {
             outStream.Write(",");
         }
@@ -1691,7 +1768,7 @@ namespace CADability
                 else
                 {
                     serializedTypes[val.GetType()] = typeIndex;
-                    (this as IJsonWriteData).AddProperty("$Type", val.GetType().FullName);
+                    (this as IJsonWriteData).AddProperty("$Type", RenamedTypes.NameToWrite(val.GetType()));
                     string assemblyName = val.GetType().Assembly.GetName().Name;
                     if (assemblyName != "CADability") (this as IJsonWriteData).AddProperty("$Assembly", assemblyName);
                 }
@@ -1805,7 +1882,7 @@ namespace CADability
             {
                 BeginObject();
                 WriteProperty("$Type");
-                WriteString(value.GetType().FullName);
+                WriteString(RenamedTypes.NameToWrite(value.GetType()));
                 WriteProperty("$Value");
                 WriteString(value.ToString());
                 EndObject();
@@ -1815,7 +1892,7 @@ namespace CADability
             {
                 BeginObject();
                 WriteProperty("$Type");
-                WriteString(value.GetType().FullName);
+                WriteString(RenamedTypes.NameToWrite(value.GetType()));
                 WriteProperty("$Value");
                 (value as IJsonSerialize).GetObjectData(this); // struct is only on a single level, no type hierarchy with multiple IJsonSerialize levels
                 EndObject();
@@ -1831,10 +1908,10 @@ namespace CADability
             //    foreach (DictionaryEntry item in value as Hashtable)
             //    {
             //        if (first) first = false;
-            //        else Seperator();
+            //        else Separator();
             //        BeginArray();
             //        WriteValue(item.Key);
-            //        Seperator();
+            //        Separator();
             //        WriteValue(item.Value);
             //        EndArray();
             //    }
@@ -1856,7 +1933,7 @@ namespace CADability
             {
                 BeginObject();
                 WriteProperty("$Type");
-                WriteString(value.GetType().FullName);
+                WriteString(RenamedTypes.NameToWrite(value.GetType()));
                 WriteProperty("$Value");
                 if (value.GetType().IsArray && value.GetType().GetArrayRank() == 2) // only one- or two-dimensional arrays implemented
                 {
@@ -1866,13 +1943,13 @@ namespace CADability
                     for (int i = 0; i < arr.GetLength(0); i++)
                     {
                         if (first) first = false;
-                        else Seperator();
+                        else Separator();
                         bool innerfirst = true;
                         BeginArray();
                         for (int j = 0; j < arr.GetLength(1); j++)
                         {
                             if (innerfirst) innerfirst = false;
-                            else Seperator();
+                            else Separator();
                             WriteValue(arr.GetValue(i, j));
                         }
                         EndArray();
@@ -1886,7 +1963,7 @@ namespace CADability
                     foreach (object sub in value as IEnumerable)
                     {
                         if (first) first = false;
-                        else Seperator();
+                        else Separator();
                         WriteValue(sub);
                     }
                     EndArray();
@@ -1919,7 +1996,7 @@ namespace CADability
             }
             else
             {
-                Seperator();
+                Separator();
             }
             WriteString(name, false);
             Colon();
@@ -2008,7 +2085,7 @@ namespace CADability
                     foreach (object sub in value as IEnumerable)
                     {
                         if (first) first = false;
-                        else Seperator();
+                        else Separator();
                         WriteValue(sub);
                     }
                     EndArray();
@@ -2021,13 +2098,13 @@ namespace CADability
                     for (int i = 0; i < arr.GetLength(0); i++)
                     {
                         if (first) first = false;
-                        else Seperator();
+                        else Separator();
                         bool innerfirst = true;
                         BeginArray();
                         for (int j = 0; j < arr.GetLength(1); j++)
                         {
                             if (innerfirst) innerfirst = false;
-                            else Seperator();
+                            else Separator();
                             WriteValue(arr.GetValue(i, j));
                         }
                         EndArray();
@@ -2043,7 +2120,7 @@ namespace CADability
                 foreach (object sub in value as IEnumerable)
                 {
                     if (first) first = false;
-                    else Seperator();
+                    else Separator();
                     WriteValue(sub);
                 }
                 EndArray();
@@ -2169,7 +2246,7 @@ namespace CADability
         protected JSonDictionary() { }
         public void GetObjectData(IJsonWriteData data)
         {
-            data.AddProperty("$OriginalType", originalType.FullName);
+            data.AddProperty("$OriginalType", RenamedTypes.NameToWrite(originalType));
             // we need to restore the types of keys and values when reading. Maybe they are the same for all items
             // then we create properties "$KeyType" and "$ValueType". 
             Type keyType = null;
@@ -2181,7 +2258,7 @@ namespace CADability
             {
                 Type kt = item.Key.GetType();
                 Type vt = item.Value == null ? typeof(object) : item.Value.GetType();
-                valTypes.Add(vt.FullName);
+                valTypes.Add(RenamedTypes.NameToWrite(vt));
                 if (kt.IsPrimitive || JsonSerialize.SerializeAsStruct(kt)) keyIsPrimitv = true;
                 if (firstItem)
                 {
@@ -2201,8 +2278,8 @@ namespace CADability
             else if (keyType == null) throw new ApplicationException("unable to save dictionary with different types for the key");
             // Mixed value types are always listed per value: a json array (List<Solid>, GeoPoint[] ...) or a struct
             // doesn't carry its type, only references to objects do.
-            if (keyType != null) data.AddProperty("$KeyType", keyType.ToString());
-            if (valType != null) data.AddProperty("$ValueType", valType.ToString());
+            if (keyType != null) data.AddProperty("$KeyType", RenamedTypes.NameToWrite(keyType.ToString()));
+            if (valType != null) data.AddProperty("$ValueType", RenamedTypes.NameToWrite(valType.ToString()));
             else data.AddProperty("$ValueTypes", valTypes.ToArray()); // the types, synchronous to the values
             foreach (DictionaryEntry item in this)
             {
@@ -2392,7 +2469,7 @@ namespace CADability
             string[] typeNames = new string[genericArgs.Length];
             for (int i = 0; i < genericArgs.Length; i++)
             {
-                typeNames[i] = genericArgs[i].FullName;
+                typeNames[i] = RenamedTypes.NameToWrite(genericArgs[i]);
             }
             data.AddProperty("$GenericTypes", typeNames);
 
@@ -2416,7 +2493,7 @@ namespace CADability
             }
 
             // Construct the ValueTuple type
-            Type tupleType = Type.GetType(typeName);
+            Type tupleType = Type.GetType(RenamedTypes.Resolve(typeName));
             if (tupleType == null)
             {
                 // Build the generic type manually

@@ -1,4 +1,4 @@
-using CADability.Attribute;
+﻿using CADability.Attribute;
 using CADability.Curve2D;
 using CADability.GeoObject;
 using System;
@@ -7,6 +7,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Linq;
 using System.Threading;
+using CADability.Printing.Gdi;
 
 namespace CADability.Forms
 {
@@ -42,10 +43,6 @@ namespace CADability.Forms
                 {
                     name = value;
                 }
-            }
-            System.Collections.Generic.List<IPaintTo3DList> IPaintTo3DList.containedSubLists
-            {
-                set { }
             }
             public void Dispose()
             {
@@ -287,30 +284,6 @@ namespace CADability.Forms
             }
         }
 
-        bool IPaintTo3D.DelayText
-        {
-            get
-            {
-                throw new Exception("The method or operation is not implemented.");
-            }
-            set
-            {
-                throw new Exception("The method or operation is not implemented.");
-            }
-        }
-
-        bool IPaintTo3D.DelayAll
-        {
-            get
-            {
-                throw new Exception("The method or operation is not implemented.");
-            }
-            set
-            {
-                throw new Exception("The method or operation is not implemented.");
-            }
-        }
-
         bool IPaintTo3D.TriangulateText
         {
             get { return false; }
@@ -477,10 +450,6 @@ namespace CADability.Forms
             return res;
         }
 
-        void IPaintTo3D.FilledPolyline(GeoPoint[] points)
-        {
-        }
-
         void IPaintTo3D.Points(GeoPoint[] points, float size, PointSymbol pointSymbol)
         {
         }
@@ -505,19 +474,20 @@ namespace CADability.Forms
             }
         }
 
-        void IPaintTo3D.PrepareText(string fontName, string textString, FontStyle fontStyle)
+        void IPaintTo3D.PrepareText(string fontName, string textString, Substitutes.FontStyle fontStyle)
         {
 
         }
 
-        void IPaintTo3D.PrepareIcon(System.Drawing.Bitmap icon)
+        void IPaintTo3D.PrepareIcon(RasterImage icon)
         {
         }
 
         void IPaintTo3D.Text(GeoVector lineDirection, GeoVector glyphDirection, GeoPoint location, string fontName,
-            string textString, FontStyle fontStyle, CADability.GeoObject.Text.AlignMode alignment,
+            string textString, Substitutes.FontStyle style, CADability.GeoObject.Text.AlignMode alignment,
             CADability.GeoObject.Text.LineAlignMode lineAlignment)
         {
+            FontStyle fontStyle = (FontStyle)(int)style; // the same values
             // graphics.TextRenderingHint = System.Drawing.Text.TextRenderingHint.SingleBitPerPixel; 
             // das wäre für Kastenholz, beim selektieren von kleinen Schriften keine Ränder
             bool makeLine = false;
@@ -649,11 +619,6 @@ namespace CADability.Forms
             // dl.bitmap.Save("tmp.jpg", System.Drawing.Imaging.ImageFormat.Jpeg); 
         }
 
-        void IPaintTo3D.Nurbs(GeoPoint[] poles, double[] weights, double[] knots, int degree)
-        {
-            throw new Exception("The method or operation is not implemented.");
-        }
-
         void IPaintTo3D.Line2D(int sx, int sy, int ex, int ey)
         {
             using (new Transform(graphics, new Matrix())) // Identität 
@@ -662,23 +627,6 @@ namespace CADability.Forms
                 {
                     Pen pen = MakePen(); // ein besonderes MakePen mit 1 pixel
                     graphics.DrawLine(pen, sx, sy, ex, ey);
-                    pen.Dispose();
-                }
-                catch (System.OverflowException)
-                {
-                    // kann nicht dargestellt werden, da irgndwas zu groß ist
-                }
-            }
-        }
-
-        void IPaintTo3D.Line2D(PointF p1, PointF p2)
-        {
-            using (new Transform(graphics, new Matrix())) // Identität 
-            {
-                try
-                {
-                    Pen pen = MakePen(); // ein besonderes MakePen mit 1 pixel
-                    graphics.DrawLine(pen, p1, p2);
                     pen.Dispose();
                 }
                 catch (System.OverflowException)
@@ -707,13 +655,10 @@ namespace CADability.Forms
             }
         }
 
-        void IPaintTo3D.Point2D(int x, int y)
+        void IPaintTo3D.DisplayIcon(GeoPoint p, RasterImage image)
         {
-            throw new Exception("The method or operation is not implemented.");
-        }
-
-        void IPaintTo3D.DisplayIcon(GeoPoint p, System.Drawing.Bitmap icon)
-        {
+            System.Drawing.Bitmap icon = image.ToGdiBitmap();
+            if (icon == null) return;
             PointF pf = projection.ProjectF(p);
             System.Drawing.Point point = new System.Drawing.Point((int)(pf.X - icon.Width / 2.0 + 0.5), (int)(pf.Y - icon.Height / 2.0 + 0.5));
             try
@@ -722,17 +667,19 @@ namespace CADability.Forms
             }
             catch (System.OverflowException) { }
         }
-        void IPaintTo3D.DisplayBitmap(GeoPoint p, System.Drawing.Bitmap bitmap)
+        void IPaintTo3D.DisplayBitmap(GeoPoint p, RasterImage bitmap)
         {
         }
-        void IPaintTo3D.PrepareBitmap(System.Drawing.Bitmap bitmap, int xoffset, int yoffset)
+        void IPaintTo3D.PrepareBitmap(RasterImage bitmap, int xoffset, int yoffset)
         {
         }
-        void IPaintTo3D.PrepareBitmap(System.Drawing.Bitmap bitmap)
+        void IPaintTo3D.PrepareBitmap(RasterImage bitmap)
         {
         }
-        void IPaintTo3D.RectangularBitmap(System.Drawing.Bitmap bitmap, GeoPoint location, GeoVector directionWidth, GeoVector directionHeight)
+        void IPaintTo3D.RectangularBitmap(RasterImage image, GeoPoint location, GeoVector directionWidth, GeoVector directionHeight)
         {
+            System.Drawing.Bitmap bitmap = image.ToGdiBitmap();
+            if (bitmap == null) return;
             PointF[] destPoints = new PointF[3];
             destPoints[0] = projection.ProjectF(location + directionHeight);
             destPoints[1] = projection.ProjectF(location + directionHeight + directionWidth);
@@ -740,7 +687,7 @@ namespace CADability.Forms
             graphics.DrawImage(bitmap, destPoints);
         }
 
-        void IPaintTo3D.SetProjection(Projection projection, BoundingCube boundingCube)
+        void IPaintTo3D.SetProjection(Projection projection, BoundingBox boundingBox)
         {
             this.projection = projection;
         }
@@ -849,7 +796,7 @@ namespace CADability.Forms
                     bool counterclock = sweepParameter > 0.0;
                     //if (normal.z > 0.0) counterclock = !counterclock;
                     EllipseArc2D ea2d = EllipseArc2D.Create(center2d, maj2D, min2D, sp, ep, counterclock);
-                    ea2d.MakePositivOriented();
+                    ea2d.MakePositiveOriented();
                     GeoVector2D prmaj2D, prmin2D;
                     // Geometry.PrincipalAxis(maj2D, min2D, out prmaj2D, out prmin2D);
                     prmaj2D = ea2d.MajorAxis;
@@ -868,7 +815,7 @@ namespace CADability.Forms
                     }
                     try
                     {
-                        Matrix r = fromHorizontal.Matrix2D;
+                        Matrix r = fromHorizontal.ToGdiMatrix();
                         double maxRad = prmaj2D.Length;
                         double minRad = prmin2D.Length;
                         if ((maxRad + minRad) * Projection.WorldToDeviceFactor < 1)
@@ -980,7 +927,7 @@ namespace CADability.Forms
         //        {
         //            //ModOp2D toUnit = ModOp2D.Fit(new GeoPoint2D[] { center2d, center2d + maj2D, center2d + min2D }, new GeoPoint2D[] { GeoPoint2D.Origin, new GeoPoint2D(1.0, 0.0), new GeoPoint2D(0.0, 1.0) }, true);
         //            //Matrix r = toUnit.GetInverse().Matrix2D;
-        //            Matrix r = fromHorizontal.Matrix2D;
+        //            Matrix r = fromHorizontal.ToGdiMatrix();
         //            double maxRad = prmaj2D.Length;
         //            double minRad = prmin2D.Length;
         //            if (graphicsPath != null)
@@ -1118,11 +1065,6 @@ namespace CADability.Forms
 
         bool IPaintTo3D.IsBitmap => false;
 
-        void IPaintTo3D.Dispose()
-        {
-            throw new Exception("The method or operation is not implemented.");
-        }
-
         void IPaintTo3D.PushState()
         {
             throw new Exception("The method or operation is not implemented.");
@@ -1182,7 +1124,7 @@ namespace CADability.Forms
             graphics = Graphics.FromImage(bitmap);
             graphics.SetClip(new RectangleF(0.0f, 0.0f, (float)width, (float)height));
             projection = new Projection(Projection.StandardProjection.FromTop); // nur eine Voreinstellung
-            projection.GetOpenGLProjection(0, width, 0, height, BoundingCube.UnitBoundingCube); // zur Bestimmung von clientRect in Projection
+            projection.GetOpenGLProjection(0, width, 0, height, BoundingBox.UnitCube); // zur Bestimmung von clientRect in Projection
             Brush wbr = new SolidBrush(Color.White);
             graphics.FillRectangle(wbr, new RectangleF(0.0f, 0.0f, (float)width, (float)height));
             (this as IPaintTo3D).Precision = 0.5; // weniger als ein pixel

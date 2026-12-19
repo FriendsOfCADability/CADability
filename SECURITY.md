@@ -23,9 +23,13 @@ Once a fix is released, we publish a GitHub security advisory for it and credit 
 Security fixes go into the latest release on [nuget.org](https://www.nuget.org/packages/CADability).
 Please update to it before reporting.
 
+CADability 1.x gets fixes in 1.11.x patch releases for six months after the release of 2.0.0, until
+19 June 2027, and none at all after that, not even security fixes.
+
 | Version | Supported |
 | ------- | --------- |
-| latest 1.x release | yes |
+| latest 2.x release | yes |
+| latest 1.11.x release | until 19 June 2027 |
 | older releases | no |
 
 ## Scope

@@ -70,7 +70,7 @@ namespace CADability.Actions
                     {
                         elli = Curves[0] as Ellipse;
                         dim.SetPoint(0, elli.Center); // der Mittelpunkt der Winkelbemassung
-                        if (elli.CounterClockWise)
+                        if (elli.CounterClockwise)
                         {   // die Winkelpunkte
                             dim.SetPoint(1, elli.StartPoint);
                             dim.SetPoint(2, elli.EndPoint);
@@ -128,7 +128,7 @@ namespace CADability.Actions
             {
                 elli = SelectedCurve as Ellipse;
                 dim.SetPoint(0, elli.Center); // der Mittelpunkt der Winkelbemassung
-                if (elli.CounterClockWise)
+                if (elli.CounterClockwise)
                 {   // die Winkelpunkte
                     dim.SetPoint(1, elli.StartPoint);
                     dim.SetPoint(2, elli.EndPoint);

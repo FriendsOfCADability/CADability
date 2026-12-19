@@ -171,7 +171,7 @@ namespace CADability.Actions
 
         void OnFeedBackChanged(IFeedBack sender)
         {
-            BoundingCube ext = BoundingCube.EmptyBoundingCube;
+            BoundingBox ext = BoundingBox.Empty;
             for (int i = 0; i < repaintObjects.Count; i++)
             {
                 ext.MinMax(repaintObjects[i].GetExtent());
@@ -191,7 +191,7 @@ namespace CADability.Actions
                     if (!ext.IsEmpty && vw is IActionInputView)
                     {
                         (vw as IActionInputView).SetAdditionalExtent(ext);
-                        (vw as IActionInputView).MakeEverythingTranparent(makeTransparent);
+                        (vw as IActionInputView).MakeEverythingTransparent(makeTransparent);
                     }
                     vw.InvalidateAll();
                 }

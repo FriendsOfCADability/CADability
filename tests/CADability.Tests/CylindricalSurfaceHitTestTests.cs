@@ -4,8 +4,8 @@ using CADability.GeoObject;
 namespace CADability.Tests
 {
     /// <summary>
-    /// CylindricalSurface.HitTest(BoundingCube, out GeoPoint2D) decides whether the unbounded cylinder passes through a box
-    /// (used by Face.HitBoundingCube when the faces are sorted into an octtree). A missed hit loses the face in that part of the
+    /// CylindricalSurface.HitTest(BoundingBox, out GeoPoint2D) decides whether the unbounded cylinder passes through a box
+    /// (used by Face.HitBoundingBox when the faces are sorted into an octtree). A missed hit loses the face in that part of the
     /// octtree, so the test must never say no when the cylinder passes through the box.
     /// </summary>
     [TestClass]
@@ -15,11 +15,11 @@ namespace CADability.Tests
             => new CylindricalSurface(GeoPoint.Origin, radius * GeoVector.XAxis, radius * GeoVector.YAxis, GeoVector.ZAxis);
 
         /// <summary>The point of the result must be on the cylinder and inside the box.</summary>
-        private static void AssertValidHit(ISurface cylinder, BoundingCube box, GeoPoint2D uv)
+        private static void AssertValidHit(ISurface cylinder, BoundingBox box, GeoPoint2D uv)
         {
             GeoPoint p = cylinder.PointAt(uv);
             Assert.IsTrue(cylinder.GetDistance(p) < 1e-6, $"the point {p} is not on the cylinder");
-            BoundingCube enlarged = box;
+            BoundingBox enlarged = box;
             enlarged.Expand(1e-6);
             Assert.IsTrue(enlarged.Contains(p), $"the point {p} is not inside the box");
         }
@@ -27,19 +27,19 @@ namespace CADability.Tests
         [TestMethod]
         public void BoxInsideTheCylinderIsNoHit()
         {
-            Assert.IsFalse(Cylinder().HitTest(new BoundingCube(-3, 3, -3, 3, 0, 100), out _));
+            Assert.IsFalse(Cylinder().HitTest(new BoundingBox(-3, 3, -3, 3, 0, 100), out _));
         }
 
         [TestMethod]
         public void BoxFarOutsideIsNoHit()
         {
-            Assert.IsFalse(Cylinder().HitTest(new BoundingCube(20, 30, 20, 30, 0, 1), out _));
+            Assert.IsFalse(Cylinder().HitTest(new BoundingBox(20, 30, 20, 30, 0, 1), out _));
         }
 
         [TestMethod]
         public void BoxBesideTheCylinderIsNoHit()
         {   // the projection of the box comes close to the cylinder, but stays outside
-            Assert.IsFalse(Cylinder().HitTest(new BoundingCube(-20, 20, 10.5, 12, 0, 1), out _));
+            Assert.IsFalse(Cylinder().HitTest(new BoundingBox(-20, 20, 10.5, 12, 0, 1), out _));
         }
 
         /// <summary>
@@ -49,7 +49,7 @@ namespace CADability.Tests
         public void EdgeThroughTheCylinderWithAllCornersOutsideIsAHit()
         {
             CylindricalSurface cylinder = Cylinder();
-            BoundingCube box = new BoundingCube(-20, 20, 8, 9, 0, 1);
+            BoundingBox box = new BoundingBox(-20, 20, 8, 9, 0, 1);
             Assert.IsTrue(cylinder.HitTest(box, out GeoPoint2D uv));
             AssertValidHit(cylinder, box, uv);
         }
@@ -59,7 +59,7 @@ namespace CADability.Tests
         public void AxisThroughTheBoxIsAHit()
         {
             CylindricalSurface cylinder = Cylinder();
-            BoundingCube box = new BoundingCube(-20, 20, -20, 20, 5, 6);
+            BoundingBox box = new BoundingBox(-20, 20, -20, 20, 5, 6);
             Assert.IsTrue(cylinder.HitTest(box, out GeoPoint2D uv));
             AssertValidHit(cylinder, box, uv);
         }
@@ -68,7 +68,7 @@ namespace CADability.Tests
         public void BoxAcrossTheWallIsAHit()
         {
             CylindricalSurface cylinder = Cylinder();
-            BoundingCube box = new BoundingCube(9, 11, -1, 1, 0, 1);
+            BoundingBox box = new BoundingBox(9, 11, -1, 1, 0, 1);
             Assert.IsTrue(cylinder.HitTest(box, out GeoPoint2D uv));
             AssertValidHit(cylinder, box, uv);
         }
@@ -77,7 +77,7 @@ namespace CADability.Tests
         public void BoxTouchingTheCylinderIsAHit()
         {
             CylindricalSurface cylinder = Cylinder();
-            BoundingCube box = new BoundingCube(-1, 1, 10, 11, 0, 1); // touches the cylinder along the line x == 0, y == 10
+            BoundingBox box = new BoundingBox(-1, 1, 10, 11, 0, 1); // touches the cylinder along the line x == 0, y == 10
             Assert.IsTrue(cylinder.HitTest(box, out GeoPoint2D uv));
             AssertValidHit(cylinder, box, uv);
         }
@@ -105,7 +105,7 @@ namespace CADability.Tests
                     rx * xAxis, ry * yAxis, zAxis);
 
                 double x0 = -15 + 30 * random.NextDouble(), y0 = -15 + 30 * random.NextDouble(), z0 = -15 + 30 * random.NextDouble();
-                BoundingCube box = new BoundingCube(x0, x0 + 0.1 + 12 * random.NextDouble(), y0, y0 + 0.1 + 12 * random.NextDouble(),
+                BoundingBox box = new BoundingBox(x0, x0 + 0.1 + 12 * random.NextDouble(), y0, y0 + 0.1 + 12 * random.NextDouble(),
                     z0, z0 + 0.1 + 12 * random.NextDouble());
 
                 bool inside = false, outside = false;

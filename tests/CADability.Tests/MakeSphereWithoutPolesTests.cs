@@ -23,7 +23,7 @@ namespace CADability.Tests
                 Assert.AreNotSame(edge.Vertex1, edge.Vertex2, "no closed edge");
             }
             Assert.AreEqual(4.0 / 3.0 * Math.PI * r * r * r, sphere.Volume(1e-4), 1e-3);
-            BoundingCube ext = sphere.GetExtent(0.0);
+            BoundingBox ext = sphere.GetExtent(0.0);
             Assert.AreEqual(1 - r, ext.Xmin, 1e-6);
             Assert.AreEqual(3 + r, ext.Zmax, 1e-6);
         }

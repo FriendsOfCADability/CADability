@@ -7,7 +7,7 @@ namespace CADability.Tests
     /// building its own. That hull is built for the domain the original had at that time. While a face is read from a
     /// file without a stored domain, the domain grows from vertex to vertex (Face.SerializationDone) and the hull built in
     /// between covers a single point. A clone that took over such a hull did not find the intersection of a line with the
-    /// surface: <see cref="BRepOperation"/> clones its operands, so the edges of a box were not intersected with the inner
+    /// surface: the boolean operation of version 1.x (BRepOperation) cloned its operands, so the edges of a box were not intersected with the inner
     /// NURBS wall of DifferenceTest4 (Files/BRep), and the difference kept a part of the wall it should have cut away.
     /// </summary>
     [TestClass]

@@ -8,17 +8,17 @@ using System.Collections;
 
 namespace CADability
 {
-#region IShowPropertyImpl Overrides
+#region IPropertyEntry overrides
 #endregion
 #region PlaceHolder
 #endregion
 #region ICommandHandler Members
 #endregion
-#region IShowProperty Overrides
+#region IPropertyEntry Overrides
 #endregion
 #region ICommandHandler Members
 #endregion
-#region IShowPropertyImpl Overrides
+#region IPropertyEntry overrides
 #endregion
 #region ICommandHandler Members
 #endregion

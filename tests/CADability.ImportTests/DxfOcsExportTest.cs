@@ -108,7 +108,11 @@ namespace CADability.ImportTests
                 Assert.AreEqual(-1.0, written.Nz, 1e-12, "normal");
                 GeoPoint p = text.Location; // (10,-5,-2)
                 Assert.AreEqual(-p.x, written.X, 1e-8, "OCS x of the insertion point");
-                Assert.AreEqual(p.y, written.Y, 1e-8, "OCS y of the insertion point");
+                // A text aligned in the middle is anchored at the middle of its capital letters,
+                // a little away from Location along the glyph direction (world -y here); the
+                // round trip below shows that it comes back to Location.
+                if (aligned) Assert.AreEqual(p.y, written.Y, 0.05 * text.TextSize, "OCS y of the insertion point");
+                else Assert.AreEqual(p.y, written.Y, 1e-8, "OCS y of the insertion point");
                 Assert.AreEqual(-p.z, written.Z, 1e-8, "OCS z of the insertion point");
                 // group 11 repeats the anchor for every alignment: ACadSharp writes it even for
                 // left/baseline text, where it would otherwise be (0,0,0)

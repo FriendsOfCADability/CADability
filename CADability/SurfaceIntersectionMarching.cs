@@ -99,7 +99,7 @@ namespace CADability.GeoObject
             if (nominalStep <= 0.0) return new IDualSurfaceCurve[0];
 
             // a rough measure of the size of the two patches, only used to limit the number of steps
-            BoundingCube extent = surface1.GetPatchExtent(bounds1, true);
+            BoundingBox extent = surface1.GetPatchExtent(bounds1, true);
             extent.MinMax(surface2.GetPatchExtent(bounds2, true));
             double size = extent.Size;
 
@@ -335,7 +335,7 @@ namespace CADability.GeoObject
             }
             bounds1.Inflate(bounds1.Size * 1e-6);
             bounds2.Inflate(bounds2.Size * 1e-6);
-            BoundingCube extent = surface1.GetPatchExtent(bounds1, true);
+            BoundingBox extent = surface1.GetPatchExtent(bounds1, true);
             extent.MinMax(surface2.GetPatchExtent(bounds2, true));
             double size = extent.Size;
             if (!(size > 0.0)) return res.ToArray();
@@ -1008,11 +1008,16 @@ namespace CADability.GeoObject
                 Show(branch, p3d, uv1, uv2, Color.DarkCyan);
 #endif
             }
+            /// <summary>
+            /// Whether <see cref="ShowStep"/> draws the accepted steps. Off by default: drawing every step makes the
+            /// debugger containers large and slow; set it to true in the debugger to follow the marching step by step.
+            /// </summary>
+            private static readonly bool showSteps = false;
             /// <summary>An accepted step, drawn as the segment from the previous point in the branch color.</summary>
             [Conditional("DEBUG")]
             public void ShowStep(MarchingBranch branch)
             {
-                return;
+                if (!showSteps) return;
 #if DEBUG
                 Color color = BranchColor(branch);
                 InterpolatedDualSurfaceCurve.SurfacePoint sp = branch.HeadPoint;

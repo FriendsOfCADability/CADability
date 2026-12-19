@@ -10,22 +10,13 @@ summarizing the result are in [`tests/CADability.Tests/BRep`](../../BRep) (`BRep
 application, where `MainForm.AutoDebug` uses the same code. The measuring itself is the kernel's `ShellMetrics`.
 
 The cases and baselines come from ShapeIt and were converted to the file format of CADability 1.9.2. ShapeIt
-ran the boolean operations with its `BooleanOperation`; in CADability `Solid.Subtract`/`Intersect`/`Unite` use
-`BRepOperation` instead, while `BooleanOperation` is used by fillets, chamfers, PushPull, MakeHollow, the offset
-and the split. So every case runs twice where it can:
+ran the boolean operations with its `BooleanOperation`, the engine CADability uses for all of them since version
+2.0 (`Solid.Subtract`/`Intersect`/`Unite`, fillets, chamfers, PushPull, MakeHollow, the offset and the split).
+`CaseMatchesBaseline` runs each case and compares the whole baseline. (Until version 2.0 the plain boolean cases
+also ran with the older engine `BRepOperation`, with the markers `MasterStatus`, `MasterComment` and
+`MasterUnstable` in cases.json.)
 
-- `CaseMatchesBaseline` runs the operation as ShapeIt did (boolean steps with `BooleanOperation`) and compares
-  the whole baseline.
-- `MasterEngineMatchesBaselineVolume` runs the plain boolean cases (Union, Difference, Intersection, UniteAll)
-  once more with `BRepOperation`. It asserts the status, the number of parts and, per part, consistency,
-  closedness and the volume; face, edge and vertex counts, area and the surface histogram are only reported,
-  since the two engines split and merge faces differently. `"MasterStatus": "KnownFail"` with a
-  `"MasterComment"` marks a case `BRepOperation` does not reproduce; it is reported as skipped (inconclusive)
-  with its difference and fails as soon as it matches. `"MasterUnstable": true` marks a case whose result with `BRepOperation`
-  depends on the state of the process (it passes alone and fails inside the full suite); it is always reported
-  as skipped, with what came out.
-
-Cases marked `"Slow": true` run in `SlowCaseMatchesBaseline`/`SlowMasterEngineMatchesBaselineVolume`, which have
+Cases marked `"Slow": true` run in `SlowCaseMatchesBaseline`, which has
 the test category `Slow`: `--filter TestCategory!=Slow` leaves them out of a quick run.
 
 ## Convention inside the project file
@@ -35,6 +26,7 @@ the test category `Slow`: `--filter TestCategory!=Slow` leaves them out of a qui
 | first operand | style `Operand1` |
 | second operand | style `Operand2` |
 | edges to round/chamfer | curves with the style `EdgeMarker` (matched against the edges of `Operand1`) |
+| open faces of `Hollow` | faces of `Operand1` with the style `Operand2` |
 | the operation | a single text object |
 | the known good result (optional) | a solid/shell with the style `Expected` |
 
@@ -43,17 +35,21 @@ The text object names the operation and, where needed, its parameter:
 ```
 Difference        Unite            Intersect        UniteAll
 RoundEdges: 2.5   ChamferEdges: 1  ChamferEdges: 1, 2
-Expand: 2
+Expand: 2        Hollow: 1.2
 ```
 
 Accepted spellings: `Difference`/`Subtract`, `Unite`/`Union`, `Intersect`/`Intersection`,
 `UniteAll`/`UnionAll`, `RoundEdges`/`Fillet`, `ChamferEdges`/`Chamfer`, `Split`/`SplitByShell`,
-`Expand`/`Offset`/`OffsetShell`. Numbers are always read with the invariant culture, so `2.5` is two and a half
+`Expand`/`Offset`/`OffsetShell`, `Hollow`/`MakeHollow`. Numbers are always read with the invariant culture, so `2.5` is two and a half
 on a German machine too.
 
 `Expand: x` calls `ShellExtensions.GetOffset` on the solid `Operand1` with `x` as the offset. The style
 `Operand1` is mandatory here (unlike round/chamfer, a single unmarked solid is not accepted), and so is the
 parameter.
+
+`Hollow: t` calls `ShellExtensions.MakeHollow` on the solid `Operand1` with the wall thickness `t`. The faces
+left open are marked *inside* that solid: every face of `Operand1` whose own style is `Operand2`. At least one
+such face, the style `Operand1` on the solid and the parameter are mandatory.
 
 `UniteAll` is the exception to the operand marking: it unites *every* solid of the model, in the order of
 their extent centers, so `Operand1`/`Operand2` are not needed there.

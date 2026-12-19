@@ -270,7 +270,7 @@ namespace CADability
             }
         }
 
-        public object[] GetRoutet()
+        public object[] GetRoute()
         {
             vertex startWith;
             if (first != null) startWith = first;

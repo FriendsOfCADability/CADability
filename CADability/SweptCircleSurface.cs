@@ -494,7 +494,7 @@ namespace CADability.GeoObject
         public override IPropertyEntry GetPropertyEntry(IFrame frame)
         {
             List<IPropertyEntry> se = new List<IPropertyEntry>();
-            IPropertyEntry spineProperty = (spine as IGeoObject).GetShowProperties(frame);
+            IPropertyEntry spineProperty = (spine as IGeoObject).GetPropertyEntry(frame);
             spineProperty.ReadOnly = true;
             se.Add(spineProperty);
             LengthProperty radiusProperty = new LengthProperty(frame, "SweptCircleSurface.Radius");
@@ -594,6 +594,20 @@ namespace CADability.GeoObject
             return u;
         }
 
+        /// <summary>
+        /// True when <paramref name="uv"/> is a stationary point of the distance to <paramref name="p"/>: the
+        /// component of PointAt(uv) - p in the tangent plane is negligible, so a minimizer started at uv would stay.
+        /// </summary>
+        private bool IsFootPoint(GeoPoint2D uv, GeoPoint p)
+        {
+            GeoVector r = PointAt(uv) - p;
+            GeoVector du = UDirection(uv), dv = VDirection(uv);
+            double lu = du.Length, lv = dv.Length;
+            if (lu < 1e-12 || lv < 1e-12) return false; // degenerate parametrization, let the minimizer decide
+            double tolerance = 1e-10 * Max(1.0, Abs(radius));
+            return Abs(r * du) <= tolerance * lu && Abs(r * dv) <= tolerance * lv;
+        }
+
         public override GeoPoint2D PositionOf(GeoPoint p)
         {
             double u = SpineParameterOf(p);
@@ -604,7 +618,12 @@ namespace CADability.GeoObject
                 // commented out, because it too often throws exceptions
                 //if (BoxedSurfaceExtension.PositionOfMN(this, p, ref uv, out double dist)) return uv;
                 if (!domain.IsEmpty()) SurfaceHelper.AdjustPeriodic(this, domain, ref uv); // must be adjusted to domain
-                if (BoxedSurfaceExtension.PositionOfLM(this, p, ref uv, out double dist)) return uv;
+                // The circle at the spine parameter is usually already the foot point: then the residual has no
+                // component in the tangent plane and the minimizer would not move. Most calls end here, and the
+                // minimizer is by far the most expensive part of PositionOf (it was ~40 % of MakeHollow in HollowBug1).
+                if (IsFootPoint(uv, p)) return uv;
+                if (SurfaceIntersectionNewton.FootPoint(this, p, ref uv, out double _)) return uv;
+                if (BoxedSurfaceExtension.PositionOfLM(this, p, ref uv, out double _)) return uv; // only where Newton fails
                 return unadjusted;
             }
             else
@@ -875,70 +894,6 @@ namespace CADability.GeoObject
             }
         }
 
-        [Obsolete("Removed in CADability 2.0. Use UDirection.")]
-        public  GeoVector UDirectionOld(GeoPoint2D uv)
-        {
-            double u = uv.x;
-            double v = uv.y;
-
-            if (normal != GeoVector.NullVector)
-            {
-                // Derivatives of the spine curve
-                var deriv = SpineDerivatives(u, 2);
-                var derivdbg = SurfaceIntersectionSolvers.NumericalPointAndDerivativesAt(spine, u, 2);
-                GeoVector vel = deriv[1];         // 1st  derivative  c'(u)
-                GeoVector acc = deriv[2];         // 2nd derivative   c''(u)
-
-                // scalar helpers
-                double speed = vel.Length;                              // |c'|
-                double curvature = (vel ^ acc).Length / Pow(speed, 3);      // κ
-
-                // frame vectors
-                GeoVector tangent = vel / speed;                             // T
-
-                // final results
-                double sinV = Sin(v);
-
-                return speed * (1 - radius * curvature * sinV) * tangent;
-            }
-            else
-            {
-                var deriv = SpineDerivatives(u, 3).ToArray();
-
-                GeoVector vel = deriv[1];                    // c′
-                GeoVector acc = deriv[2];                    // c″
-                GeoVector jerk = deriv[3];         // 3rd derivative   c'''(u)
-
-                double speed = vel.Length;             // |c′|
-                GeoVector T = vel / speed;            // Frenet-Tangent
-
-                //  curvature & torsion (+ derivatives)
-                GeoVector crossVA = vel ^ acc;              // c′ × c″
-                double curvature = crossVA.Length / Pow(speed, 3);     // κ
-
-                // τ = ((c' x c'').c''') / |c' x c''|^2. It used to read c'.(c' x c''') here, which is
-                // identically ZERO - a vector is perpendicular to every cross product it appears in - so
-                // this branch treated every spine as torsion free, and it is the branch that runs when the
-                // spine is NOT planar. SweepFrameTests pins the correct value against a helix.
-                double torsion = (crossVA * jerk) / Pow(crossVA.Length, 2); // τ
-
-                // Frenet-Frame 
-                GeoVector N = (acc - (acc * T) * T).Normalized;   // Hauptnormalen­vektor
-                GeoVector B = T ^ N;                              // Binormale
-
-                // Derivatives of the frame
-                // scaling with s = |c′|
-                double s = speed;
-                GeoVector N_u = (-curvature * s) * T + torsion * s * B;
-                GeoVector B_u = (-torsion * s) * N;
-
-
-                // final results
-                double sinV = Sin(v);
-                double cosV = Cos(v);
-                return vel + radius * (cosV * N_u + sinV * B_u);
-            }
-        }
         public override GeoVector VDirection(GeoPoint2D uv)
         {
             double u = uv.x;
@@ -992,6 +947,13 @@ namespace CADability.GeoObject
                 {
                     GeoPoint2D sp = PositionOf(e.StartPoint);
                     GeoPoint2D ep = PositionOf(e.EndPoint);
+                    // v is periodic and the two ends are found independently: an end on the seam of v may land in
+                    // the wrong period, and the line would then run the other way round the circle. The middle of
+                    // the arc tells the way: it is at most half a period away from the start, the end twice as far
+                    GeoPoint2D mp = PositionOf(e.PointAt(0.5));
+                    double mv = mp.y + Round((sp.y - mp.y) / VPeriod) * VPeriod;
+                    double ev = sp.y + 2.0 * (mv - sp.y);
+                    ep.y += Round((ev - ep.y) / VPeriod) * VPeriod;
                     return new Line2D(sp, ep);
                 }
             }
@@ -1160,6 +1122,30 @@ namespace CADability.GeoObject
 
             }
             return base.GetDualSurfaceCurves(thisBounds, otherSurface, otherBounds, seeds, extremePositions);
+        }
+        /// <summary>
+        /// The offset of a pipe is a pipe around the same spine: the normal points away from the spine for a positive
+        /// radius and towards it for a negative one, so in both cases the signed radius grows by <paramref name="offset"/>.
+        /// With the same sign of the radius the uv parametrization is the same. Before, the generic
+        /// <see cref="OffsetSurface"/> without a domain was used, whose <see cref="ISurfaceImpl.ParallelepipedHull"/> is
+        /// built for an infinite patch: with a degenerate offset (radius 0) that hung in its OctTree (OffsetBug5).
+        /// </summary>
+        public override ISurface GetOffsetSurface(double offset)
+        {
+            double offsetRadius = radius + offset;
+            // the pipe shrinks to its spine: no surface any more, like a cylinder shrinking to its axis
+            if (Abs(offsetRadius) < Precision.eps) return null;
+            // the pipe turns inside out: the points are those of a pipe with the radius |offsetRadius|, but with a
+            // different uv parametrization. The generic offset surface, bounded by the domain of this pipe: without a
+            // domain its ParallelepipedHull would be built for an infinite patch.
+            if (Sign(offsetRadius) != Sign(radius)) return new OffsetSurface(Clone(), offset, domain.IsEmpty() ? (BoundingRect?)null : domain);
+            // the normal is taken over and not recalculated from the spine: after a reflection (Modify) the plane of the
+            // spine may have the opposite normal, which would change the v parametrization
+            return new SweptCircleSurface(spine, offsetRadius, domain.IsEmpty() ? (BoundingRect?)null : domain)
+            {
+                preciseSpine = preciseSpine,
+                normal = normal
+            };
         }
         public override ISurface Clone()
         {

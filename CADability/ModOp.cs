@@ -650,21 +650,6 @@ namespace CADability
             return new ModOp2D(mat[0, 0], mat[0, 1], mat[0, 3], mat[1, 0], mat[1, 1], mat[1, 3]);
         }
         /// <summary>
-        /// Converts this modification to a GDI+ <see cref="System.Drawing.Drawing2D.Matrix"/> with the same coefficients
-        /// (in single precision), e.g. to apply it when drawing with GDI+.
-        /// </summary>
-        /// <value>
-        /// Returns the <see cref="System.Drawing.Drawing2D.Matrix"/> object equivalent to this
-        /// modification.
-        /// </value>
-        public System.Drawing.Drawing2D.Matrix Matrix2D
-        {
-            get
-            {
-                return new System.Drawing.Drawing2D.Matrix((float)Matrix00, (float)Matrix10, (float)Matrix01, (float)Matrix11, (float)Matrix02, (float)Matrix12);
-            }
-        }
-        /// <summary>
         /// Returns the 3-dimensional modification that performs this 2-dimensional modification in the xy-plane and leaves
         /// the z-coordinate unchanged. The counterpart of <see cref="ModOp.To2D"/>.
         /// </summary>
@@ -789,13 +774,13 @@ namespace CADability
         /// invalid (see <see cref="IsValid"/>); multiplying a point or vector with an invalid Matrix4 returns it unchanged.
         /// Exposed for direct access, the usual way is to use the operators and <see cref="Matrix"/>.
         /// </summary>
-        public Matrix<double> hm;
+        internal Matrix<double> hm;
         /// <summary>
         /// Creates a Matrix4 as a copy of the given 4*4 matrix. Null yields the identity matrix. Throws an
         /// <see cref="ApplicationException"/> when the matrix does not have 4 rows and 4 columns.
         /// </summary>
         /// <param name="hm">the 4*4 matrix to copy, or null for the identity</param>
-        public Matrix4(Matrix<double> hm)
+        internal Matrix4(Matrix<double> hm)
         {
             if (hm == null)
             {
@@ -891,7 +876,7 @@ namespace CADability
         /// <summary>
         /// The underlying 4*4 matrix as a MathNet dense matrix, e.g. to combine it with other matrices.
         /// </summary>
-        public Matrix Matrix
+        internal Matrix Matrix
         {
             get
             {
@@ -1053,7 +1038,7 @@ namespace CADability
         /// (0,0,0,1). Used to combine the modification with a perspective matrix (see <see cref="Matrix4"/>).
         /// </summary>
         /// <returns>the 4*4 matrix</returns>
-        public Matrix ToMatrix()
+        internal Matrix ToMatrix()
         {
             double[,] A = new double[4, 4];
             double[,] mm = Matrix;
@@ -1562,65 +1547,8 @@ namespace CADability
             }
             else throw new ModOpException("ModOp.Fit: unable to perform fit", ModOpException.tExceptionType.InvalidParameter);
             res.mode = ModificationMode.Other;
-            // ModOp old = FitOld(Src, Dst);
             return res;
 
-        }
-        internal static ModOp FitOld(GeoVector[] Src, GeoVector[] Dst)
-        {	// Abbildung von 3 Vektoren
-            if (Src.Length != 3 || Dst.Length != 3) throw new ModOpException("ModOp.Fit: unable to perform fit", ModOpException.tExceptionType.InvalidParameter);
-            double[,] a = new double[9, 9];
-            double[] b = new double[9];
-            a[0, 0] = Src[0].x;
-            a[0, 1] = Src[0].y;
-            a[0, 2] = Src[0].z;
-            a[1, 3] = Src[0].x;
-            a[1, 4] = Src[0].y;
-            a[1, 5] = Src[0].z;
-            a[2, 6] = Src[0].x;
-            a[2, 7] = Src[0].y;
-            a[2, 8] = Src[0].z;
-            a[3, 0] = Src[1].x;
-            a[3, 1] = Src[1].y;
-            a[3, 2] = Src[1].z;
-            a[4, 3] = Src[1].x;
-            a[4, 4] = Src[1].y;
-            a[4, 5] = Src[1].z;
-            a[5, 6] = Src[1].x;
-            a[5, 7] = Src[1].y;
-            a[5, 8] = Src[1].z;
-            a[6, 0] = Src[2].x;
-            a[6, 1] = Src[2].y;
-            a[6, 2] = Src[2].z;
-            a[7, 3] = Src[2].x;
-            a[7, 4] = Src[2].y;
-            a[7, 5] = Src[2].z;
-            a[8, 6] = Src[2].x;
-            a[8, 7] = Src[2].y;
-            a[8, 8] = Src[2].z;
-            b[0] = Dst[0].x;
-            b[1] = Dst[0].y;
-            b[2] = Dst[0].z;
-            b[3] = Dst[1].x;
-            b[4] = Dst[1].y;
-            b[5] = Dst[1].z;
-            b[6] = Dst[2].x;
-            b[7] = Dst[2].y;
-            b[8] = Dst[2].z;
-            Vector x = (Vector)DenseMatrix.OfArray(a).Solve(new DenseVector(b));
-            if (!x.IsValid()) throw new ModOpException("ModOp.Fit: unable to perform fit", ModOpException.tExceptionType.InvalidParameter);
-            ModOp res = ModOp.Identity;
-            res.Matrix00 = x[0];
-            res.Matrix01 = x[1];
-            res.Matrix02 = x[2];
-            res.Matrix10 = x[3];
-            res.Matrix11 = x[4];
-            res.Matrix12 = x[5];
-            res.Matrix20 = x[6];
-            res.Matrix21 = x[7];
-            res.Matrix22 = x[8];
-            res.mode = ModificationMode.Other;
-            return res;
         }
         /// <summary>
         /// Constructs a ModOp, that transforms the Src points to the Dst points.
@@ -1987,13 +1915,6 @@ namespace CADability
             {
                 if (e is ThreadAbortException) throw (e);
                 throw new ModOpException(ModOpException.tExceptionType.InversionFailed);
-            }
-        }
-        internal System.Drawing.Drawing2D.Matrix Matrix2D
-        {
-            get
-            {
-                return new System.Drawing.Drawing2D.Matrix((float)Matrix00, (float)Matrix01, (float)Matrix10, (float)Matrix11, (float)Matrix12, (float)Matrix02);
             }
         }
         /// <summary>

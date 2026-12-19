@@ -2,10 +2,23 @@
 
 ## Releasing a new version to NuGet
 
-The package on nuget.org is published by `.github/workflows/nuget.yml`. The
-workflow packs `CADability/CADability.csproj` **as it exists on the ref the
-workflow runs from** — the tag name is never used as the version number, so the
-csproj is the single source of truth for what gets published.
+The packages on nuget.org are published by `.github/workflows/nuget.yml`. The
+workflow packs `CADability/CADability.csproj`,
+`CADability.LegacyBinary/CADability.LegacyBinary.csproj` and
+`CADability.Printing.Gdi/CADability.Printing.Gdi.csproj` **as they exist on the
+ref the workflow runs from** — the tag name is never used as the version
+number, so `CADability.csproj` is the single source of truth for what gets
+published. `CADability.LegacyBinary` (the reader of the binary project files of
+CADability 1.x) and `CADability.Printing.Gdi` (printing of layouts with GDI+)
+have no version of their own: their csproj reads `<Version>` from
+`CADability.csproj`, so all three packages always go out with the same number,
+and `ThePackageHasTheVersionOfCADability` in `LegacyBinaryPackageTests` and
+`PrintingGdiPackageTests` checks it. The assembly version (`<AssemblyVersion>` in
+`CADability.csproj`, read by the other two the same way) is `X.0.0.0` and
+changes only with a major version, so that applications on .NET Framework need
+no new binding redirect for a minor or patch release; set it when the major
+version changes. `CADability.Printing.Gdi` uses internals of the kernel and
+therefore depends on exactly the same version of `CADability` (`[X.Y.Z]`).
 
 1. **Bump the version.** Edit `<Version>` in `CADability/CADability.csproj`
    (near the top of the first `<PropertyGroup>`). Follow SemVer, and read it
@@ -19,7 +32,9 @@ csproj is the single source of truth for what gets published.
    immutable — a broken release cannot be replaced, only superseded by a
    higher version.
 2. **Get that commit onto `master`.** The release is always cut from `master`,
-   so merge the feature branch (or its pull request) first.
+   so merge the feature branch (or its pull request) first. Pre-releases and
+   the maintenance releases of 1.x are the exceptions, see *Pre-releases* and
+   *Maintenance of 1.x* below.
 3. **Start the workflow.** Either trigger works and both do exactly the same
    thing:
    - push a tag: `git tag -a vX.Y.Z <commit> -m "Version X.Y.Z"` followed by
@@ -30,18 +45,20 @@ csproj is the single source of truth for what gets published.
    Use the manual trigger whenever the tag cannot be pushed (see below). It
    publishes the identical package, because the version comes from the csproj
    and not from the tag.
-4. **Verify.** The *Push NuGet package* step must log
-   `Your package was pushed.` — do not infer success from a green run alone,
-   because the push uses `--skip-duplicate` and therefore also succeeds
-   quietly when the version is already on nuget.org. After that it takes a few
-   minutes for nuget.org to validate and index the package, so
+4. **Verify.** The *Push NuGet packages* step must log
+   `Your package was pushed.` once for each package — do not infer success
+   from a green run alone, because the push uses `--skip-duplicate` and
+   therefore also succeeds quietly when the version is already on nuget.org.
+   After that it takes a few minutes for nuget.org to validate and index the
+   package, so
    `https://api.nuget.org/v3-flatcontainer/cadability/index.json` still returns
    404 for the fresh version for a while. That is expected and not a failure.
 
-   The build also produces a symbol package (`CADability.<version>.snupkg`)
-   next to the `.nupkg`. `dotnet nuget push` uploads it along with the package
-   without the workflow naming it, so the log shows a second upload. Symbols
-   let consumers step into CADability sources from their own debugger, so if
+   The build also produces a symbol package (`CADability.<version>.snupkg`,
+   likewise for the other two packages) next to each `.nupkg`.
+   `dotnet nuget push` uploads it along with the package without the workflow
+   naming it, so the log shows one more upload per package. Symbols let
+   consumers step into CADability sources from their own debugger, so if
    that upload ever stops happening, the release is incomplete even though the
    package itself is fine.
 5. **Make sure the tag exists.** Every `1.1.x` release is tagged. If the
@@ -59,6 +76,55 @@ csproj is the single source of truth for what gets published.
    release without notes is not finished. Claude Code cloud sessions cannot
    create the GitHub release themselves, so they prepare the text as a
    Markdown file for the person doing the release.
+
+### Pre-releases
+
+A major version can go out as a pre-release before its branch is merged, so
+that applications can try the migration against a real package (decided
+2026-12-15 for 2.0). Everything above applies, with these differences:
+
+- **Version:** the next version with a numbered suffix after a dot, e.g.
+  `2.0.0-preview.1`, then `preview.2`. The dot keeps the order right
+  (`preview.10` after `preview.9`). The other two packages take the suffix
+  from `CADability.csproj` like the number. NuGet shows a pre-release only to
+  those who ask for one, and floating versions such as `1.*` never pick it.
+- **Ref:** start the workflow by hand on the branch of the major version
+  (Actions → *Publish NuGet Package* → *Run workflow* → that branch) instead
+  of `master`. Before that, the commit must be pushed and its CI green.
+- **Tag and release:** tag the released commit `vX.Y.Z-preview.N` afterwards,
+  as in step 5, so it stays reachable when the branch moves on. The GitHub
+  release gets the title `CADability X.Y.Z-preview.N` and *Set as a
+  pre-release* checked.
+- **Release notes:** `RELEASE-NOTES-X.Y.Z-preview.N.md`, a snapshot of
+  `RELEASE-NOTES-X.Y.Z.md` at the time of the pre-release with a note on top
+  what a pre-release means. `RELEASE-NOTES-X.Y.Z.md` keeps growing for the
+  final release; a later pre-release names what changed since the one before.
+- **Immutable as well:** a broken pre-release is superseded by the next
+  number, not replaced.
+
+### Maintenance of 1.x
+
+When 2.0.0 is released, 1.x gets patch releases for **six months**, and then
+none at all, not even security fixes (decided 2026-12-19). The end date is
+the release date of 2.0.0 plus six months; it is written into
+`SECURITY.md` and the release notes of 2.0.0 when 2.0.0 is released. With
+2.0.0 released on 19 December 2026 it is **19 June 2027**.
+
+- **Branch:** `release/1.x`, created from `master` right before the 2.0 branch
+  is merged. It gets the same protection as `master`. Its first commit adds
+  `release/1.x` to the `push` branches of `.github/workflows/linux-ci.yml`;
+  pull requests against it run the CI anyway.
+- **What goes in:** fixes of wrong results, crashes, data loss and security
+  problems, nothing else: no new features, no new or changed public API, no
+  new `[Obsolete]` markers. A fix is made on `master` (2.x) first where it
+  applies there too, and then ported to `release/1.x` with a pull request
+  against that branch.
+- **Version and release:** `1.11.x` patch releases. Start *Publish NuGet
+  Package* by hand on `release/1.x`, tag `v1.11.x` afterwards, and write
+  `RELEASE-NOTES-1.11.x.md` on that branch, as for any other release.
+- **End:** after the end date no 1.x version is released any more, whatever
+  is reported. `release/1.x` stays as it is, for reference; `SECURITY.md` on
+  `master` then lists 1.x as no longer supported.
 
 ## Known limitation: tags cannot be pushed and branches cannot be deleted from Claude Code cloud sessions
 

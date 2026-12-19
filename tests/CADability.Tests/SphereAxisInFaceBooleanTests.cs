@@ -10,7 +10,7 @@ namespace CADability.Tests
     /// cuts the sphere in a great circle through both poles, two meridians in the uv space of the sphere.
     /// <list type="bullet">
     /// <item>A sphere centred on the middle of an edge or on a corner, with its axis parallel to an edge, had neither union
-    /// nor difference: <c>SphericalSurface.HitTest(BoundingCube)</c> missed slabs through the sphere, so faces were lost in
+    /// nor difference: <c>SphericalSurface.HitTest(BoundingBox)</c> missed slabs through the sphere, so faces were lost in
     /// the octtree. Fixed by the exact HitTest of #521.</item>
     /// <item>With the axis tilted in the face, the union and the difference of a sphere on the middle of the face were
     /// null: at a pole the u of a point is arbitrary, and the pole came out at u = pi/2. <c>Surfaces.Intersect</c> widened

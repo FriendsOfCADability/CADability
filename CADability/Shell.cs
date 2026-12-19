@@ -42,7 +42,7 @@ namespace CADability.GeoObject
                     se.Add(new NameProperty(this.shell, "Name", "Solid.Name"));
                     foreach (Face face in shell.Faces)
                     {
-                        IPropertyEntry sp = face.GetShowProperties(base.Frame);
+                        IPropertyEntry sp = face.GetPropertyEntry(base.Frame);
                         sp.ReadOnly = true;
                         se.Add(sp);
                     }
@@ -70,14 +70,14 @@ namespace CADability.GeoObject
             get
             {
                 List<MenuWithHandler> items = new List<MenuWithHandler>(MenuResource.LoadMenuDefinition("MenuId.Object.Shell", false, this));
-                CreateContextMenueEvent?.Invoke(this, items);
-                shell.GetAdditionalContextMenue(this, Frame, items);
+                CreateContextMenuEvent?.Invoke(this, items);
+                shell.GetAdditionalContextMenu(this, Frame, items);
                 return items.ToArray();
             }
         }
         #region IGeoObjectShowProperty Members
 
-        public event CADability.GeoObject.CreateContextMenueDelegate CreateContextMenueEvent;
+        public event CADability.GeoObject.CreateContextMenuDelegate CreateContextMenuEvent;
 
         IGeoObject IGeoObjectShowProperty.GetGeoObject()
         {
@@ -392,7 +392,7 @@ namespace CADability.GeoObject
         /// </summary>
         private GeoPoint VolumeReference()
         {
-            BoundingCube ext = BoundingCube.EmptyBoundingCube;
+            BoundingBox ext = BoundingBox.Empty;
             foreach (Vertex vertex in Vertices) ext.MinMax(vertex.Position);
             if (ext.IsEmpty) return GeoPoint.Origin;
             GeoPoint center = ext.GetCenter();
@@ -422,7 +422,7 @@ namespace CADability.GeoObject
             GeoVector shift = reference.ToVector();
             foreach (Face fc in shellFaces)
             {
-                fc.GetTriangulation(precision, out GeoPoint[] meshPoint, out GeoPoint2D[] triangleUVPoint, out int[] triangleIndex, out BoundingCube triangleExtent);
+                fc.GetTriangulation(precision, out GeoPoint[] meshPoint, out GeoPoint2D[] triangleUVPoint, out int[] triangleIndex, out BoundingBox triangleExtent);
                 if (triangleIndex == null) continue;
                 GeoPoint[] trianglePoint = meshPoint;
                 if (!shift.IsNullVector())
@@ -496,7 +496,7 @@ namespace CADability.GeoObject
 
             foreach (Face fc in Faces)
             {
-                fc.GetTriangulation(precision, out GeoPoint[] trianglePoint, out GeoPoint2D[] triangleUVPoint, out int[] triangleIndex, out BoundingCube triangleExtent);
+                fc.GetTriangulation(precision, out GeoPoint[] trianglePoint, out GeoPoint2D[] triangleUVPoint, out int[] triangleIndex, out BoundingBox triangleExtent);
                 if (triangleIndex == null) continue;
                 for (int i = 0; i < triangleIndex.Length; i += 3)
                 {
@@ -917,7 +917,7 @@ namespace CADability.GeoObject
                 List<IPropertyEntry> faceProperties = new List<IPropertyEntry>();
                 foreach (Face face in feature.Value)
                 {
-                    faceProperties.Add(face.GetShowProperties(frame));
+                    faceProperties.Add(face.GetPropertyEntry(frame));
                 }
                 GroupProperty featureProperty = new GroupProperty("", faceProperties.ToArray());
                 featureProperty.LabelText = feature.Key;
@@ -1275,7 +1275,7 @@ namespace CADability.GeoObject
             if (parts.Count == 0) return (new HashSet<Face>(), Array.Empty<HashSet<Face>>()); // an empty shell
             if (parts.Count == 1) return (parts[0], Array.Empty<HashSet<Face>>()); // no holes, no need to compute the volume
             // only the sign of the volume is relevant here, and short edges are resolved more precisely anyhow
-            double precision = GetBoundingCube().Size * 1e-4;
+            double precision = GetBoundingBox().Size * 1e-4;
             int hullIndex = 0;
             double maxVolume = 0.0; // the holes are enclosed by the hull, so the hull has the greatest absolute volume
             for (int i = 0; i < parts.Count; i++)
@@ -1918,7 +1918,7 @@ namespace CADability.GeoObject
             }
         }
         /// <inheritdoc/>
-        public override IPropertyEntry GetShowProperties(IFrame Frame)
+        public override IPropertyEntry GetPropertyEntry(IFrame Frame)
         {
             return new ShowPropertyShell(this, Frame);
         }
@@ -1943,9 +1943,9 @@ namespace CADability.GeoObject
             }
         }
         /// <inheritdoc/>
-        public override BoundingCube GetBoundingCube()
+        public override BoundingBox GetBoundingBox()
         {
-            BoundingCube res = BoundingCube.EmptyBoundingCube;
+            BoundingBox res = BoundingBox.Empty;
             for (int i = 0; i < faces.Length; ++i)
             {
                 if (faces[i].Surface is NurbsSurface)
@@ -1966,17 +1966,17 @@ namespace CADability.GeoObject
                     }
                     if (totallyInside) continue;
                 }
-                res.MinMax(faces[i].GetBoundingCube());
+                res.MinMax(faces[i].GetBoundingBox());
             }
             return res;
         }
 
         /// <summary>
-        /// Overrides <see cref="CADability.GeoObject.IGeoObjectImpl.PaintTo3DList (IPaintTo3D, ICategorizedDislayLists)"/>
+        /// Overrides <see cref="CADability.GeoObject.IGeoObjectImpl.PaintTo3DList (IPaintTo3D, ICategorizedDisplayLists)"/>
         /// </summary>
         /// <param name="paintTo3D"></param>
         /// <param name="lists"></param>
-        public override void PaintTo3DList(IPaintTo3D paintTo3D, ICategorizedDislayLists lists)
+        public override void PaintTo3DList(IPaintTo3D paintTo3D, ICategorizedDisplayLists lists)
         {   // verschiedene layer der Faces nicht berücksichtigt...
             if (Layer != null && Layer.Transparency > 0)
                 lists.Add(Layer, false, false, this); // in PaintTo3D wirds dann richtig gemacht
@@ -2154,12 +2154,12 @@ namespace CADability.GeoObject
         #endregion
         #region IOctTreeInsertable members
         /// <inheritdoc/>
-        public override BoundingCube GetExtent(double precision)
+        public override BoundingBox GetExtent(double precision)
         {
-            return GetBoundingCube();
+            return GetBoundingBox();
         }
         /// <inheritdoc/>
-        public override bool HitTest(ref BoundingCube cube, double precision)
+        public override bool HitTest(ref BoundingBox cube, double precision)
         {
             foreach (Face fc in Faces)
             {
@@ -2445,7 +2445,7 @@ namespace CADability.GeoObject
                 foreach (Edge e in edgeset)
                 {
                     if (e.SecondaryFace == null) res.Add(e);
-                    // remove references to faces not contained in this shell. this is explicitly requested by BRepOperation
+                    // remove references to faces not contained in this shell (introduced for the BRepOperation of version 1.x)
                     if (!facesset.Contains(e.SecondaryFace))
                     {
                         e.RemoveSecondaryFace();
@@ -2758,16 +2758,6 @@ namespace CADability.GeoObject
             return OpenEdges.Length == 0;
         }
         /// <summary>
-        /// Not implemented: does nothing and returns false. Use
-        /// <see cref="AddAndRemoveFaces(IEnumerable{Face}, IEnumerable{Face})"/> to add faces to a shell.
-        /// </summary>
-        /// <param name="faces">ignored</param>
-        /// <returns>always false</returns>
-        public bool AddFaces(IEnumerable<Face> faces)
-        {
-            return false;
-        }
-        /// <summary>
         /// Takes a (closed) loop of edges of this shell as parameter <paramref name="sortedEdges"/> and tries to create a shell, which connects the edges.
         /// It heals the hole, described by <paramref name="sortedEdges"/>. The edges are sorted so that following the edges they go clockwise around the hole to fix.
         /// </summary>
@@ -2873,7 +2863,7 @@ namespace CADability.GeoObject
             else
             {
                 GeoPoint cnt = new GeoPoint(pointsForGaussNewton.ToArray());
-                BoundingCube ext = new BoundingCube(pointsForGaussNewton.ToArray());
+                BoundingBox ext = new BoundingBox(pointsForGaussNewton.ToArray());
                 double bestPrecision = double.MaxValue;
                 double error = GaussNewtonMinimizer.CylinderFit(new ListToIArray<GeoPoint>(pointsForGaussNewton), cnt, GeoVector.XAxis, ext.Size, Precision.eps, out CylindricalSurface cyx);
                 if (error < Precision.eps && error < bestPrecision)
@@ -3122,7 +3112,7 @@ namespace CADability.GeoObject
             }
             if (correctOriented == null)
             {
-                BoundingCube ext = GetExtent(0.0);
+                BoundingBox ext = GetExtent(0.0);
                 ext.Expand(ext.Size * 0.1);
                 GeoPoint[] extpnts = ext.Points;
                 GeoPoint cnt = ext.GetCenter();
@@ -3228,12 +3218,12 @@ namespace CADability.GeoObject
                 this.face.Add(face);
             }
 
-            BoundingCube IOctTreeInsertable.GetExtent(double precision)
+            BoundingBox IOctTreeInsertable.GetExtent(double precision)
             {
-                return new BoundingCube(p3d);
+                return new BoundingBox(p3d);
             }
 
-            bool IOctTreeInsertable.HitTest(ref BoundingCube cube, double precision)
+            bool IOctTreeInsertable.HitTest(ref BoundingBox cube, double precision)
             {
                 return cube.Contains(p3d);
             }
@@ -3264,9 +3254,9 @@ namespace CADability.GeoObject
                 this.alltrianglePoints = alltrianglePoints;
             }
 
-            BoundingCube IOctTreeInsertable.GetExtent(double precision)
+            BoundingBox IOctTreeInsertable.GetExtent(double precision)
             {
-                return new CADability.BoundingCube(alltrianglePoints[i1], alltrianglePoints[i2]);
+                return new CADability.BoundingBox(alltrianglePoints[i1], alltrianglePoints[i2]);
             }
 
             bool IOctTreeInsertable.HitTest(Projection.PickArea area, bool onlyInside)
@@ -3274,7 +3264,7 @@ namespace CADability.GeoObject
                 throw new NotImplementedException();
             }
 
-            bool IOctTreeInsertable.HitTest(ref BoundingCube cube, double precision)
+            bool IOctTreeInsertable.HitTest(ref BoundingBox cube, double precision)
             {
                 GeoPoint p1 = alltrianglePoints[i1];
                 GeoPoint p2 = alltrianglePoints[i2];
@@ -3301,7 +3291,7 @@ namespace CADability.GeoObject
                 GeoPoint[] trianglePoint;
                 GeoPoint2D[] triangleUVPoint;
                 int[] triangleIndex;
-                BoundingCube triangleExtent;
+                BoundingBox triangleExtent;
                 fc.GetTriangulation(precision, out trianglePoint, out triangleUVPoint, out triangleIndex, out triangleExtent);
                 if (trianglePoint != null)
                 {
@@ -3399,7 +3389,7 @@ namespace CADability.GeoObject
 
         private Shell GetRawOffset(double dist, Dictionary<Edge, Edge> parallelEdges = null)
         {
-            BoundingCube ext = GetExtent(0.0);
+            BoundingBox ext = GetExtent(0.0);
             ext.Expand(dist);
             double prec = ext.Size * 1e-6;
             Edge[] allEdges = Edges;
@@ -3465,7 +3455,7 @@ namespace CADability.GeoObject
                     GeoPoint[] trianglePoint;
                     GeoPoint2D[] triangleUVPoint;
                     int[] triangleIndex;
-                    BoundingCube triangleExtent;
+                    BoundingBox triangleExtent;
                     offsetFace.GetTriangulation(0.9, out trianglePoint, out triangleUVPoint, out triangleIndex, out triangleExtent);
 #endif
                     if (parallelEdges != null)
@@ -3824,7 +3814,7 @@ namespace CADability.GeoObject
                         GeoPoint[] trianglePoint;
                         GeoPoint2D[] triangleUVPoint;
                         int[] triangleIndex;
-                        BoundingCube triangleExtent;
+                        BoundingBox triangleExtent;
                         connectingFace.GetTriangulation(0.1, out trianglePoint, out triangleUVPoint, out triangleIndex, out triangleExtent);
 #endif
                     }
@@ -4003,8 +3993,8 @@ namespace CADability.GeoObject
                         bool replaced = false;
                         Vertex svedg = edg.StartVertex(edg.PrimaryFace);
                         Vertex evedg = edg.EndVertex(edg.PrimaryFace);
-                        Vertex[] sv = vertexOctTree.GetObjectsFromBox(new BoundingCube(svedg.Position, 2 * prec));
-                        Vertex[] ev = vertexOctTree.GetObjectsFromBox(new BoundingCube(evedg.Position, 2 * prec));
+                        Vertex[] sv = vertexOctTree.GetObjectsFromBox(new BoundingBox(svedg.Position, 2 * prec));
+                        Vertex[] ev = vertexOctTree.GetObjectsFromBox(new BoundingBox(evedg.Position, 2 * prec));
                         for (int j = 0; j < sv.Length; j++)
                         {
                             for (int k = 0; k < ev.Length; k++)
@@ -4038,24 +4028,6 @@ namespace CADability.GeoObject
             return res;
         }
 
-        /// <summary>
-        /// Creates the offset of this shell at distance <paramref name="dist"/>, positive outward with respect to the orientation
-        /// of the shell. Kept for compatibility with version 1.9; it forwards to <see cref="ShellExtensions.GetOffset(Shell, double)"/>,
-        /// which computes the offset since version 1.10.
-        /// </summary>
-        /// <param name="dist">the offset distance, positive outward with respect to the orientation of the shell</param>
-        /// <param name="allowOpenEdges">true: shells with open edges are accepted as result, false: only closed shells are
-        /// returned</param>
-        /// <param name="parallelEdges">ignored since version 1.10: the dictionary is left unchanged</param>
-        /// <returns>the offset shells, empty when no valid offset could be made</returns>
-        [Obsolete("Use ShellExtensions.GetOffset(Shell, double). The parameter parallelEdges is no longer filled.")]
-        public Shell[] GetOffset(double dist, bool allowOpenEdges, Dictionary<Edge, Edge> parallelEdges)
-        {   // no default values: code compiled against 1.9 passes all three arguments and still finds this method, while
-            // shell.GetOffset(dist) in new code binds to the extension method without an obsolete warning
-            Shell[] res = ShellExtensions.GetOffset(this, dist);
-            if (allowOpenEdges) return res;
-            return res.Where(s => !s.HasOpenEdgesExceptPoles()).ToArray();
-        }
 
         //public Shell[] GetOffset(double dist, bool allowOpenEdges = true, Dictionary<Edge, Edge> parallelEdges = null)
         //{
@@ -4475,7 +4447,7 @@ namespace CADability.GeoObject
             {
                 DebuggerContainer res = new DebuggerContainer();
                 ColorDef cd = new ColorDef("normal", Color.BlueViolet);
-                BoundingCube bc = this.GetExtent(0.1);
+                BoundingBox bc = this.GetExtent(0.1);
                 foreach (Face fc in Faces)
                 {
                     res.Add(fc, fc.GetHashCode());
@@ -4512,7 +4484,7 @@ namespace CADability.GeoObject
                 GeoObjectList res = new GeoObjectList();
                 foreach (Face fc in Faces)
                 {
-                    fc.GetTriangulation(0.1, out GeoPoint[] trianglePoint, out GeoPoint2D[] triangleUVPoint, out int[] triangleIndex, out BoundingCube triangleExtent);
+                    fc.GetTriangulation(0.1, out GeoPoint[] trianglePoint, out GeoPoint2D[] triangleUVPoint, out int[] triangleIndex, out BoundingBox triangleExtent);
                     for (int i = 0; i < triangleIndex.Length; i = i + 3)
                     {
                         Line l1 = Line.TwoPoints(trianglePoint[triangleIndex[i]], trianglePoint[triangleIndex[i + 1]]);
@@ -4715,7 +4687,7 @@ namespace CADability.GeoObject
             this.faces = allfaces.ToArray(); // changing muss außerhalb passieren
 
             //List<Edge> edges = new List<Edge>(toReplace.AllEdges);
-            //BoundingCube ext = toReplace.GetExtent(0.0);
+            //BoundingBox ext = toReplace.GetExtent(0.0);
             //OctTree<Vertex> ovtx = new OctTree<Vertex>(ext, ext.Size * 1e-6);
             //Vertex[] vtx = toReplace.Vertices;
             //for (int i = 0; i < vtx.Length; i++)
@@ -4755,7 +4727,7 @@ namespace CADability.GeoObject
         public static void ConnectFaces(Face[] toConnect, double precision)
         {
             HashSet<Vertex> toAdd = new HashSet<Vertex>(); // alle vertices von offenen Kanten
-            BoundingCube ext = BoundingCube.EmptyBoundingCube;
+            BoundingBox ext = BoundingBox.Empty;
             for (int i = 0; i < toConnect.Length; i++)
             {
                 foreach (Edge edg in toConnect[i].Edges)
@@ -4780,7 +4752,7 @@ namespace CADability.GeoObject
             {
                 Vertex vtx = allVertices.First();
                 allVertices.Remove(vtx);
-                Vertex[] hits = ovtx.GetObjectsFromBox(new BoundingCube(vtx.Position, precision), null);
+                Vertex[] hits = ovtx.GetObjectsFromBox(new BoundingBox(vtx.Position, precision), null);
                 for (int i = 0; i < hits.Length; i++)
                 {
                     if (hits[i] != vtx && (hits[i].Position | vtx.Position) < precision)
@@ -4961,31 +4933,6 @@ namespace CADability.GeoObject
             }
         }
 
-        internal void SplitSingularFaces()
-        {   // die BReps gehen viel einfacher, wenn es keine inneren Nähte gibt
-            // das soll nach BRepIntersection...
-            using (new Changing(this, "SetFaces", faces.Clone()))
-            {
-                double precision = GetExtent(0).Size * 1e-6;
-                for (int i = faces.Length - 1; i >= 0; --i)
-                {
-                    List<Face> splittedFaces = faces[i].SplitSingularFace();
-                    if (splittedFaces != null)
-                    {
-                        ReplaceFace(i, splittedFaces, precision);
-                    }
-                }
-                this.edges = null;
-#if DEBUG
-                foreach (Edge edg in OpenEdges)
-                {
-                    if (edg.Curve3D != null)
-                    {
-                    }
-                }
-#endif
-            }
-        }
         //internal void SplitPeriodicFaces()
         //{   // die BReps gehen viel einfacher, wenn es keine inneren Nähte gibt
         //    // das soll nach BRepIntersection...
@@ -5497,7 +5444,7 @@ namespace CADability.GeoObject
         /// </summary>
         public void RecalcVertices()
         {
-            BoundingCube ext = GetExtent(0.0);
+            BoundingBox ext = GetExtent(0.0);
             ext.Expand(ext.Size * 1e-3);
             double prec = ext.Size * 1e-8;
             OctTree<Vertex> vertexOctTree = new OctTree<Vertex>(ext, prec);
@@ -5505,7 +5452,7 @@ namespace CADability.GeoObject
             for (int i = 0; i < allVertices.Length; i++)
             {
                 bool duplicateFound = false;
-                Vertex[] close = vertexOctTree.GetObjectsFromBox(new BoundingCube(allVertices[i].Position, prec));
+                Vertex[] close = vertexOctTree.GetObjectsFromBox(new BoundingBox(allVertices[i].Position, prec));
                 for (int j = 0; j < close.Length; j++)
                 {
                     if ((allVertices[i].Position | close[j].Position) < prec)
@@ -5598,8 +5545,8 @@ namespace CADability.GeoObject
         /// <param name="undoable">false: no copy of the shell is made for undo</param>
         /// <param name="allowClosedEdges">false: two edges are never combined into a single closed edge (a full circle with
         /// one vertex). <see cref="BooleanOperation"/>, which ShapeIt's fillets, chamfers, PushPull, MakeHollow and offsets
-        /// are built on, does not support closed edges and passes false, as ShapeIt's combineEdges always did. Master's
-        /// <see cref="BRepOperation"/> and the parametrics handle them, and parametrics prefer them.</param>
+        /// are built on, does not support closed edges and passes false, as ShapeIt's combineEdges always did. The parametrics
+        /// handle them and prefer them.</param>
         internal int CombineConnectedFaces(bool undoable, bool allowClosedEdges = true)
         {
 #if DEBUG
@@ -5758,8 +5705,8 @@ namespace CADability.GeoObject
         /// <returns></returns>
         public bool SameForm(Shell other, double precision, out ModOp translation)
         {
-            BoundingCube ext1 = this.GetExtent(precision / 2.0);
-            BoundingCube ext2 = other.GetExtent(precision / 2.0);
+            BoundingBox ext1 = this.GetExtent(precision / 2.0);
+            BoundingBox ext2 = other.GetExtent(precision / 2.0);
             translation = ModOp.Translate(ext1.GetCenter() - ext2.GetCenter()); // sh2 wird verschoben und passt damit auf sh1
             if (Math.Abs(ext1.XDiff - ext2.XDiff) > precision) return false;
             if (Math.Abs(ext1.YDiff - ext2.YDiff) > precision) return false;
@@ -5788,7 +5735,7 @@ namespace CADability.GeoObject
                         // die gleiche Fläche, aber möglicherweise verschiedene uv-Systeme
                         SimpleShape fc2m = fc2.Area.GetModified(firstToSecond);
                         ModOp2D xTo1;
-                        if (fc2m.isCongruent(fc1.Area, sig1, out xTo1, precision))
+                        if (fc2m.IsCongruent(fc1.Area, sig1, out xTo1, precision))
                         {
                             if (Math.Abs(xTo1.Factor - 1.0) < 1e-6)
                             {
@@ -5820,7 +5767,7 @@ namespace CADability.GeoObject
         {   // für FST (Montanari) geschrieben
             List<Face[]> res = new List<Face[]>();
             HashSet<Face> formSet = new HashSet<Face>(form); // zum schnellen entscheiden, ob in der Form oder nicht
-            BoundingCube ext = GetExtent(precision);
+            BoundingBox ext = GetExtent(precision);
             OctTree<Face> octtree = new OctTree<Face>(ext, precision); // mit allen faces außer den in form gegebenen
             for (int i = 0; i < faces.Length; i++)
             {
@@ -5828,11 +5775,11 @@ namespace CADability.GeoObject
                 octtree.AddObject(faces[i]);
             }
             Face biggestFace = null;
-            BoundingCube currentExt = BoundingCube.EmptyBoundingCube;
+            BoundingBox currentExt = BoundingBox.Empty;
             double maxSize = 0.0;
             for (int i = 0; i < form.Length; i++)
             {
-                BoundingCube e = form[i].GetExtent(precision);
+                BoundingBox e = form[i].GetExtent(precision);
                 double size = e.Size; // mit dem Volumen macht keinen Sinn, denn ebene Faces haben Volumen 0.0
                 if (size > maxSize)
                 {
@@ -5866,7 +5813,7 @@ namespace CADability.GeoObject
             for (int i = 0; i < candidates.Length; i++)
             {
                 dbg.Add(candidates[i]);
-                BoundingCube cext = candidates[i].GetExtent(precision);
+                BoundingBox cext = candidates[i].GetExtent(precision);
                 double size = cext.Size;
                 if (Math.Abs(size - maxSize) < 3 * precision)
                 {
@@ -5906,7 +5853,7 @@ namespace CADability.GeoObject
                 for (int j = 0; j < form.Length; j++)
                 {
                     if (form[j] == biggestFace) continue;
-                    BoundingCube bcform = form[j].GetBoundingCube();
+                    BoundingBox bcform = form[j].GetBoundingBox();
                     Face[] close = octtree.GetObjectsFromBox(bcform.Modify(translation[i]));
 #if DEBUG
                     GeoObjectList dbgcl = new GeoObject.GeoObjectList(close);
@@ -5920,7 +5867,7 @@ namespace CADability.GeoObject
                     {
                         if (translated.SameForm(close[k], fjext, fjsig, precision))
                         {
-                            if (((close[k].GetBoundingCube().GetCenter() - bcform.GetCenter()) - translation[i]).Length < precision)
+                            if (((close[k].GetBoundingBox().GetCenter() - bcform.GetCenter()) - translation[i]).Length < precision)
                             {
                                 fcs.Add(close[k]);
                                 added = true;
@@ -5975,24 +5922,6 @@ namespace CADability.GeoObject
             }
         }
 
-        internal void DisconnectSingularEdges()
-        {
-            foreach (Edge edg in Edges)
-            {
-                if (edg.Curve3D == null && edg.PrimaryFace != edg.SecondaryFace && edg.SecondaryFace != null)
-                {
-                    // eine singuläre Kante verbindet zwei faces. Diese verbindung aufheben, denn es handelt sich um eine "Überstülpunkg", z.B. das Innere eines sich
-                    // selbst überschneidenden Turos
-                    Face sf = edg.SecondaryFace;
-                    Edge newEdge = new Edge(sf, null, sf, edg.SecondaryCurve2D, edg.Forward(sf));
-                    newEdge.UseVertices(edg.Vertex1); // gibt ja nur einen
-                    edg.RemoveSecondaryFace();
-                    sf.ReplaceEdge(edg, newEdge);
-                    newEdge.RemoveSecondaryFace();
-                }
-            }
-            edges = null;
-        }
 
         /// <summary>
         /// Tries to find a feature like a drill hole or a part sticking out of the shell starting with this face.
@@ -6701,7 +6630,7 @@ namespace CADability.GeoObject
             GeoPoint testPoint = faces[0].Surface.PointAt(uv);
             GeoVector normal = faces[0].Surface.GetNormal(uv);
             faces.AddRange(caps.Select(f => f.Clone() as Face));
-            BoundingCube ext = BoundingCube.EmptyBoundingCube;
+            BoundingBox ext = BoundingBox.Empty;
             foreach (Face face in faces) ext.MinMax(face.GetExtent(0.0));
             ConnectFaces(faces.ToArray(), Math.Max(Precision.eps, ext.Size * 1e-6));
             Shell closed = FromFaces(faces.ToArray());
@@ -7328,94 +7257,6 @@ namespace CADability.GeoObject
             }
         }
 
-        private class ShellToSolid : ICommandHandler
-        {
-            private readonly Shell shell;
-            private readonly IFrame frame;
-            public ShellToSolid(Shell shell, IFrame frame)
-            {
-                this.shell = shell;
-                this.frame = frame;
-            }
-
-            bool ICommandHandler.OnCommand(string MenuId)
-            {
-                if (MenuId == "MenuId.Shell.ToSolid")
-                {
-                    IGeoObjectOwner owner = shell.Owner;
-                    Solid newSolid = null;
-                    // one undo step: closing the open edges gives the edge curves of the new faces the edge style, which the model hears of
-                    using (frame.Project.Undo.UndoFrame)
-                    {
-                    if (shell.OpenEdges.Length > 0)
-                    {
-                        if (shell.CloseOpenEdges())
-                        {
-                            newSolid = Solid.MakeSolid(shell);
-                        }
-                    }
-                    else
-                    {
-                        newSolid = Solid.MakeSolid(shell);
-                    }
-                    // ActiveFrame.Frame;
-                    if (newSolid != null)
-                    {
-                            owner.Remove(shell);
-                            shell.Owner = newSolid; // unfortunately owner.Remove(shell) sets the shell.owner to null
-                            owner.Add(newSolid);
-                        }
-                    }
-                }
-                return false;
-            }
-
-            void ICommandHandler.OnSelected(MenuWithHandler selectedMenu, bool selected)
-            {
-
-            }
-
-            bool ICommandHandler.OnUpdateCommand(string MenuId, CommandState CommandState)
-            {
-                return MenuId == "MenuId.Shell.ToSolid";
-            }
-        }
-        /// <summary>
-        /// Returns a menu, which is shown when there is a right click on the face
-        /// </summary>
-        /// <param name="frame"></param>
-        /// <returns></returns>
-        internal MenuWithHandler[] GetContextMenu(IFrame frame)
-        {
-            List<MenuWithHandler> res = new List<MenuWithHandler>();
-            if (OpenEdges.Length == 0)
-            {
-                MenuWithHandler mhsol = new MenuWithHandler();
-                mhsol.ID = "MenuId.Shell.ToSolid";
-                mhsol.Text = StringTable.GetString("MenuId.Shell.ToSolid", StringTable.Category.label);
-                mhsol.Target = new ShellToSolid(this, frame);
-                res.Add(mhsol);
-            }
-            else
-            {
-                MenuWithHandler mhsol = new MenuWithHandler();
-                mhsol.ID = "MenuId.Shell.ToSolid";
-                mhsol.Text = StringTable.GetString("MenuId.Shell.CloseToSolid", StringTable.Category.label);
-                mhsol.Target = new ShellToSolid(this, frame);
-                res.Add(mhsol);
-            }
-            MenuWithHandler mhsel = new MenuWithHandler();
-            mhsel.ID = "MenuId.Selection.Set";
-            mhsel.Text = StringTable.GetString("MenuId.Selection.Set", StringTable.Category.label);
-            mhsel.Target = new SetSelection(this, frame.ActiveAction as SelectObjectsAction);
-            res.Add(mhsel);
-            MenuWithHandler mhadd = new MenuWithHandler();
-            mhadd.ID = "MenuId.Selection.Add";
-            mhadd.Text = StringTable.GetString("MenuId.Selection.Add", StringTable.Category.label);
-            mhadd.Target = new SetSelection(this, frame.ActiveAction as SelectObjectsAction);
-            res.Add(mhadd);
-            return res.ToArray();
-        }
 
         /// <summary>
         /// Extends the set <paramref name="faces"/> by all faces reachable from them across edges that are not in

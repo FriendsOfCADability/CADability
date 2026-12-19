@@ -133,8 +133,7 @@ namespace CADability.UserInterface
         /// <param name="PropertyName">Name of a (public or non-public) instance property of type <see cref="System.Double"/> on <paramref name="ObjectWithLength"/></param>
         /// <param name="resourceId">Resource id of the label text and the tooltip</param>
         /// <param name="frame">The frame whose formatting settings are used for the display</param>
-        /// <param name="autoModifyWithMouse">Not evaluated by this constructor; kept for compatibility with older code</param>
-        public DoubleProperty(object ObjectWithLength, string PropertyName, string resourceId, IFrame frame, bool autoModifyWithMouse = true)
+        public DoubleProperty(object ObjectWithLength, string PropertyName, string resourceId, IFrame frame)
             : base(ObjectWithLength, PropertyName, resourceId, null)
         {
             InitFormat(frame);
@@ -277,135 +276,6 @@ namespace CADability.UserInterface
         }
 
         #region deprecated adaption to old implementation of DoubleProperty
-        /// <summary>
-        /// Obsolete: creates the entry like <see cref="DoubleProperty(IFrame, string)"/>, only the parameters are swapped.
-        /// </summary>
-        /// <param name="resourceId">Resource id of the label text and the tooltip</param>
-        /// <param name="frame">The frame whose formatting settings are used for the display</param>
-        [Obsolete("Parameter autoModifyWithMouse no longer supported, use DoubleProperty(IFrame frame, string resourceId) instead")]
-        public DoubleProperty(string resourceId, IFrame frame) : this(frame, resourceId)
-        {
-        }
-        /// <summary>
-        /// Obsolete: reads the value like <see cref="GetDouble"/> and sets it like <see cref="SetDouble(double)"/>.
-        /// </summary>
-        [Obsolete("Use DoubleProperty.GetDouble or DoubleProperty.SetDouble instead")]
-        public double DoubleValue
-        {
-            get { return GetDouble(); }
-            set
-            {
-                SetDouble(value);
-            }
-        }
-        /// <summary>
-        /// Obsolete handler signature of <see cref="SetDoubleEvent"/>; use <see cref="EditableProperty{T}.SetValueDelegate"/> instead.
-        /// </summary>
-        /// <param name="sender">The property entry whose value is set</param>
-        /// <param name="l">The new value</param>
-        [Obsolete("use DoubleProperty.SetValueDelegate instead")]
-        public delegate void SetDoubleDelegate(DoubleProperty sender, double l);
-        /// <summary>
-        /// Obsolete handler signature of <see cref="GetDoubleEvent"/>; use <see cref="EditableProperty{T}.GetValueDelegate"/> instead.
-        /// </summary>
-        /// <param name="sender">The property entry asking for the value</param>
-        /// <returns>The current value</returns>
-        [Obsolete("use DoubleProperty.GetValueDelegate instead")]
-        public delegate double GetDoubleDelegate(DoubleProperty sender);
-        /// <summary>
-        /// Obsolete: adding a handler installs it as <see cref="EditableProperty{T}.OnSetValue"/>, so it is called whenever a new value is
-        /// to be transferred to the owner. Only one handler is kept (adding replaces the previous one), removing clears the delegate.
-        /// </summary>
-        [Obsolete("use delegate DoubleProperty.OnSetValue instead")]
-        public event SetDoubleDelegate SetDoubleEvent
-        {
-            add
-            {
-                base.OnSetValue = delegate (double l) { value(this, l); };
-            }
-            remove
-            {
-                base.OnSetValue = null;
-            }
-        }
-        /// <summary>
-        /// Obsolete: adding a handler installs it as <see cref="EditableProperty{T}.OnGetValue"/>, so it is asked for the current value
-        /// whenever the entry needs it. Only one handler is kept (adding replaces the previous one), removing clears the delegate.
-        /// </summary>
-        [Obsolete("use delegate DoubleProperty.OnGetValue instead")]
-        public event GetDoubleDelegate GetDoubleEvent
-        {
-            add
-            {
-                base.OnGetValue = delegate ()
-                {
-                    return value(this);
-                };
-            }
-            remove
-            {
-                base.OnGetValue = null;
-            }
-        }
-        /// <summary>
-        /// Obsolete: adding a handler installs it as <see cref="EditableProperty{T}.ModifyWithMouse"/>. The handler is called with true
-        /// when the user starts dragging the hotspot of this entry and with false when the "modify with mouse" command of the context menu
-        /// is selected. Only one handler is kept, removing clears the delegate.
-        /// </summary>
-        [Obsolete("use delegate DoubleProperty.ModifyWithMouse instead")]
-        public event ModifyWithMouseDelegate ModifyWithMouseEvent
-        {
-            add
-            {
-                ModifyWithMouse = delegate (IPropertyEntry pe, bool start)
-                {
-                    value(this, start);
-                };
-            }
-            remove
-            {
-                ModifyWithMouse = null;
-            }
-        }
-        /// <summary>
-        /// Obsolete: adding a handler installs it as <see cref="EditableProperty{T}.LockedChanged"/>, which is called with the new state
-        /// whenever <see cref="EditableProperty{T}.Locked"/> changes. Only one handler is kept, removing clears the delegate.
-        /// </summary>
-        [Obsolete("use delegate DoubleProperty.LockedChanged instead")]
-        public event LockedChangedDelegate LockedChangedEvent
-        {
-            add
-            {
-                LockedChanged = delegate (bool locked)
-                {
-                    value(locked);
-                };
-            }
-            remove
-            {
-                LockedChanged = null;
-            }
-        }
-        /// <summary>
-        /// Obsolete and without functionality; the call can be removed.
-        /// </summary>
-        /// <param name="Check">Ignored</param>
-        [Obsolete("method has no functionality, remove this call")]
-        public void CheckMouseButton(bool Check) { }
-        /// <summary>
-        /// Obsolete handler signature of <see cref="LabelChangedEvent"/>; hides <see cref="EditableProperty{T}.LabelChangedDelegate"/>.
-        /// </summary>
-        /// <param name="sender">The property entry whose label changed</param>
-        /// <param name="newLabel">The new label text</param>
-        [Obsolete("use delegate DoubleProperty.LabelTextChanged instead")]
-        public new delegate void LabelChangedDelegate(DoubleProperty sender, string newLabel);
-        /// <summary>
-        /// Obsolete and never raised; use <see cref="EditableProperty{T}.LabelTextChanged"/> instead.
-        /// </summary>
-        [Obsolete("use delegate DoubleProperty.LabelTextChanged instead")]
-#pragma warning disable CS0067 // Event is never used
-        public event LabelChangedDelegate LabelChangedEvent;
-#pragma warning restore CS0067 // Event is never used
         #endregion
         #region IJsonSerialize implementation (when this property is used as a setting)
         /// <summary>

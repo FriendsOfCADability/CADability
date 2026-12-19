@@ -257,6 +257,56 @@ namespace CADability.Tests
         }
 
         /// <summary>
+        /// The curve on the surface of a plane intersection must follow its 3d curve when the
+        /// <see cref="IDualSurfaceCurve"/> is reversed, as <c>Edge</c> does with it. The <see cref="ProjectedCurve"/> on the
+        /// cone or cylinder shared the 3d curve object with the <see cref="DualSurfaceCurve"/>, so <c>Reverse</c> reversed that
+        /// curve and then the ProjectedCurve once more, and the curve on the surface ran the wrong way (ShapeIt 1e99c97,
+        /// MakeHollow of HollowBug1).
+        /// </summary>
+        [TestMethod]
+        [DataRow("ellipse arc")]
+        [DataRow("hyperbola")]
+        [DataRow("parabola")]
+        [DataRow("cylinder")]
+        public void ReversingTheIntersectionReversesTheCurveOnTheSurfaceOnce(string what)
+        {
+            ISurface surface;
+            IDualSurfaceCurve[] dsc;
+            switch (what)
+            {
+                case "ellipse arc":
+                    surface = StandardCone();
+                    dsc = surface.GetPlaneIntersection(new PlaneSurface(new Plane(new GeoPoint(0, 0, 50), new GeoVector(0.5, 0.0, 1.0))), 0.0, 2 * Math.PI, 10.0, 55.0, Tolerance);
+                    break;
+                case "hyperbola":
+                    surface = StandardCone();
+                    dsc = surface.GetPlaneIntersection(new PlaneSurface(new Plane(new GeoPoint(10, 0, 0), GeoVector.XAxis)), 0.0, 2 * Math.PI, 0.0, 100.0, Tolerance);
+                    break;
+                case "parabola":
+                    surface = StandardCone();
+                    GeoVector normal = new GeoVector(Math.Cos(Math.PI / 6.0), 0.0, -Math.Sin(Math.PI / 6.0)); // perpendicular to the surface line at u == 0
+                    dsc = surface.GetPlaneIntersection(new PlaneSurface(new Plane(new GeoPoint(10, 0, 50), normal)), 0.0, 2 * Math.PI, 0.0, 100.0, Tolerance);
+                    break;
+                default:
+                    CylindricalSurface cylinder = new CylindricalSurface(GeoPoint.Origin, 10 * GeoVector.XAxis, 10 * GeoVector.YAxis, GeoVector.ZAxis);
+                    surface = new NonPeriodicCylindricalSurface(cylinder, 0.0, 20.0);
+                    dsc = surface.GetPlaneIntersection(new PlaneSurface(new Plane(new GeoPoint(0, 0, 10), new GeoVector(0.3, 0.0, 1.0))), 0.0, 2 * Math.PI, 0.0, 20.0, Tolerance);
+                    break;
+            }
+            Assert.IsTrue(dsc != null && dsc.Length > 0, "the case of this test: the plane intersects the " + what);
+            foreach (IDualSurfaceCurve c in dsc)
+            {
+                Assert.AreSame(surface, c.Surface1);
+                c.Reverse();
+                foreach (double t in new double[] { 0.0, 0.25, 0.5, 0.75, 1.0 })
+                {
+                    GeoPoint onCurve2d = surface.PointAt(c.Curve2D1.PointAt(t));
+                    Assert.AreEqual(0.0, onCurve2d | c.Curve3D.PointAt(t), 1e-3, $"the reversed curve on the surface at {t}");
+                }
+            }
+        }
+
+        /// <summary>
         /// Calculates the intersection and verifies soundness and completeness of the result.
         /// </summary>
         private IDualSurfaceCurve[] Check(ConicalSurface cone, PlaneSurface pl, double umin, double umax, double vmin, double vmax)

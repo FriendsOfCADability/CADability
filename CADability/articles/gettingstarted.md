@@ -9,15 +9,15 @@ the [API documentation](../api/index.md), the ideas behind them in the [introduc
 ## Setup
 
 The kernel is the NuGet package [CADability](https://www.nuget.org/packages/CADability) (netstandard2.0,
-so it works in .NET Framework 4.8 as well as in .NET 8 and later), with everything but the user interface:
+so it works in .NET Framework 4.8 as well as in .NET 10), with everything but the user interface:
 
 ```xml
-<PackageReference Include="CADability" Version="1.6.0" />
+<PackageReference Include="CADability" Version="2.0.0" />
 ```
 
 The user interface, CADability.Forms, is not on NuGet. Clone the repository with its submodules and
 reference `CADability.Forms/CADability.Forms.csproj` from your Windows.Forms project (it targets
-net8.0-windows; the kernel is referenced through it):
+net10.0-windows; the kernel is referenced through it):
 
 ```
 git clone --recurse-submodules https://github.com/FriendsOfCADability/CADability.git
@@ -79,7 +79,7 @@ foreach (IGeoObject go in model)
             Console.WriteLine($"{go.GetType().Name} from {curve.StartPoint} to {curve.EndPoint}, length {curve.Length:F1}");
             break;
     }
-    Console.WriteLine($"    layer {go.Layer?.Name}, colour {(go as IColorDef)?.ColorDef?.Name}, extent {go.GetBoundingCube()}");
+    Console.WriteLine($"    layer {go.Layer?.Name}, colour {(go as IColorDef)?.ColorDef?.Name}, extent {go.GetBoundingBox()}");
 }
 ```
 

@@ -130,9 +130,9 @@ namespace CADability.GeoObject
         }
 
         /// <summary>
-        /// Periodic in u when the profile closes on itself. This is a GEOMETRIC test on purpose: BSpline.IsClosed
-        /// returns the "periodic" flag, and a clamped NURBS circle - nine poles, the last one repeating the first -
-        /// answers false to it although it is as closed as a curve can be.
+        /// Periodic in u when the profile closes on itself. This is a GEOMETRIC test on purpose: up to CADability 1.x
+        /// ICurve.IsClosed of a BSpline returned the "periodic" flag (issue 409), and a clamped NURBS circle - nine
+        /// poles, the last one repeating the first - answered false to it although it is as closed as a curve can be.
         /// </summary>
         public override bool IsUPeriodic => (toSweep.StartPoint | toSweep.EndPoint) < Precision.eps;
 

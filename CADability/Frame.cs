@@ -365,7 +365,6 @@ namespace CADability
         private Dictionary<string, ModelView> modelViews;
         private List<AnimatedView> animatedViews;
         private Dictionary<string, LayoutView> layoutViews;
-        private List<GDI2DView> gdiViews;
         private IPropertyPage globalProperties; // the property page for the display of the global settings
         private IPropertyPage projectProperties; // the property page for the display of the project properties
         private IPropertyPage actionProperties; // the property page for the display of the action properties
@@ -400,7 +399,6 @@ namespace CADability
             actionStack = new ActionStack(this);
             modelViews = new Dictionary<string, ModelView>();
             layoutViews = new Dictionary<string, LayoutView>();
-            gdiViews = new List<GDI2DView>();
             animatedViews = new List<AnimatedView>();
             mruFiles = MRUFiles.GetMRUFiles();
             Settings settings = Settings.GlobalSettings; // to initiate load
@@ -482,7 +480,6 @@ namespace CADability
                 project = value;
                 modelViews.Clear();
                 layoutViews.Clear();
-                gdiViews.Clear();
                 animatedViews.Clear();
                 ProjectOpenedEvent?.Invoke(project, this);
                 ConstructAction.ClearLastStyles(); // müsste eigentlich über einen statischen event laufen
@@ -536,7 +533,6 @@ namespace CADability
                 {
                     res.Add(item.Value);
                 }
-                res.AddRange(gdiViews);
                 res.AddRange(animatedViews);
                 res.AddRange(paneViews);
                 return res.ToArray();
@@ -603,13 +599,6 @@ namespace CADability
                 animatedViews.Add(toAdd as AnimatedView);
                 SetViewProperties();
             }
-
-            if (toAdd is GDI2DView)
-            {
-                project.GdiViews.Add(toAdd as GDI2DView);
-                gdiViews.Add(toAdd as GDI2DView);
-                SetViewProperties();
-            }
             if (toAdd is LayoutView)
             {
                 LayoutView lv = toAdd as LayoutView;
@@ -636,12 +625,6 @@ namespace CADability
             {
                 project.RemoveModelView(toRemove as ModelView);
                 modelViews.Remove((toRemove as ModelView).Name);
-                SetViewProperties();
-            }
-            else if (toRemove is GDI2DView)
-            {
-                project.GdiViews.Remove(toRemove as GDI2DView);
-                gdiViews.Remove(toRemove as GDI2DView);
                 SetViewProperties();
             }
             else if (toRemove is LayoutView)
@@ -1001,14 +984,8 @@ namespace CADability
             }
         }
         private void OnSettingChanged(string Name, object NewValue)
-        {	
-            object o = this.GetSetting(Name);
+        {
             SettingChangedEvent?.Invoke(Name, NewValue);
-            // }
-            if (Name == "Ruler.Show" && NewValue != null)
-            {
-                // this.condorScrollableCtrls[activeControl].ShowRuler = ((int)NewValue != 0);
-            }
         }
 
 
@@ -1086,16 +1063,6 @@ namespace CADability
             throw new NotImplementedException();
         }
 
-        /// <summary>
-        /// Not implemented, throws a <see cref="NotImplementedException"/>. Remnant of the focus handling of the old property tree view.
-        /// </summary>
-        /// <param name="inThisView">The property tree view in which the focus changed</param>
-        /// <param name="thisItem">The entry that got or lost the focus</param>
-        /// <param name="gotFocus">true if the entry got the focus, false if it lost it</param>
-        public void FocusChanged(IPropertyTreeView inThisView, IShowProperty thisItem, bool gotFocus)
-        {
-            throw new NotImplementedException();
-        }
 
         /// <summary>
         /// Returns the name of the currently selected property page of the control center. This implementation always returns "Action".
@@ -1306,38 +1273,7 @@ namespace CADability
         /// <returns>Always false</returns>
         public bool SetControlCenterFocus(string tabPageName, string resourceId, bool openEntry, bool popupCOntextMenu)
         {
-            if (controlCenter != null)
-            {
-                bool ok = controlCenter.ShowPropertyPage(tabPageName);
-                if (ok && resourceId != null)
-                {
-                    //foreach (Control ctrl in tp.Controls)
-                    //{
-                    //    if (ctrl is IPropertyTreeView)
-                    //    {
-                    //        IPropertyTreeView tv = ctrl as IPropertyTreeView;
-                    //        IShowProperty isp = tv.FindFromHelpLink(resourceId);
-                    //        if (isp != null)
-                    //        {
-                    //            tv.SelectEntry(isp);
-                    //            if (openEntry)
-                    //            {
-                    //                tv.OpenSubEntries(isp, true);
-                    //            }
-                    //            if (popupCOntextMenu)
-                    //            {
-                    //                tv.PopupContextMenu(isp);
-                    //            }
-                    //            return true;
-                    //        }
-                    //    }
-                    //}
-                }
-                else
-                {
-
-                }
-            }
+            controlCenter?.ShowPropertyPage(tabPageName);
             return false;
         }
 
@@ -1402,20 +1338,6 @@ namespace CADability
                 {
                     if (lv.Layout.Name == layoutName)
                     {
-                        //condorScrollableCtrls[activeControl].SetView(lv);
-                        //lv.Initialize(condorScrollableCtrls[activeControl].CondorCtrl);
-                        //if (!lv.IsInitialized)
-                        //{
-                        //    lv.ZoomTotal(1.1);
-                        //}
-                        //InvalidateAll();
-                        //controlCenter.ShowTabPage(controlCenter.FindTabPage(viewProperties));
-                        //viewProperties.SelectEntry(lv);
-                        //viewProperties.OpenSubEntries(lv);
-                        //while (!(actionStack.ActiveAction is SelectObjectsAction) && (actionStack.ActiveAction != null))
-                        //{
-                        //    RemoveActiveAction();
-                        //}
                         return true;
                     }
                 }
@@ -1427,13 +1349,6 @@ namespace CADability
                 {
                     if (mv.Name == modelViewName)
                     {
-                        // mv.Frame = this;
-                        //if (!mv.IsConnected()) mv.Connect(condorScrollableCtrls[activeControl].CondorCtrl);
-                        //condorScrollableCtrls[activeControl].SetView(mv);
-                        //InvalidateAll();
-                        //controlCenter.ShowTabPage(controlCenter.FindTabPage(viewProperties));
-                        //viewProperties.SelectEntry(mv);
-                        //viewProperties.OpenSubEntries(mv);
                         return true;
                     }
                 }
@@ -1517,7 +1432,7 @@ namespace CADability
                     {
                         ActiveView.Projection.SetDirection(-GeoVector.ZAxis, GeoVector.YAxis, ActiveView.Model.Extent);
                         ActiveView.InvalidateAll();
-                        ActiveView.ZoomToRect(ActiveView.Model.GetExtentForZoomTotal(ActiveView.Projection) * 1.1); // .ZoomTotal(condorScrollableCtrls[activeControl].CondorCtrl.ClientRectangle, 1.1);
+                        ActiveView.ZoomToRect(ActiveView.Model.GetExtentForZoomTotal(ActiveView.Projection) * 1.1);
                     }
                     return true;
                 case "MenuId.Projection.Direction.FromFront":
@@ -1618,7 +1533,7 @@ namespace CADability
                     return true;
                 case "MenuId.Projection.Direction.Perspective":
                     {
-                        BoundingCube ext = ActiveView.Model.Extent;
+                        BoundingBox ext = ActiveView.Model.Extent;
                         GeoPoint viewPoint = ext.GetCenter() + ext.Size * new GeoVector(1, 1, 1);
                         ActiveView.Projection.SetPerspective(viewPoint, new GeoVector(-1, -1, -1), ext, ext.GetCenter());
                         ActiveView.InvalidateAll();
@@ -2219,17 +2134,6 @@ namespace CADability
                 case "MenuId.Split.Quadruple":
                     SetSplitLayout(SplitViewLayout.Quadruple);
                     return true;
-                case "MenuId.View.NewGDIView":
-                    if (project != null)
-                    {
-                        GDI2DView newGDIView = new GDI2DView(project, project.GetActiveModel(), this);
-                        newGDIView.Name = project.GetNewGDI2DViewName();
-                        project.GdiViews.Add(newGDIView);
-                        gdiViews.Add(newGDIView);
-                        this.ActiveView = newGDIView;
-                        newGDIView.ZoomToModelExtent(1.1);
-                    }
-                    return true;
             }
             // forward command handling to the project
             if ((project as ICommandHandler).OnCommand(MenuId)) return true;
@@ -2535,7 +2439,6 @@ namespace CADability
                     return true;
                 case "MenuId.Import.Dxf2D":
                 case "MenuId.Import.Drw":
-                    //CommandState.Enabled = CADability.ImportCondor4.Condor4Installed;
                     break;
                 case "MenuId.Constr.Solid.ModifyMode.Unite":
                     CommandState.Checked = (solidModellingMode == Make3D.SolidModellingMode.unite);
@@ -2744,7 +2647,6 @@ namespace CADability
                     }
                 }
                 animatedViews = new List<AnimatedView>(project.AnimatedViews);
-                gdiViews = new List<GDI2DView>(project.GdiViews);
 
             }
         }
@@ -2760,10 +2662,6 @@ namespace CADability
             foreach (LayoutView lv in layoutViews.Values)
             {
                 views.Add(lv);
-            }
-            foreach (GDI2DView gv in gdiViews)
-            {
-                views.Add(gv);
             }
             foreach (AnimatedView av in animatedViews)
             {
@@ -2832,13 +2730,6 @@ namespace CADability
                 }
             }
             foreach (IView vw in layoutViews.Values)
-            {
-                if (vw.Name == project.ActiveViewName)
-                {
-                    return vw;
-                }
-            }
-            foreach (IView vw in gdiViews)
             {
                 if (vw.Name == project.ActiveViewName)
                 {
@@ -2941,7 +2832,6 @@ namespace CADability
                             // System.Diagnostics.Trace.WriteLine("OctTree done " + Environment.TickCount.ToString());
                             mv.ZoomTotal(1.1);
                             // System.Diagnostics.Trace.WriteLine("ZoomTotal done " + Environment.TickCount.ToString());
-                            // mv.ZoomToModelExtent(condorScrollableCtrls[activeControl].ClientRectangle, 1.1);
                         }
                     }
                 }

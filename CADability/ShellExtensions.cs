@@ -713,7 +713,7 @@ namespace CADability.GeoObject
             }
             if (surface == null) return new Face[0];
             // the fillet covers the area between the two curves where the pipe touches the offset faces
-            SimpleShape area = FilletArea(chain, surface, radius, out double uSeam);
+            SimpleShape area = FilletArea(chain, surface, radius, out double uSeam, out Ellipse[] endArcs);
             if (area == null) return new Face[0];
             List<Face> filletFaces = new List<Face>();
             List<Edge> offsetEdges = new List<Edge>(); // the edges of the offset faces the fillet is connected to
@@ -753,9 +753,41 @@ namespace CADability.GeoObject
                             edg.Orient();
                         }
                     }
+                    else if (edg.Curve3D != null && !(edg.PrimaryCurve2D is ProjectedCurve) && ExactEndArc(edg.Curve3D, endArcs) is Ellipse arc)
+                    {   // the end arcs are projected too, but the 2d curve may have been simplified to a line on the way. The
+                        // 3d curve made from that line is a circle around a point of the approximated spine of a pipe, which
+                        // misses the vertex by up to the precision of the spine (2e-4 in OffsetBug5): then the arc is not
+                        // recognized as a side of the spherical patch at the vertex, and the offset has a hole there
+                        // the 3d curve must start at Vertex1 like the one it replaces, the vertices are not swapped
+                        ICurve exactArc = arc.Clone() as ICurve;
+                        if ((exactArc.StartPoint | edg.Vertex1.Position) > (exactArc.EndPoint | edg.Vertex1.Position)) exactArc.Reverse();
+                        edg.Curve3D = exactArc;
+                        edg.Orient();
+                    }
                 }
             }
+            if (radius < 0 && surface is SweptCircleSurface)
+            {   // the pipe is made with the positive radius, its normals point away from the spine. For an inner offset
+                // the material of the offset lies outside of the pipe, so the fillet must point towards the spine
+                // (the cylindrical and toroidal fillets above take care of the sign themselves)
+                for (int i = 0; i < filletFaces.Count; i++) filletFaces[i].ReverseOrientation();
+            }
             return filletFaces.ToArray();
+        }
+        /// <summary>
+        /// The one of the exact <paramref name="endArcs"/> of a fillet which <paramref name="curve"/>, an edge of the fillet
+        /// face, approximates: same end points and the middle close to the arc. Null when there is none.
+        /// </summary>
+        private static Ellipse ExactEndArc(ICurve curve, Ellipse[] endArcs)
+        {
+            foreach (Ellipse arc in endArcs)
+            {
+                double tolerance = 1e-3 * arc.Radius; // the approximated curve may be that far off, the arc is much shorter
+                bool sameEnds = ((curve.StartPoint | arc.StartPoint) < tolerance && (curve.EndPoint | arc.EndPoint) < tolerance)
+                    || ((curve.StartPoint | arc.EndPoint) < tolerance && (curve.EndPoint | arc.StartPoint) < tolerance);
+                if (sameEnds && (arc as ICurve).DistanceTo(curve.PointAt(0.5)) < tolerance) return arc;
+            }
+            return null;
         }
         /// <summary>
         /// Groups the edges which get a fillet into chains: two edges belong to the same chain when they meet in a
@@ -907,9 +939,10 @@ namespace CADability.GeoObject
         /// and the two sides of the cut become a seam.
         /// </summary>
         private static SimpleShape FilletArea(IReadOnlyList<(Edge axis, Edge forward, Edge backward)> chain, ISurface surface,
-            double radius, out double uSeam)
+            double radius, out double uSeam, out Ellipse[] endArcs)
         {
             uSeam = double.NaN;
+            endArcs = new Ellipse[0];
             BoundingRect domain = BoundingRect.EmptyBoundingRect;
             List<ICurve2D> curves = new List<ICurve2D>();
             void AddProjected(ICurve curve3d, BoundingRect window)
@@ -966,6 +999,7 @@ namespace CADability.GeoObject
                 Ellipse endArc = EndArc(chain[chain.Count - 1], ChainEndVertex(chain, false), radius);
                 AddProjected(startArc, ProjectionWindow(surface, chain[0].axis, startArc));
                 AddProjected(endArc, ProjectionWindow(surface, chain[chain.Count - 1].axis, endArc));
+                endArcs = new Ellipse[] { startArc, endArc }.Where(a => a != null).ToArray();
                 return MakeSimpleShape(curves);
             }
             // the chain is closed: everything is moved into one period [uSeam, uSeam+1]. The seam is put at a fold
@@ -1260,6 +1294,23 @@ namespace CADability.GeoObject
             return result;
         }
         /// <summary>
+        /// Whether <paramref name="curve"/>, modified by <paramref name="m"/>, is the straight line from <paramref name="sp"/> to
+        /// <paramref name="ep"/>, checked at some points along the curve.
+        /// </summary>
+        private static bool IsStraight(ICurve2D curve, ModOp2D m, GeoPoint2D sp, GeoPoint2D ep)
+        {
+            double length = sp | ep;
+            if (length < Precision.eps) return false;
+            for (int i = 1; i < 16; i++)
+            {
+                GeoPoint2D p = m * curve.PointAt(i / 16.0);
+                if (Math.Abs(Geometry.DistPL(p, sp, ep)) > 1e-9 * length) return false;
+                double along = (p - sp) * (ep - sp) / (length * length);
+                if (along < 0.0 || along > 1.0) return false;
+            }
+            return true;
+        }
+        /// <summary>
         /// The 2d curve of <paramref name="edge"/> for the offset of <paramref name="face"/>: the curve it has on
         /// the original face, moved into the (u,v) system of the offset surface. For every surface except the cone
         /// that system is the same one and <paramref name="toOffsetUv"/> is the identity.
@@ -1272,7 +1323,28 @@ namespace CADability.GeoObject
                 c2d = face.Surface.GetProjectedCurve(edge.Curve3D, 0.0);
                 if (!edge.Forward(face)) c2d.Reverse();
             }
-            if (!toOffsetUv.IsIdentity) c2d = c2d.GetModified(toOffsetUv);
+            if (!toOffsetUv.IsIdentity)
+            {
+                ICurve2D modified = c2d.GetModified(toOffsetUv);
+                if (modified is Path2D || modified is Polyline2D)
+                {   // a curve which cannot be modified exactly (e.g. a ProjectedCurve) comes back as an approximation
+                    // in pieces, and MakeFace would turn every piece into an edge of its own. The fillet needs the one
+                    // edge parallel to the original edge, so the modified curve is approximated as a whole
+                    ICurve2D original = c2d;
+                    GeoPoint2D sp = toOffsetUv * original.StartPoint, ep = toOffsetUv * original.EndPoint;
+                    if (IsStraight(original, toOffsetUv, sp, ep))
+                    {   // e.g. an arc at a constant height of a cone: a line in (u,v), which the surface turns into an exact
+                        // 3d curve, while a 3d curve made from a BSpline2D is only an interpolation through a few points
+                        modified = new Line2D(sp, ep);
+                    }
+                    else
+                    {
+                        BSpline2D single = BSpline2D.Approximate(u => toOffsetUv * original.PointAt(u), 0.0);
+                        if (single != null) modified = single;
+                    }
+                }
+                c2d = modified;
+            }
             c2d.UserData.Add("CADability.CurveToEdge", edge);
             return c2d;
         }
@@ -1819,7 +1891,7 @@ namespace CADability.GeoObject
                 GeoPoint dbgp = sweptCircle.PointAt(new GeoPoint2D(0.3, 1.5));
                 GeoPoint2D dbg2d = sweptCircle.PositionOf(dbgp);
                 Face dbgfc = Face.MakeFace(sweptCircle, SimpleShape.MakeCircle(new GeoPoint2D(0.5, Math.PI), 0.5));
-                dbgfc.GetTriangulation(0.01, out GeoPoint[] trianglePoint, out GeoPoint2D[] triangleUVPoint, out int[] triangleIndex, out BoundingCube triangleExtent);
+                dbgfc.GetTriangulation(0.01, out GeoPoint[] trianglePoint, out GeoPoint2D[] triangleUVPoint, out int[] triangleIndex, out BoundingBox triangleExtent);
                 GeoObjectList dbgtr = new GeoObjectList();
                 for (int i = 0; i < triangleIndex.Length; i += 3)
                 {
@@ -2953,7 +3025,7 @@ namespace CADability.GeoObject
                 if (ips.Length == 0)
                 {
                     ICurve extended = curve.Clone();
-                    double length = face.GetBoundingCube().DiagonalLength + curve.Length;
+                    double length = face.GetBoundingBox().DiagonalLength + curve.Length;
                     if (extended.Extend(length, length)) surface.Intersect(extended, face.Domain, out ips, out _, out _);
                 }
             }
@@ -2973,11 +3045,11 @@ namespace CADability.GeoObject
             List<Shell> result = [shell];
             foreach (Shell inner in innerShells)
             {
-                BoundingCube innerExtent = inner.GetExtent(0.0);
+                BoundingBox innerExtent = inner.GetExtent(0.0);
                 List<Shell> next = [];
                 foreach (Shell part in result)
                 {   // a cavity in one part of the result does not touch the other parts
-                    if (BoundingCube.Disjoint(part.GetExtent(0.0), innerExtent))
+                    if (BoundingBox.Disjoint(part.GetExtent(0.0), innerExtent))
                     {
                         next.Add(part);
                         continue;
@@ -3003,7 +3075,7 @@ namespace CADability.GeoObject
             Face[] innerPart = innerOffset == 0.0 ? (shell.Clone() as Shell).Faces : GetOffsetParts(shell, -innerOffset, out innerIsConnected);
             foreach (Face face in outerPart) face.ReverseOrientation(); // orientation is for BooleanOperation, will be reversed at the end
             // close the open edges of the outer and inner parts with side faces
-            BoundingCube outerBB = BoundingCube.EmptyBoundingCube;
+            BoundingBox outerBB = BoundingBox.Empty;
             foreach (Face face in outerPart) outerBB.MinMax(face.GetExtent(0.0));
             //OctTree<Edge> outeropenEdges = new OctTree<Edge>(outerBB, outerBB.Size * 1e-6);
             //outeropenEdges.AddMany(outerPart.SelectMany(f => f.Edges).Where(e => e.SecondaryFace == null).ToHashSet());

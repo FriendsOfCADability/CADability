@@ -5,11 +5,10 @@ namespace CADability
 {
     /// <summary>
     /// Extension methods that let <see cref="HashSet{T}"/> stand in for
-    /// Wintellect.PowerCollections' <c>Set&lt;T&gt;</c>, which is being removed from CADability.
+    /// Wintellect.PowerCollections' <c>Set&lt;T&gt;</c>, which was removed from CADability.
     /// <para>
-    /// These methods exist so that call sites can switch to the BCL type without being rewritten
-    /// in the same step. They are transitional: once a call site is genuinely reworked, prefer the
-    /// idiomatic BCL form (<c>Count == 0</c>, <c>UnionWith</c>, <c>IntersectWith</c>, <c>ExceptWith</c>, ...).
+    /// These methods let the former call sites use the BCL type without being rewritten. They are
+    /// internal since 2.0 (public in 1.x). When a call site is reworked, prefer the idiomatic BCL form (<c>Count == 0</c>, <c>UnionWith</c>, <c>IntersectWith</c>, <c>ExceptWith</c>, ...).
     /// </para>
     /// <para>
     /// Two differences between the two set types are deliberately NOT hidden here, because hiding
@@ -33,14 +32,12 @@ namespace CADability
     /// <c>Extensions.Clone&lt;T&gt;(this HashSet&lt;T&gt;)</c> and is therefore not repeated here.
     /// </para>
     /// </summary>
-    [Obsolete("Internal in CADability 2.0. Use the methods of HashSet<T> that the message of each method names.")]
-    public static class HashSetExtensions
+    internal static class HashSetExtensions
     {
         /// <summary>
         /// Adds all items of <paramref name="collection"/> to <paramref name="set"/>.
         /// Adding a set to itself is a no-op, as it was in PowerCollections.
         /// </summary>
-        [Obsolete("Internal in CADability 2.0. Use HashSet<T>.UnionWith.")]
         public static void AddMany<T>(this HashSet<T> set, IEnumerable<T> collection)
         {
             if (set == null) throw new ArgumentNullException(nameof(set));
@@ -54,7 +51,6 @@ namespace CADability
         /// Removes all items of <paramref name="collection"/> from <paramref name="set"/>
         /// and returns how many items were actually removed.
         /// </summary>
-        [Obsolete("Internal in CADability 2.0. Use HashSet<T>.ExceptWith; it returns no count, compare Count before and after if you need it.")]
         public static int RemoveMany<T>(this HashSet<T> set, IEnumerable<T> collection)
         {
             if (set == null) throw new ArgumentNullException(nameof(set));
@@ -77,7 +73,6 @@ namespace CADability
         /// <summary>
         /// True if every item of <paramref name="collection"/> is contained in <paramref name="set"/>.
         /// </summary>
-        [Obsolete("Internal in CADability 2.0. Use HashSet<T>.IsSupersetOf.")]
         public static bool ContainsAll<T>(this HashSet<T> set, IEnumerable<T> collection)
         {
             if (set == null) throw new ArgumentNullException(nameof(set));
@@ -92,7 +87,6 @@ namespace CADability
         /// <summary>
         /// True if the set contains no items.
         /// </summary>
-        [Obsolete("Internal in CADability 2.0. Use Count == 0.")]
         public static bool IsEmpty<T>(this HashSet<T> set)
         {
             if (set == null) throw new ArgumentNullException(nameof(set));
@@ -103,7 +97,6 @@ namespace CADability
         /// Returns an arbitrary item of the set, or <c>default(T)</c> if the set is empty.
         /// Does not throw on an empty set - unlike <c>Enumerable.First</c>.
         /// </summary>
-        [Obsolete("Internal in CADability 2.0. Use Enumerable.FirstOrDefault, which returns default(T) for an empty set as well.")]
         public static T GetAny<T>(this HashSet<T> set)
         {
             if (set == null) throw new ArgumentNullException(nameof(set));
@@ -114,7 +107,6 @@ namespace CADability
         /// <summary>
         /// Returns an arbitrary item of the set and removes it, or <c>default(T)</c> if the set is empty.
         /// </summary>
-        [Obsolete("Internal in CADability 2.0. Use Enumerable.FirstOrDefault followed by HashSet<T>.Remove.")]
         public static T GetAndRemoveAny<T>(this HashSet<T> set)
         {
             if (set == null) throw new ArgumentNullException(nameof(set));
@@ -124,21 +116,8 @@ namespace CADability
         }
 
         /// <summary>
-        /// True if both sets contain the same items. Same as <see cref="HashSet{T}.SetEquals"/>,
-        /// kept under the PowerCollections name.
-        /// </summary>
-        [Obsolete("Removed in CADability 2.0. Use HashSet<T>.SetEquals.")]
-        public static bool IsEqualTo<T>(this HashSet<T> set, HashSet<T> other)
-        {
-            if (set == null) throw new ArgumentNullException(nameof(set));
-            if (other == null) throw new ArgumentNullException(nameof(other));
-            return set.SetEquals(other);
-        }
-
-        /// <summary>
         /// A new set with the items contained in both sets. Neither operand is modified.
         /// </summary>
-        [Obsolete("Internal in CADability 2.0. Copy the set with new HashSet<T>(set, set.Comparer) and call IntersectWith on the copy; IntersectWith alone modifies the set.")]
         public static HashSet<T> Intersection<T>(this HashSet<T> set, HashSet<T> other)
         {
             if (set == null) throw new ArgumentNullException(nameof(set));
@@ -152,26 +131,12 @@ namespace CADability
         /// A new set with the items of <paramref name="set"/> that are not in <paramref name="other"/>.
         /// Neither operand is modified.
         /// </summary>
-        [Obsolete("Internal in CADability 2.0. Copy the set with new HashSet<T>(set, set.Comparer) and call ExceptWith on the copy; ExceptWith alone modifies the set.")]
         public static HashSet<T> Difference<T>(this HashSet<T> set, HashSet<T> other)
         {
             if (set == null) throw new ArgumentNullException(nameof(set));
             if (other == null) throw new ArgumentNullException(nameof(other));
             HashSet<T> result = new HashSet<T>(set, set.Comparer);
             result.ExceptWith(other);
-            return result;
-        }
-
-        /// <summary>
-        /// A new set with the items contained in exactly one of the two sets. Neither operand is modified.
-        /// </summary>
-        [Obsolete("Removed in CADability 2.0. Copy the set with new HashSet<T>(set, set.Comparer) and call SymmetricExceptWith on the copy; SymmetricExceptWith alone modifies the set.")]
-        public static HashSet<T> SymmetricDifference<T>(this HashSet<T> set, HashSet<T> other)
-        {
-            if (set == null) throw new ArgumentNullException(nameof(set));
-            if (other == null) throw new ArgumentNullException(nameof(other));
-            HashSet<T> result = new HashSet<T>(set, set.Comparer);
-            result.SymmetricExceptWith(other);
             return result;
         }
     }

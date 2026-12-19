@@ -7,6 +7,7 @@ using System.Drawing.Printing;
 using System.IO;
 using System.Threading;
 using System.Windows.Forms;
+using CADability.Printing.Gdi;
 using Action = CADability.Actions.Action;
 
 namespace CADability.Forms
@@ -21,7 +22,17 @@ namespace CADability.Forms
     public class CadFrame : FrameImpl, IUIService
     {
         // texts get their fonts from GDI as before issue #412, unless the application has chosen a font provider
-        static CadFrame() { GdiFontProvider.MakeDefault(); }
+        static CadFrame()
+        {
+            GdiFontProvider.MakeDefault();
+            // layouts are printed patch by patch, each rendered with OpenGL into a bitmap at the printer's resolution
+            GdiPrinting.BitmapRenderer = (bitmap, precision) =>
+            {
+                PaintToOpenGL paintTo3D = new PaintToOpenGL(precision);
+                paintTo3D.Init(bitmap);
+                return paintTo3D;
+            };
+        }
 
         #region PRIVATE FIELDS
 
@@ -226,20 +237,20 @@ namespace CADability.Forms
         {
             this.ProgressAction?.Invoke(show, percent, title);
         }
-        // Bitmaps handed out by IUIService.GetBitmap, keyed by "filename:index". Hotspot icons are requested on every repaint,
-        // and PaintToOpenGL.PrepareIcon caches its display lists per Bitmap instance, so the same name must always yield the same instance.
-        private static readonly Dictionary<string, Bitmap> stripBitmapCache = new Dictionary<string, Bitmap>();
+        // Images handed out by IUIService.GetBitmap, keyed by "filename:index". Hotspot icons are requested on every repaint,
+        // and the paint interfaces cache per RasterImage instance, so the same name must always yield the same instance.
+        private static readonly Dictionary<string, RasterImage> stripBitmapCache = new Dictionary<string, RasterImage>();
         /// <summary>
-        /// Returns a bitmap from the specified embeded resource. the name is in the form filename:index.
-        /// The bitmap is cached and shared between all callers, so it must not be disposed or modified.
+        /// Returns an image of a bitmap strip of the embedded resources; the name is in the form filename:index.
+        /// The image is cached and shared between all callers.
         /// </summary>
-        /// <param name="name"></param>
-        /// <returns></returns>
-        Bitmap IUIService.GetBitmap(string name)
+        /// <param name="name">filename:index</param>
+        /// <returns>The image, null if there is none with this name</returns>
+        RasterImage IUIService.GetBitmap(string name)
         {
             lock (stripBitmapCache)
             {
-                if (stripBitmapCache.TryGetValue(name, out Bitmap cached)) return cached;
+                if (stripBitmapCache.TryGetValue(name, out RasterImage cached)) return cached;
             }
             string[] parts = name.Split(':');
             if (parts.Length == 2)
@@ -252,20 +263,20 @@ namespace CADability.Forms
                         {
                             int ind = int.Parse(parts[1]);
                             // ImageList.Images[ind] creates a new Bitmap that does not depend on the ImageList, so it survives disposing the list
-                            Bitmap res = il.Images[ind] as Bitmap;
-                            if (res != null)
+                            if (il.Images[ind] is Bitmap bitmap)
                             {
                                 lock (stripBitmapCache)
                                 {
-                                    if (stripBitmapCache.TryGetValue(name, out Bitmap other))
+                                    if (stripBitmapCache.TryGetValue(name, out RasterImage other))
                                     {
-                                        res.Dispose();
+                                        bitmap.Dispose();
                                         return other;
                                     }
+                                    RasterImage res = GdiImages.Share(bitmap); // painted with this bitmap, which therefore lives as long as the image
                                     stripBitmapCache[name] = res;
+                                    return res;
                                 }
                             }
-                            return res;
                         }
                         catch (FormatException) { }
                         catch (OverflowException) { }
@@ -275,48 +286,49 @@ namespace CADability.Forms
             }
             return null;
         }
-        IPaintTo3D IUIService.CreatePaintInterface(Bitmap paintToBitmap, double precision)
+        PageSetup IUIService.ShowPageSetupDlg(PageSetup pageSetup)
         {
-            PaintToOpenGL paintTo3D = new PaintToOpenGL(precision);
-            paintTo3D.Init(paintToBitmap);
-            return paintTo3D;
+            using (PrintDocument printDocument = GdiPrinting.CreatePrintDocument(pageSetup))
+            using (PageSetupDialog psd = new PageSetupDialog())
+            {
+                psd.AllowPrinter = true;
+                psd.EnableMetric = true;
+                psd.Document = printDocument;
+                try
+                {
+                    if (psd.ShowDialog() != DialogResult.OK) return null;
+                    return psd.PageSettings.ToPageSetup();
+                }
+                catch (InvalidPrinterException)
+                {
+                    return null; // no printer installed
+                }
+            }
         }
-        Substitutes.DialogResult IUIService.ShowPageSetupDlg(ref PrintDocument printDocument, PageSettings pageSettings, out int width, out int height, out bool landscape)
+        PageSetup IUIService.ShowPrintDlg(PageSetup pageSetup)
         {
-            PageSetupDialog psd = new PageSetupDialog();
-            psd.AllowPrinter = true;
-            psd.EnableMetric = true;
-            psd.Document = printDocument;
-            Substitutes.DialogResult res = (Substitutes.DialogResult)(int)psd.ShowDialog();
-            if (res == Substitutes.DialogResult.OK)
+            using (PrintDocument printDocument = GdiPrinting.CreatePrintDocument(pageSetup))
+            using (PrintDialog printDialog = new PrintDialog())
             {
-                psd.Document.OriginAtMargins = false;
-                printDocument = psd.Document;
-                width = psd.PageSettings.PaperSize.Width;
-                height = psd.PageSettings.PaperSize.Height;
-                landscape = psd.PageSettings.Landscape;
+                printDialog.Document = printDocument;
+                printDialog.AllowSomePages = false;
+                printDialog.AllowCurrentPage = false;
+                printDialog.AllowSelection = false;
+                printDialog.AllowPrintToFile = false;
+                try
+                {
+                    if (printDialog.ShowDialog() != DialogResult.OK) return null;
+                    return printDocument.DefaultPageSettings.ToPageSetup();
+                }
+                catch (InvalidPrinterException)
+                {
+                    return null; // no printer installed
+                }
             }
-            else
-            {
-                width = height = 0;
-                landscape = false;
-            }
-            return res;
         }
-        Substitutes.DialogResult IUIService.ShowPrintDlg(ref PrintDocument printDocument)
+        void IUIService.Print(IView view, PageSetup pageSetup)
         {
-            PrintDialog printDialog = new PrintDialog();
-            printDialog.Document = printDocument;
-            printDialog.AllowSomePages = false;
-            printDialog.AllowCurrentPage = false;
-            printDialog.AllowSelection = false;
-            printDialog.AllowPrintToFile = false;
-            Substitutes.DialogResult res = (Substitutes.DialogResult)printDialog.ShowDialog();
-            if (res == Substitutes.DialogResult.OK)
-            {
-                printDocument = printDialog.Document;
-            }
-            return res;
+            GdiPrinting.Print(view, pageSetup);
         }
         void IUIService.SetClipboardData(GeoObjectList objects, bool copy)
         {

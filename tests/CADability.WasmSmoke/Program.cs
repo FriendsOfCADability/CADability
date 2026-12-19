@@ -56,7 +56,7 @@ namespace CADability.WasmSmoke
                 text.LineDirection = GeoVector.XAxis;
                 text.GlyphDirection = GeoVector.YAxis;
                 text.TextSize = 10;
-                BoundingCube extent = text.GetBoundingCube();
+                BoundingBox extent = text.GetBoundingBox();
                 Expect(!extent.IsEmpty && extent.Xmax - extent.Xmin > 50 && extent.Ymax - extent.Ymin > 5, $"the extent of the glyphs, got {extent}");
                 Expect(text.GetOutline().Count > 0, "the glyph outlines");
                 model.Add(text);
@@ -79,6 +79,8 @@ namespace CADability.WasmSmoke
                 Console.WriteLine($"      {renderer.Triangles} triangles, {renderer.Polylines} polylines, {renderer.TextCalls} text calls, {renderer.Bitmaps} bitmaps");
                 Expect(renderer.Triangles > 100, "the faces of the solid and the glyphs are triangulated");
                 Expect(renderer.Polylines > 10, "the edges are painted");
+                // the kernel decodes the PNG itself, so the picture is painted as an image and not as its outline
+                Expect(renderer.Bitmaps == 1, $"the picture painted as an image, got {renderer.Bitmaps} bitmaps");
                 Expect(renderer.Extent.Xmin < 1 && renderer.Extent.Xmax > 99 && renderer.Extent.Ymin < -49 && renderer.Extent.Ymax > 85, $"the painted extent, got {renderer.Extent}");
             });
 
@@ -133,7 +135,7 @@ namespace CADability.WasmSmoke
             Check("the finalizers run", () =>
             {
                 // the GDI version of the FontCache had a finalizer that threw without GDI and ended the process
-                for (int i = 0; i < 10; ++i) Text.Construct().GetBoundingCube();
+                for (int i = 0; i < 10; ++i) Text.Construct().GetBoundingBox();
                 GC.Collect();
                 GC.WaitForPendingFinalizers();
                 GC.Collect();

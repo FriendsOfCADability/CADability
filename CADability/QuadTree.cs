@@ -239,8 +239,8 @@ namespace CADability
                         QuadTree Root;
                         Root = GetRoot(ref deepth);
                         bool split = false;
-                        if ((Root.MaxDeepth < 0 && (ObjectList.Count > (1 << deepth)))) split = true;
-                        if ((Root.MaxDeepth > 0 && deepth < Root.MaxDeepth && ObjectList.Count >= Root.MaxListLen)) split = true;
+                        if ((Root.MaxDepth < 0 && (ObjectList.Count > (1 << deepth)))) split = true;
+                        if ((Root.MaxDepth > 0 && deepth < Root.MaxDepth && ObjectList.Count >= Root.MaxListLen)) split = true;
                         if (split)
                         {	// das Blatt wird zum Knoten
                             // Untereinträge erzeugen
@@ -452,14 +452,14 @@ namespace CADability
         }
         internal QuadNode mRoot;
         public int MaxListLen;
-        public int MaxDeepth;
+        public int MaxDepth;
         public bool DirectMode;
         public GeoPoint2D InitialCenter;
         public double InitialSize;
         public QuadTree()
         {
             MaxListLen = 20;
-            MaxDeepth = 9;
+            MaxDepth = 9;
             mRoot = new QuadNode(this);
             mRoot.TheTree = this;
             InitialCenter = new GeoPoint2D(0.0, 0.0);
@@ -644,7 +644,7 @@ namespace CADability
     /// A quadtree of 2d objects which implement <see cref="IQuadTreeInsertable"/>: the plane is recursively divided into quadrants so
     /// that the objects at a position or in a rectangle can be found without testing all of them (<see cref="GetObjectsFromRect"/>,
     /// <see cref="GetObjectsCloseTo(T)"/>, <see cref="ObjectsFromRect"/>...). Objects are added with <see cref="AddObject"/>; a leaf is
-    /// split when it holds more than <see cref="MaxListLen"/> objects, down to a depth of <see cref="MaxDeepth"/>. Used e.g. for
+    /// split when it holds more than <see cref="MaxListLen"/> objects, down to a depth of <see cref="MaxDepth"/>. Used e.g. for
     /// picking in 2d, for the triangulation of faces and for intersecting 2d curves. This generic version supersedes the older
     /// non-generic <see cref="QuadTree"/>.
     /// </summary>
@@ -747,16 +747,16 @@ namespace CADability
                         // Ein Blatt wird aufgeteilt, wenn es zu viele Objekte hat (MaxListlen), aber nicht, wenn
                         // die breite oder Höhe noch nicht bestimmt sind, oder wenn der baum zu tief würde
                         bool split = false;
-                        if (root.MaxDeepth <= 0)
-                        {   // dynamische Aufteilung, MaxDeepth gibt die Stärke an
-                            // MaxDeepth ist negativ, der shift Faktor wird so bestimmt
-                            int shift = Math.Max(0, deepth + root.MaxDeepth);
+                        if (root.MaxDepth <= 0)
+                        {   // dynamische Aufteilung, MaxDepth gibt die Stärke an
+                            // MaxDepth ist negativ, der shift Faktor wird so bestimmt
+                            int shift = Math.Max(0, deepth + root.MaxDepth);
                             if (objectList.Count > (1 << deepth)) split = true;
                         }
-                        // if ((root.MaxDeepth < 0 && (objectList.Count > (1 << deepth)))) split = true;
-                        if ((root.MaxDeepth > 0 && deepth < root.MaxDeepth && objectList.Count >= root.MaxListLen && halfHeight > 0.0 && halfWidth > 0.0)) split = true;
+                        // if ((root.MaxDepth < 0 && (objectList.Count > (1 << deepth)))) split = true;
+                        if ((root.MaxDepth > 0 && deepth < root.MaxDepth && objectList.Count >= root.MaxListLen && halfHeight > 0.0 && halfWidth > 0.0)) split = true;
                         if (split)
-                        // if (deepth < root.MaxDeepth && objectList.Count >= root.MaxListLen && halfHeight > 0.0 && halfWidth > 0.0)
+                        // if (deepth < root.MaxDepth && objectList.Count >= root.MaxListLen && halfHeight > 0.0 && halfWidth > 0.0)
                         {   // das Blatt wird zum Knoten
                             // Untereinträge erzeugen
                             double quarterWidth = halfWidth / 2.0;
@@ -1091,19 +1091,19 @@ namespace CADability
 
         QuadNode<T> root; // hier geht der Quadtree los
         /// <summary>
-        /// The maximum number of objects in a leaf-node unless MaxDeepth has been reached
+        /// The maximum number of objects in a leaf-node unless MaxDepth has been reached
         /// </summary>
         public int MaxListLen;
         /// <summary>
         /// The maximum deepth of the tree. If a node has this deepth no more subnodes will be generated
         /// but the list of objects in that node might increase MaxListlen.
         /// </summary>
-        public int MaxDeepth;
+        public int MaxDepth;
         private BoundingRect initialRect;
         public QuadTree()
         {
             MaxListLen = 20;
-            MaxDeepth = 9;
+            MaxDepth = 9;
             root = new QuadNode<T>(this);
             root.root = this;
             initialRect = BoundingRect.EmptyBoundingRect;
@@ -1111,7 +1111,7 @@ namespace CADability
         public QuadTree(BoundingRect initialRect)
         {
             MaxListLen = 20;
-            MaxDeepth = 9;
+            MaxDepth = 9;
             root = new QuadNode<T>(this);
             root.root = this;
             this.initialRect = initialRect;

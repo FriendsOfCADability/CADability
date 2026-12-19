@@ -28,11 +28,11 @@ namespace CADability
         object Clone();
         /// <summary>
         /// The <see cref="UserData"/> object can be displayed in the control center if it returns
-        /// a <see cref="IShowProperty"/> interface. All details of representation are managed in the
-        /// IShowProperty interface. Return null, if the object should be invisible to the user.
+        /// a <see cref="IPropertyEntry"/> interface. All details of representation are managed in the
+        /// IPropertyEntry interface. Return null, if the object should be invisible to the user.
         /// </summary>
-        /// <returns>IShowProperty interface or null</returns>
-        IShowProperty GetShowProperty();
+        /// <returns>IPropertyEntry interface or null</returns>
+        IPropertyEntry GetPropertyEntry();
         void Overriding(IManageUserData newValue);
     }
 
@@ -51,7 +51,7 @@ namespace CADability
         /// </summary>
         /// <param name="selectedObjects">the objects currently selected</param>
         /// <returns>the property entry to show in the control center</returns>
-        IPropertyEntry GetShowProperty(GeoObjectList selectedObjects);
+        IPropertyEntry GetPropertyEntry(GeoObjectList selectedObjects);
         /// <summary>
         /// Intended to tell that the user data object is currently changing the selected objects itself. CADability does
         /// not evaluate it at present.
@@ -65,7 +65,7 @@ namespace CADability
     /// Many objects of the CADability namespace provide a UserData property, by means of which
     /// you can connect any object to it. If the object is serializable, it will be serialized
     /// together with the CADability object. If it implements IClonable it will be cloned when the
-    /// containing object is cloned. If it implements <see cref="IShowProperty"/> it will be displayed
+    /// containing object is cloned. If it implements <see cref="IPropertyEntry"/> it will be displayed
     /// together with the object in the ControlCenter. If it implements <see cref="IMultiObjectUserData"/>
     /// it will be displayed as a common property when multiple objects are displayed in the ControlCenter
     /// </summary>

@@ -13,10 +13,9 @@ namespace CADability.UserInterface
     /// <see cref="Value"/> and the edit methods for an editable value, <see cref="SubItems"/> for sub entries,
     /// <see cref="ContextMenu"/>, <see cref="GetDropDownList"/> and so on. The entries of CADability (e.g.
     /// <see cref="GeoPointProperty"/>, <see cref="MultipleChoiceProperty"/>, <see cref="ShowPropertyGroup"/>) derive
-    /// from it. It replaces the older <see cref="IShowPropertyImpl"/> and implements <see cref="IShowProperty"/> only
-    /// as far as the property page still needs it.
+    /// from it.
     /// </summary>
-    public abstract class PropertyEntryImpl : IPropertyEntry, IShowProperty
+    public abstract class PropertyEntryImpl : IPropertyEntry
     {
         /// <summary>
         /// The resource id of the entry: <see cref="Label"/> looks it up in the <see cref="StringTable"/> when no
@@ -26,7 +25,6 @@ namespace CADability.UserInterface
         protected string resourceIdInternal;
         private string labelText;
         private IFrame frame;
-        private readonly IShowPropertyImpl dumy = null; // will never be set. Dummy implementation of IShowProperty
 
         /// <summary>
         /// Creates the entry without a frame and without a resource id; the derived class sets
@@ -67,9 +65,10 @@ namespace CADability.UserInterface
         /// <summary>
         /// The frame the entry belongs to: the frame given to the constructor, otherwise the frame of the property page
         /// the entry is shown in, otherwise the frame of its parent entry or page, and as a last resort the active
-        /// frame (<see cref="ActiveFrame.Frame"/>). Setting it overrides this lookup.
+        /// frame (<see cref="ActiveFrame.Frame"/>) or the main frame (<see cref="FrameImpl.MainFrame"/>). Setting it
+        /// overrides this lookup.
         /// </summary>
-        protected IFrame Frame
+        public virtual IFrame Frame
         {
             get
             {
@@ -77,7 +76,7 @@ namespace CADability.UserInterface
                 if (propertyPage != null && propertyPage.Frame != null) return propertyPage.Frame;
                 if (Parent != null && Parent is PropertyEntryImpl pei) return pei.Frame;
                 if (Parent != null && Parent is IPropertyPage pp) return pp.Frame;
-                return ActiveFrame.Frame;
+                return ActiveFrame.Frame ?? FrameImpl.MainFrame;
             }
             set
             {
@@ -123,17 +122,15 @@ namespace CADability.UserInterface
         public abstract PropertyEntryType Flags { get; }
 
         /// <summary>
-        /// Implementation of <see cref="IPropertyEntry.Label"/>: returns <see cref="LabelText"/> when it is set, otherwise
-        /// the string of the <see cref="StringTable"/> for <see cref="resourceIdInternal"/>. Throws a
-        /// <see cref="NotImplementedException"/> when neither is set.
+        /// Implementation of <see cref="IPropertyEntry.Label"/>: returns <see cref="LabelText"/>, which is the label text
+        /// that was set or the string of the <see cref="StringTable"/> for <see cref="resourceIdInternal"/>. An empty
+        /// string when neither is set.
         /// </summary>
         public string Label
         {
             get
             {
-                if (LabelText != null) return LabelText;
-                if (resourceIdInternal != null) return StringTable.GetString(resourceIdInternal);
-                throw new NotImplementedException("A label text must be provided");
+                return LabelText ?? string.Empty;
             }
             set
             {
@@ -141,15 +138,18 @@ namespace CADability.UserInterface
             }
         }
         /// <summary>
-        /// An explicit label text. When set (not null) it is shown instead of the text from the <see cref="StringTable"/>;
-        /// use it for entries whose label is not a fixed resource string, e.g. the name of an item. Call <see cref="Refresh()"/>
-        /// after changing it while the entry is displayed.
+        /// The label text: the text that was set, which is shown instead of the text from the <see cref="StringTable"/>
+        /// (use it for entries whose label is not a fixed resource string, e.g. the name of an item); while none is set,
+        /// the label of the resource id from the <see cref="StringTable"/>, or null when there is no resource id either.
+        /// Call <see cref="Refresh()"/> after changing it while the entry is displayed.
         /// </summary>
         public virtual string LabelText
         {
             get
             {
-                return labelText;
+                if (labelText != null) return labelText;
+                if (resourceIdInternal != null) return StringTable.GetString(resourceIdInternal, StringTable.Category.label);
+                return null;
             }
             set
             {
@@ -238,15 +238,27 @@ namespace CADability.UserInterface
         }
 
         /// <summary>
-        /// Implementation of <see cref="IPropertyEntry.EndEdit(bool, bool, string)"/>: does nothing. Must be overridden when
-        /// Flags contains <see cref="PropertyEntryType.ValueEditable"/> or <see cref="PropertyEntryType.LabelEditable"/>, to
-        /// take over (or, when aborted, discard) the text that was entered. It threw a NotImplementedException before 1.11,
-        /// so that editing an entry that did not override it ended in an exception.
+        /// Implementation of <see cref="IPropertyEntry.EndEdit(bool, bool, string)"/>: after an edit of the label that was
+        /// not aborted and changed the text, it calls <see cref="LabelChanged"/>; otherwise it does nothing. Must be
+        /// overridden when <see cref="Flags"/> contains <see cref="PropertyEntryType.ValueEditable"/>, to take over (or,
+        /// when aborted, discard) the text that was entered.
         /// </summary>
         /// <param name="aborted">true: the edit was aborted (Escape), false: it ended normally</param>
         /// <param name="modified">true: the text was changed while editing</param>
         /// <param name="newValue">the text as it was when editing ended</param>
         public virtual void EndEdit(bool aborted, bool modified, string newValue)
+        {
+            if (editingLabel && !aborted && modified) LabelChanged(newValue);
+            editingLabel = false;
+        }
+        private bool editingLabel; // set by StartEdit: the label, not the value, is being edited
+        /// <summary>
+        /// Called by <see cref="EndEdit"/> when the user has edited the label (see <see cref="PropertyEntryType.LabelEditable"/>)
+        /// and the edit ended with a changed text, provided <see cref="StartEdit"/> was called with false. Override it to
+        /// rename the object the entry stands for. Does nothing by default.
+        /// </summary>
+        /// <param name="newText">the new text</param>
+        protected virtual void LabelChanged(string newText)
         {
         }
 
@@ -284,7 +296,7 @@ namespace CADability.UserInterface
             {
                 PropertyEntryChangedState(new StateChangedArgs(StateChangedArgs.State.CollapseSubEntries));
             }
-            if (IsOpen)
+            if (IsOpen && SubItems != null)
             {
                 foreach (IPropertyEntry sub in SubItems)
                 {
@@ -296,22 +308,31 @@ namespace CADability.UserInterface
 
         /// <summary>
         /// Implementation of <see cref="IPropertyEntry.OpenOrCloseSubEntries"/>: toggles <see cref="IsOpen"/>, which
-        /// notifies the entry via <see cref="Opened(bool)"/>. Requires <see cref="SubItems"/> to be non-null.
+        /// notifies the entry via <see cref="Opened(bool)"/>. <see cref="SubItems"/> null counts as no sub items.
         /// </summary>
         /// <returns>the number of sub items that became visible, or the negative number of sub items that were hidden</returns>
         public virtual int OpenOrCloseSubEntries()
         {
             if (IsOpen)
             {
-                int n = SubItems.Length;
+                int n = SubItems?.Length ?? 0;
                 IsOpen = false;
                 return -n;
             }
             else
             {
                 IsOpen = true;
-                return SubItems.Length;
+                return SubItems?.Length ?? 0;
             }
+        }
+        /// <summary>
+        /// Opens or closes this entry, i.e. shows or hides its sub entries, if it is currently shown in a property page
+        /// (see <see cref="IPropertyPage.OpenSubEntries"/>).
+        /// </summary>
+        /// <param name="open">true: open, false: close</param>
+        public virtual void ShowOpen(bool open)
+        {
+            propertyPage?.OpenSubEntries(this, open);
         }
 
         /// <summary>
@@ -347,12 +368,15 @@ namespace CADability.UserInterface
         }
 
         /// <summary>
-        /// May be overridden, when Flags contains PropertyEntryType.ValueEditable or PropertyEntryType.LabelEditable to handle which part is being edited
+        /// Implementation of <see cref="IPropertyEntry.StartEdit"/>: remembers whether the label or the value is edited,
+        /// so that <see cref="EndEdit"/> can call <see cref="LabelChanged"/>. May be overridden when <see cref="Flags"/>
+        /// contains <see cref="PropertyEntryType.ValueEditable"/> or <see cref="PropertyEntryType.LabelEditable"/>, to
+        /// prepare the edit; call the base implementation if <see cref="LabelChanged"/> is to be called for an edited label.
         /// </summary>
-        /// <param name="editValue"></param>
+        /// <param name="editValue">true: the value is edited, false: the label is edited</param>
         public virtual void StartEdit(bool editValue)
         {
-
+            editingLabel = !editValue;
         }
 
         /// <summary>
@@ -398,79 +422,6 @@ namespace CADability.UserInterface
 
         #endregion
 
-        #region dumy implementation of IShowProperty. Will be removed when IShowProperty is eliminated. dumy is always null
-        /// <summary>
-        /// Implementation of <see cref="IShowProperty.StateChangedEvent"/> for code that still uses the older interface:
-        /// a handler added here is called whenever <see cref="PropertyEntryChangedStateEvent"/> is raised, and removing
-        /// the handler removes the forwarder that was added for it.
-        /// </summary>
-        [Obsolete("Removed in CADability 2.0. Use PropertyEntryChangedStateEvent.")]
-        public event StateChangedDelegate StateChangedEvent
-        {
-            add
-            {
-                if (value == null) return;
-                PropertyEntryChangedStateDelegate forwarder = (sender, args) => value(this, args);
-                if (stateChangedForwarders == null) stateChangedForwarders = new List<KeyValuePair<StateChangedDelegate, PropertyEntryChangedStateDelegate>>();
-                stateChangedForwarders.Add(new KeyValuePair<StateChangedDelegate, PropertyEntryChangedStateDelegate>(value, forwarder));
-                this.PropertyEntryChangedStateEvent += forwarder;
-            }
-            remove
-            {
-                if (value == null || stateChangedForwarders == null) return;
-                int i = stateChangedForwarders.FindLastIndex(p => p.Key.Equals(value));
-                if (i < 0) return;
-                this.PropertyEntryChangedStateEvent -= stateChangedForwarders[i].Value;
-                stateChangedForwarders.RemoveAt(i);
-            }
-        }
-        private List<KeyValuePair<StateChangedDelegate, PropertyEntryChangedStateDelegate>> stateChangedForwarders; // handler -> forwarder, for the remove accessor
-        string IShowProperty.LabelText => Label;
-        string IShowProperty.HelpLink => ((IShowProperty)dumy).HelpLink;
-        string IShowProperty.InfoText => ((IShowProperty)dumy).InfoText;
-        ShowPropertyLabelFlags IShowProperty.LabelType => ((IShowProperty)dumy).LabelType;
-        ShowPropertyEntryType IShowProperty.EntryType => ((IShowProperty)dumy).EntryType;
-        /// <summary>
-        /// Implementation of <see cref="IShowProperty.SubEntriesCount"/>: the number of <see cref="SubItems"/>, which
-        /// must not be null.
-        /// </summary>
-        public int SubEntriesCount => SubEntries == null ? 0 : SubEntries.Length;
-        /// <summary>
-        /// Implementation of <see cref="IShowProperty.SubEntries"/>: the <see cref="SubItems"/> as <see cref="IShowProperty"/>
-        /// objects (null for an item that does not implement it). <see cref="SubItems"/> must not be null.
-        /// </summary>
-        public IShowProperty[] SubEntries
-        {
-            get
-            {
-                IShowProperty[] res = new IShowProperty[SubItems.Length];
-                for (int i = 0; i < res.Length; i++)
-                {
-                    res[i] = SubItems[i] as IShowProperty;
-                }
-                return res;
-            }
-        }
-        int IShowProperty.OwnerDrawHeight => ((IShowProperty)dumy).OwnerDrawHeight;
-        bool IShowProperty.Hidden { get => ((IShowProperty)dumy).Hidden; set => ((IShowProperty)dumy).Hidden = value; }
-        bool IShowProperty.IsSelected { get => ((IShowProperty)dumy).IsSelected; set => ((IShowProperty)dumy).IsSelected = value; }
-        void IShowProperty.Added(IPropertyTreeView propertyTreeView)
-        {
-            ((IShowProperty)dumy).Added(propertyTreeView);
-        }
-        void IShowProperty.Selected()
-        {
-            ((IShowProperty)dumy).Selected();
-        }
-        void IShowProperty.UnSelected()
-        {
-            ((IShowProperty)dumy).UnSelected();
-        }
-        void IShowProperty.ChildSelected(IShowProperty theSelectedChild)
-        {
-            ((IShowProperty)dumy).ChildSelected(theSelectedChild);
-        }
-
         /// <summary>
         /// Concatenates two arrays of entries, e.g. the geometric properties of an object and its attribute properties,
         /// into one array to return from <see cref="SubItems"/>.
@@ -485,39 +436,5 @@ namespace CADability.UserInterface
             Array.Copy(right, 0, res, left.Length, right.Length);
             return res;
         }
-
-        void IShowProperty.Removed(IPropertyTreeView propertyTreeView)
-        {
-            ((IShowProperty)dumy).Removed(propertyTreeView);
-        }
-        void IShowProperty.ShowOpen(bool open)
-        {
-            ((IShowProperty)dumy).ShowOpen(open);
-        }
-        void IShowProperty.SetTabIndex(ref int TabIndex)
-        {
-            ((IShowProperty)dumy).SetTabIndex(ref TabIndex);
-        }
-        void IShowProperty.LabelChanged(string NewText)
-        {
-            // ((IShowProperty)dumy).LabelChanged(NewText);
-        }
-        void IShowProperty.SetFocus()
-        {
-            // if (dumy is IPropertyEntry pe) pe.SetFocus();
-        }
-        void IShowProperty.Refresh()
-        {
-            ((IShowProperty)dumy).Refresh();
-        }
-        void IShowProperty.OnEnterPressed()
-        {
-            ((IShowProperty)dumy).OnEnterPressed();
-        }
-        void IShowProperty.OnVisibilityChanged(bool isVisible)
-        {
-            ((IShowProperty)dumy).OnVisibilityChanged(isVisible);
-        }
-        #endregion
     }
 }

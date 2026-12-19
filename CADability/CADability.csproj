@@ -3,8 +3,11 @@
   <PropertyGroup>
     <TargetFramework>netstandard2.0</TargetFramework>
     <PackageId>CADability</PackageId>
-    <Version>1.11.1</Version>
+    <Version>2.0.0</Version>
     <!-- Update this for each publish -->
+    <!-- The assembly version changes only with the major version, so that an application on .NET Framework needs no new
+         binding redirect for a minor or patch release. The file version and the package version follow Version. -->
+    <AssemblyVersion>2.0.0.0</AssemblyVersion>
     <Authors>FriendsOfCADability</Authors>
     <Description>CAD functionality for .NET</Description>
     <RepositoryUrl>https://github.com/FriendsOfCADability/CADability</RepositoryUrl>
@@ -30,9 +33,6 @@
          crefs) are not suppressed, so a broken comment shows up in the build. -->
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
-    <!-- 1.11 marks with [Obsolete] what CADability 2.0 removes, so that applications see it in their build. The
-         kernel itself keeps using these types until 2.0 removes them; warnings about that would be noise. -->
-    <NoWarn>$(NoWarn);CS0612;CS0618;CS0672</NoWarn>
 
     <!-- Symbols and source stepping for consumers of the package: the symbols travel as a separate
          .snupkg to nuget.org's symbol server, and Source Link records the commit in the package and
@@ -56,12 +56,13 @@
 
   <PropertyGroup Condition="'$(Configuration)'=='Debug'">
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <DefineConstants>NET4X;TRACE;DEBUG;xTESTNEWCONTEXTMENU, xUSENONPRIODICSURFACES</DefineConstants>
+    <DefineConstants>TRACE;DEBUG</DefineConstants>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(Configuration)'=='Release'">
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <DefineConstants>NET4X;xTESTNEWCONTEXTMENU</DefineConstants>
+    <!-- no TRACE: the Trace.WriteLine calls of the kernel stay out of release builds -->
+    <DefineConstants></DefineConstants>
     <Optimize>true</Optimize>
     <!-- portable, not full: a .snupkg may only contain portable pdbs -->
     <DebugType>portable</DebugType>
@@ -70,7 +71,7 @@
 
   <PropertyGroup Condition="'$(Configuration)'=='RelWithDoc'">
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <DefineConstants>xPARALLEL, xTESTNEWCONTEXTMENU</DefineConstants>
+    <DefineConstants></DefineConstants>
     <Optimize>false</Optimize>
     <!-- portable like Release: IncludeSymbols applies to every pack, and a .snupkg built from
          Windows pdbs would be rejected by nuget.org -->
@@ -80,38 +81,14 @@
 
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <!-- exclusions -->
-    <RemoveFiles Include="CADability.DXF\**" />
-    <RemoveFiles Include="DXF\**" />
-    <RemoveFiles Include="_site\**" />
-    <RemoveFiles Include="OpenGlList.cs" />
-    <RemoveFiles Include="Scripting.cs" />
-    <RemoveFiles Include="Tangulation.cs" />
-    <RemoveFiles Include="log.txt" />
-    <RemoveFiles Include="_ToDo.txt" />
-
-    <EmbeddedResource Remove="@(RemoveFiles)" />
-    <EmbeddedFiles Remove="@(RemoveFiles)" />
-    <Resource Remove="@(RemoveFiles)" />
-    <Compile Remove="@(RemoveFiles)" />
-    <Compile Remove="netDxf\**" />
-    <Compile Remove="ParametricsExtrudeAction.cs" />
-    <Compile Remove="ParametricsOffsetAction.cs" />
-    <Compile Remove="ParametricsRadiusAction.cs" />
-    <Compile Remove="SelectActionContextMenu.cs" />
-    <!-- from ShapeIt, where it is excluded too: smoothing for CDTriangulation, which is not used for display -->
-    <Compile Remove="TriangulationSmoothing.cs" />
-    <Content Remove="@(RemoveFiles)" />
-    <None Remove="@(RemoveFiles)" />
+    <None Include="StrokeFonts\HERSHEY-FONTS.txt" Pack="true" PackagePath="" />
   </ItemGroup>
 
   <ItemGroup>
     <EmbeddedResource Include="MenuResource.xml" />
     <EmbeddedResource Include="StringTableDeutsch.xml" />
     <EmbeddedResource Include="StringTableEnglish.xml" />
+    <EmbeddedResource Include="StrokeFonts\*.jhf" LogicalName="CADability.StrokeFonts.%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>
@@ -123,7 +100,6 @@
 
   <ItemGroup>
     <PackageReference Include="MathNet.Numerics.Signed" Version="5.0.0" />
-    <PackageReference Include="System.Drawing.Common" Version="6.0.0" />
     <!-- System.Memory is a runtime dependency of the embedded ACadSharp.dll (netstandard2.0) -->
     <PackageReference Include="System.Memory" Version="4.6.3" />
     <PackageReference Include="System.Text.Encoding.CodePages" Version="9.0.6" />

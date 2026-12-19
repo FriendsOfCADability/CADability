@@ -217,24 +217,6 @@ namespace CADability.Curve2D
             UserData.CloneFrom(c.UserData);
         }
         /// <inheritdoc/>
-        public override void AddToGraphicsPath(System.Drawing.Drawing2D.GraphicsPath path, bool forward)
-        {
-            if (forward)
-            {
-                for (int i = 1; i < vertex.Length; ++i)
-                {
-                    path.AddLine((float)vertex[i - 1].x, (float)vertex[i - 1].y, (float)vertex[i].x, (float)vertex[i].y);
-                }
-            }
-            else
-            {
-                for (int i = vertex.Length - 1; i > 0; --i)
-                {
-                    path.AddLine((float)vertex[i].x, (float)vertex[i].y, (float)vertex[i - 1].x, (float)vertex[i - 1].y);
-                }
-            }
-        }
-        /// <inheritdoc/>
         public override GeoVector2D DirectionAt(double Position)
         {	// normiert auf 0 bis 1
             double tot = Length * Position;

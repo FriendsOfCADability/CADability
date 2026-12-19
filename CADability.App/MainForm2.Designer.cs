@@ -37,7 +37,6 @@
             this.cadControl.Dock = System.Windows.Forms.DockStyle.Fill;
             this.cadControl.Location = new System.Drawing.Point(0, 0);
             this.cadControl.Name = "cadControl";
-            this.cadControl.ProgressAction = null;
             this.cadControl.PropertiesExplorerVisible = true;
             this.cadControl.Size = new System.Drawing.Size(800, 450);
             this.cadControl.TabIndex = 0;

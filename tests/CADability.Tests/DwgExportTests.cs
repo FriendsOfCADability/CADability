@@ -79,7 +79,7 @@ namespace CADability.Tests
         private static void AssertSameContents(Model expected, Model actual, string what)
         {
             Assert.AreEqual(TypeCounts(expected), TypeCounts(actual), what);
-            BoundingCube e = expected.Extent, a = actual.Extent;
+            BoundingBox e = expected.Extent, a = actual.Extent;
             double tolerance = 1e-6 * Math.Max(1.0, e.Size);
             Assert.IsTrue(Math.Abs(e.Xmin - a.Xmin) < tolerance && Math.Abs(e.Xmax - a.Xmax) < tolerance
                 && Math.Abs(e.Ymin - a.Ymin) < tolerance && Math.Abs(e.Ymax - a.Ymax) < tolerance

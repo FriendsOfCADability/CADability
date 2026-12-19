@@ -35,13 +35,13 @@ namespace CADability
     /// A view in which mechanical dependencies of objects can be defined and animated.
     /// </summary>
     [Serializable]
-    public class AnimatedView : IShowPropertyImpl, IView, ICommandHandler, ISerializable
+    public class AnimatedView : PropertyEntryImpl, IView, ICommandHandler, ISerializable
     {
         private Project project;
         private Model model;
         private Projection projection; // die gerade gülitge Projektion
         private IPaintTo3D paintToOpenGl; // die OpenGL Maschine
-        private Dictionary<IDrive, CategorizedDislayLists> displayLists;
+        private Dictionary<IDrive, CategorizedDisplayLists> displayLists;
         private CheckedLayerList visibleLayers;
         private GeoObjectList highlightedObjects;
         private Color highlightColor;
@@ -337,7 +337,7 @@ namespace CADability
         }
         private void PrepareDisplayLists()
         {
-            displayLists = new Dictionary<IDrive, CategorizedDislayLists>();
+            displayLists = new Dictionary<IDrive, CategorizedDisplayLists>();
             Dictionary<IDrive, List<IGeoObject>> clsssified = new Dictionary<IDrive, List<IGeoObject>>();
             List<IGeoObject> withNoDrive = new List<IGeoObject>();
             foreach (IGeoObject go in model)
@@ -354,13 +354,13 @@ namespace CADability
             }
             foreach (KeyValuePair<IDrive, List<IGeoObject>> kv in clsssified)
             {
-                CategorizedDislayLists categorizedDislayLists = new CategorizedDislayLists();
+                CategorizedDisplayLists categorizedDisplayLists = new CategorizedDisplayLists();
                 foreach (IGeoObject go in kv.Value)
                 {
-                    if (go.IsVisible) go.PaintTo3DList(paintToOpenGl, categorizedDislayLists);
+                    if (go.IsVisible) go.PaintTo3DList(paintToOpenGl, categorizedDisplayLists);
                 }
-                categorizedDislayLists.Finish(paintToOpenGl);
-                displayLists[kv.Key] = categorizedDislayLists;
+                categorizedDisplayLists.Finish(paintToOpenGl);
+                displayLists[kv.Key] = categorizedDisplayLists;
             }
         }
         /// <summary>
@@ -476,11 +476,6 @@ namespace CADability
             //}
             //collisionPoint = GeoPoint.Origin;
             //return false;
-            // mit BRepOperation gibts z.Z. ein Problem: 23.4. mal wieder freigegeben
-            //BRepOperation bro = new BRepOperation(clone1.Shells[0], clone2.Shells[0], BRepOperation.Operation.testonly);
-            //return bro.Intersect(out collisionPoint);
-            //CollisionDetection cd = new CollisionDetection(clone1.Shells[0], clone2.Shells[0]);
-            //return cd.GetResult(precision, out collisionPoint);
             // when needed use BooleanOperation.GetCollision
             collisionPoint = GeoPoint.Invalid;
             return false;
@@ -740,7 +735,7 @@ namespace CADability
                 }
             }
         }
-        CADability.UserInterface.IShowProperty IView.GetShowProperties(IFrame Frame)
+        CADability.UserInterface.IPropertyEntry IView.GetPropertyEntry(IFrame Frame)
         {
             return this;
         }
@@ -758,6 +753,7 @@ namespace CADability
                 return SnapPointFinder.DidSnapModes.DidNotSnap;
             }
         }
+        Plane IView.LastSnapPlane => Plane.Invalid;
 
 #pragma warning disable 67 // Suppress "event is never used" warning
         //TODO: Use this event e.g. in RecalcScrollPosition() like other views did
@@ -783,7 +779,7 @@ namespace CADability
         }
         ICanvas IView.Canvas => canvas;
         string IView.PaintType => "3D";
-        #region ICondorViewInternal Members
+        #region IView Members
         bool IView.AllowDrop => false;
 
         bool IView.AllowDrag => false;
@@ -809,7 +805,7 @@ namespace CADability
             ipaintTo3D.Clear(BackgroundColor);
 
             ipaintTo3D.UseZBuffer(true);
-            BoundingCube bc = model.Extent;
+            BoundingBox bc = model.Extent;
             bc.MinMax(model.MinExtend);
             // sicherstellen, dass die komplette Rasterebene auch mit angezeigt wird
             BoundingRect ext = BoundingRect.EmptyBoundingRect;
@@ -834,7 +830,7 @@ namespace CADability
 
             if (displayLists == null) PrepareDisplayLists();
 
-            foreach (KeyValuePair<IDrive, CategorizedDislayLists> kv in displayLists)
+            foreach (KeyValuePair<IDrive, CategorizedDisplayLists> kv in displayLists)
             {   // alle drives der Reihe nach
                 ModOp m = ModOp.Identity;
                 if (isRunning)
@@ -956,18 +952,6 @@ namespace CADability
         }
         void IView.ZoomDelta(double f)
         {
-            //double Factor = f;
-            //System.Drawing.Rectangle clr = condorCtrl.ClientRectangle;
-            //System.Drawing.Point p = new System.Drawing.Point((clr.Left + clr.Right) / 2, (clr.Bottom + clr.Top) / 2);
-            //BoundingRect rct = new BoundingRect(clr.Left, clr.Bottom, clr.Right, clr.Top);
-            //rct.Modify(screenToLayout);
-            //GeoPoint2D p2 = screenToLayout * new GeoPoint2D(p.X, p.Y);
-            //rct.Right = p2.x + (rct.Right - p2.x) * Factor;
-            //rct.Left = p2.x + (rct.Left - p2.x) * Factor;
-            //rct.Bottom = p2.y + (rct.Bottom - p2.y) * Factor;
-            //rct.Top = p2.y + (rct.Top - p2.y) * Factor;
-            //(this as IView).ZoomToRect(rct);
-            //(this as IView).InvalidateAll();
             double Factor = f;
             BoundingRect rct = GetVisibleBoundingRect();
             Rectangle clr = canvas.ClientRectangle;
@@ -1038,12 +1022,6 @@ namespace CADability
             PointF after = projection.ProjectF(fixPoint);
             projection.MovePlacement(before.X - after.X, before.Y - after.Y);
             canvas?.Invalidate();
-            //if (!mouseIsDown)
-            //{
-            //    RecalcScrollPosition();
-            //    projectedModel.RecalcAll(false);
-            //}
-            // condorCtrl.Update();
         }
         void IView.OnMouseMove(MouseEventArgs eIn)
         {
@@ -1254,17 +1232,19 @@ namespace CADability
         {
         }
         #endregion
-        #region IShowProperty implementation
+        #region IPropertyEntry implementation
         /// <inheritdoc/>
-        public override ShowPropertyLabelFlags LabelType
+        public override PropertyEntryType Flags
         {
             get
             {
-                ShowPropertyLabelFlags res = ShowPropertyLabelFlags.Selectable | ShowPropertyLabelFlags.ContextMenu;
+                PropertyEntryType res = PropertyEntryType.Selectable | PropertyEntryType.ContextMenu;
                 if (Frame != null && Frame.ActiveView == this)
                 {
-                    res |= ShowPropertyLabelFlags.Bold;
+                    res |= PropertyEntryType.Bold;
                 }
+                res |= PropertyEntryType.GroupTitle;
+                if (SubItems.Length > 0) res |= PropertyEntryType.HasSubEntries;
                 return res;
             }
         }
@@ -1290,35 +1270,16 @@ namespace CADability
                 return MenuResource.LoadMenuDefinition("MenuId.AnimatedView", false, this);
             }
         }
-        /// <summary>
-        /// Overrides <see cref="IShowPropertyImpl.EntryType"/>, 
-        /// returns <see cref="ShowPropertyEntryType.GroupTitle"/>.
-        /// </summary>
-        public override ShowPropertyEntryType EntryType
-        {
-            get
-            {
-                return ShowPropertyEntryType.GroupTitle;
-            }
-        }
-        IShowProperty[] subEntries;
+        IPropertyEntry[] subEntries;
         /// <inheritdoc/>
-        public override int SubEntriesCount
-        {
-            get
-            {
-                return SubEntries.Length;
-            }
-        }
-        /// <inheritdoc/>
-        public override IShowProperty[] SubEntries
+        public override IPropertyEntry[] SubItems
         {
             get
             {
                 if (subEntries == null)
                 {	// man könnte auch die Events bei Added setzen und bei Removed wieder entfernen ...
                     schedulesProperty = new ShowPropertySchedules(model);
-                    subEntries = new IShowProperty[] { visibleLayers, new ShowPropertyDrives(model.AllDrives), schedulesProperty };
+                    subEntries = new IPropertyEntry[] { visibleLayers, new ShowPropertyDrives(model.AllDrives), schedulesProperty };
                 }
                 return subEntries;
             }
@@ -1328,9 +1289,9 @@ namespace CADability
 
 
         /// <inheritdoc/>
-        public override void Added(IPropertyPage propertyTreeView)
+        public override void Added(IPropertyPage propertyPage)
         {
-            base.Added(propertyTreeView);
+            base.Added(propertyPage);
             selectColor = Frame.GetColorSetting("Select.SelectColor", Color.Yellow); // die Farbe für die selektierten Objekte
             selectWidth = Frame.GetIntSetting("Select.SelectWidth", 2);
             dragWidth = Frame.GetIntSetting("Select.DragWidth", 5);

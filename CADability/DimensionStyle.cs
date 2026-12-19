@@ -16,7 +16,6 @@ namespace CADability.Attribute
     [Serializable]
     public class DimensionStyle : PropertyEntryImpl, ISerializable, INamedAttribute, ICommandHandler
     {
-        // die Einstellungen so aus CONDOR Version 4 übernommen:
         /// <summary>
         /// The dimension types a style may be used for, as a combination of bits; see <see cref="Types"/>. The bits are in the order of
         /// <see cref="Dimension.EDimType"/>, so the bit for a type is <c>1 &lt;&lt; (int)dimType</c>: <c>DimPoints</c> distance between points,
@@ -77,10 +76,8 @@ namespace CADability.Attribute
         /// measured point its own dimension line (see <see cref="DimensionStyle.DimMultiLine"/>), <c>DimNoExtLine</c> suppresses the extension lines
         /// (see <see cref="DimensionStyle.DimNoExtLine"/>). <c>DimMultiPoint</c> is kept from an older system and has no effect.
         /// </summary>
-        public enum EPointFlag { DimMultiPoint = 0x1, DimMultiLine = 0x2, DimNoExtLine = 0x4 }; // Flags für Punktbemaßung
-        // DimMultiLine und DimMultiPoint findet in CONDOR 4 offensichtlich keine Beachtung
-        // deshalb wird es hier so verwendet: wenn DimMultiLine true ist, wird die Koordinaten-
-        // Bemaßung mit mehreren Maßlinien implementiert, wenn false nur mit einer
+        public enum EPointFlag { DimMultiPoint = 0x1, DimMultiLine = 0x2, DimNoExtLine = 0x4 }; // flags for point dimensions
+        // DimMultiLine: when set, coordinate dimensions are drawn with several dimension lines, otherwise with one
         /// <summary>
         /// Settings for angle dimensioning as a combination of bits; see <see cref="AngleFlags"/>. <c>DimAngleFourPoint</c>: the angle is
         /// defined by two lines of two points each; <c>DimAngleBisection</c>: the half angle is dimensioned. Both are stored and shown in the
@@ -2057,8 +2054,8 @@ namespace CADability.Attribute
                     options.AddSubEntry(new CheckProperty(this, "DimRadiusBend", "DimensionStyle.DimRadiusBend"));
 
                     ShowPropertyGroup font = new ShowPropertyGroup("DimensionStyle.Font");
-                    string[] choices = FontProvider.Current.GetFamilyNames().OrderBy(n => n, StringComparer.CurrentCultureIgnoreCase).ToArray();
-                    MultipleChoiceProperty multipropfont = new MultipleChoiceProperty("DimensionStyle.TextFont", choices, TextFont);
+                    string[] fontChoices = Text.FontChoices(TextFont);
+                    MultipleChoiceProperty multipropfont = new MultipleChoiceProperty("DimensionStyle.TextFont", fontChoices, Text.FontChoice(fontChoices, TextFont));
                     multipropfont.ValueChangedEvent += new ValueChangedDelegate(FontValueChanged);
                     font.AddSubEntry(multipropfont);
                     font.AddSubEntry(new CheckProperty(this, "DimFontBold", "Text.Bold"));
@@ -2095,7 +2092,7 @@ namespace CADability.Attribute
         /// <summary>
         /// Overrides <see cref="PropertyEntryImpl.Removed"/>
         /// </summary>
-        /// <param name="propertyTreeView">the IPropertyTreeView from which it was removed</param>
+        /// <param name="propertyTreeView">the property page from which it was removed</param>
         public override void Removed(IPropertyPage propertyTreeView)
         {
             subEntries = null; // invers zu Added

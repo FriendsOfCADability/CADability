@@ -11,9 +11,9 @@ namespace CADability.Tests
     /// written, its type name in the text is put back to what it used to be - which is exactly what an old
     /// file contains - and it has to come back as the class of today.
     /// <para>
-    /// CADability itself has no entry: the renames of ShapeIt only concern files of ShapeIt, which CADability does not
-    /// read. So the tests register a rename of their own with <see cref="RenamedTypes.Add"/>, as an assembly built on top
-    /// of CADability would, under a name no file contains.
+    /// The tests register a rename of their own with <see cref="RenamedTypes.Add"/>, as an assembly built on top of
+    /// CADability would, under a name no file contains. CADability's own rename, BoundingCube to BoundingBox, is tested
+    /// in <see cref="BoundingBoxRenameTests"/>.
     /// </para>
     /// </summary>
     [TestClass]

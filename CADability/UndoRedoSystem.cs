@@ -49,9 +49,9 @@ namespace CADability
                 this.urs = urs;
                 if (urs.inContext != context)
                 {
-                    if (urs.inContext != null && urs.EndContinousChangesEvent != null) urs.EndContinousChangesEvent(urs);
+                    if (urs.inContext != null && urs.EndContinuousChangesEvent != null) urs.EndContinuousChangesEvent(urs);
                     urs.inContext = context;
-                    if (urs.inContext != null && urs.BeginContinousChangesEvent != null) urs.BeginContinousChangesEvent(urs);
+                    if (urs.inContext != null && urs.BeginContinuousChangesEvent != null) urs.BeginContinuousChangesEvent(urs);
                 }
                 else
                 {	// das ist nicht der 1. Aufruf mit diesem context, also ignorieren
@@ -73,7 +73,7 @@ namespace CADability
         /// </summary>
         public void ClearContext()
         {
-            if (inContext != null && EndContinousChangesEvent != null) EndContinousChangesEvent(this);
+            if (inContext != null && EndContinuousChangesEvent != null) EndContinuousChangesEvent(this);
             inContext = null;
             ignoreSameContext = false; // unnötig, zur Sicherheit
         }
@@ -497,19 +497,19 @@ namespace CADability
             }
         }
         /// <summary>
-        /// Signature of the handlers of <see cref="BeginContinousChangesEvent"/>, raised when a sequence of continuous changes starts,
+        /// Signature of the handlers of <see cref="BeginContinuousChangesEvent"/>, raised when a sequence of continuous changes starts,
         /// i.e. at the first change within a new context (see <see cref="ContextFrame"/>), e.g. when the user starts dragging an object.
         /// </summary>
         /// <param name="source">The <see cref="UndoRedoSystem"/> raising the event</param>
-        public delegate void BeginContinousChangesDelegate(object source);
+        public delegate void BeginContinuousChangesDelegate(object source);
         /// <summary>
-        /// Signature of the handlers of <see cref="EndContinousChangesEvent"/>, raised when a sequence of continuous changes ends, i.e.
+        /// Signature of the handlers of <see cref="EndContinuousChangesEvent"/>, raised when a sequence of continuous changes ends, i.e.
         /// when a change with a different context (see <see cref="ContextFrame"/>) occurs or <see cref="ClearContext"/> is called.
         /// </summary>
         /// <param name="source">The <see cref="UndoRedoSystem"/> raising the event</param>
-        public delegate void EndContinousChangesDelegate(object source);
-        public event BeginContinousChangesDelegate BeginContinousChangesEvent;
-        public event EndContinousChangesDelegate EndContinousChangesEvent;
+        public delegate void EndContinuousChangesDelegate(object source);
+        public event BeginContinuousChangesDelegate BeginContinuousChangesEvent;
+        public event EndContinuousChangesDelegate EndContinuousChangesEvent;
         /// <summary>
         /// Signature of the handlers of <see cref="OpeningUndoFrameEvent"/>, raised when an undo frame is opened (see
         /// <see cref="OpenUndoFrame"/> and <see cref="UndoFrame"/>); all changes until the frame is closed form a single undo step.

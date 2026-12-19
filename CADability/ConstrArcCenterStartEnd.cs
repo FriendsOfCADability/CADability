@@ -135,17 +135,6 @@ namespace CADability.Actions
         {
             return arc.MajorRadius;
         }
-        /*
-                private GeoVector StartDir()
-                {
-                    return (arc.StartPoint-arc.Center);
-                }
-
-                private GeoVector EndDir()
-                {
-                    return (arc.EndPoint-arc.Center);
-                }
-        */
 
 
         protected override bool FindTangentialPoint(MouseEventArgs e, IView vw, out GeoPoint found)
@@ -224,18 +213,6 @@ namespace CADability.Actions
             arcRadius.GetLengthEvent += new ConstructAction.LengthInput.GetLengthDelegate(ArcRadius);
             arcRadius.Optional = true;
             arcRadius.ReadOnly = true;
-            /*
-                        GeoVectorInput startDir = new GeoVectorInput("Constr.Arc.CenterRadius.StartAngle");
-                        startDir.Optional = true;
-                        startDir.ReadOnly = true;
-                        startDir.OnGetGeoVector +=new Condor.Actions.ConstructAction.GeoVectorInput.GetGeoVector(StartDir);
-
-                        GeoVectorInput endDir = new GeoVectorInput("Constr.Arc.CenterRadius.EndAngle");
-                        endDir.Optional = true;
-                        endDir.ReadOnly = true;
-                        endDir.OnGetGeoVector +=new Condor.Actions.ConstructAction.GeoVectorInput.GetGeoVector(EndDir);
-                        base.SetInput(arcCenterInput,arcStartPointInput,arcEndPointInput,dirInput,arcRadius,startDir,endDir);			
-            */
             base.SetInput(arcCenterInput, arcStartPointInput, arcEndPointInput, dirInput, arcRadius);
             base.ShowAttributes = true;
 

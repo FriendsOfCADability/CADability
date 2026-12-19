@@ -184,7 +184,7 @@ namespace CADability.Tests
         private static double SizeOf(NurbsSurface ns)
         {
             ns.GetNaturalBounds(out double umin, out double umax, out double vmin, out double vmax);
-            BoundingCube ext = BoundingCube.EmptyBoundingCube;
+            BoundingBox ext = BoundingBox.Empty;
             for (int i = 0; i <= 10; i++)
                 for (int j = 0; j <= 10; j++) ext.MinMax(ns.PointAt(new GeoPoint2D(umin + i * (umax - umin) / 10, vmin + j * (vmax - vmin) / 10)));
             return ext.Size;
@@ -304,7 +304,7 @@ namespace CADability.Tests
 
         private static double TriangulatedArea(Face face, double precision)
         {
-            face.GetTriangulation(precision, out GeoPoint[] points, out GeoPoint2D[] _, out int[] triangles, out BoundingCube _);
+            face.GetTriangulation(precision, out GeoPoint[] points, out GeoPoint2D[] _, out int[] triangles, out BoundingBox _);
             double area = 0.0;
             for (int i = 0; i < triangles.Length; i += 3)
             {
@@ -327,7 +327,7 @@ namespace CADability.Tests
             for (int i = 0; i < 3; i++) profile[i] = (R + r * tube[i].x, r * tube[i].y, tube[i].w);
             NurbsSurface ns = Revolved(profile, new[] { 0.0, 1.0 }, new[] { 3, 3 }, 2, false);
             Face face = Face.MakeFace(ns, new CADability.Shapes.SimpleShape(CADability.Shapes.Border.MakeRectangle(0, 1, 0, 1)));
-            face.GetTriangulation(0.01, out GeoPoint[] points, out GeoPoint2D[] _, out int[] triangles, out BoundingCube _);
+            face.GetTriangulation(0.01, out GeoPoint[] points, out GeoPoint2D[] _, out int[] triangles, out BoundingBox _);
             double area = 0.0;
             for (int i = 0; i < triangles.Length; i += 3)
             {

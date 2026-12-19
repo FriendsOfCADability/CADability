@@ -232,7 +232,7 @@ namespace CADability.UserInterface
         /// <summary>
         /// Overrides <see cref="PropertyEntryImpl.Removed"/>
         /// </summary>
-        /// <param name="propertyTreeView">the IPropertyTreeView from which it was removed</param>
+        /// <param name="propertyTreeView">the property page from which it was removed</param>
         public override void Removed(IPropertyPage propertyTreeView)
         {
             this.circle.DidChangeEvent -= OnGeoObjectDidChange;
@@ -261,8 +261,8 @@ namespace CADability.UserInterface
             get
             {
                 List<MenuWithHandler> items = new List<MenuWithHandler>(MenuResource.LoadMenuDefinition("MenuId.Object.Ellipse", false, this));
-                CreateContextMenueEvent?.Invoke(this, items);
-                circle.GetAdditionalContextMenue(this, Frame, items);
+                CreateContextMenuEvent?.Invoke(this, items);
+                circle.GetAdditionalContextMenu(this, Frame, items);
                 return items.ToArray();
             }
         }
@@ -374,7 +374,7 @@ namespace CADability.UserInterface
         {
             if (HotspotChangedEvent != null)
             {
-                if (args.EventState == StateChangedArgs.State.Selected || args.EventState == StateChangedArgs.State.SubEntrySelected)
+                if (args.EventState == StateChangedArgs.State.Selected)
                 {
                     if (sender == startPointProperty)
                     {
@@ -479,7 +479,7 @@ namespace CADability.UserInterface
 
         #endregion
         #region IGeoObjectShowProperty Members
-        public event CADability.GeoObject.CreateContextMenueDelegate CreateContextMenueEvent;
+        public event CADability.GeoObject.CreateContextMenuDelegate CreateContextMenuEvent;
         IGeoObject IGeoObjectShowProperty.GetGeoObject()
         {
             return circle;

@@ -243,7 +243,7 @@ namespace CADability.Attribute
                 if (subEntries == null)
                 {
                     subEntries = new IPropertyEntry[pattern.Length + 1];
-                    string[] choices = StringTable.GetSplittedStrings("LinePattern.Scaling");
+                    string[] choices = StringTable.GetSplitStrings("LinePattern.Scaling");
                     string choice = "";
                     if ((int)scale < choices.Length)
                     {
@@ -256,7 +256,7 @@ namespace CADability.Attribute
                     {
                         int currentIndex = i;
                         string rid = i % 2 == 0 ? "LinePattern.Stroke" : "LinePattern.Gap";
-                        DoubleProperty dp = new DoubleProperty(propertyPage.ActiveView.Canvas.Frame, rid);
+                        DoubleProperty dp = new DoubleProperty(propertyPage.Frame.ActiveView.Canvas.Frame, rid);
                         dp.OnGetValue = () => pattern[currentIndex];
                         dp.OnSetValue = (d) => OnSetPattern(currentIndex, d);
                         dp.DoubleChanged();

@@ -52,7 +52,6 @@ namespace CADability.UserInterface
             {
                 showPropertyPolyline.polyline.InsertPoint(Index, ThePoint);
                 showPropertyPolyline.vertexProperty.Refresh();
-                showPropertyPolyline.vertexProperty.SubEntries[Index].SetFocus();
             }
             public void RemoveGeoPoint(int Index)
             {
@@ -91,7 +90,7 @@ namespace CADability.UserInterface
             vertexProperty.ModifyWithMouseEvent += OnModifyVertexWithMouse;
             vertexProperty.GeoPointSelectionChangedEvent += OnPointsSelectionChanged;
             (vertexProperty as IPropertyEntry).PropertyEntryChangedStateEvent += OnVertexPropertyStateChanged;
-            vertexProperty.PrependContextMenue = MenuResource.LoadMenuDefinition("MenuId.Path.Vertex", false, this);
+            vertexProperty.PrependContextMenu = MenuResource.LoadMenuDefinition("MenuId.Path.Vertex", false, this);
 
             if (polyline.IsRectangle)
             {
@@ -345,7 +344,7 @@ namespace CADability.UserInterface
                 base.propertyPage.Refresh(this);
                 base.propertyPage.OpenSubEntries(vertexProperty, true);
             }
-            if (vertexProperty.SubEntries.Length != polyline.Vertices.Length) vertexProperty.Refresh();
+            if (vertexProperty.SubItems.Length != polyline.Vertices.Length) vertexProperty.Refresh();
             for (int i = 0; i < subEntries.Length; ++i)
             {
                 propertyPage.Refresh(subEntries[i] as IPropertyEntry);
@@ -372,7 +371,7 @@ namespace CADability.UserInterface
             }
         }
 
-        #region IShowPropertyImpl Overrides
+        #region IPropertyEntry overrides
         /// <inheritdoc/>
         public override PropertyEntryType Flags => PropertyEntryType.ContextMenu | PropertyEntryType.Selectable | PropertyEntryType.GroupTitle | PropertyEntryType.HasSubEntries;
         /// <inheritdoc/>
@@ -381,8 +380,8 @@ namespace CADability.UserInterface
             get
             {
                 List<MenuWithHandler> items = new List<MenuWithHandler>(MenuResource.LoadMenuDefinition("MenuId.Object.Polyline", false, this));
-                CreateContextMenueEvent?.Invoke(this, items);
-                polyline.GetAdditionalContextMenue(this, Frame, items);
+                CreateContextMenuEvent?.Invoke(this, items);
+                polyline.GetAdditionalContextMenu(this, Frame, items);
                 return items.ToArray();
             }
         }
@@ -601,16 +600,16 @@ namespace CADability.UserInterface
             {
                 if (args.EventState == StateChangedArgs.State.OpenSubEntries)
                 {
-                    for (int i = 0; i < vertexProperty.SubEntries.Length; ++i)
+                    for (int i = 0; i < vertexProperty.SubItems.Length; ++i)
                     {
-                        HotspotChangedEvent(vertexProperty.SubEntries[i] as IHotSpot, HotspotChangeMode.Visible);
+                        HotspotChangedEvent(vertexProperty.SubItems[i] as IHotSpot, HotspotChangeMode.Visible);
                     }
                 }
                 else if (args.EventState == StateChangedArgs.State.CollapseSubEntries)
                 {
-                    for (int i = 0; i < vertexProperty.SubEntries.Length; ++i)
+                    for (int i = 0; i < vertexProperty.SubItems.Length; ++i)
                     {
-                        HotspotChangedEvent(vertexProperty.SubEntries[i] as IHotSpot, HotspotChangeMode.Invisible);
+                        HotspotChangedEvent(vertexProperty.SubItems[i] as IHotSpot, HotspotChangeMode.Invisible);
                     }
                 }
             }
@@ -707,7 +706,7 @@ namespace CADability.UserInterface
         void ICommandHandler.OnSelected(MenuWithHandler selectedMenuItem, bool selected) { }
         #endregion
         #region IGeoObjectShowProperty Members
-        public event CADability.GeoObject.CreateContextMenueDelegate CreateContextMenueEvent;
+        public event CADability.GeoObject.CreateContextMenuDelegate CreateContextMenuEvent;
         IGeoObject IGeoObjectShowProperty.GetGeoObject()
         {
             return polyline;

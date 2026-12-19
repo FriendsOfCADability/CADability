@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <TargetFramework>net10.0-windows</TargetFramework>
     <RootNamespace>CADability.App</RootNamespace>
     <AssemblyName>CADability.App</AssemblyName>
     <UseWindowsForms>true</UseWindowsForms>
@@ -66,11 +66,6 @@
     <OutputPath>bin\x64\RelWithDoc\</OutputPath>
     <PlatformTarget>x64</PlatformTarget>
   </PropertyGroup>
-
-  <!-- NuGet Packages -->
-  <ItemGroup>
-    <PackageReference Include="System.Drawing.Common" Version="8.0.0" />
-  </ItemGroup>
 
   <!-- Project References -->
   <ItemGroup>

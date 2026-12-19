@@ -1,14 +1,13 @@
 using Microsoft.VisualStudio.TestTools.UnitTesting;
-using System.Reflection;
 using System.Runtime.CompilerServices;
 using Path = System.IO.Path;
 
 namespace CADability.Tests
 {
     /// <summary>
-    /// A <see cref="LayoutView"/> can be shown without GDI+: it creates its GDI+ <c>PrintDocument</c> only when the user
-    /// prints or opens the page setup (issue #561). Before, the constructor created it, and outside Windows showing a layout
-    /// threw a PlatformNotSupportedException.
+    /// A <see cref="LayoutView"/> can be shown on every platform (issue #561). Since version 2.0 the kernel has no GDI+
+    /// printing at all: the view only knows the neutral <see cref="CADability.PageSetup"/> it is printed with, and the
+    /// user interface (<see cref="UserInterface.IUIService.Print"/>) does the printing.
     /// </summary>
     [TestClass]
     public class LayoutViewTests
@@ -16,16 +15,18 @@ namespace CADability.Tests
         private static string CdbFile(string name, [CallerFilePath] string thisFile = "")
             => Path.Combine(Path.GetDirectoryName(thisFile), "Files", "CDB", name);
 
-        private static readonly FieldInfo printDocument = typeof(LayoutView).GetField("printDocument", BindingFlags.NonPublic | BindingFlags.Instance);
-
         [TestMethod]
         public void ANewLayoutCanBeShownWithoutPrinting()
         {
             Project project = Project.CreateSimpleProject();
             Layout layout = new Layout(project) { PaperWidth = 297, PaperHeight = 210 };
             LayoutView view = new LayoutView(layout, project);
-            Assert.IsNull(printDocument.GetValue(view), "no print document before printing");
             Assert.AreSame(layout, view.Layout);
+            if (project.DefaultPageSetup == null)
+            {
+                // no page settings anywhere: the default paper in the orientation of the layout
+                Assert.IsTrue(view.PageSetup.Landscape);
+            }
         }
 
         [TestMethod]
@@ -38,9 +39,13 @@ namespace CADability.Tests
             for (int i = 0; i < project.LayoutCount; ++i)
             {
                 Layout layout = project.GetLayout(i);
-                Assert.IsNotNull(layout.PageSetup ?? project.DefaultPageSetup, layout.Name);
+                PageSetup expected = layout.PageSetup ?? project.DefaultPageSetup;
+                Assert.IsNotNull(expected, layout.Name);
                 LayoutView view = new LayoutView(layout, project);
-                Assert.IsNull(printDocument.GetValue(view), layout.Name + ": no print document before printing");
+                PageSetup printedWith = view.PageSetup;
+                Assert.AreNotSame(expected, printedWith, layout.Name + ": a copy, printing must not change the layout");
+                Assert.AreEqual(expected.Landscape, printedWith.Landscape, layout.Name);
+                Assert.AreEqual(expected.PaperName, printedWith.PaperName, layout.Name);
             }
         }
     }

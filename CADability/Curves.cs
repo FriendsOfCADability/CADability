@@ -35,14 +35,14 @@ namespace CADability.GeoObject
         /// <summary>
         /// Cause of this exception
         /// </summary>
-        public Mode ExeptionMode;
+        public Mode ExceptionMode;
         internal CurveException(string msg, Mode m) : base(msg)
         {
-            ExeptionMode = m;
+            ExceptionMode = m;
         }
         internal CurveException(Mode m)
         {
-            ExeptionMode = m;
+            ExceptionMode = m;
         }
     }
 
@@ -88,6 +88,11 @@ namespace CADability.GeoObject
     /// Interface implemented by one-dimensional geometric objects (eg. line, circle, bspline etc.).
     /// The curve may be open or closed.
     /// </summary>
+    /// <remarks>
+    /// Implement this interface only by deriving from <see cref="GeneralCurve"/> or from one of the curves of CADability.
+    /// Members may be added to it in a minor release; the base class then provides them, so that classes derived from it
+    /// keep working.
+    /// </remarks>
     public interface ICurve : IGeoObject
     {
         /// <summary>
@@ -278,13 +283,13 @@ namespace CADability.GeoObject
         /// Returns the bounging cube for this curve
         /// </summary>
         /// <returns>The cube bounding this curve</returns>
-        BoundingCube GetExtent();
+        BoundingBox GetExtent();
         /// <summary>
         /// Determins whether this curve interferes with the provided cube.
         /// </summary>
         /// <param name="cube">Cube to check interference with</param>
         /// <returns>True, if curve and cube interfere</returns>
-        bool HitTest(BoundingCube cube);
+        bool HitTest(BoundingBox cube);
         /// <summary>
         /// Returns some positions (parameter values between 0.0 and 1.0) that can savely be used for Approximation purposes
         /// Usually not used by external applications
@@ -356,7 +361,7 @@ namespace CADability.GeoObject
     /// <summary>
     /// Enumeration for direction of curve extension
     /// </summary>
-    public enum ExtentedableCurveDirection
+    public enum ExtendableCurveDirection
     {
         /// <summary>
         /// Extend only forward
@@ -375,7 +380,7 @@ namespace CADability.GeoObject
     /// Interface for ICurve implementing objects that can be extended in one or two directions
     /// </summary>
 
-    public interface IExtentedableCurve
+    public interface IExtendableCurve
     {
         /// <summary>
         /// Returns the IOctTreeInsertable object categorizing this curve. Usually used to search
@@ -383,7 +388,7 @@ namespace CADability.GeoObject
         /// </summary>
         /// <param name="direction">Extend direction</param>
         /// <returns>Interface for OctTree access</returns>
-        IOctTreeInsertable GetExtendedCurve(ExtentedableCurveDirection direction);
+        IOctTreeInsertable GetExtendedCurve(ExtendableCurveDirection direction);
 
     }
 
@@ -1282,7 +1287,7 @@ namespace CADability.GeoObject
             /// <summary>Number of iterations performed by the LM minimizer.</summary>
             public int Iterations;
             /// <summary>Exit condition reported by MathNet's Levenberg-Marquardt minimizer.</summary>
-            public ExitCondition ReasonForExit;
+            internal ExitCondition ReasonForExit;
             /// <summary>
             /// Convenience flag: true for "reasonably successful" exits (not InvalidValues / ExceedIterations).
             /// </summary>

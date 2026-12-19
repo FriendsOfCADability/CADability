@@ -23,7 +23,7 @@ namespace CADability.UserInterface
             locationProperty.OnSetValue = (p) => point.Location = p;
             locationProperty.GeoPointChanged(); // Initialisierung
             locationProperty.ModifyWithMouse += ModifyLocationWithMouse;
-            locationProperty.StateChangedEvent += OnStateChanged;
+            locationProperty.PropertyEntryChangedStateEvent += OnStateChanged;
 
             attributeProperties = point.GetAttributeProperties(Frame);
 
@@ -57,8 +57,8 @@ namespace CADability.UserInterface
             get
             {
                 List<MenuWithHandler> items = new List<MenuWithHandler>(MenuResource.LoadMenuDefinition("MenuId.Object.Point", false, this));
-                CreateContextMenueEvent?.Invoke(this, items);
-                point.GetAdditionalContextMenue(this, Frame, items);
+                CreateContextMenuEvent?.Invoke(this, items);
+                point.GetAdditionalContextMenu(this, Frame, items);
                 return items.ToArray();
             }
         }
@@ -140,7 +140,7 @@ namespace CADability.UserInterface
 
         #endregion
         #region IGeoObjectShowProperty Members
-        public event CADability.GeoObject.CreateContextMenueDelegate CreateContextMenueEvent;
+        public event CADability.GeoObject.CreateContextMenuDelegate CreateContextMenuEvent;
         IGeoObject IGeoObjectShowProperty.GetGeoObject()
         {
             return point;
@@ -156,11 +156,11 @@ namespace CADability.UserInterface
         {
             base.propertyPage.Refresh(this);
         }
-        private void OnStateChanged(IShowProperty sender, StateChangedArgs args)
+        private void OnStateChanged(IPropertyEntry sender, StateChangedArgs args)
         {
             if (HotspotChangedEvent != null)
             {
-                if (args.EventState == StateChangedArgs.State.Selected || args.EventState == StateChangedArgs.State.SubEntrySelected)
+                if (args.EventState == StateChangedArgs.State.Selected)
                 {
                     if (sender == locationProperty)
                     {

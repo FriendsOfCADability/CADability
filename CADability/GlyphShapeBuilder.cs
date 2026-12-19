@@ -7,7 +7,7 @@ using System.Drawing;
 namespace CADability.GeoObject
 {
     /// <summary>
-    /// Converts the outline of a glyph, as delivered by GDI+ (<see cref="System.Drawing.Drawing2D.GraphicsPath"/> point and
+    /// Converts the outline of a glyph, as delivered by GDI+ (<c>System.Drawing.Drawing2D.GraphicsPath</c> point and
     /// type arrays), into <see cref="Path2D"/> objects and builds the filled area of the glyph as a <see cref="CompoundShape"/>.
     /// This class has no dependency on a device context or an installed font, so the shape construction can be tested
     /// with recorded outline data. It is used by <see cref="FontCache"/>.
@@ -103,7 +103,7 @@ namespace CADability.GeoObject
         }
 
         /// <summary>
-        /// Converts the point and type arrays of a <see cref="System.Drawing.Drawing2D.GraphicsPath"/> (as returned by
+        /// Converts the point and type arrays of a <c>System.Drawing.Drawing2D.GraphicsPath</c> (as returned by
         /// GraphicsPath.PathPoints and GraphicsPath.PathTypes after AddString) into closed or open 2d paths. The y coordinate
         /// is flipped (y = 1 - y), because GDI+ uses a downward y axis. Each closed subpath (CloseSubpath flag) is closed
         /// with a line back to its start point.

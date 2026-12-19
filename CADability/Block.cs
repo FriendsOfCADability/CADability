@@ -141,14 +141,14 @@ namespace CADability.GeoObject
             }
         }
         /// <inheritdoc/>
-        public override BoundingCube GetBoundingCube()
+        public override BoundingBox GetBoundingBox()
         {
-            BoundingCube res = BoundingCube.EmptyBoundingCube;
+            BoundingBox res = BoundingBox.Empty;
             // lock (this)
             {
                 for (int i = 0; i < containedObjects.Count; ++i)
                 {
-                    res.MinMax(containedObjects[i].GetBoundingCube());
+                    res.MinMax(containedObjects[i].GetBoundingBox());
                 }
             }
             return res;
@@ -428,7 +428,7 @@ namespace CADability.GeoObject
             }
         }
         /// <inheritdoc/>
-        public override void PaintTo3DList(IPaintTo3D paintTo3D, ICategorizedDislayLists lists)
+        public override void PaintTo3DList(IPaintTo3D paintTo3D, ICategorizedDisplayLists lists)
         {
             SyncCDfromParent();
             lock (this)
@@ -618,7 +618,7 @@ namespace CADability.GeoObject
             }
         }
         /// <inheritdoc/>
-        public override IPropertyEntry GetShowProperties(IFrame Frame)
+        public override IPropertyEntry GetPropertyEntry(IFrame Frame)
         {
             return new ShowPropertyBlock(this, Frame);
         }
@@ -642,12 +642,12 @@ namespace CADability.GeoObject
         }
         #region IOctTreeInsertable members
         /// <inheritdoc/>
-        public override BoundingCube GetExtent(double precision)
+        public override BoundingBox GetExtent(double precision)
         {
-            return GetBoundingCube();
+            return GetBoundingBox();
         }
         /// <inheritdoc/>
-        public override bool HitTest(ref BoundingCube cube, double precision)
+        public override bool HitTest(ref BoundingBox cube, double precision)
         {
             // lock (this)
             {
@@ -790,7 +790,6 @@ namespace CADability.GeoObject
                 refPoint = (GeoPoint)info.GetValue("RefPoint", typeof(GeoPoint));
                 containedObjects = (GeoObjectList)info.GetValue("ContainedObjects", typeof(GeoObjectList));
                 name = (string)info.GetValue("Name", typeof(string));
-                // FinishDeserialization.AddToContext(context,this);
             }
             catch (SerializationException)
             {

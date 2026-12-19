@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Runtime.Serialization;
 
@@ -7,7 +7,7 @@ namespace CADability
     /// <summary>
     /// Helpers for images kept as the bytes of an image file (PNG, JPEG, GIF or BMP), as <see cref="GeoObject.Picture"/> and
     /// <see cref="GeoObject.Icon"/> keep them. The kernel never decodes the pixels: it only reads the size from the header.
-    /// Decoding is the job of the front end, which on Windows uses GDI+ (issue #412).
+    /// Decoding is the job of the <see cref="IPaintTo3D"/> implementation, see <see cref="RasterImage"/> (issue #412).
     /// </summary>
     internal static class EncodedImage
     {
@@ -122,46 +122,11 @@ namespace CADability
 
         /// <summary>
         /// The image file bytes of an image read from an old project file: the "Data" that a serialized
-        /// <c>System.Drawing.Bitmap</c> contains (see <see cref="LegacyImageData"/>), or a <c>System.Drawing.Image</c> that
-        /// the formatter created itself (on Windows, for files read without the binder). Null if there is no image.
+        /// <c>System.Drawing.Bitmap</c> contains (see <see cref="LegacyImageData"/>). Null if there is no image.
         /// </summary>
         public static byte[] FromSerialized(object value)
         {
-            if (value is LegacyImageData legacy) return legacy.Data;
-            if (value is System.Drawing.Image image) return FromGdiImage(image);
-            return null;
-        }
-
-        /// <summary>
-        /// Encodes a GDI+ image (Windows only): PNG, JPEG, GIF and BMP images keep their format, everything else (e.g. a
-        /// bitmap created in memory, TIFF or a metafile) becomes PNG.
-        /// </summary>
-        public static byte[] FromGdiImage(System.Drawing.Image image)
-        {
-            if (image == null) return null;
-            System.Drawing.Imaging.ImageFormat format = image.RawFormat;
-            if (!format.Equals(System.Drawing.Imaging.ImageFormat.Png) && !format.Equals(System.Drawing.Imaging.ImageFormat.Jpeg)
-                && !format.Equals(System.Drawing.Imaging.ImageFormat.Gif) && !format.Equals(System.Drawing.Imaging.ImageFormat.Bmp))
-                format = System.Drawing.Imaging.ImageFormat.Png;
-            using (MemoryStream stream = new MemoryStream())
-            {
-                image.Save(stream, format);
-                return stream.ToArray();
-            }
-        }
-
-        /// <summary>
-        /// Decodes the image file bytes with GDI+ (Windows only). The bitmap does not depend on a stream, so it may be kept.
-        /// </summary>
-        public static System.Drawing.Bitmap ToGdiBitmap(byte[] data)
-        {
-            if (data == null) return null;
-            using (MemoryStream stream = new MemoryStream(data))
-            using (System.Drawing.Bitmap decoded = new System.Drawing.Bitmap(stream))
-            {
-                // GDI+ needs the stream as long as a bitmap made from a stream lives; the copy does not
-                return new System.Drawing.Bitmap(decoded);
-            }
+            return (value as LegacyImageData)?.Data;
         }
     }
 

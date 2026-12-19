@@ -76,17 +76,17 @@ namespace CADability
             }
             #endregion
         }
-        class TraingleInQuadTree : IQuadTreeInsertable
+        class TriangleInQuadTree : IQuadTreeInsertable
         {
             public GeoPoint2D p1, p2, p3;
             Triangle tr;
-            public TraingleInQuadTree(int i1, int i2, int i3, List<Vertex> vertex)
+            public TriangleInQuadTree(int i1, int i2, int i3, List<Vertex> vertex)
             {
                 p1 = vertex[i1].p2d;
                 p2 = vertex[i2].p2d;
                 p3 = vertex[i3].p2d;
             }
-            public TraingleInQuadTree(Triangle tr, List<Vertex> vertex)
+            public TriangleInQuadTree(Triangle tr, List<Vertex> vertex)
             {
                 this.tr = tr;
                 p1 = vertex[tr.v1].p2d;
@@ -463,7 +463,7 @@ namespace CADability
                 extent.MinMax(vertex[edges[i].v2].p2d);
             }
             edgequadtree = new QuadTree<EdgeInQuadTree>(extent * 1.1);
-            edgequadtree.MaxDeepth = -1; // nutzt auch nicht viel
+            edgequadtree.MaxDepth = -1; // nutzt auch nicht viel
             for (int i = 0; i < edges.Count; ++i)
             {
                 Edge e = edges[i];
@@ -639,7 +639,7 @@ namespace CADability
             // Hier gilt es jetzt einen Baum aufzubauen, beginnend bei 0, der jedes Polygon genau einmal enthält
             // fehlende Verbindungen zwischen Löchern müssen noch erzeugt werden
             QuadTree<Line2D> insertedConnections = new QuadTree<Line2D>(extent); // sammelt die Verbindungen, weil die sich nicht kreuzen dürfen
-            insertedConnections.MaxDeepth = -1;
+            insertedConnections.MaxDepth = -1;
             HashSet<int> usedPolygons = new HashSet<int>();
             usedPolygons.Add(0);
             HashSet<int> usedVertices = new HashSet<int>();
@@ -841,7 +841,7 @@ namespace CADability
         }
         bool TriangleContainsPoints(int v1, int v2, int v3, bool strong)
         {
-            return vertexQuadTree.Check(new TraingleInQuadTree(v1, v2, v3, vertex),
+            return vertexQuadTree.Check(new TriangleInQuadTree(v1, v2, v3, vertex),
                 delegate (VertexInQuadTree v)
                 {
                     //using (new PerformanceTick("TriangleContainsPoints"))
@@ -2318,10 +2318,10 @@ namespace CADability
 
         private void AddInnerPoints(GeoPoint2D[] innerPoints)
         {
-            QuadTree<TraingleInQuadTree> qt = new QuadTree<TraingleInQuadTree>(extent * 1.1);
+            QuadTree<TriangleInQuadTree> qt = new QuadTree<TriangleInQuadTree>(extent * 1.1);
             for (int i = 0; i < triangle.Count; i++)
             {
-                TraingleInQuadTree tiq = new TraingleInQuadTree(triangle[i], vertex);
+                TriangleInQuadTree tiq = new TriangleInQuadTree(triangle[i], vertex);
                 qt.AddObject(tiq);
             }
             for (int i = 0; i < innerPoints.Length; i++)
@@ -2367,7 +2367,7 @@ namespace CADability
                 }
                 if (!found)
                 {   // jetzt überprüfen, ob er in einem Dreieck liegt
-                    TraingleInQuadTree[] close = qt.GetObjectsFromRect(new BoundingRect(innerPoints[i]));
+                    TriangleInQuadTree[] close = qt.GetObjectsFromRect(new BoundingRect(innerPoints[i]));
                     for (int j = 0; j < close.Length; j++)
                     {
                         if (Geometry.OnLeftSide(close[j].p1, close[j].p2, innerPoints[i]) &&
@@ -2379,9 +2379,9 @@ namespace CADability
                             if (tr.Length == 3)
                             {
                                 qt.RemoveObject(close[j]);
-                                qt.AddObject(new TraingleInQuadTree(tr[0], vertex));
-                                qt.AddObject(new TraingleInQuadTree(tr[1], vertex));
-                                qt.AddObject(new TraingleInQuadTree(tr[2], vertex));
+                                qt.AddObject(new TriangleInQuadTree(tr[0], vertex));
+                                qt.AddObject(new TriangleInQuadTree(tr[1], vertex));
+                                qt.AddObject(new TriangleInQuadTree(tr[2], vertex));
                                 break;
                             }
                         }

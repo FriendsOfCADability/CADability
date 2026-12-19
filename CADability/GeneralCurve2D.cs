@@ -175,6 +175,10 @@ namespace CADability.Curve2D
     /// as projections of 3-dimensional curves on a plane.
     /// There is a normalized parametric system for the curve that starts at 0.0 and ends at 1.0
     /// </summary>
+    /// <remarks>
+    /// Implement this interface only by deriving from <see cref="GeneralCurve2D"/>. Members may be added to it in a minor release; the base
+    /// class then provides them, so that classes derived from it keep working.
+    /// </remarks>
 
     public interface ICurve2D : IQuadTreeInsertable
     {
@@ -411,14 +415,6 @@ namespace CADability.Curve2D
         /// <param name="toPlane">the projection plane</param>
         /// <returns>the projected curve</returns>
         ICurve2D Project(Plane fromPlane, Plane toPlane);
-        /// <summary>
-        /// Appends this curve to a GDI+ <see cref="System.Drawing.Drawing2D.GraphicsPath"/>, which is used for drawing and printing
-        /// with GDI+.
-        /// </summary>
-        /// <param name="path">the path to append to</param>
-        /// <param name="forward">true to append the curve in its own direction, false to append it reversed (from the end point to
-        /// the start point)</param>
-        void AddToGraphicsPath(System.Drawing.Drawing2D.GraphicsPath path, bool forward);
         /// <summary>
         /// Determines, whether the given parameter denotes a point inside the bounds of the curve.
         /// i.e. the parameter must be greater or equal to 0.0 and less than or equal 1.0.
@@ -1066,7 +1062,7 @@ namespace CADability.Curve2D
                     else epos = explicitPCurve2D.PositionOf(p, out dist);
                     if (dist < double.MaxValue)
                     {
-                        explicitRes = explicitPCurve2D.NormaliseParameter(epos);
+                        explicitRes = explicitPCurve2D.NormalizeParameter(epos);
                         explicitDist = PointAt(explicitRes) | p;
                         if (explicitDist == 0.0) return explicitRes;
                     }
@@ -2843,11 +2839,6 @@ namespace CADability.Curve2D
             throw new Exception("The method or operation is not implemented.");
         }
 
-        /// <inheritdoc/>
-        public virtual void AddToGraphicsPath(System.Drawing.Drawing2D.GraphicsPath path, bool forward)
-        {
-            throw new Exception("The method or operation is not implemented.");
-        }
 
         /// <inheritdoc/>
         public virtual bool IsParameterOnCurve(double par)

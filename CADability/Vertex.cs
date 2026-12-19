@@ -332,13 +332,13 @@ namespace CADability
             }
         }
 
-        BoundingCube IOctTreeInsertable.GetExtent(double precision)
+        BoundingBox IOctTreeInsertable.GetExtent(double precision)
         {
 
-            return new BoundingCube(position);
+            return new BoundingBox(position);
         }
 
-        bool IOctTreeInsertable.HitTest(ref BoundingCube cube, double precision)
+        bool IOctTreeInsertable.HitTest(ref BoundingBox cube, double precision)
         {
             return cube.Contains(position, precision);
         }
@@ -411,7 +411,7 @@ namespace CADability
                 nonTangentialSurfaces.Keys.CopyTo(nrm, 0);
                 PlaneSurface pls = new PlaneSurface(new Plane(mp, nrm[0], nrm[1]));
                 GeoPoint2D uv1, uv2, uv3;
-                Surfaces.NewtonIntersect(fcs[0].Surface, fcs[0].Area.GetExtent(), fcs[1].Surface, fcs[1].Area.GetExtent(), pls, BoundingRect.HalfInfinitBoundingRect, ref mp, out uv1, out uv2, out uv3);
+                Surfaces.NewtonIntersect(fcs[0].Surface, fcs[0].Area.GetExtent(), fcs[1].Surface, fcs[1].Area.GetExtent(), pls, BoundingRect.HalfInfiniteBoundingRect, ref mp, out uv1, out uv2, out uv3);
             }
 
             position = mp;

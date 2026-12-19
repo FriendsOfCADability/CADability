@@ -6,7 +6,7 @@ namespace CADability
     /// <summary>
     /// Simple class used for performance timing
     /// </summary>
-    public class PerformanceTick : IDisposable
+    internal class PerformanceTick : IDisposable
     {
         private string Name;
         private bool IsRunning;
@@ -43,7 +43,7 @@ namespace CADability
     /// Summary description for PerformanceTimer.
     /// </summary>
 
-    public class PerformanceTimer
+    internal class PerformanceTimer
     {
         static public Dictionary<string, TimeSpan> AllTimers;
         static PerformanceTimer()

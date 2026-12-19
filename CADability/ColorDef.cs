@@ -46,7 +46,7 @@ namespace CADability.Attribute
         /// <summary>
         /// Intended to chain the arguments of a preceding event. It is never set by CADability and is always null.
         /// </summary>
-        public ChangeEventArgs PreviuosEvent;
+        public ChangeEventArgs PreviousEvent;
     }
 
     /// <summary>
@@ -119,13 +119,13 @@ namespace CADability.Attribute
         /// replaces it by its own clone, which carries the block's actual colour value. The name comes from the string
         /// resource "ColorDef.fromParent".
         /// </summary>
-        public static ColorDef CDfromParent = new ColorDef(StringTable.GetString("ColorDef.fromParent"), Color.FromArgb(0,0,0), ColorSource.fromParent);
+        public static readonly ColorDef CDfromParent = new ColorDef(StringTable.GetString("ColorDef.fromParent"), Color.FromArgb(0,0,0), ColorSource.fromParent);
         /// <summary>
         /// The placeholder colour "of the style" (<see cref="ColorSource.fromStyle"/>): it stands for a colour that is
         /// determined by the <see cref="Style"/> of the object rather than by this ColorDef. The name comes from the string
         /// resource "ColorDef.fromStyle".
         /// </summary>
-        public static ColorDef CDfromStyle = new ColorDef(StringTable.GetString("ColorDef.fromStyle"), Color.FromArgb(0, 0, 0), ColorSource.fromStyle);
+        public static readonly ColorDef CDfromStyle = new ColorDef(StringTable.GetString("ColorDef.fromStyle"), Color.FromArgb(0, 0, 0), ColorSource.fromStyle);
         /// <summary>
         /// Creates a ColorDef without a name, with source <see cref="ColorSource.fromName"/> and the colour black. Needed by
         /// the JSON deserialization; otherwise use <see cref="ColorDef(string, Color)"/> or

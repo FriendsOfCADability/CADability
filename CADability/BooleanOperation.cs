@@ -282,7 +282,7 @@ namespace CADability
                     if (task.surface.IsCurveOnSurface(task.curve)) results[i] = (true, null, null, null);
                     else
                     {
-                        Face.RawEdgeIntersection(task.surface, task.uvBounds, task.domain, task.curve, prec, true,
+                        Face.RawEdgeIntersection(task.surface, task.uvBounds, task.domain, task.curve, prec,
                             out GeoPoint[] ips, out GeoPoint2D[] uvOnFaces, out double[] uOnCurve3Ds);
                         results[i] = (false, ips, uvOnFaces, uOnCurve3Ds);
                     }
@@ -1148,8 +1148,6 @@ namespace CADability
                         SurfaceHelper.AdjustPeriodic(fc1.Surface, fc1.Domain, con1);
                         SurfaceHelper.AdjustPeriodic(fc2.Surface, fc2.Domain, con2);
                         Edge edge = new Edge(fc1, tr, fc1, con1, dirs1, fc2, con2, !dirs1);
-                        //edge.edgeInfo = new EdgeInfo(edge);
-                        //edge.edgeInfo.isIntersection = true;
 #if DEBUG
                         (tr as IGeoObject).UserData.Add("DebugIntersectionBy1", fc1.GetHashCode());
                         (tr as IGeoObject).UserData.Add("DebugIntersectionBy2", fc2.GetHashCode());
@@ -1644,7 +1642,7 @@ namespace CADability
                 face.ClassifyEdgeIntersections(precalculated.ips, (GeoPoint2D[])precalculated.uvOnFaces.Clone(), precalculated.uOnCurve3Ds,
                     precision == 0.0 ? Precision.eps : precision, out ip, out uvOnFace, out uOnCurve3D, out position);
             }
-            else face.IntersectAndPosition(edge, out ip, out uvOnFace, out uOnCurve3D, out position, precision, true);
+            else face.IntersectAndPosition(edge, out ip, out uvOnFace, out uOnCurve3D, out position, precision);
             for (int i = 0; i < ip.Length; ++i)
             {
                 if (uOnCurve3D[i] < -prec || uOnCurve3D[i] > 1.0 + prec || position[i] == Border.Position.Outside)
@@ -1829,7 +1827,7 @@ namespace CADability
         private const double GrazingCosine = 0.05;
         /// <summary>
         /// How deep, relative to the precision, an edge may reach into the other shell between two grazing intersection points, which are
-        /// then taken as a contact, see <see cref="DropGrazingIntersections"/>. BRepOperation uses 0.25 of its precision, which comes from
+        /// then taken as a contact, see <see cref="DropGrazingIntersections"/>. The BRepOperation of version 1.x used 0.25 of its precision, which comes from
         /// the smaller shell only; the precision here comes from both shells together and is bigger. With 0.25 a sphere reaching 1e-5
         /// into the top face of a box (precision 4e-5, so exactly 1e-5) was taken as touching it, while the surfaces intersect in a circle
         /// of radius 1e-2, and sphere - box lost a piece at the pole. A cylinder lying 1e-6 deep in the box is still taken as touching it.
@@ -2172,7 +2170,7 @@ namespace CADability
             if (reverseOrientation) foreach (Face face in multipleFaces) face.ReverseOrientation();
 
             // fill the OctTree
-            BoundingCube ext = BoundingCube.EmptyBoundingCube;
+            BoundingBox ext = BoundingBox.Empty;
             foreach (Face face in multipleFaces) ext.MinMax(face.GetExtent(0.0));
             // in rare cases the extension isn't a good choice, faces shouldn't exactely reside on the sides of the small cubes of the octtree
             // so we modify the extension a little, to make this case extremely unlikely. The best solution would be to check, whether a vertex
@@ -2214,7 +2212,7 @@ namespace CADability
             // the precision of the triangulation for the volume calculations in Result, according to the size of the bounding box.
             // The faces are not triangulated here: Shell.MakeShell discards the triangulation of every face it collects into a
             // result (Face.InvalidateSecondaryData), so a triangulation made here was never used, only computed twice.
-            BoundingCube ext = shell1.GetExtent(0.0);
+            BoundingBox ext = shell1.GetExtent(0.0);
             ext.MinMax(shell2.GetExtent(0.0));
             triangulationPrecision = ext.Size * 1e-4;
 #if DEBUG
@@ -2265,7 +2263,7 @@ namespace CADability
         public static Solid[] SplitSolidByPlane(Solid solidToSplit, Plane splitBy, bool onlyInnerParts = false)
         {
             Shell shellToSplit = solidToSplit.Shells[0];
-            BoundingCube ext = shellToSplit.GetExtent(0.0);
+            BoundingBox ext = shellToSplit.GetExtent(0.0);
             GeoPoint2D cnt2d = splitBy.Project(ext.GetCenter());
             BoundingRect br = new BoundingRect(cnt2d, 2 * ext.DiagonalLength, 2 * ext.DiagonalLength);
             Face fcpl = Face.MakeFace(new PlaneSurface(splitBy), br);
@@ -2358,7 +2356,7 @@ namespace CADability
         public bool GetCollision(out GeoPoint commonPoint)
         {
             if (operation != Operation.testonly) throw new ApplicationException("Colloision detection only works with operation testonly");
-            BoundingCube ext;
+            BoundingBox ext;
             ext = shell1.GetExtent(0.0);
             ext.MinMax(shell2.GetExtent(0.0));
             precision = ext.Size * 1e-6;
@@ -2476,10 +2474,10 @@ namespace CADability
                     shell2.ReverseOrientation();
                 }
             }
-            BoundingCube ext;
+            BoundingBox ext;
             if (multipleFaces != null)
             {
-                ext = BoundingCube.EmptyBoundingCube;
+                ext = BoundingBox.Empty;
                 foreach (Face face in multipleFaces)
                 {
                     ext.MinMax(face.GetExtent(0.0));
@@ -2849,7 +2847,7 @@ namespace CADability
         private static Shell[] SplitByPlane(Shell shell, Plane pln, bool withLowerPart, out Shell[] lowerPart)
         {
             Shell shellToSplit = shell;
-            BoundingCube ext = shellToSplit.GetExtent(0.0);
+            BoundingBox ext = shellToSplit.GetExtent(0.0);
             // A plane that does not cut the shell: the boolean operations find no intersection and return nothing, which
             // made the split remove the solid. The whole shell lies on one side of the plane and is the part of that side.
             double minDistance = double.MaxValue, maxDistance = double.MinValue;
@@ -3006,7 +3004,7 @@ namespace CADability
             set => dontCombineConnectedFaces = value;
         }
 #if DEBUG
-        public DebuggerContainer dbgFaceHashCodes
+        internal DebuggerContainer dbgFaceHashCodes
         {
             get
             {
@@ -3103,7 +3101,7 @@ namespace CADability
         /// After <see cref="Execute"/>: maps each cloned face which has been split to the new faces made from it.
         /// Together with <see cref="OriginalToClonedFaces"/> this tells which faces of the result come from which original face.
         /// </summary>
-        public Dictionary<Face, List<Face>> SplittedFaces => splittedFaces;
+        public Dictionary<Face, List<Face>> SplitFaces => splittedFaces;
 
         /// <summary>
         /// The second part of <see cref="Execute"/>, which calls this method: it relies on the intersection edges (faceToIntersectionEdges)

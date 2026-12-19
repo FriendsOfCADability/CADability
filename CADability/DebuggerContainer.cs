@@ -7,7 +7,6 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
-using System.Runtime.Serialization.Formatters.Binary;
 using System.Runtime.Serialization;
 using System.Runtime.CompilerServices;
 
@@ -21,7 +20,7 @@ namespace CADability
     /// <c>??DebuggerContainer.Show(array)</c> in the immediate window of the debugger.
     /// </summary>
     [Serializable()]
-    public class DebuggerContainer : IDebuggerVisualizer
+    internal class DebuggerContainer : IDebuggerVisualizer
     {
         public static System.Drawing.Color FromInt(int c)
         {
@@ -249,7 +248,7 @@ namespace CADability
         {
             get
             {
-                BoundingCube bc = toShow.GetExtent();
+                BoundingBox bc = toShow.GetExtent();
                 ModOp mop;
                 if (bc.Xmax - bc.Xmin > bc.Ymax - bc.Ymin)
                 {
@@ -327,7 +326,6 @@ namespace CADability
             return res;
         }
 
-        [CLSCompliant(false)]
         public static DebuggerContainer Show(GeoPoint[,] points)
         {
             DebuggerContainer res = new DebuggerContainer();
@@ -343,25 +341,6 @@ namespace CADability
                 res.Add(pl, i);
             }
             return res;
-        }
-        [Obsolete("Removed in CADability 2.0 with the binary format.")]
-        public static object SerializeAndDeserialize(ISerializable obj)
-        {
-            BinaryFormatter formatter = new BinaryFormatter(null, new StreamingContext(StreamingContextStates.File, null));
-            formatter.AssemblyFormat = System.Runtime.Serialization.Formatters.FormatterAssemblyStyle.Simple;
-            // formatter.TypeFormat = System.Runtime.Serialization.Formatters.FormatterTypeStyle.XsdString; // XsdString macht das wechseln von .NET Frameworks schwierig
-            MemoryStream ms = new MemoryStream();
-            formatter.Serialize(ms, obj);
-            formatter = new BinaryFormatter();
-            ms.Seek(0, SeekOrigin.Begin);
-            try
-            {
-                return formatter.Deserialize(ms);
-            }
-            catch
-            {
-                return null;
-            }
         }
         /// <summary>
         /// Writes the collected objects into a new project file, e.g. to inspect them outside the debugger.

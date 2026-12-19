@@ -16,7 +16,6 @@ namespace CADability.Actions
     public class CopyMatrixObjects : ConstructAction
     {
         private Block block; // das aktive Objekt
-        private Block backgroundBlock; // im Hintergrund (Task) in Arbeit
         private GeoObjectList originals;
         static private int horRight, horLeft, verUp, verDown;
         static private GeoVector dirV;
@@ -33,10 +32,10 @@ namespace CADability.Actions
             originals = new GeoObjectList(list);// liste merken
         }
 
-        private delegate void MakeBlockDelegate(int horLeft, int horRight, int verDown, int verUp, double distX, double distY);
-        private void MakeBlock(int horLeft, int horRight, int verDown, int verUp, double distX, double distY)
-        {   // läuft asynchron
-            backgroundBlock = Block.Construct();
+        private delegate Block MakeBlockDelegate(int horLeft, int horRight, int verDown, int verUp, double distX, double distY);
+        private Block MakeBlock(int horLeft, int horRight, int verDown, int verUp, double distX, double distY)
+        {   // runs in a background thread; a superseded run may still be running, so only local state is written
+            Block backgroundBlock = Block.Construct();
             for (int i = -horLeft; i <= horRight; ++i)
             {
                 if (i != 0) // i=0 ist das Original, soll nicht verdoppelt werden!
@@ -66,10 +65,11 @@ namespace CADability.Actions
                     }
                 }
             }
+            return backgroundBlock;
         }
-        private delegate void BlockDoneDelegate();
-        private void BlockDone()
-        {   // läuft im Hauptthread der Anwendung
+        private delegate void BlockDoneDelegate(Block backgroundBlock);
+        private void BlockDone(Block backgroundBlock)
+        {   // runs in the UI thread
             horDist.ReadOnly = horDist.Optional = ((horLeft == 0) & (horRight == 0));
             verDist.ReadOnly = verDist.Optional = ((verDown == 0) & (verUp == 0));
             block = backgroundBlock;

@@ -24,11 +24,6 @@ namespace CADability.GeoObject
     /// attributes (<see cref="Project.SetDefaults"/>) when the project is not null. No method adds its result to a model,
     /// that is left to the caller (<see cref="Model.Add(IGeoObject)"/>).
     /// </para>
-    /// <para>
-    /// Some members are left over from an implementation on top of an external modelling kernel and throw
-    /// <see cref="NotImplementedException"/>; they are marked obsolete, name the replacement where one exists, and will
-    /// be removed in the next minor version.
-    /// </para>
     /// </summary>
 
     public class Make3D
@@ -75,30 +70,6 @@ namespace CADability.GeoObject
             throw new NotImplementedException();
         }
         /// <summary>
-        /// Not implemented, throws <see cref="NotImplementedException"/>. Intended to create a solid as an offset to
-        /// <paramref name="solid"/>: positive values of <paramref name="offset"/> expand the solid, negative values contract it.
-        /// </summary>
-        /// <param name="solid">Solid to expand or contract</param>
-        /// <param name="offset">Offset for the operation</param>
-        /// <returns>The resulting solid</returns>
-        [Obsolete("Not implemented, throws NotImplementedException; use Shell.GetOffset. Will be removed in the next minor version.")]
-        public static Solid MakeOffset(Solid solid, double offset)
-        {
-            throw new NotImplementedException();
-        }
-        /// <summary>
-        /// Not implemented, throws <see cref="NotImplementedException"/>. Intended to create the offset of a shell, see
-        /// <see cref="MakeOffset(Solid, double)"/>.
-        /// </summary>
-        /// <param name="shell">Shell to offset</param>
-        /// <param name="offset">Offset for the operation</param>
-        /// <returns>The resulting shell</returns>
-        [Obsolete("Not implemented, throws NotImplementedException; use Shell.GetOffset. Will be removed in the next minor version.")]
-        public static IGeoObject MakeOffset(Shell shell, double offset)
-        {
-            throw new NotImplementedException();
-        }
-        /// <summary>
         /// Creates a <see cref="Shell"/> or a <see cref="Solid"/> by rotating a <see cref="Path"/>, a curve or a <see cref="Face"/>
         /// around a given axis. Rotating a path or a curve yields the shell of the rotated curves, also when the path is
         /// closed. Rotating a face yields a <see cref="Solid"/>. Rotating a different type of <see cref="IGeoObject"/> returns
@@ -126,21 +97,6 @@ namespace CADability.GeoObject
             }
             if (res != null && project != null) project.SetDefaults(res);
             return res;
-        }
-        /// <summary>
-        /// Not implemented, always returns null. Use <see cref="MakePrismMiter(SimpleShape, GeoPoint, GeoVector, GeoVector, GeoVector, GeoVector)"/>.
-        /// </summary>
-        /// <param name="outline">2d shape to be extruded</param>
-        /// <param name="path">Points of the polygonal path along which the profile was to be extruded</param>
-        /// <param name="topDirection">The "up" direction of the profile</param>
-        /// <param name="mainDirection">Direction of the prism</param>
-        /// <param name="startMiter">Direction of the connecting profile at the starting point</param>
-        /// <param name="endMiter">Direction of the connecting profile at the ending point</param>
-        /// <returns>null</returns>
-        [Obsolete("Not implemented, always returns null; use MakePrismMiter(SimpleShape, GeoPoint, GeoVector, GeoVector, GeoVector, GeoVector). Will be removed in the next minor version.")]
-        public static Solid MakePrismMiter(SimpleShape outline, GeoPoint[] path, GeoVector topDirection, GeoVector mainDirection, GeoVector startMiter, GeoVector endMiter)
-        {
-            return null;
         }
         /// <summary>
         /// Creates a prism or profile as an extrusion of the provided shape. The position of the prism
@@ -663,42 +619,6 @@ namespace CADability.GeoObject
             return Solid.Subtract(s1, s2);
         }
         /// <summary>
-        /// Not implemented, throws <see cref="NotImplementedException"/>. Intended to return the remains of a shell when a solid
-        /// is subtracted.
-        /// </summary>
-        /// <param name="shl">Shell to be modified</param>
-        /// <param name="sld">Solid which is subtracted</param>
-        /// <returns>One or more shells</returns>
-        [Obsolete("Not implemented, throws NotImplementedException. Will be removed in the next minor version.")]
-        public static Shell[] Difference(Shell shl, Solid sld)
-        {
-            throw new NotImplementedException();
-        }
-        /// <summary>
-        /// Not implemented, throws <see cref="NotImplementedException"/>. Intended to return the remains of a face when a solid
-        /// is subtracted.
-        /// </summary>
-        /// <param name="fce">Face to be modified</param>
-        /// <param name="sld">Solid which is subtracted</param>
-        /// <returns>One or more faces</returns>
-        [Obsolete("Not implemented, throws NotImplementedException. Will be removed in the next minor version.")]
-        public static Face[] Difference(Face fce, Solid sld)
-        {
-            throw new NotImplementedException();
-        }
-        /// <summary>
-        /// Not implemented, throws <see cref="NotImplementedException"/>. Intended to split a solid by a face.
-        /// Use <see cref="Solid.SplitByPlane"/> to split a solid by a plane.
-        /// </summary>
-        /// <param name="sld">Solid to be split</param>
-        /// <param name="fce">Face which splits the solid</param>
-        /// <returns>The parts of the solid</returns>
-        [Obsolete("Not implemented, throws NotImplementedException; use Solid.SplitByPlane to split a solid by a plane. Will be removed in the next minor version.")]
-        public static Solid[] Difference(Solid sld, Face fce)
-        {
-            throw new NotImplementedException();
-        }
-        /// <summary>
         /// Connects the two closed paths with ruled surfaces and returns the solid bound by the planar faces of the two paths
         /// and the ruled surfaces (a loft between two profiles). Splines are split at their corners first. Each segment of the
         /// first path is connected with the segment with the same index of the second path. When the numbers of segments
@@ -1045,9 +965,9 @@ namespace CADability.GeoObject
                 // itself at v = 0 = 1 and need a seam, and its boundary would come out as one closed edge,
                 // which SplitSingleOutlines above exists to prevent. Such a curve is split, the same way the
                 // single closed profile curve is split further up.
-                // Asked geometrically and NOT through ICurve.IsClosed: for a BSpline that property returns the
-                // "periodic" flag, and the clamped nine pole circle - poles repeating, so as closed as a curve
-                // gets - answers false to it.
+                // Asked geometrically and not through ICurve.IsClosed: up to CADability 1.x that property returned
+                // the "periodic" flag of a BSpline (issue 409), and a Polyline still answers with its closed flag
+                // even when its last vertex repeats the first.
                 List<ICurve> alongPartList = new List<ICurve>();
                 foreach (ICurve alongPart in along.Curves)
                 {
@@ -1940,18 +1860,6 @@ namespace CADability.GeoObject
             return face;
         }
         /// <summary>
-        /// Not implemented, throws <see cref="NotImplementedException"/>. Use <see cref="Face.GetPlaneIntersection(PlaneSurface)"/>,
-        /// <see cref="Shell.GetPlaneIntersection(PlaneSurface)"/> or <see cref="Solid.GetPlaneIntersection(PlaneSurface)"/> to intersect with a plane.
-        /// </summary>
-        /// <param name="faces">faces to intersect</param>
-        /// <param name="plane">the plane</param>
-        /// <returns>nothing, throws</returns>
-        [Obsolete("Not implemented, throws NotImplementedException; use GetPlaneIntersection of Face, Shell or Solid. Will be removed in the next minor version.")]
-        public static Make3D PlaneIntersection(Face[] faces, Plane plane)
-        {
-            throw new NotImplementedException();
-        }
-        /// <summary>
         /// Rounds the given edges of a shell with a fillet of the given radius. The edges must belong to the same shell, must
         /// be connected (form a path) and no more than three edges may meet in a vertex. The shell itself is not modified,
         /// the rounded copy is returned. The caller replaces the shell, or the solid it belongs to, by the result (the
@@ -2101,7 +2009,7 @@ namespace CADability.GeoObject
             }
 #endif
             List<Vertex> allVertices = new List<Vertex>();
-            BoundingCube ext = BoundingCube.EmptyBoundingCube;
+            BoundingBox ext = BoundingBox.Empty;
             for (int i = 0; i < faces.Length; i++)
             {
                 Vertex[] v = faces[i].Vertices;
@@ -2225,29 +2133,6 @@ namespace CADability.GeoObject
             }
         }
 
-        /// <summary>
-        /// Not implemented, throws <see cref="NotImplementedException"/> (left over from an implementation on top of an
-        /// external modelling kernel, there is no way to create a Make3D instance). Use the static methods.
-        /// </summary>
-        /// <param name="project">the project to set default styles</param>
-        /// <returns>nothing, throws</returns>
-        [Obsolete("Not implemented, throws NotImplementedException; use the static methods of Make3D. Will be removed in the next minor version.")]
-        public IGeoObject GetShape(Project project)
-        {
-            IGeoObject[] res = GetShapes(project);
-            if (res.Length >= 1) return res[0];
-            return null;
-        }
-        /// <summary>
-        /// Not implemented, throws <see cref="NotImplementedException"/>, see <see cref="GetShape"/>.
-        /// </summary>
-        /// <param name="project">the project to set default styles</param>
-        /// <returns>nothing, throws</returns>
-        [Obsolete("Not implemented, throws NotImplementedException; use the static methods of Make3D. Will be removed in the next minor version.")]
-        public IGeoObject[] GetShapes(Project project)
-        {
-            throw new NotImplementedException();
-        }
         internal static void MakeCanonicalForms(Edge[] edges)
         {
             Dictionary<Face, ModOp2D> canonical = new Dictionary<Face, ModOp2D>();
@@ -2318,28 +2203,6 @@ namespace CADability.GeoObject
         public static Solid[] Intersection(Solid solid1, Solid solid2)
         {
             return Solid.Intersect(solid1, solid2);
-        }
-        /// <summary>
-        /// Not implemented, throws <see cref="NotImplementedException"/>.
-        /// </summary>
-        /// <param name="shell1">the shell</param>
-        /// <param name="solid2">the solid</param>
-        /// <returns>nothing, throws</returns>
-        [Obsolete("Not implemented, throws NotImplementedException. Will be removed in the next minor version.")]
-        public static Shell[] Intersection(Shell shell1, Solid solid2)
-        {
-            throw new NotImplementedException();
-        }
-        /// <summary>
-        /// Not implemented, throws <see cref="NotImplementedException"/>. Use <see cref="Face.Intersect(Face)"/> for the intersection curves of two faces.
-        /// </summary>
-        /// <param name="face1">the first face</param>
-        /// <param name="face2">the second face</param>
-        /// <returns>nothing, throws</returns>
-        [Obsolete("Not implemented, throws NotImplementedException; use Face.Intersect(Face). Will be removed in the next minor version.")]
-        public static IGeoObject[] Intersection(Face face1, Face face2)
-        {
-            throw new NotImplementedException();
         }
         /// <summary>
         /// Creates a box (a parallelepiped): the corner <paramref name="location"/> and the three edges that start there. The
@@ -2431,32 +2294,6 @@ namespace CADability.GeoObject
             res.SetShell(sh);
             return res;
         }
-#if USENONPRIODICSURFACES
-        static public Solid MakeCylinder(GeoPoint location, GeoVector directionX, GeoVector directionZ)
-        {
-            GeoVector directionY = directionZ ^ directionX;
-            directionY = directionX.Length * directionY.Normalized;
-            Plane pln1 = new Plane(location, directionX, -directionY); // is oriented away from directionZ
-            PlaneSurface psbottom = new PlaneSurface(pln1);
-            Plane pln2 = new Plane(location + directionZ, directionX, directionY); // normal is directionZ
-            PlaneSurface pstop = new PlaneSurface(pln2);
-            Ellipse eb = Ellipse.Construct();
-            eb.SetCirclePlaneCenterRadius(psbottom.Plane, location, directionX.Length);
-            Ellipse et = Ellipse.Construct();
-            et.SetCirclePlaneCenterRadius(pstop.Plane, location + directionZ, directionX.Length);
-
-            CylindricalSurfaceNP cs = new CylindricalSurfaceNP(location, directionX.Length, directionZ, true, new ICurve[] { eb, et });
-            Border outline = new Border(cs.GetProjectedCurve(eb, 0.0));
-            Border hole = new Border(cs.GetProjectedCurve(et, 0.0).CloneReverse(true));
-            SimpleShape ss = new SimpleShape(outline, hole);
-            Face cyl = Face.MakeFace(cs, ss);
-
-            Face bottom = Face.MakeFace(psbottom, new SimpleShape(new Border(psbottom.GetProjectedCurve(eb, 0.0))));
-            Face top = Face.MakeFace(pstop, new SimpleShape(new Border(pstop.GetProjectedCurve(et, 0.0))));
-            Shell shell = Shell.FromFaces(cyl, bottom, top);
-            return Solid.MakeSolid(shell);
-        }
-#else
         /// <summary>
         /// Creates a cylinder with the centre of the bottom circle at <paramref name="location"/>. The length of
         /// <paramref name="directionX"/> is the radius, its direction is where the seam of the lateral surface starts, and
@@ -2537,7 +2374,6 @@ namespace CADability.GeoObject
             //IGeoObject shp = m3d.GetShape(null);
             //return shp as Solid;
         }
-#endif
         /// <summary>
         /// Creates the lateral surface of a cylinder as an open shell of two half faces, without bottom and top. The
         /// parameters are those of <see cref="MakeCylinder"/>.
@@ -3568,7 +3404,7 @@ namespace CADability.GeoObject
                             if (fc != null) faces.Add(fc);
 #if DEBUG
                             bool ccok = faces[faces.Count - 1].CheckConsistency();
-                            faces[faces.Count - 1].GetTriangulation(0.01, out GeoPoint[] tp, out GeoPoint2D[] uv, out int[] ind, out BoundingCube bc);
+                            faces[faces.Count - 1].GetTriangulation(0.01, out GeoPoint[] tp, out GeoPoint2D[] uv, out int[] ind, out BoundingBox bc);
                             DebuggerContainer dc3 = faces[faces.Count - 1].DebugTriangulation3D;
                             DebuggerContainer dc1 = faces[faces.Count - 1].DebugTriangulation;
 #endif
@@ -3594,212 +3430,6 @@ namespace CADability.GeoObject
                     }
                     if (shells[0].HasOpenEdgesExceptPoles()) return shells[0];
                     else return Solid.MakeSolid(shells[0]);
-                }
-            }
-            return null;
-        }
-        /// <summary>
-        /// Not functional: reads the header of the STL file and then throws <see cref="NotImplementedException"/>. Use the
-        /// class <see cref="CADability.ImportSTL"/> to import STL files.
-        /// </summary>
-        /// <param name="fileName">the file to read</param>
-        /// <returns>nothing, throws</returns>
-        /// <exception cref="NotImplementedException">always</exception>
-        [Obsolete("Removed in CADability 2.0. Use the class ImportSTL; its Read method returns shells, Solid.MakeSolid makes solids of them.")]
-        static public Solid[] ImportSTL(string fileName)
-        {
-            using (BinaryReader reader = new BinaryReader(File.Open(fileName, FileMode.Open, FileAccess.Read, FileShare.Read)))
-            {
-                byte[] head = reader.ReadBytes(5);
-                if (head[0] == (byte)('s')
-                    && head[1] == (byte)('o')
-                    && head[2] == (byte)('l')
-                    && head[3] == (byte)('i')
-                    && head[4] == (byte)('d'))
-                {
-                    // is ASCII
-                }
-                else
-                {
-                    reader.ReadBytes(75);
-                    int numTriangles = reader.ReadInt32();
-                    for (int i = 0; i < numTriangles; i++)
-                    {
-                        GeoVector normal = new GeoVector(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
-                        GeoPoint p1 = new GeoPoint(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
-                        GeoPoint p2 = new GeoPoint(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
-                        GeoPoint p3 = new GeoPoint(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
-                        short attribute = reader.ReadInt16();
-                    }
-                }
-            }
-            throw new NotImplementedException();
-        }
-        /// <summary>
-        /// Was meant to return the type of a file readable by the external DTK import library, which is not part of this
-        /// distribution. Always returns the string "error: dtk is not installed".
-        /// </summary>
-        /// <param name="filename">ignored</param>
-        /// <returns>"error: dtk is not installed"</returns>
-        [Obsolete("Removed in CADability 2.0: the DTK import does not exist.")]
-        static public string GetDtkFileType(string filename)
-        {
-            return "error: dtk is not installed";
-        }
-
-        /// <summary>
-        /// Was meant to import a file via the external DTK import library, which is not part of this distribution. Always
-        /// throws <see cref="NotImplementedException"/>.
-        /// </summary>
-        /// <param name="filename">the file to import</param>
-        /// <param name="pr">the project to set default styles for the result</param>
-        /// <param name="useProgress">true: show the progress of the import</param>
-        /// <param name="makeCompounds">true: combine the imported objects into blocks according to the structure of the file</param>
-        /// <returns>nothing, throws</returns>
-        /// <exception cref="NotImplementedException">always</exception>
-        [Obsolete("Not implemented, throws NotImplementedException; the DTK import library is not part of CADability. Will be removed in the next minor version.")]
-        static public IGeoObject[] ImportDtk(string filename, Project pr, bool useProgress = false, bool makeCompounds = false)
-        {
-            throw new NotImplementedException();
-        }
-        /// <summary>
-        /// Intended to cut a shell with a closed path: the path (made planar first, if necessary) is extruded through the
-        /// extent of the shell and the part of the shell inside that prism is returned, or, if several parts result, the one
-        /// closest to the path. Currently not functional: it relies on <see cref="Intersection(Shell, Solid)"/>, which is not
-        /// implemented and throws <see cref="NotImplementedException"/>.
-        /// </summary>
-        /// <param name="path">the closed path that delimits the part to keep</param>
-        /// <param name="shell">the shell to cut</param>
-        /// <returns>null when the path cannot be made planar or no prism can be made from it, otherwise throws</returns>
-        /// <exception cref="NotImplementedException">from <see cref="Intersection(Shell, Solid)"/></exception>
-        [Obsolete("Not functional, throws NotImplementedException unless the path cannot be made planar. Will be removed in the next minor version.")]
-        static public Shell Curtail(Path path, Shell shell)
-        {
-            path.Flatten();
-            GeoPoint[] vert = path.Vertices; // path wird u.U. geändert, hier also die Punkte merken
-            Plane pln;
-            if (path.GetPlanarState() == PlanarState.Planar)
-            {
-                pln = path.GetPlane();
-            }
-            else
-            {
-                double maxdist;
-                bool islinear;
-                pln = Plane.FromPoints(vert, out maxdist, out islinear);
-                ICurve2D c2d = path.GetProjectedCurve(pln);
-                path = c2d.MakeGeoObject(pln) as Path; // jetzt sicher eben
-                if (path == null) return null;
-            }
-            BoundingCube ext = shell.GetExtent(0.0);
-            ModOp moveback = ModOp.Translate(-ext.Size * pln.Normal);
-            path.Modify(moveback);
-            Solid sld = MakePrism(path, ext.Size * 2 * pln.Normal, null, false) as Solid;
-            if (sld == null) return null;
-            Shell[] res = Intersection(shell, sld);
-            if (res == null || res.Length == 0) return null;
-            if (res.Length == 1) return res[0];
-            // es gibt mehrere Shells, hier das suchen, welches am nächsten zum ursprünglichen Pfad liegt
-            int bestind = -1;
-            double mindist = double.MaxValue;
-            for (int i = 0; i < res.Length; i++)
-            {
-                double d = MinDist(res[i].OpenEdges, vert);
-                if (d < mindist)
-                {
-                    mindist = d;
-                    bestind = i;
-                }
-            }
-            if (bestind >= 0) return res[bestind];
-            return null;
-        }
-#if DEBUG
-        [Obsolete("Not implemented, throws NotImplementedException. Will be removed in the next minor version.")]
-        static public Shell[] RemoveBoundaryOffset(Shell shell, double dist)
-        {
-            throw new NotImplementedException();
-        }
-#endif
-        private static double MinDist(Edge[] edge, GeoPoint[] vert)
-        {
-            double res = double.MaxValue;
-            for (int i = 0; i < edge.Length; i++)
-            {
-                for (int j = 0; j < vert.Length; j++)
-                {
-                    if (edge[i].Curve3D != null)
-                    {
-                        double d = edge[i].Curve3D.StartPoint | vert[j];
-                        if (d < res) res = d;
-                    }
-                }
-            }
-            return res;
-        }
-        private static bool STLGetNextTriangle(TextReader tr, out GeoPoint p1, out GeoPoint p2, out GeoPoint p3)
-        {
-            string line;
-            p1 = p2 = p3 = GeoPoint.Origin; // für den compiler
-            while ((line = tr.ReadLine()) != null)
-            {
-                string[] splitted = line.Split(new char[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
-                if (splitted.Length > 0)
-                {
-                    if (splitted[0].ToLower() == "facet")
-                    {
-                        break;
-                    }
-                    if (splitted[0].ToLower() == "endsolid")
-                    {
-                        return false; // nächstes solid
-                    }
-                }
-            }
-            if (line == null) return false; // zu ende
-            int vertexnum = 0;
-            while ((line = tr.ReadLine()) != null)
-            {
-                string[] splitted = line.Split(new char[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
-                if (splitted.Length > 3)
-                {
-                    if (splitted[0].ToLower() == "vertex")
-                    {
-                        switch (vertexnum)
-                        {
-                            case 0:
-                                p1 = new GeoPoint(double.Parse(splitted[1], System.Globalization.NumberFormatInfo.InvariantInfo), double.Parse(splitted[2], System.Globalization.NumberFormatInfo.InvariantInfo), double.Parse(splitted[3], System.Globalization.NumberFormatInfo.InvariantInfo));
-                                break;
-                            case 1:
-                                p2 = new GeoPoint(double.Parse(splitted[1], System.Globalization.NumberFormatInfo.InvariantInfo), double.Parse(splitted[2], System.Globalization.NumberFormatInfo.InvariantInfo), double.Parse(splitted[3], System.Globalization.NumberFormatInfo.InvariantInfo));
-                                break;
-                            case 2:
-                                p3 = new GeoPoint(double.Parse(splitted[1], System.Globalization.NumberFormatInfo.InvariantInfo), double.Parse(splitted[2], System.Globalization.NumberFormatInfo.InvariantInfo), double.Parse(splitted[3], System.Globalization.NumberFormatInfo.InvariantInfo));
-                                break;
-                        }
-                        ++vertexnum;
-                        if (vertexnum == 3) return true;
-                    }
-                }
-            }
-            return false;
-        }
-        private static string STLGetNextSolid(TextReader tr)
-        {
-            string line;
-            while ((line = tr.ReadLine()) != null)
-            {
-                string[] splitted = line.Split(new char[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
-                if (splitted.Length > 1)
-                {
-                    if (splitted[0].ToLower() == "solid")
-                    {
-                        return splitted[1];
-                    }
-                }
-                if (splitted.Length == 1)
-                {
-                    return "noname";
                 }
             }
             return null;

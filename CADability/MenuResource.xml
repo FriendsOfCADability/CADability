@@ -722,7 +722,6 @@
     <MenuItem MenuId="MenuId.View.Layout.NewLayout" />
     <MenuItem MenuId="MenuId.View.Model.NewModelView" />
     <MenuItem MenuId="MenuId.View.NewAnimatedView" />
-    <MenuItem MenuId="MenuId.View.NewGDIView" />
   </Popup>
   <Popup MenuId="MenuId.LayoutView">
     <MenuItem MenuId="MenuId.LayoutView.Show" />
@@ -739,12 +738,6 @@
     <MenuItem MenuId="MenuId.ModelView.Show" />
     <MenuItem MenuId="MenuId.ModelView.Rename" />
     <MenuItem MenuId="MenuId.ModelView.Remove" />
-  </Popup>
-  <Popup MenuId="MenuId.GDI2DView">
-    <MenuItem MenuId="MenuId.GDI2DView.Show" />
-    <MenuItem MenuId="MenuId.GDI2DView.Rename" />
-    <MenuItem MenuId="MenuId.GDI2DView.Remove" />
-    <MenuItem MenuId="MenuId.GDI2DView.Print" />
   </Popup>
   <Popup MenuId="MenuId.Layout.Scale">
     <MenuItem MenuId="MenuId.Layout.Scale.1To1" />

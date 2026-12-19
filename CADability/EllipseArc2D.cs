@@ -14,10 +14,10 @@ namespace CADability.Curve2D
     public class EllipseArc2D : Ellipse2D, ISerializable, IDeserializationCallback
     {
         // Hauptdaten:
-        private Angle start; // der echte Startwinkel nicht der Parameter (in bezug auf die Achsen)
-        private SweepAngle sweep; // zu start für GDI	
-        private double startPar, sweepPar; // die daten für CONDOR
-        // sekundäre Daten
+        private Angle start; // the real start angle, not the parameter (relative to the axes)
+        private SweepAngle sweep; // the sweep angle belonging to start
+        private double startPar, sweepPar; // start and sweep as parameters of the ellipse
+        // secondary data
         private GeoPoint2D startPoint;
         private GeoPoint2D endPoint;
         private int startQuad; // Quadrant des Startpunktes
@@ -194,7 +194,7 @@ namespace CADability.Curve2D
         /// axis is flipped and the parametric start and sweep angles are adapted so that the arc itself, including its direction,
         /// stays the same. Needed before drawing with GDI+, which assumes right-handed axes.
         /// </summary>
-        public void MakePositivOriented()
+        public void MakePositiveOriented()
         {   // stellt sicher, dass die majorAxis und minorAxis ein rechtssystem bilden
             if (GeoVector2D.Orientation(majorAxis, minorAxis) < 0)
             {
@@ -613,26 +613,6 @@ namespace CADability.Curve2D
                 if (d < res && IsParameterOnCurve(PositionOf(candidates[i]))) res = d;
             }
             return res;
-        }
-        /// <inheritdoc/>
-        public override void AddToGraphicsPath(System.Drawing.Drawing2D.GraphicsPath path, bool forward)
-        {	// es wird ein Spline erzeugt in 10° Schritten
-            // hier sollte man überlegen, ob man nicht mit einer Kreisbogenannäherung
-            // arbeiten sollte
-
-            int n = (int)Math.Round(Math.Abs(sweepPar) / Math.PI * 18);
-            if (n < 2) n = 2;
-            PointF[] pnts = new PointF[n + 1];
-            double step = 1.0 / n;
-            for (int i = 0; i < n; ++i)
-            {
-                GeoPoint2D p = this.PointAt(i * step);
-                pnts[i] = new PointF((float)p.x, (float)p.y);
-            }
-            pnts[n] = new PointF((float)endPoint.x, (float)endPoint.y);
-            if (!forward) Array.Reverse(pnts);
-            path.AddCurve(pnts);
-            // path.AddLines(pnts); // DEBUG!!!
         }
         /// <inheritdoc/>
         public override IQuadTreeInsertable GetExtendedHitTest()

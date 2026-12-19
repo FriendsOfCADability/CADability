@@ -102,7 +102,7 @@ namespace CADability.Attribute
             return res;
         }
         /// <inheritdoc/>
-        public override IShowProperty GetShowProperty()
+        public override IPropertyEntry GetPropertyEntry()
         {
             return null;
         }
@@ -249,7 +249,7 @@ namespace CADability.Attribute
                 colorDef = value;
             }
         }
-        #region IShowProperty Members
+        #region IPropertyEntry Members
         /// <inheritdoc/>
         public override IPropertyEntry[] SubItems
         {
@@ -259,7 +259,7 @@ namespace CADability.Attribute
                     return subItems;
 
                 subItems = new IPropertyEntry[9];
-                AngleProperty ap = new AngleProperty(base.propertyPage.GetFrame(),"HatchStyleLines.Angle");
+                AngleProperty ap = new AngleProperty(base.propertyPage.Frame,"HatchStyleLines.Angle");
                 ap.OnGetValue = () => lineAngle;
                 ap.OnSetValue = (a) =>
                 {
@@ -271,7 +271,7 @@ namespace CADability.Attribute
                 ap.ShowMouseButton = false;
                 ap.AngleChanged();
                 subItems[0] = ap;
-                LengthProperty lp = new LengthProperty(base.propertyPage.GetFrame(), "HatchStyleLines.Distance");
+                LengthProperty lp = new LengthProperty(base.propertyPage.Frame, "HatchStyleLines.Distance");
                 lp.OnGetValue = () => lineDistance;
                 lp.OnSetValue = (l) =>
                 {
@@ -282,7 +282,7 @@ namespace CADability.Attribute
                 lp.LengthChanged();
                 lp.ShowMouseButton = false;
                 subItems[1] = lp;
-                LengthProperty mp = new LengthProperty(base.propertyPage.GetFrame(), "HatchStyleLines.MarginOffset");
+                LengthProperty mp = new LengthProperty(base.propertyPage.Frame, "HatchStyleLines.MarginOffset");
                 mp.OnGetValue = () => marginOffset;
                 mp.OnSetValue = (l) =>
                 {
@@ -296,12 +296,12 @@ namespace CADability.Attribute
                 subItems[2] = mp;
                 IntegerProperty on = new IntegerProperty(this, "Number", "HatchStyleLines.OffsetNumber");
                 subItems[3] = on;
-                AngleProperty of = new AngleProperty(this, "AOffset", "HatchStyleLines.Offset", base.propertyPage.GetFrame(), false);
+                AngleProperty of = new AngleProperty(this, "AOffset", "HatchStyleLines.Offset", base.propertyPage.Frame);
                 subItems[4] = of;
                 BooleanProperty al = new BooleanProperty(this, "Alternate", "HatchStyleLines.Alternate");
                 subItems[5] = al;
 
-                Project pr = base.propertyPage.GetFrame().Project;
+                Project pr = base.propertyPage.Frame.Project;
                 LineWidthSelectionProperty lws = new LineWidthSelectionProperty("HatchStyleLines.LineWidth", pr.LineWidthList, this.lineWidth);
                 lws.LineWidthChangedEvent += OnLineWidthChanged;
                 subItems[6] = lws;
@@ -316,7 +316,7 @@ namespace CADability.Attribute
             }
         }
         /// <summary>
-        /// Overrides <see cref="IShowPropertyImpl.Removed(IPropertyPage)"/>
+        /// Overrides <see cref="PropertyEntryImpl.Removed(IPropertyPage)"/>
         /// </summary>
         /// <param name="pp">the <see cref="IPropertyPage"/> from which it was removed</param>
         public override void Removed(IPropertyPage pp)

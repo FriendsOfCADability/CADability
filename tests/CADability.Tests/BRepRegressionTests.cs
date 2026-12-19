@@ -22,21 +22,11 @@ namespace CADability.Tests
     /// what is expected of each case.
     /// </para>
     /// <para>
-    /// The baselines were recorded in ShapeIt, whose boolean operations are <see cref="BooleanOperation"/>. In
-    /// CADability <see cref="Solid.Subtract"/>, <see cref="Solid.Intersect"/> and <see cref="Solid.Unite"/> use
-    /// master's <see cref="BRepOperation"/>, and ShapeIt's <see cref="BooleanOperation"/> is used by the fillets,
-    /// chamfers, PushPull, MakeHollow, the offset and the split. So every case is checked twice where it can be:
+    /// The baselines were recorded in ShapeIt, whose boolean operations are <see cref="BooleanOperation"/>, the engine of
+    /// <see cref="Solid.Subtract"/>, <see cref="Solid.Intersect"/>, <see cref="Solid.Unite"/>, the fillets, chamfers,
+    /// PushPull, MakeHollow, the offset and the split. <see cref="CaseMatchesBaseline"/> runs every case against its
+    /// complete baseline. (Until version 2.0 the plain boolean cases also ran with the older engine BRepOperation.)
     /// </para>
-    /// <list type="bullet">
-    /// <item><see cref="CaseMatchesBaseline"/>: the operation as ShapeIt ran it, with <see cref="BooleanOperation"/>,
-    /// against the complete baseline. For a fillet, chamfer, offset or split that is the engine the kernel uses;
-    /// for a plain boolean case it guards the <see cref="BooleanOperation"/> that the fillets depend on.</item>
-    /// <item><see cref="MasterEngineMatchesBaselineVolume"/>: the plain boolean cases once more with master's
-    /// <see cref="BRepOperation"/>, the engine users get. It asserts what the case is about - a valid result with
-    /// the same number of parts and the same volumes as the baseline - and reports the other differences (face
-    /// counts and the like, where the two engines legitimately split and merge differently). A case where master's
-    /// engine is worse is marked "MasterStatus": "KnownFail" with a "MasterComment" saying why.</item>
-    /// </list>
     /// <para>Environment variables: <c>BREP_REGEN=1</c> rewrites all baselines, <c>BREP_CASE=&lt;name&gt;</c>
     /// restricts the run to a single case. Cases marked "Slow" in cases.json run in the methods with the category
     /// "Slow" (<c>--filter TestCategory!=Slow</c> leaves them out of a quick run).</para>
@@ -97,24 +87,21 @@ namespace CADability.Tests
         /// </summary>
         private const string NoCase = "(none)";
 
-        private static IEnumerable<object[]> Select(bool slow, bool booleanOnly)
+        private static IEnumerable<object[]> Select(bool slow)
         {
             List<object[]> rows = new List<object[]>();
             foreach (BRepCase testCase in parsedCases.Value)
             {
                 CaseEntry entry = Manifest.Get(testCase.Name);
                 if (!IsRun(entry) || entry.Slow != slow) continue;
-                if (booleanOnly && !BRepRunner.IsPlainBoolean(testCase.Operation)) continue;
                 rows.Add(new object[] { testCase.Name });
             }
             if (rows.Count == 0) rows.Add(new object[] { NoCase });
             return rows;
         }
 
-        public static IEnumerable<object[]> Cases => Select(slow: false, booleanOnly: false);
-        public static IEnumerable<object[]> SlowCases => Select(slow: true, booleanOnly: false);
-        public static IEnumerable<object[]> BooleanCases => Select(slow: false, booleanOnly: true);
-        public static IEnumerable<object[]> SlowBooleanCases => Select(slow: true, booleanOnly: true);
+        public static IEnumerable<object[]> Cases => Select(slow: false);
+        public static IEnumerable<object[]> SlowCases => Select(slow: true);
 
         /// <summary>
         /// The two manual switches in cases.json have to be off. Both change what the suite means - "Regenerate"
@@ -137,8 +124,8 @@ namespace CADability.Tests
 
         /// <summary>
         /// Every file must be understandable by the harness. A file that silently does nothing is worse than no
-        /// file at all. Files that do not follow the convention yet must be marked in cases.json. Also checks the
-        /// master engine markers: a "KnownFail" for master needs its reason, and only plain boolean cases have one.
+        /// file at all. Files that do not follow the convention yet must be marked in cases.json. Also checks that a
+        /// "Regression" says what differs.
         /// </summary>
         [TestMethod]
         public void AllFilesFollowTheConvention()
@@ -147,7 +134,7 @@ namespace CADability.Tests
             StringBuilder report = new StringBuilder().AppendLine();
             List<string> unexpectedlyBroken = new List<string>();
             List<string> unexpectedlyFine = new List<string>();
-            List<string> badMasterMarkers = new List<string>();
+            List<string> badMarkers = new List<string>();
 
             foreach (BRepCase testCase in cases)
             {
@@ -155,9 +142,7 @@ namespace CADability.Tests
                 string parameter = double.IsNaN(testCase.Parameter) ? "" : " " + BRepSummary.Format(testCase.Parameter);
                 report.AppendLine($"{testCase.Name,-26} {entry.Status,-12} {testCase.Operation}{parameter}"
                     + $"  operands={testCase.Operands.Count} markedEdges={testCase.MarkedEdges.Count}"
-                    + (entry.Slow ? "  slow" : "")
-                    + (entry.MasterStatus != CaseStatus.Ok ? $"  master: {entry.MasterStatus}" : "")
-                    + (entry.MasterUnstable ? "  master: unstable" : ""));
+                    + (entry.Slow ? "  slow" : ""));
                 foreach (string problem in testCase.Problems) report.AppendLine($"      problem: {problem}");
                 foreach (string warning in testCase.Warnings) report.AppendLine($"      warning: {warning}");
 
@@ -167,15 +152,7 @@ namespace CADability.Tests
                 if (testCase.IsRunnable && entry.Status == CaseStatus.NeedsFixup)
                     unexpectedlyFine.Add(testCase.Name);
                 if (entry.Status == CaseStatus.Regression && string.IsNullOrWhiteSpace(entry.Comment))
-                    badMasterMarkers.Add($"{testCase.Name}: \"Status\": \"Regression\" needs a \"Comment\" saying what differs");
-                if (entry.MasterStatus != CaseStatus.Ok && entry.MasterStatus != CaseStatus.KnownFail)
-                    badMasterMarkers.Add($"{testCase.Name}: \"MasterStatus\" can only be Ok or KnownFail");
-                if (entry.MasterUnstable && string.IsNullOrWhiteSpace(entry.MasterComment))
-                    badMasterMarkers.Add($"{testCase.Name}: \"MasterUnstable\" needs a \"MasterComment\" saying why");
-                if (entry.MasterStatus == CaseStatus.KnownFail && string.IsNullOrWhiteSpace(entry.MasterComment))
-                    badMasterMarkers.Add($"{testCase.Name}: \"MasterStatus\": \"KnownFail\" needs a \"MasterComment\" saying why");
-                if (entry.MasterStatus != CaseStatus.Ok && testCase.IsRunnable && !BRepRunner.IsPlainBoolean(testCase.Operation))
-                    badMasterMarkers.Add($"{testCase.Name}: \"MasterStatus\" is only meaningful for a plain boolean case, this is {testCase.Operation}");
+                    badMarkers.Add($"{testCase.Name}: \"Status\": \"Regression\" needs a \"Comment\" saying what differs");
             }
             Write(report.ToString());
 
@@ -186,8 +163,8 @@ namespace CADability.Tests
             if (unexpectedlyFine.Count > 0)
                 failures.Add($"{unexpectedlyFine.Count} file(s) marked \"NeedsFixup\" are fine now, please set their "
                     + "status in cases.json: " + string.Join(", ", unexpectedlyFine));
-            if (badMasterMarkers.Count > 0)
-                failures.Add(string.Join("\n  ", badMasterMarkers));
+            if (badMarkers.Count > 0)
+                failures.Add(string.Join("\n  ", badMarkers));
             if (failures.Count > 0) Assert.Fail(string.Join("\n\n", failures) + "\n" + report);
         }
 
@@ -314,21 +291,6 @@ namespace CADability.Tests
         [DynamicData(nameof(SlowCases))]
         public void SlowCaseMatchesBaseline(string name) => CheckAgainstBaseline(name);
 
-        /// <summary>
-        /// The plain boolean cases with master's <see cref="BRepOperation"/>, the engine behind the boolean
-        /// operations of <see cref="Solid"/>: the result must be valid and must have the parts and volumes of the
-        /// baseline.
-        /// </summary>
-        [TestMethod]
-        [DynamicData(nameof(BooleanCases))]
-        public void MasterEngineMatchesBaselineVolume(string name) => CheckMasterEngine(name);
-
-        /// <summary>Same as <see cref="MasterEngineMatchesBaselineVolume"/> for the cases marked "Slow".</summary>
-        [TestMethod]
-        [TestCategory(BRepRegressionCategories.Slow)]
-        [DynamicData(nameof(SlowBooleanCases))]
-        public void SlowMasterEngineMatchesBaselineVolume(string name) => CheckMasterEngine(name);
-
         private void CheckAgainstBaseline(string name)
         {
             if (name == NoCase) return;
@@ -340,7 +302,7 @@ namespace CADability.Tests
 
             int timeout = entry.TimeoutSeconds ?? Manifest.Defaults.TimeoutSeconds;
             double tolerance = entry.RelativeTolerance ?? Manifest.Defaults.RelativeTolerance;
-            BRepRunResult run = BRepRunner.Run(testCase, timeout, BooleanEngine.BooleanOperation);
+            BRepRunResult run = BRepRunner.Run(testCase, timeout);
             BRepSummary summary = BRepSummary.Describe(testCase, run);
             bool valid = run.IsValid;
 
@@ -352,7 +314,7 @@ namespace CADability.Tests
             for (int again = 1; again < repeat; again++)
             {   // read fresh again, the operation consumed the operands of the previous run
                 BRepCase repeated = ReadCase(file, entry);
-                BRepSummary repeatedSummary = BRepSummary.Describe(repeated, BRepRunner.Run(repeated, timeout, BooleanEngine.BooleanOperation));
+                BRepSummary repeatedSummary = BRepSummary.Describe(repeated, BRepRunner.Run(repeated, timeout));
                 foreach (string difference in repeatedSummary.DiffAgainst(firstRun, tolerance, repeated.Scale))
                     unstable.Add($"run {again + 1} of {repeat}: {difference}");
             }
@@ -398,77 +360,6 @@ namespace CADability.Tests
                 failures.Add($"expected to work, but produced no valid result: {run.Describe()}");
             if (entry.Status == CaseStatus.KnownFail && valid)
                 failures.Add("marked \"KnownFail\" but succeeds now - please promote it to \"Ok\" in cases.json");
-            if (failures.Count > 0) Assert.Fail(string.Join("\n", failures));
-        }
-
-        /// <summary>
-        /// The keys a plain boolean case has to reproduce with master's engine: the status, the number of parts, and
-        /// for every part whether it is a valid closed shell and its volume. The face, edge and vertex counts, the
-        /// area and the surface histogram are reported but not asserted: the two engines split and merge the faces
-        /// of a result differently (master's <see cref="Shell.CombineConnectedFaces()"/> stops at half a period
-        /// for example), and the baseline recorded how ShapeIt's engine did it.
-        /// </summary>
-        private static bool IsAssertedForMaster(string key)
-        {
-            if (key == "out.status" || key == "out.shells") return true;
-            if (!key.StartsWith("out", StringComparison.Ordinal)) return false;
-            return key.EndsWith(".volume", StringComparison.Ordinal) || key.EndsWith(".closed", StringComparison.Ordinal)
-                || key.EndsWith(".consistent", StringComparison.Ordinal) || key.EndsWith(".openEdges", StringComparison.Ordinal);
-        }
-
-        private void CheckMasterEngine(string name)
-        {
-            if (name == NoCase) return;
-            string file = CaseFile(name);
-            CaseEntry entry = Manifest.Get(name);
-            BRepCase testCase = ReadCase(file, entry);
-            if (!testCase.IsRunnable) Assert.Fail($"not runnable: {string.Join("; ", testCase.Problems)}");
-            Assert.IsTrue(BRepRunner.IsPlainBoolean(testCase.Operation), $"{testCase.Operation} is not a plain boolean operation");
-
-            int timeout = entry.TimeoutSeconds ?? Manifest.Defaults.TimeoutSeconds;
-            double tolerance = entry.RelativeTolerance ?? Manifest.Defaults.RelativeTolerance;
-            BRepRunResult run = BRepRunner.Run(testCase, timeout, BooleanEngine.BRepOperation);
-            BRepSummary summary = BRepSummary.Describe(testCase, run);
-            bool valid = run.IsValid;
-
-            string baselinePath = Path.Combine(BaselineDir(), name + ".txt");
-            if (!File.Exists(baselinePath)) Assert.Inconclusive($"{name} has no baseline yet, CaseMatchesBaseline writes it");
-            Dictionary<string, string> baseline = BRepSummary.ParseText(File.ReadAllText(baselinePath));
-            Dictionary<string, string> actual = BRepSummary.ParseText(summary.ToText());
-
-            List<string> diff = summary.DiffAgainst(baseline, tolerance, testCase.Scale);
-            // a diff line names its key after "+ ", "- " or "! "
-            static string KeyOf(string line)
-            {
-                string rest = line.Substring(2);
-                int end = rest.IndexOfAny(new[] { ' ', ':' });
-                return end < 0 ? rest : rest.Substring(0, end);
-            }
-            List<string> asserted = diff.Where(d => IsAssertedForMaster(KeyOf(d))).ToList();
-            List<string> reported = diff.Where(d => !IsAssertedForMaster(KeyOf(d)) && KeyOf(d).StartsWith("out", StringComparison.Ordinal)).ToList();
-
-            Write($"{name} [master {entry.MasterStatus}] BRepOperation: {run.Status} shells={run.Shells.Length} valid={valid} "
-                + $"{run.ElapsedMilliseconds} ms  {VolumesOf(actual)}  baseline {VolumesOf(baseline)}"
-                + (run.Error != null ? "  " + run.Error.GetType().Name + ": " + BRepSummary.FirstLine(run.Error.Message) : "")
-                + (run.Notes.Count > 0 ? "\n  note: " + string.Join("\n  note: ", run.Notes.Distinct()) : "")
-                + (reported.Count > 0 ? "\n  not asserted (face splitting etc.):\n    " + string.Join("\n    ", reported) : ""));
-
-            bool matches = valid && asserted.Count == 0;
-            if (entry.MasterUnstable)
-                Assert.Inconclusive($"master's BRepOperation is not reproducible on this case ({entry.MasterComment}); this run: "
-                    + (matches ? "reproduces the baseline" : "does not reproduce the baseline:\n    " + string.Join("\n    ", asserted)));
-            if (entry.MasterStatus == CaseStatus.KnownFail)
-            {
-                if (matches)
-                    Assert.Fail($"marked \"MasterStatus\": \"KnownFail\" ({entry.MasterComment}) but master's engine "
-                        + "reproduces the baseline now - please set it back to Ok in cases.json");
-                Assert.Inconclusive($"known to fail with master's BRepOperation: {entry.MasterComment}\n    " + string.Join("\n    ", asserted));
-            }
-            List<string> failures = new List<string>();
-            if (!valid) failures.Add($"master's BRepOperation produced no valid result: {run.Describe()}");
-            if (asserted.Count > 0)
-                failures.Add("master's BRepOperation does not reproduce the parts and volumes of the baseline "
-                    + "(recorded with ShapeIt's BooleanOperation):\n    " + string.Join("\n    ", asserted));
             if (failures.Count > 0) Assert.Fail(string.Join("\n", failures));
         }
 

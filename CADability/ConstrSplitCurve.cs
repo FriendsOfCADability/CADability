@@ -105,7 +105,7 @@ namespace CADability.Actions
                 doubleProperty.OnSetValue = l => OnSetDistance(currentIndex, l);
                 doubleProperties[i] = doubleProperty;
             }
-            distances.SetShowProperties(doubleProperties);
+            distances.SetPropertyEntries(doubleProperties);
             for (int i = 0; i < number; ++i)
             {
                 DoubleProperty doubleProperty = doubleProperties[i] as DoubleProperty;
@@ -185,7 +185,7 @@ namespace CADability.Actions
                 sections[nextIndex] += toAdd;
             }
             // alle Werte bis auf diesen updaten.
-            IPropertyEntry[] sub = distances.GetShowProperties();
+            IPropertyEntry[] sub = distances.GetPropertyEntries();
             for (int i = 0; i < sub.Length; ++i)
             {
                 if (i != index) (sub[i] as DoubleProperty).Refresh();
@@ -202,7 +202,7 @@ namespace CADability.Actions
         {   // prozent (0) oder Länge (1)
             mode = val;
             // Refresh für die Einträge
-            IPropertyEntry[] sub = distances.GetShowProperties();
+            IPropertyEntry[] sub = distances.GetPropertyEntries();
             for (int i = 0; i < sub.Length; ++i)
             {
                 (sub[i] as DoubleProperty).Refresh();

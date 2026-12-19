@@ -7,7 +7,7 @@ namespace CADability.UserInterface
     /// A simple container for several <see cref="IPropertyEntry"/> entries in the
     /// treeview of the controlcenter. Add subentries to this group before the group
     /// ist displayed in the treeview. If you add or remove subentries while the
-    /// group is displayed you will have to call <see cref="IPropertyTreeView.Refresh"/>.
+    /// group is displayed you will have to call <see cref="IPropertyPage.Refresh"/>.
     /// </summary>
 
     public class SimplePropertyGroup : PropertyEntryImpl

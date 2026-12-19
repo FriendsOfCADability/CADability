@@ -1252,28 +1252,25 @@ marked "proposed" are candidates found on the way and still need a decision.
   changes since preview.3 below). LogiCAL builds against it after renaming
   `UnsplittedOutline`, `CounterClockWise` and `GetSplittedStrings`. The GitHub
   releases of preview.3 and preview.4 are published as pre-releases.
-- [ ] Support of 1.x after 2.0.0 (decided 2026-12-19): patch releases 1.11.x
+- [x] Support of 1.x after 2.0.0 (decided 2026-12-19): patch releases 1.11.x
   for six months after 2.0.0, then none at all, not even security fixes.
-  Rules in `CLAUDE.md`, *Maintenance of 1.x*; already in `SECURITY.md` and
-  in *Support of 1.x* of `RELEASE-NOTES-2.0.0.md`. Done for the release:
-  the end date 19 June 2027 (release on 19 December 2026 assumed; to be
-  moved if 2.0.0 goes out later) is in `SECURITY.md`, the release notes and
-  `CLAUDE.md`, and `release/1.x` is created from `master` (1.11.1) with
-  `linux-ci.yml` running on pushes to it. Open: protect `release/1.x` like
-  `master` (GitHub settings, by a person); if `master` gets further commits
-  before the merge of 2.0, fast-forward `release/1.x` to it. Candidates for a first 1.11.1: the fixes on
-  `master` since 1.11.0 that are in no release yet (#603 to #607: TEXT
-  group 11, MTEXT without closing brace, table cells and ACadSharp 3.8.94,
-  cone/plane intersection on the edge of a face).
-- [ ] Release 2.0.0, prepared 2026-12-19: version `2.0.0`, release notes
-  final, end date of the support of 1.x written, `release/1.x` created,
-  #599 marked ready. Tested before: Linux CI, the Windows tests of
-  CADability and the tests of LogiCAL on Windows against preview.4 (see
-  above). Open, by a person: merge #599 into `master`, start *Publish NuGet
-  Package* on `master` (three packages, each logs `Your package was
-  pushed.`), push the tag `v2.0.0`, create the GitHub release "CADability
-  2.0.0" with `RELEASE-NOTES-2.0.0.md`, protect `release/1.x`. Then
-  LogiCAL moves from preview.4 to 2.0.0.
+  Rules in `CLAUDE.md`, *Maintenance of 1.x*; also in `SECURITY.md` and
+  in *Support of 1.x* of `RELEASE-NOTES-2.0.0.md`. 2.0.0 went out on
+  19 December 2026 as assumed, so the end date stays **19 June 2027**.
+  `release/1.x` was created from `master` at 1.11.1 (d797a3ca), before the
+  merge of 2.0, with `linux-ci.yml` running on pushes to it, and is
+  protected like `master`: it was added to both branch rulesets ("Protect
+  Master": no deletion, no force push; "Require Review": the same and a
+  pull request with one approval). Fixes for 1.x go there by pull request.
+- [x] Release 2.0.0: published 2026-12-19. #599 merged into `master` as
+  52d7b59a; *Publish NuGet Package* started by hand on `master` (run
+  50490998101), all three packages and their symbols logged `Your package
+  was pushed.`; tag `v2.0.0` on 52d7b59a; GitHub release "CADability 2.0.0"
+  with `RELEASE-NOTES-2.0.0.md`, marked as latest. Tested before: Linux CI,
+  the Windows tests of CADability and the tests of LogiCAL on Windows
+  against preview.4 (see above). LogiCAL moved from preview.4 to 2.0.0 the
+  same day: the public API is unchanged since preview.4, its tests pass on
+  Windows (unit tests 3478 passed / 0 failed / 11 skipped).
 - [x] Changed since preview.3 (in preview.4):
   the font lists of texts and dimension styles offer the SHX fonts with a
   stroke font substitute (`StrokeFonts.ShxNames`, "txt.shx", ...), and the

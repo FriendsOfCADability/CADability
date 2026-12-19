@@ -202,6 +202,20 @@ namespace CADability.Printing.Gdi
         }
 
         /// <summary>
+        /// The largest deviation from the exact curve, in model units, of a patch rendered into a bitmap: 0.05 mm on the
+        /// paper, which nobody sees at the resolution of a printer, or a thousandth of the model if that is finer. A
+        /// thousandth of the model alone printed a circle of 50 mm in a drawing of 300 mm with visible corners.
+        /// </summary>
+        internal static double BitmapPrecision(LayoutPatch patch)
+        {
+            double model = patch.Model.Extent.Size / 1000;
+            patch.Projection.GetPlacement(out double factor, out _, out _);
+            double onPaper = factor > 0.0 && !double.IsInfinity(factor) ? 0.05 / factor : model;
+            if (model > 0.0 && model < onPaper) return model;
+            return onPaper > 0.0 ? onPaper : model;
+        }
+
+        /// <summary>
         /// Renders each patch of the layout with <paramref name="bitmapRenderer"/> into a bitmap at the resolution of the
         /// printer and draws it on the page.
         /// </summary>
@@ -223,7 +237,9 @@ namespace CADability.Printing.Gdi
                 Rectangle clipRectangle = Rectangle.FromLTRB((int)ll.x, (int)ll.y, (int)ur.x, (int)ur.y);
                 using (Bitmap paintToBitmap = new Bitmap((int)(clipRectangle.Width * fct), (int)(clipRectangle.Height * fct)))
                 {
-                    IPaintTo3D ipaintTo3D = bitmapRenderer(paintToBitmap, lp.Model.Extent.Size / 1000);
+                    // the resolution of the printer, so that the renderer can convert widths in mm on the paper to pixels
+                    paintToBitmap.SetResolution(e.Graphics.DpiX, e.Graphics.DpiY);
+                    IPaintTo3D ipaintTo3D = bitmapRenderer(paintToBitmap, BitmapPrecision(lp));
                     ipaintTo3D.MakeCurrent();
                     ipaintTo3D.Clear(Color.White);
                     ipaintTo3D.AvoidColor(Color.White);

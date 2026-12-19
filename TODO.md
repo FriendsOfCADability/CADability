@@ -668,8 +668,14 @@ two new limitations are a sphere touching the bottom of a box from inside within
   `claude/shapeit-kernel-fixes` 8d7ad512, where the ShapeIt case OffsetBug5
   showed it): the clone of a mirrored pipe was off by its diameter.
   `SweptCircleSurfaceCloneTests` fail on 1.10.1. ShapeIt has the same bug.
-- [ ] Release 1.11.0 from master before the 2.0 pull request is merged, then
+- [x] Release 1.11.0 from master before the 2.0 pull request is merged, then
   merge master into the 2.0 branch.
+- [ ] Release 1.11.1 (prepared 2026-12-19 on `claude/release-1.11.1`): the
+  fixes on master since 1.11.0, #603 to #607 (TEXT group 11 in the DXF
+  export, MTEXT groups without closing brace, table cells with ACadSharp
+  3.8.94, the cone/plane intersection on the edge of a face), and ACadSharp
+  3.8.94 instead of 3.8.49. Notes in `RELEASE-NOTES-1.11.1.md`. After the
+  merge: *Publish NuGet Package* on `master`, tag `v1.11.1`, GitHub release.
 
 ## Documentation
 

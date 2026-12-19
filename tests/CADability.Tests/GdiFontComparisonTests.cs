@@ -97,9 +97,10 @@ namespace CADability.Tests
             static string Metrics(FontFace f) => $"{f.EmHeight} {f.CellAscent} {f.CellDescent} {f.LineSpacing}";
             if (Metrics(g) != Metrics(m))
             {
-                // Two versions of a font may be installed with the same family and style, e.g. Lato 2.015 from latofonts.com
-                // and from Google Fonts, which have the same version but other vertical metrics. The managed provider takes
-                // the first file, GDI may take another one. The reader is right if one of the files has the metrics of GDI.
+                // Two versions of a font may be installed with the same family and style, e.g. Lato 1.104 and 2.015, which
+                // have other vertical metrics. GDI takes the one Windows loads first (in the order of the registry), the
+                // managed provider the first it finds in the font directories (see TODO.md). The reader is right if one of
+                // the files has the metrics of GDI.
                 List<(string file, ManagedFontFace face)> installed = InstalledFiles(m);
                 ManagedFontFace same = installed.Select(f => f.face).FirstOrDefault(f => Metrics(f) == Metrics(g));
                 string files = string.Join(", ", installed.Select(f => $"{f.file} ({Metrics(f.face)})"));

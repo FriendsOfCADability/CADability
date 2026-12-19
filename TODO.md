@@ -1360,14 +1360,29 @@ marked "proposed" are candidates found on the way and still need a decision.
   the driver calls its A3 paper "A3 (Skaliert)": the test now expects the
   printer's name, and `GdiPrinting.ApplyTo` prefers the paper with the same
   kind, size and name if a driver offers several of a kind.
-  `AllInstalledFontsMatchGdi` failed for Lato and Lato Light: two versions of
-  Lato 2.015 were installed, from latofonts.com (typographic metrics
-  1610/-390/400 with USE_TYPO_METRICS) and from Google Fonts (1974/-426/0),
-  same name, same version. GDI took the first, the managed provider the
-  second; the reader gives GDI's metrics for the file GDI takes. The test
-  now compares with the file of GDI when several are installed and names
-  them. Open: which file GDI prefers when a face is installed twice, and
-  whether the managed provider should choose the same; rerun on Windows.
+  `AllInstalledFontsMatchGdi` failed for Lato and Lato Light: two versions
+  were installed with the same family names, Lato 2.015 as
+  `LatoWeb-*.ttf` (typographic metrics 1610/-390/400 with
+  USE_TYPO_METRICS) and Lato 1.104 as `Lato-*.ttf` (cell 1974/426), both
+  registered. The reader gives GDI's metrics for the file GDI takes, but
+  the managed provider took the other one. The test now compares with the
+  file of GDI when several are installed and names them. Open: rerun on
+  Windows.
+  - [x] Which file wins, decided 2026-12-19: left as it is. GDI takes the
+    file loaded first, whatever its version (checked by loading both Lato
+    versions privately under another name in both orders), and Windows
+    loads the installed fonts in the order of the registry (key `Fonts` in
+    HKLM, then HKCU). The managed provider takes the first file it finds in
+    the font directories, so with a face installed twice it may take
+    another file than GDI, and texts in that font sit differently (with
+    Lato the baseline moves by 18 % of the height). Following the registry
+    would need either P/Invoke, which breaks the rule that the kernel calls
+    no native library (`TheKernelCallsNoNativeLibrary`), the package
+    `Microsoft.Win32.Registry` as a new dependency, or a hook the
+    application sets. Not worth it for a rare case: it needs two versions
+    of one font installed, and with CADability.Forms the GDI provider is
+    the default anyway. An attempt with P/Invoke was on the branch
+    `claude/font-registry-order` (deleted).
 
 ## Open discussions / feature requests (no action from triage)
 

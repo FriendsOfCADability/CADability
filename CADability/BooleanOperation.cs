@@ -1083,6 +1083,11 @@ namespace CADability
                                     if (fc2.Area.GetPosition(uv, fc2.Domain.Size * 1e-5) == Border.Position.Outside) continue;
                                 }
                             }
+                            if (j1IsOnBorder && j2IsOnBorder)
+                            {
+                                GeoPoint middle = c3ds[i].PointAt((u1 + u2) / 2.0);
+                                if (LeavesFaceBetweenBorderPoints(fc1, middle) || LeavesFaceBetweenBorderPoints(fc2, middle)) continue;
+                            }
                         }
 
                         ICurve tr = c3ds[i].Clone(); // an InterpolatedDualSurfaceCurve must keep its surfaces
@@ -1430,6 +1435,22 @@ namespace CADability
                             {
                                 if (diffLeft * diffRight > 0)
                                 {   // the two faces are on the same side of the intersection curve, so this is a touching intersection, we don't need it
+                                    // But the probes may have passed another intersection curve close by: a cylinder reaching 1e-5 through
+                                    // a plane is cut in two lines 2e-2 apart, at an angle of 2e-3, and a probe 1e-1 beside one of them
+                                    // lies beyond the other one. Faces which touch are on the same side at every smaller distance, too.
+                                    bool crossing = false;
+                                    for (double step = stepSize / 8; step > 100 * Precision.eps && !crossing; step /= 8)
+                                    {
+                                        GeoPoint r1 = fc1.GetLineIntersection(m + step * stepDir, probeDir).MinByWithDefault(GeoPoint.Invalid, (p => p | m));
+                                        GeoPoint r2 = fc2.GetLineIntersection(m + step * stepDir, probeDir).MinByWithDefault(GeoPoint.Invalid, (p => p | m));
+                                        GeoPoint l1 = fc1.GetLineIntersection(m - step * stepDir, probeDir).MinByWithDefault(GeoPoint.Invalid, (p => p | m));
+                                        GeoPoint l2 = fc2.GetLineIntersection(m - step * stepDir, probeDir).MinByWithDefault(GeoPoint.Invalid, (p => p | m));
+                                        if (!r1.IsValid || !r2.IsValid || !l1.IsValid || !l2.IsValid) break;
+                                        GeoVector dr = r1 - r2, dl = l1 - l2;
+                                        if (dr.Length <= 1e-3 * Precision.eps || dl.Length <= 1e-3 * Precision.eps) break; // too close to tell
+                                        crossing = dr * dl < 0;
+                                    }
+                                    if (crossing && normalsCrossedMiddle.Length > 1e-4) return (normalsCrossedMiddle * intersectionCurve.DirectionAt(0.5)) > 0;
                                     return null;
                                 }
                                 else
@@ -2662,6 +2683,7 @@ namespace CADability
                     bool intersectionFound = false;
                     foreach (Edge edge in oppositeFace.Edges)
                     {
+                        if (edge.Curve3D == null) continue; // a pole edge has no extent, it cannot remove anything
                         GeoPoint edgeMiddle = edge.Curve3D.PointAt(0.5);
                         // an edge within the precision of the outline of the main face lies on the outline, not inside the face: e.g. the
                         // bottom edge of a box reaching 1e-5 into a cube with flush sides, whose vertices have been merged with the vertices
@@ -2736,9 +2758,24 @@ namespace CADability
                         commonFaceHasMainSurface = surfaceOf == mainFace;
                     }
                     ModOp2D firstToSecond = kv.Value[otherFace];
+                    List<Edge> poleEdges = new List<Edge>(); // of the other face on the main face
+                    bool commonEdgeFound = false;
                     foreach (Edge edge in otherFace.Edges)
                     {
-                        if (mainFace.Contains(edge.Curve3D.PointAt(0.5), true)) // the edge lies on the main face
+                        if (edge.Curve3D == null)
+                        {   // A pole edge (e.g. of a sphere) has no 3d curve, but the outline of the common face needs it in 2d. It
+                            // cannot be projected onto another surface, so it is taken from the face whose surface the common face has
+                            // (this loop comes along both faces of the pair).
+                            if (commonFaceHasMainSurface || edge.Curve2D(otherFace) == null) continue;
+                            if (!mainFace.Contains(edge.Vertex1.Position, true)) continue;
+                            ICurve2D poleCurve = edge.Curve2D(otherFace).Clone();
+                            SurfaceHelper.AdjustPeriodic(commonFace.Surface, commonFace.Domain, poleCurve);
+                            Edge poleEdge = new Edge(commonFace, null, commonFace, poleCurve, edge.Forward(otherFace));
+                            poleEdge.UseVertices(edge.Vertex1, edge.Vertex2);
+                            poleEdges.Add(poleEdge);
+                            continue;
+                        }
+                        if (mainFace.Contains(edge.Curve3D.PointAt(0.5), true) && !LiesOnOutlineOfNeighbour(edge, otherFace, mainFace)) // the edge lies on the main face
                         {   // this edge, which is totally inside the main face (because it is already clipped) or identical with an edge of the main face,
                             // is dealt as an intersection edge of the common face. The new edge (commonEdge) will only have a PrimaryFace
                             Edge commonEdge;
@@ -2768,13 +2805,67 @@ namespace CADability
                             commonEdge.UseVertices(edge.Vertex1, edge.Vertex2);
                             if (!faceToIntersectionEdges.ContainsKey(commonFace)) faceToIntersectionEdges[commonFace] = new HashSet<Edge>();
                             faceToIntersectionEdges[commonFace].Add(commonEdge);
+                            commonEdgeFound = true;
                         }
+                    }
+                    if (commonEdgeFound)
+                    {   // a pole alone bounds nothing: faces which only meet in a pole have no common part
+                        foreach (Edge poleEdge in poleEdges) faceToIntersectionEdges[commonFace].Add(poleEdge);
                     }
                 }
             }
             commonOverlappingFaces = commonFaces.Values.ToHashSet();
         }
 
+        /// <summary>
+        /// Whether <paramref name="edge"/> of <paramref name="face"/> runs along an outline edge of <paramref name="neighbour"/> in the
+        /// opposite direction. The two faces have the same surface and the same orientation, so they lie on different sides of this
+        /// edge and have no common area there: the edge is not a part of the outline of their common face. E.g. the two halves of a
+        /// sphere and the halves of another sphere of the same geometry: a half of one sphere shares only the seams with the
+        /// opposite half of the other one. With the seams and the pole edges taken as outline, that half was a common face as well,
+        /// and the result contained it twice.
+        /// </summary>
+        private bool LiesOnOutlineOfNeighbour(Edge edge, Face face, Face neighbour)
+        {
+            GeoPoint m = edge.Curve3D.PointAt(0.5);
+            GeoVector dir = edge.Curve3D.DirectionAt(0.5);
+            if (!edge.Forward(face)) dir = -dir;
+            if (Precision.IsNullVector(dir)) return false;
+            Edge closest = null;
+            double minDist = precision;
+            foreach (Edge other in neighbour.Edges)
+            {
+                if (other.Curve3D == null) continue;
+                double d = other.Curve3D.DistanceTo(m);
+                if (d < minDist)
+                {
+                    minDist = d;
+                    closest = other;
+                }
+            }
+            if (closest == null) return false;
+            GeoVector otherDir = closest.Curve3D.DirectionAt(closest.Curve3D.PositionOf(m));
+            if (!closest.Forward(neighbour)) otherDir = -otherDir;
+            if (Precision.IsNullVector(otherDir)) return false;
+            return dir.Normalized * otherDir.Normalized < -0.5;
+        }
+        /// <summary>
+        /// Whether <paramref name="middle"/>, the middle of a piece of an intersection curve between two points on the border of
+        /// <paramref name="face"/>, which is not inside the face, lies outside of it by more than a grazing contact
+        /// (<see cref="MaxGrazingDepth"/>): the curve leaves the face between the two points and is no intersection edge there.
+        /// E.g. a cylinder standing in a cube and reaching 1e-5 through its sides: its circle in the plane of the top face
+        /// leaves the top face by 1e-5 between two points 2e-2 apart. The circle was kept there as an edge on the top
+        /// face, so the cylinder was not cut along the sides, and cylinder - cube was the whole cylinder.
+        /// </summary>
+        private bool LeavesFaceBetweenBorderPoints(Face face, GeoPoint middle)
+        {
+            if (precision <= 0.0) return false;
+            GeoPoint2D uv = face.Surface.PositionOf(middle);
+            // Contains accepts points close to the border and moves the point into the period of the face; a point which is
+            // exactly on the border or inside stays
+            if (face.Contains(ref uv, true) && face.Area.GetPosition(uv, face.Domain.Size * 1e-9) != Border.Position.Outside) return false;
+            return face.DistanceToEdges(middle) > MaxGrazingDepth * precision;
+        }
         /// <summary>
         /// Whether the surface of <paramref name="face"/>, which has the same surface as <paramref name="other"/> within the precision, lies
         /// in front of the surface of <paramref name="other"/> (on the side its normal points to, away from the material) by more than a
@@ -3603,15 +3694,22 @@ namespace CADability
                 {
                     if (lf.Count > 1) // there is more than one: these faces might be identical
                     {
-                        for (int i = 1; i < lf.Count; i++) // there are only two, cannot imagine a case with more than two identical faces
+                        // Mostly there are only two faces, but the halves of two spheres of the same geometry are four faces with the
+                        // same vertices (the poles), two pairs of identical ones: each face is compared with all kept ones before it.
+                        for (int i = 1; i < lf.Count; i++)
                         {
                             // check the case where all vertices of two faces are identical, but the faces are not
                             // eg. two halves of a cylinder
-                            if (IdenticalFaces(lf[0], lf[i]))
+                            for (int j = 0; j < i; j++)
                             {
-                                trimmedFaces.Remove(lf[i]);
-                                availableFaces.Remove(lf[i]);
-                                discardedFaces.Add(lf[i]);
+                                if (discardedFaces.Contains(lf[j])) continue;
+                                if (IdenticalFaces(lf[j], lf[i]))
+                                {
+                                    trimmedFaces.Remove(lf[i]);
+                                    availableFaces.Remove(lf[i]);
+                                    discardedFaces.Add(lf[i]);
+                                    break;
+                                }
                             }
                         }
                     }
@@ -3646,6 +3744,8 @@ namespace CADability
                 {
                     if (!discardedFaces.Contains(fc1) && fcv.SetEquals(fc1.Vertices))
                     {
+                        // the same vertices do not make the same face: both halves of a sphere have only the two poles
+                        if (fc1.Vertices.Length < 3 && !fc.Contains(fc1.Surface.PointAt(fc1.Area.GetSomeInnerPoint()), false)) continue;
                         discardedFaces.Add(fc1);
                         break;
                     }
@@ -4119,17 +4219,27 @@ namespace CADability
             foreach (Edge edg in face2.AllEdges)
             {
                 if (!isSameFace) break;
+                if (edg.Curve3D == null) continue; // a pole edge: the edges that end there decide
                 bool edgeFound = false;
+                List<Edge> candidates = new List<Edge>();
                 foreach (Edge edg1 in Vertex.ConnectingEdges(edg.Vertex1, edg.Vertex2))
                 {
-                    if (edg1.PrimaryFace == face1 || edg1.SecondaryFace == face1)
-                    {
-                        edgeFound = true;
-                        if (edg.StartVertex(face2) != edg1.StartVertex(face1))
-                        {// different direction: not the same face
-                            isSameFace = false;
-                            break;
-                        }
+                    if (edg1.PrimaryFace == face1 || edg1.SecondaryFace == face1) candidates.Add(edg1);
+                }
+                if (candidates.Count > 1)
+                {   // several edges of face1 connect these two vertices, e.g. both seams of a half sphere, which run from pole to pole in
+                    // opposite directions: only the one with the same geometry is the counterpart. Comparing the direction with both
+                    // never found two half spheres identical.
+                    List<Edge> same = candidates.FindAll(c => SameEdge(c, edg, precision));
+                    if (same.Count > 0) candidates = same;
+                }
+                foreach (Edge edg1 in candidates)
+                {
+                    edgeFound = true;
+                    if (edg.StartVertex(face2) != edg1.StartVertex(face1))
+                    {// different direction: not the same face
+                        isSameFace = false;
+                        break;
                     }
                 }
                 if (!edgeFound)
@@ -4227,7 +4337,9 @@ namespace CADability
         private Dictionary<Vertex, List<(GeoPoint2D position, Vertex node)>> SplitPoleEdges(Face onThisFace, HashSet<Edge> originalEdges, HashSet<Edge> availableEdges)
         {
             Dictionary<Vertex, List<(GeoPoint2D position, Vertex node)>> res = new Dictionary<Vertex, List<(GeoPoint2D position, Vertex node)>>();
-            List<Edge> poles = originalEdges.Where(e => e.Vertex1 == e.Vertex2 && e.Curve3D == null && e.Curve2D(onThisFace) != null).ToList();
+            // availableEdges, not only originalEdges: the common face of two overlapping faces has no original edges, its pole edges
+            // come with the intersection edges
+            List<Edge> poles = availableEdges.Where(e => e.Vertex1 == e.Vertex2 && e.Curve3D == null && e.Curve2D(onThisFace) != null).ToList();
             if (poles.Count == 0) return res;
             double eps = onThisFace.Domain.Size * 1e-6; // the same position on the line of the pole
             void AddPosition(Vertex pole, GeoPoint2D p)

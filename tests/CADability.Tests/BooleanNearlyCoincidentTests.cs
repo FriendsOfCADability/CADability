@@ -268,5 +268,77 @@ namespace CADability.Tests
             Assert.IsTrue(a.SameGeometry(bounds, b, bounds, 1e-5, out _), "within 1e-5");
             Assert.IsFalse(a.SameGeometry(bounds, b, bounds, 1e-7, out _), "not within 1e-7");
         }
+
+        /// <summary>
+        /// Two spheres of radius 5 and 5 + <paramref name="dr"/> with the same centre: within the precision of the operation (2e-5
+        /// here) they are the same sphere, and each half of one overlaps the same half of the other. All four operations threw a
+        /// NullReferenceException, also for two identical spheres: the outline of the common part of two overlapping faces was
+        /// collected from the 3d curves of their edges, and the edge at a pole of a sphere has none. With the pole edges added, a
+        /// half sphere also had a "common part" with the opposite half of the other sphere, with which it shares only the seams,
+        /// and all four halves have the same two vertices (the poles), so the duplicates were not recognized.
+        /// </summary>
+        [TestMethod]
+        [DataRow(0.0)]
+        [DataRow(1e-7)]
+        [DataRow(-1e-7)]
+        [DataRow(1e-6)]
+        [DataRow(-1e-6)]
+        [DataRow(1e-5)]
+        [DataRow(-1e-5)]
+        public void concentric_spheres_whose_radii_differ_by_less_than_the_precision(double dr)
+        {
+            Solid A() => Make3D.MakeSphere(GeoPoint.Origin, 5);
+            Solid B() => Make3D.MakeSphere(GeoPoint.Origin, 5 + dr);
+            double va = 4.0 / 3.0 * Math.PI * 125, vb = 4.0 / 3.0 * Math.PI * Math.Pow(5 + dr, 3);
+            double common = Math.Min(va, vb);
+            double tolerance = 1e-3 + 4 * Math.PI * 25 * Math.Abs(dr); // a layer dr thick
+            // the edges at the poles of a sphere are open edges, so not Single and VolumeOf here
+            double Volume(Solid[] result, string what)
+            {
+                Assert.IsNotNull(result, what);
+                foreach (Solid solid in result) Assert.AreEqual(0, solid.Shells[0].OpenEdgesExceptPoles.Length, what + ": open edges");
+                return result.Sum(s => s.Volume(1e-4));
+            }
+            Solid[] intersection = Solid.Intersect(A(), B());
+            Assert.AreEqual(common, Volume(intersection, "a * b"), tolerance, "a * b");
+            Assert.AreEqual(1, intersection.Length, "a * b: number of solids");
+            Assert.AreEqual(2, intersection[0].Shells[0].Faces.Length, "a * b: the two halves of a sphere");
+            Solid union = Solid.Unite(A(), B());
+            Assert.IsNotNull(union, "a + b");
+            Assert.AreEqual(Math.Max(va, vb), Volume(new[] { union }, "a + b"), tolerance, "a + b");
+            Assert.AreEqual(va - common, Volume(Solid.Subtract(A(), B()), "a - b"), tolerance, "a - b");
+            Assert.AreEqual(vb - common, Volume(Solid.Subtract(B(), A()), "b - a"), tolerance, "b - a");
+        }
+
+        /// <summary>
+        /// A cylinder of radius 5 + <paramref name="d"/> standing in the middle of a cube of 10 and reaching through its top and
+        /// bottom: it reaches through the four sides by d, in strips sqrt(2 * 5 * d) wide on both sides of the lines where a
+        /// cylinder of radius 5 touches them. At d == 1e-5 (the precision is 2.6e-5) the strips are 2e-2 wide and a real
+        /// intersection, at an angle of 2e-3. Two things failed: the orientation of the two lines in a side was probed 2e-1
+        /// beside each line, beyond the other line, where cylinder and side lie as if they only touched, so the lines were
+        /// dropped; and the circles in the planes of top and bottom, which leave these faces by d between the two lines, were
+        /// kept as edges there. The intersection was empty, cylinder - cube the whole cylinder, and there was no union.
+        /// </summary>
+        [TestMethod]
+        [DataRow(1e-5)]
+        [DataRow(2e-5)]
+        [DataRow(1e-4)]
+        public void a_cylinder_reaching_through_the_sides_of_a_cube_by_the_precision(double d)
+        {
+            Solid Cube() => Box(0, 0, 0, 10, 10, 10);
+            Solid Cylinder() => Make3D.MakeCylinder(new GeoPoint(5, 5, -5), (5 + d) * GeoVector.XAxis, 20 * GeoVector.ZAxis);
+            double r = 5 + d;
+            double segment = r * r * Math.Acos((r - d) / r) - (r - d) * Math.Sqrt(2 * r * d - d * d); // of the circle outside one side
+            double vc = 20 * Math.PI * r * r, common = 10 * (Math.PI * r * r - 4 * segment);
+            const double tolerance = 1e-3;
+            Assert.AreEqual(common, Single(Solid.Intersect(Cube(), Cylinder()), "cube * cylinder").Volume(1e-4), tolerance, "cube * cylinder");
+            Solid[] corners = Solid.Subtract(Cube(), Cylinder());
+            Assert.AreEqual(1000 - common, VolumeOf(corners, "cube - cylinder"), tolerance, "cube - cylinder");
+            Assert.AreEqual(4, corners.Length, "cube - cylinder: the four corners");
+            Assert.AreEqual(vc - common, VolumeOf(Solid.Subtract(Cylinder(), Cube()), "cylinder - cube"), tolerance, "cylinder - cube");
+            Solid union = Solid.Unite(Cube(), Cylinder());
+            Assert.IsNotNull(union, "cube + cylinder");
+            Assert.AreEqual(1000 + vc - common, Single(new[] { union }, "cube + cylinder").Volume(1e-4), tolerance, "cube + cylinder");
+        }
     }
 }

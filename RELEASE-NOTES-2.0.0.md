@@ -190,7 +190,7 @@ Pictures and page settings of 1.x files, which 1.x stored as GDI+ objects, are r
 
 ## Support of 1.x
 
-Applications that cannot move to 2.0 right away stay on 1.11. For **six months** after the release of 2.0.0, 1.x gets patch releases (1.11.x) with fixes of wrong results, crashes, data loss and security problems, but no new features. After that, 1.x gets no release at all, not even a security fix. Plan the migration to 2.0 within these six months.
+Applications that cannot move to 2.0 right away stay on 1.11. For **six months** after the release of 2.0.0, **until 19 June 2027**, 1.x gets patch releases (1.11.x) with fixes of wrong results, crashes, data loss and security problems, but no new features. After that, 1.x gets no release at all, not even a security fix. Plan the migration to 2.0 within these six months.
 
 ## Platforms and package
 

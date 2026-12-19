@@ -107,7 +107,8 @@ that applications can try the migration against a real package (decided
 When 2.0.0 is released, 1.x gets patch releases for **six months**, and then
 none at all, not even security fixes (decided 2026-12-19). The end date is
 the release date of 2.0.0 plus six months; it is written into
-`SECURITY.md` and the release notes of 2.0.0 when 2.0.0 is released.
+`SECURITY.md` and the release notes of 2.0.0 when 2.0.0 is released. With
+2.0.0 released on 19 December 2026 it is **19 June 2027**.
 
 - **Branch:** `release/1.x`, created from `master` right before the 2.0 branch
   is merged. It gets the same protection as `master`. Its first commit adds

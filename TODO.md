@@ -1255,14 +1255,25 @@ marked "proposed" are candidates found on the way and still need a decision.
 - [ ] Support of 1.x after 2.0.0 (decided 2026-12-19): patch releases 1.11.x
   for six months after 2.0.0, then none at all, not even security fixes.
   Rules in `CLAUDE.md`, *Maintenance of 1.x*; already in `SECURITY.md` and
-  in *Support of 1.x* of `RELEASE-NOTES-2.0.0.md`. When releasing 2.0.0:
-  create `release/1.x` from `master` right before the merge (protected like
-  `master`, first commit adds it to the push branches of `linux-ci.yml`),
-  and write the end date (release date plus six months) into `SECURITY.md`
-  and the release notes. Candidates for a first 1.11.1: the fixes on
+  in *Support of 1.x* of `RELEASE-NOTES-2.0.0.md`. Done for the release:
+  the end date 19 June 2027 (release on 19 December 2026 assumed; to be
+  moved if 2.0.0 goes out later) is in `SECURITY.md`, the release notes and
+  `CLAUDE.md`, and `release/1.x` is created from `master` (1.11.1) with
+  `linux-ci.yml` running on pushes to it. Open: protect `release/1.x` like
+  `master` (GitHub settings, by a person); if `master` gets further commits
+  before the merge of 2.0, fast-forward `release/1.x` to it. Candidates for a first 1.11.1: the fixes on
   `master` since 1.11.0 that are in no release yet (#603 to #607: TEXT
   group 11, MTEXT without closing brace, table cells and ACadSharp 3.8.94,
   cone/plane intersection on the edge of a face).
+- [ ] Release 2.0.0, prepared 2026-12-19: version `2.0.0`, release notes
+  final, end date of the support of 1.x written, `release/1.x` created,
+  #599 marked ready. Tested before: Linux CI, the Windows tests of
+  CADability and the tests of LogiCAL on Windows against preview.4 (see
+  above). Open, by a person: merge #599 into `master`, start *Publish NuGet
+  Package* on `master` (three packages, each logs `Your package was
+  pushed.`), push the tag `v2.0.0`, create the GitHub release "CADability
+  2.0.0" with `RELEASE-NOTES-2.0.0.md`, protect `release/1.x`. Then
+  LogiCAL moves from preview.4 to 2.0.0.
 - [x] Changed since preview.3 (in preview.4):
   the font lists of texts and dimension styles offer the SHX fonts with a
   stroke font substitute (`StrokeFonts.ShxNames`, "txt.shx", ...), and the

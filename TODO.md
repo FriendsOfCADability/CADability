@@ -162,7 +162,7 @@ None left: all of them have been fixed.
 
 ## Found while fixing (not yet addressed)
 
-- [ ] Port the printing fixes of 2.0.1 to `release/1.x` (wrong results since
+- [x] Port the printing fixes of 2.0.1 to `release/1.x` (wrong results since
   1.x, see *Maintenance of 1.x* in `CLAUDE.md`): the layout moved by the
   hard margins of the printer, and lines without line width printed 1 mm
   thick (`RELEASE-NOTES-2.0.1.md`). In 1.x the code is
@@ -171,6 +171,9 @@ None left: all of them have been fixed.
   Port the fix of 2.0.2 as well: a curve without line width or pattern kept
   those of the object painted before (`Line`, `Polyline`, `Ellipse`,
   `BSpline`, `GeneralCurve.PaintTo3D`; the same code in 1.x).
+  Ported in #615, together with the precision and resolution of bitmap
+  printing; goes out with 1.11.2 (`RELEASE-NOTES-1.11.2.md` on
+  `release/1.x`), which collects further 1.x fixes before it is released.
 
 - [ ] In the Debug configuration nine tests of `CADability.Tests` fail on a
   `Debug.Assert` or `Debug.Fail` of the kernel, which MSTest turns into a

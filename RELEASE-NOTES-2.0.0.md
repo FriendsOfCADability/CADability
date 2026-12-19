@@ -188,6 +188,10 @@ The JSON format is unchanged. 2.0 reads the files of 1.x, and 1.x reads the file
 
 Pictures and page settings of 1.x files, which 1.x stored as GDI+ objects, are read without GDI+. Binary files are read with `CADability.LegacyBinary` only; 2.0 writes no binary files.
 
+## Support of 1.x
+
+Applications that cannot move to 2.0 right away stay on 1.11. For **six months** after the release of 2.0.0, 1.x gets patch releases (1.11.x) with fixes of wrong results, crashes, data loss and security problems, but no new features. After that, 1.x gets no release at all, not even a security fix. Plan the migration to 2.0 within these six months.
+
 ## Platforms and package
 
 - `CADability.2.0.0.nupkg` contains `CADability.dll` and `CADability.xml` for netstandard2.0, with `ACadSharp.dll` and `ACadSharp.xml` **3.8.94** embedded (3.8.49 in 1.x and in 2.0.0-preview.1). The FriendsOfCADability fork is identical to DomCR/ACadSharp v3.8.94 now: the reader for DWG files of R10 to R12 went upstream (DomCR/ACadSharp#1451), and the TEXT group 11 change of the fork is done by CADability's export. Importing the samples of ACadSharp, the R10 to R12 DWG samples and the test drawings of CADability gives the same geometry and texts as with 3.8.49, apart from one more DIMENSION in an R12 DXF sample, which 3.8.49 dropped, and the names of anonymous dimension blocks of R10 to R12 DWG drawings (`*D0` instead of `*D`). Code that uses ACadSharp directly sees its API changes since 3.8.49, e.g. `TableEntity.Cell.MergedValue` is a `bool`.

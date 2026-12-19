@@ -32,8 +32,9 @@ therefore depends on exactly the same version of `CADability` (`[X.Y.Z]`).
    immutable — a broken release cannot be replaced, only superseded by a
    higher version.
 2. **Get that commit onto `master`.** The release is always cut from `master`,
-   so merge the feature branch (or its pull request) first. Pre-releases are
-   the one exception, see *Pre-releases* below.
+   so merge the feature branch (or its pull request) first. Pre-releases and
+   the maintenance releases of 1.x are the exceptions, see *Pre-releases* and
+   *Maintenance of 1.x* below.
 3. **Start the workflow.** Either trigger works and both do exactly the same
    thing:
    - push a tag: `git tag -a vX.Y.Z <commit> -m "Version X.Y.Z"` followed by
@@ -100,6 +101,29 @@ that applications can try the migration against a real package (decided
   final release; a later pre-release names what changed since the one before.
 - **Immutable as well:** a broken pre-release is superseded by the next
   number, not replaced.
+
+### Maintenance of 1.x
+
+When 2.0.0 is released, 1.x gets patch releases for **six months**, and then
+none at all, not even security fixes (decided 2026-12-19). The end date is
+the release date of 2.0.0 plus six months; it is written into
+`SECURITY.md` and the release notes of 2.0.0 when 2.0.0 is released.
+
+- **Branch:** `release/1.x`, created from `master` right before the 2.0 branch
+  is merged. It gets the same protection as `master`. Its first commit adds
+  `release/1.x` to the `push` branches of `.github/workflows/linux-ci.yml`;
+  pull requests against it run the CI anyway.
+- **What goes in:** fixes of wrong results, crashes, data loss and security
+  problems, nothing else: no new features, no new or changed public API, no
+  new `[Obsolete]` markers. A fix is made on `master` (2.x) first where it
+  applies there too, and then ported to `release/1.x` with a pull request
+  against that branch.
+- **Version and release:** `1.11.x` patch releases. Start *Publish NuGet
+  Package* by hand on `release/1.x`, tag `v1.11.x` afterwards, and write
+  `RELEASE-NOTES-1.11.x.md` on that branch, as for any other release.
+- **End:** after the end date no 1.x version is released any more, whatever
+  is reported. `release/1.x` stays as it is, for reference; `SECURITY.md` on
+  `master` then lists 1.x as no longer supported.
 
 ## Known limitation: tags cannot be pushed and branches cannot be deleted from Claude Code cloud sessions
 

@@ -1246,6 +1246,17 @@ marked "proposed" are candidates found on the way and still need a decision.
   changes since preview.3 below). LogiCAL builds against it after renaming
   `UnsplittedOutline`, `CounterClockWise` and `GetSplittedStrings`. The GitHub
   releases of preview.3 and preview.4 are published as pre-releases.
+- [ ] Support of 1.x after 2.0.0 (decided 2026-12-19): patch releases 1.11.x
+  for six months after 2.0.0, then none at all, not even security fixes.
+  Rules in `CLAUDE.md`, *Maintenance of 1.x*; already in `SECURITY.md` and
+  in *Support of 1.x* of `RELEASE-NOTES-2.0.0.md`. When releasing 2.0.0:
+  create `release/1.x` from `master` right before the merge (protected like
+  `master`, first commit adds it to the push branches of `linux-ci.yml`),
+  and write the end date (release date plus six months) into `SECURITY.md`
+  and the release notes. Candidates for a first 1.11.1: the fixes on
+  `master` since 1.11.0 that are in no release yet (#603 to #607: TEXT
+  group 11, MTEXT without closing brace, table cells and ACadSharp 3.8.94,
+  cone/plane intersection on the edge of a face).
 - [x] Changed since preview.3 (in preview.4):
   the font lists of texts and dimension styles offer the SHX fonts with a
   stroke font substitute (`StrokeFonts.ShxNames`, "txt.shx", ...), and the

@@ -112,7 +112,11 @@ namespace CADability.Tests
             MemoryStream written = new MemoryStream();
             project.WriteToJson(written);
             PageSetup read = Project.ReadFromJson(new MemoryStream(written.ToArray())).DefaultPageSetup;
-            Assert.AreEqual(("A3", true), (read.PaperName, read.Landscape));
+            // the name of the paper is the one of the printer, which need not be "A3", e.g. "A3 (Skaliert)" (scaled) of a
+            // German driver for a printer that cannot print A3
+            Assert.AreEqual((settings.PaperSize.PaperName, settings.PaperSize.RawKind, true), (read.PaperName, read.PaperKind, read.Landscape));
+            Assert.AreEqual(1169 * Inch100, read.PaperWidth, 1e-9);
+            Assert.AreEqual(1654 * Inch100, read.PaperHeight, 1e-9);
             Assert.AreEqual(document.PrinterSettings.PrinterName, read.PrinterName);
         }
 #endif

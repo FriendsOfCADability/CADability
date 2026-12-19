@@ -1354,6 +1354,20 @@ marked "proposed" are candidates found on the way and still need a decision.
   (uses `SettingsGlobalFileName`), and delete the removed `IPaintTo3D`
   members from its renderers. Done 2026-12-18; LogiCAL builds against the
   published preview.3. Open there: its tests on Windows.
+- [ ] Tests of the 2.0 branch on Windows (net10.0-windows), first run
+  2026-12-19: 1737 passed, 2 failed, both depending on the machine.
+  `APageSetupIsAppliedToAPrinterAndReadBack` expected the paper name "A3",
+  the driver calls its A3 paper "A3 (Skaliert)": the test now expects the
+  printer's name, and `GdiPrinting.ApplyTo` prefers the paper with the same
+  kind, size and name if a driver offers several of a kind.
+  `AllInstalledFontsMatchGdi` failed for Lato and Lato Light: two versions of
+  Lato 2.015 were installed, from latofonts.com (typographic metrics
+  1610/-390/400 with USE_TYPO_METRICS) and from Google Fonts (1974/-426/0),
+  same name, same version. GDI took the first, the managed provider the
+  second; the reader gives GDI's metrics for the file GDI takes. The test
+  now compares with the file of GDI when several are installed and names
+  them. Open: which file GDI prefers when a face is installed twice, and
+  whether the managed provider should choose the same; rerun on Windows.
 
 ## Open discussions / feature requests (no action from triage)
 

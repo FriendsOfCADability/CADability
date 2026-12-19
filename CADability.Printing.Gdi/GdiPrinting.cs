@@ -52,7 +52,8 @@ namespace CADability.Printing.Gdi
 
         /// <summary>
         /// Applies the page settings to a GDI+ print document: the printer, if it is installed, the paper of that printer
-        /// with the same kind, name or size (or a custom paper of this size), the orientation and the margins.
+        /// with the same size and kind, preferably also with the same name, else with the same size and name (or a custom
+        /// paper of this size), the orientation and the margins.
         /// </summary>
         /// <param name="pageSetup">The page settings to apply</param>
         /// <param name="printDocument">The print document to change</param>
@@ -76,11 +77,16 @@ namespace CADability.Printing.Gdi
             {
                 int width = (int)Math.Round(pageSetup.PaperWidth / HundredthInch), height = (int)Math.Round(pageSetup.PaperHeight / HundredthInch);
                 PaperSize found = null;
+                int foundRank = 0;
                 foreach (PaperSize size in printer.PaperSizes)
                 {
-                    bool sameSize = Math.Abs(size.Width - width) <= 1 && Math.Abs(size.Height - height) <= 1;
-                    if (pageSetup.PaperKind != 0 && size.RawKind == pageSetup.PaperKind && sameSize) { found = size; break; }
-                    if (found == null && sameSize && (pageSetup.PaperName == null || size.PaperName == pageSetup.PaperName)) found = size;
+                    if (Math.Abs(size.Width - width) > 1 || Math.Abs(size.Height - height) > 1) continue;
+                    bool sameKind = pageSetup.PaperKind != 0 && size.RawKind == pageSetup.PaperKind;
+                    bool sameName = pageSetup.PaperName == null || size.PaperName == pageSetup.PaperName;
+                    // a driver may offer several papers of the same kind, e.g. "A3" and "A3 (Skaliert)" (scaled)
+                    int rank = sameKind ? (sameName ? 3 : 2) : (sameName ? 1 : 0);
+                    if (rank > foundRank) { found = size; foundRank = rank; }
+                    if (rank == 3) break;
                 }
                 pageSettings.PaperSize = found ?? new PaperSize(pageSetup.PaperName ?? "Custom", width, height);
             }

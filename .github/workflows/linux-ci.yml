@@ -8,6 +8,7 @@ on:
   push:
     branches:
       - master
+      - release/1.x
   workflow_dispatch:
 
 permissions:

@@ -108,8 +108,9 @@ namespace CADability.Tests
             // the common part is 20 x 10 of the profile, without the corner outside the rounding, and 30 long
             double common = 30 * (200 - (9 - 9 * Math.PI / 4));
             // within the precision of the operation (1.1e-4), the box may also be taken as lying on the plane: a slab of the
-            // contact area (20 x 30) and dz thick
-            AssertBooleans(box, bar, common, Math.Max(1e-3, 600 * Math.Abs(dz)));
+            // contact area (20 x 30) and dz thick. Its bottom is then moved into the plane while its top stays where it is,
+            // which makes another such slab (the edges of the result lie on the surfaces of both of their faces)
+            AssertBooleans(box, bar, common, 1e-3 + 1200 * Math.Abs(dz));
         }
 
         private static double VolumeOf(Solid[] result, string what)

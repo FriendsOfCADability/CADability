@@ -303,18 +303,43 @@ None left: all of them have been fixed.
   rational parametrisation. It now recomputes the 2d curves from the 3D
   curves of the edges, as `Shell.MakeRegularSurfaces` does, and puts a pole
   edge on the singular line; faces with a seam are still left as they are.
-- [ ] The meshes of neighbouring faces do not always meet exactly after a
+- [x] The meshes of neighbouring faces do not always meet exactly after a
   boolean operation with near-coincident faces, so the volume of the result
   depends slightly on the point the tetrahedra are spanned from (up to 2e-8
   relative in the boolean sweep). The cause is the geometry, not the
   triangulation: when two faces are taken as coincident within the
-  precision (a box 1e-5 beside a face of a long bar), the merged face keeps
-  vertices 1e-5 off its plane, and the 2d curves of a neighbouring face
-  still end where the vertex was before. Moving the mesh points onto the
-  vertices closes the gaps, but tilts the long triangles of the big face:
-  the volume of bar - box became 0.11 off instead of 0.0085. Projecting the
-  merged vertices onto the coincident faces in `BRepOperation` would be the
-  fix.
+  precision (a box 1e-5 beside a face of a long bar), the remaining part of
+  one face is bounded by edges of the other shell, which keep their vertices
+  and 3d curves 1e-5 off its plane, while its own 2d curves are projections.
+  Fixed in `claude/boolean-mesh-seams` for planar faces and for curves that
+  are lines in the parameter space of one of their surfaces:
+  `SeamAlignment.Align`, called at the end of `BooleanOperation.Result` when
+  the operation found coincident faces, moves each vertex on these faces to
+  the point where the surfaces of all its faces meet (Newton on the tangent
+  planes) and makes the 3d and 2d curves of its edges anew. Two more things
+  were needed. `Shell.CombineConnectedFaces` gave the merged face the surface
+  of whichever face was the secondary one of the common edge: the face of the
+  bar (3000 x 80) took the plane of the box and moved by 1e-5, a volume of
+  2.4; the bigger face keeps its surface now when the two differ. And where
+  two parallel planes meet at a vertex without a step between them (a box
+  standing on a cube and reaching over its edge), no point lies on both: the
+  smaller face is moved into the plane of the bigger one. bar - box at 1e-5
+  is 9576000 from any point now (before 9576000.008 from the origin,
+  9575999.16 from beside the bar); in the sweep 301 of 792 results had edges
+  more than 1e-8 off a face, 123 are left.
+- [ ] Left of the entry above: edges between faces on nearly coincident
+  cylinders stay off one of their faces by the difference (in the sweep
+  `cylinder-cylinder/crossing-radius-5+d` at all small offsets,
+  `parallel-axes-apart-by-d` and the unions of `same-axis-radius-5+d`, 1e-7
+  to 1e-5; `cylinder-box/lying-on-the-box` and
+  `fillet-bar-box/covering-the-rounding-tilted-3e-8` in some cases). A vertex
+  there lies on two surfaces which are the same within the precision but not
+  parallel planes, so no point lies on both, and `SeamAlignment` leaves it
+  where it is. One of the two faces would have to take the surface of the
+  other one, as the planes do, or the common face of the boolean operation
+  would have to be the only one left at such a vertex. Curves that are no
+  line in either parameter space (the ellipse of a tilted plane with a
+  cylinder) are not made anew either.
 - [ ] CADability has no "floating" layer 0 in blocks. The DXF import
   resolves block contents on layer 0 to the layer of the INSERT (#293), so
   they are displayed and hidden like in AutoCAD, but the information is lost:

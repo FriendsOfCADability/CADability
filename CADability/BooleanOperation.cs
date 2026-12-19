@@ -4098,6 +4098,10 @@ namespace CADability
                 }
             }
 
+            if (coincidentFaces != null && coincidentFaces.Count > 0)
+            {   // faces taken as coincident lie up to the precision apart: the edges taken over from one of them are off the other one
+                foreach (Shell sh in res) SeamAlignment.Align(sh, precision, coincidentFaces.Keys);
+            }
             for (int i = 0; i < res.Count; i++)
             {
                 if (operation == Operation.union || operation == Operation.connectMultipleReversed) res[i].ReverseOrientation(); // both had been reversed and the intersection had been calculated

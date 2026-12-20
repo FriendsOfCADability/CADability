@@ -7025,11 +7025,17 @@ namespace CADability.GeoObject
         /// and <paramref name="triangleUVPoint"/>: <paramref name="edgeIndizes"/> holds, for the outline and for each hole, the
         /// index following its last point, so the points of loop i are those from edgeIndizes[i-1] (0 for the first loop) to
         /// edgeIndizes[i]-1. All arrays are empty when the outline of the face has no area.
+        /// <para>
+        /// The points that follow those of the boundary polygons are not only inside the face: a face on a ruled surface whose
+        /// normal turns along the rulings is cut across the rulings into strips (see <see cref="RuledFaceStrips"/>), and the
+        /// points at which the cuts cross the boundary are on a segment of a boundary polygon, between two of its points.
+        /// </para>
         /// </summary>
         /// <param name="precision">maximum deviation of the polygons from the edges; the triangles inside the face may deviate from
         /// the surface by about five times this value, as in <see cref="GetTriangulation"/></param>
-        /// <param name="noInnerPoints">true: the boundary polygons are triangulated as they are; false: triangles whose edges
-        /// deviate too much from the surface are subdivided, which adds points inside the face</param>
+        /// <param name="noInnerPoints">true: the boundary polygons are triangulated as they are, no point is added; false:
+        /// triangles whose edges deviate too much from the surface are subdivided, which adds points inside the face, and a
+        /// twisted ruled face is cut into strips</param>
         /// <param name="trianglePoint">the 3d points of the triangles</param>
         /// <param name="triangleUVPoint">the same points in the u/v system of the surface</param>
         /// <param name="triangleIndex">three indices per triangle into the point arrays</param>
@@ -7218,8 +7224,12 @@ namespace CADability.GeoObject
                     esum += polylines[j].Length;
                     edgeIndizes[j] = esum;
                 }
+                if (!noInnerPoints && SimpleTriangulationOfTwistedRuledFace(polylines.ToArray(), precision, out triangleUVPoint, out trianglePoint, out triangleIndex))
+                {
+                    return;
+                }
                 Triangulation t = new Triangulation(polylines.ToArray(), surface, precision * InteriorPrecisionFactor, 0.17);
-                // Genauigkeit für innere Punkte nur halbsoviel wie für den Rand, dort fallen die Knicke nicht so auf
+                // the precision for inner points is lower than for the border, kinks are less noticeable there
                 GeoPoint2D[] innerPoints = null;
                 if (surface is NurbsSurface)
                 {
@@ -7327,6 +7337,91 @@ namespace CADability.GeoObject
                 trianglePoint = sumTriPoint.ToArray();
                 triangleIndex = sumTriInd.ToArray();
             }
+        }
+        /// <summary>
+        /// The triangulation of <see cref="GetSimpleTriangulation"/> for a face on a ruled surface whose normal turns along
+        /// the rulings: the face is cut across the rulings into strips (see <see cref="RuledFaceStrips"/>), as in
+        /// <see cref="TriangulateTwistedRuledFace"/>. The points of <paramref name="polylines"/> come first in the result,
+        /// unchanged and in their order, as <see cref="GetSimpleTriangulation"/> promises. The points at which the cuts
+        /// cross the polygons, the points on the cuts and the points inside the strips follow them. A point on a cut
+        /// belongs to the two strips beside it and is there only once, so the strips are connected.
+        /// Returns false for all other faces and when a strip cannot be triangulated; the face is then triangulated as a whole.
+        /// </summary>
+        private bool SimpleTriangulationOfTwistedRuledFace(GeoPoint2D[][] polylines, double precision, out GeoPoint2D[] triUv, out GeoPoint[] triPoint, out int[] triIndex)
+        {
+            triUv = null;
+            triPoint = null;
+            triIndex = null;
+            GeoPoint2D[][][] strips = RuledFaceStrips.Split(polylines, surface, precision);
+            if (strips == null) return false;
+            List<GeoPoint2D> sumTriUv = new List<GeoPoint2D>();
+            List<GeoPoint> sumTriPoint = new List<GeoPoint>();
+            List<int> sumTriInd = new List<int>();
+            // The points of the polygons first. The strips have exactly these points in their outlines (and the cuts have
+            // exactly the same points in both strips), so a point is recognized by its coordinates.
+            Dictionary<(double, double), int> indexOfPoint = new Dictionary<(double, double), int>();
+            for (int i = 0; i < polylines.Length; ++i)
+            {
+                for (int j = 0; j < polylines[i].Length; ++j)
+                {
+                    (double, double) key = (polylines[i][j].x, polylines[i][j].y);
+                    if (!indexOfPoint.ContainsKey(key)) indexOfPoint[key] = sumTriUv.Count; // a point that is there twice: the triangles use the first
+                    sumTriUv.Add(polylines[i][j]);
+                    sumTriPoint.Add(GeoPoint.Origin); // set by the strip that contains the point
+                }
+            }
+            bool[] found = new bool[sumTriUv.Count];
+            int outstanding = found.Length;
+            for (int i = 0; i < strips.Length; ++i)
+            {
+                GeoPoint2D[] tmpTriUv;
+                GeoPoint[] tmpTriPoint;
+                int[] tmpTriInd;
+                try
+                {
+                    Triangulation t = new Triangulation(strips[i], surface, precision * InteriorPrecisionFactor, 0.17);
+                    if (t.innerIntersection) return false;
+                    t.GetSimpleTriangles(out tmpTriUv, out tmpTriPoint, out tmpTriInd, true);
+                }
+                catch (ApplicationException)
+                {   // a strip that cannot be triangulated
+                    return false;
+                }
+                if (tmpTriInd.Length == 0) return false;
+                int[] map = new int[tmpTriUv.Length];
+                for (int j = 0; j < tmpTriUv.Length; ++j)
+                {
+                    if (indexOfPoint.TryGetValue((tmpTriUv[j].x, tmpTriUv[j].y), out int ind))
+                    {
+                        map[j] = ind;
+                        if (ind < found.Length && !found[ind])
+                        {
+                            found[ind] = true;
+                            --outstanding;
+                            sumTriPoint[ind] = tmpTriPoint[j];
+                        }
+                    }
+                    else
+                    {
+                        map[j] = sumTriUv.Count;
+                        indexOfPoint[(tmpTriUv[j].x, tmpTriUv[j].y)] = sumTriUv.Count;
+                        sumTriUv.Add(tmpTriUv[j]);
+                        sumTriPoint.Add(tmpTriPoint[j]);
+                    }
+                }
+                for (int j = 0; j < tmpTriInd.Length; ++j) sumTriInd.Add(map[tmpTriInd[j]]);
+            }
+            for (int i = 0; i < found.Length && outstanding > 0; ++i)
+            {
+                if (found[i]) continue;
+                int first = indexOfPoint[(sumTriUv[i].x, sumTriUv[i].y)];
+                if (first == i || !found[first]) return false; // a point of the polygons that no strip has: not as expected
+                sumTriPoint[i] = sumTriPoint[first];
+            }
+            triUv = sumTriUv.ToArray();
+            triPoint = sumTriPoint.ToArray();
+            triIndex = sumTriInd.ToArray();
+            return true;
         }
         /// <summary>
         /// Splits the polylines that approximate the outline and the holes of this face into

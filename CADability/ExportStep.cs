@@ -148,7 +148,7 @@ END-ISO-10303-21;"; // %0: filename, %1: date, %2: version, %3: List of MANIFOLD
                 for (int k = i + 1; k < outline.Length; k++)
                 {
                     if (!MayBeHalfOfSeam(outline[k]) || outline[k] == outline[i]) continue;
-                    if (!IsSeamPair(surface, outline[i].Curve2D(face), outline[k].Curve2D(face))) continue;
+                    if (!IsSeamPair(surface, outline[i].Curve2D(face), outline[k].Curve2D(face), out _)) continue;
                     // the 2d curves run in opposite directions, so the 3d curves do unless exactly one of them is reversed on the face
                     mergedEdges[outline[k]] = (outline[i], outline[i].Forward(face) == outline[k].Forward(face));
                     seamEdges.Add(outline[i]);
@@ -164,16 +164,19 @@ END-ISO-10303-21;"; // %0: filename, %1: date, %2: version, %3: List of MANIFOLD
         }
         /// <summary>
         /// Is <paramref name="second"/> the reversed <paramref name="first"/>, moved by exactly one period of
-        /// <paramref name="surface"/>, and so the same curve in space?
+        /// <paramref name="surface"/>, and so the same curve in space? <paramref name="acrossU"/> tells whether the period
+        /// between them is the one in u (the seam is a line of constant u) or the one in v.
         /// </summary>
-        private static bool IsSeamPair(ISurface surface, ICurve2D first, ICurve2D second)
+        internal static bool IsSeamPair(ISurface surface, ICurve2D first, ICurve2D second, out bool acrossU)
         {
+            acrossU = false;
             if (first == null || second == null) return false;
             GeoVector2D offset = second.EndPoint - first.StartPoint;
             double uperiod = surface.IsUPeriodic ? surface.UPeriod : 0.0, vperiod = surface.IsVPeriodic ? surface.VPeriod : 0.0;
             bool byU = uperiod > 0.0 && Math.Abs(Math.Abs(offset.x) - uperiod) < uperiod * 1e-8 && Math.Abs(offset.y) < (vperiod > 0.0 ? vperiod : uperiod) * 1e-8;
             bool byV = vperiod > 0.0 && Math.Abs(Math.Abs(offset.y) - vperiod) < vperiod * 1e-8 && Math.Abs(offset.x) < (uperiod > 0.0 ? uperiod : vperiod) * 1e-8;
             if (!byU && !byV) return false;
+            acrossU = byU;
             double eps2d = (byU ? uperiod : vperiod) * 1e-8;
             for (int i = 0; i <= 4; i++)
             {

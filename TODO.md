@@ -1470,6 +1470,38 @@ None left: all of them have been fixed.
   disc of `Border.MakeCircle` (two arcs) against the full circle of the
   face it leaves one of the arcs open. `Solid.Subtract` of a solid made
   from that shell threw an `EllipseException` in `Shell.RecalcEdges`.
+- [x] Left from the item above: `Make3D.SewFaces` (and `SewFacesAndShells`)
+  with a face all the way around a cylinder and discs of
+  `Border.MakeCircle`. Three faults, solved in `claude/sew-disc`. (1) A
+  closed edge starts and ends in one vertex, and
+  `Vertex.ConnectingEdges(v, v)` is every edge at that vertex: `SewFaces`
+  took an arc of the disc which starts there for an edge between "the same
+  two vertices", the test of the middle point passed (the arc is a part of
+  the circle), the arc replaced the full circle, and `Face.ReplaceEdge`
+  merged the vertex at the far end of the arc into the one at its start,
+  20 away. The shell was not consistent, the other arc stayed open, and
+  `Shell.RecalcEdges` threw the `EllipseException` where it had to move the
+  end of an arc onto its start: the exception came from this broken edge,
+  not from valid input, and `RecalcEdges` is unchanged. Now a closed edge
+  is only connected to a closed edge. (2) Edges were only connected one to
+  one: with the disc turned, so that none of its vertices is where the
+  circle starts, nothing was connected at all (three shells). Now the edges
+  which are still open after the first pass are split at the vertices of
+  open edges of other faces that lie on them (`SplitOpenEdgesAtVertices`,
+  with `Edge.Split`) and connected in a second pass; this is general (a
+  long line against two short ones) and costs nothing for a set of faces
+  that closes in the first pass. (3) The two edges where the face meets
+  itself became one seam edge (`PrimaryFace == SecondaryFace`), with an
+  `Area` of 0 and one uv position for a vertex that has two. Decided:
+  split, not two edges (two edges leave the shell open): `SewFaces`
+  replaces such a face by its halves (`Face.SplitAllAround`, found with
+  `ExportStep.IsSeamPair`, split at the middle of the period like
+  `SplitPeriodicFace`; four faces for the whole torus) with the attributes
+  of the face, so the face that was given is not in the shell. Faces whose
+  seam is not exactly one period apart in 2d are sewn as before. Tests:
+  `SewDiscTests` (cylinder with discs turned by five angles, cone, whole
+  torus and sphere, two cylinders turned against each other, booleans,
+  plate with two walls).
 - [x] The loops with a step that can be negative, zero or lost in the value
   (left open by the entry above) and what else of that kind was found on
   2026-12-20. `HatchStyleLines.GenerateContent` never returned with a

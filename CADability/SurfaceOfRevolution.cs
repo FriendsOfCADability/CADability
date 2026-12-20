@@ -163,7 +163,7 @@ namespace CADability.GeoObject
         /// <summary>
         /// The parameter v of the <paramref name="position"/> on <see cref="curveToRotate"/>.
         /// </summary>
-        private double ToParameter(double position)
+        internal double ToParameter(double position)
         {
             return VStart + position * (VEnd - VStart);
         }
@@ -185,7 +185,7 @@ namespace CADability.GeoObject
         /// <summary>
         /// The point of the curve at the parameter <paramref name="v"/> and its first and second derivative with respect
         /// to v. <see cref="ICurve.TryPointDeriv2At"/> differentiates by the position; curves which don't implement it
-        /// (e.g. Polyline) are differenced numerically. <see cref="ICurve.DirectionAt"/> is not used: it is only
+        /// are differenced numerically. <see cref="ICurve.DirectionAt"/> is not used: it is only
         /// required to give the direction, and Path, for instance, gives the derivative of its segment, not of itself.
         /// The point is always taken from <see cref="ICurve.PointAt"/>: the numerical TryPointDeriv2At of GeneralCurve
         /// moves positions at the very ends of the curve slightly inwards, and the point of the derivatives must be the

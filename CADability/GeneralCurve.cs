@@ -2688,12 +2688,12 @@ namespace CADability.GeoObject
                 if (hasDeriv2)
                 {   // The real Newton step for (c(u)-p)*c'(u) == 0, which also takes the curvature into account.
                     double fd = d + toCurve.x * dir2.x + toCurve.y * dir2.y + toCurve.z * dir2.z;
-                    // fd > d: p is on the convex side of the curve, where the foot on the tangent is too far away, and
-                    // if p is farther from the curve than the radius of curvature, by more than twice the way: the
-                    // iteration above swings up and never finds a foot point that does exist. The Newton step is the
-                    // shorter one there.
-                    // Otherwise only close to the solution, and not where the distance has no proper minimum (p close
-                    // to the center of curvature or beyond it).
+                    // fd > d: p is on the convex side of the curve, where the foot on the tangent is beyond the foot on
+                    // the curve. If p is farther from the curve than the radius of curvature, it is more than twice as
+                    // far, and the iteration with it swings up and never arrives at a foot that does exist. The Newton
+                    // step is the shorter one there, so it is taken wherever the iteration stands.
+                    // Otherwise it is taken only close to the solution, and not where the distance has no proper
+                    // minimum (p close to the center of curvature or beyond it).
                     if (fd > d || (Math.Abs(lambda) < 0.1 * (umax - umin) && fd > 0.1 * d)) lambda = -f / fd;
                 }
                 double unext = u + lambda;

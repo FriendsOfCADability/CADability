@@ -2268,13 +2268,44 @@ two new limitations are a sphere touching the bottom of a box from inside within
   - `MakeHollow` of such a shell is unchanged in its result, now on purpose: the wall follows the hull only and the
     existing cavity stays as it is, as the hollow action does with the further shells of a solid.
   Tests: `CavityOffsetTests`, exact volumes. Left open:
-  - [ ] `Thicken` of an open shell, which is what it was written for, does not work for most inputs and has no
-    tests: a box without its top (2 to the outside) and an open cone return nothing, the box to the inside returns
-    four small solids of volume 8, only the cylinder without its top thickened to the outside is right (1382.30),
-    and an open shell with a pole edge throws a `NullReferenceException` (`edg.Curve3D` of the pole in the loop over
-    `shell.OpenEdges`). Nothing in CADability or ShapeIt calls it. Either finish it (the side faces at the open
-    edges and the faces at their vertices are only made for some configurations) or take it out of the public API
-    with the next major version.
+  - [x] `Thicken` of an open shell, which is what it was written for (2026-12-20). It did not work for most inputs
+    and had no tests: of the 62 cases of the new tests (13 sheets, distances on either or both sides) 33 had no
+    result or threw a `NullReferenceException` at a pole (`edg.Curve3D` in the loop over `shell.OpenEdges`): every
+    case of two faces at an angle, of a step and of the mantle of a cone, the tube and the cup to the inside, and
+    every wall whose two sides are on the same side of the sheet. Causes: the side
+    faces along the open edges were made from the untrimmed offsets and found by the positions of their vertices, so
+    on the concave side of an edge the side faces of two neighbouring faces overlapped in a common plane, which the
+    boolean operation that should trim everything at once cannot resolve; a wall with the sheet inside needs side
+    faces with a corner where one side is rounded and the other one trimmed, which were not made; the sector at the
+    end of a fillet was only made for some configurations; and trimming one side with `BooleanOperation.SetFaces` and
+    `AllowOpenEdges` lost the side whenever the open shell happened to have a negative "volume".
+    Now (`ThickenOpen`): each side is the offset by `GetOffsetParts`, trimmed on its own where faces run into each
+    other (`ThickenSide`, the same boolean operation as `GetOffset`, but the result stays open). Only then the sides
+    are connected along what is left of their open edges: for each open edge of the sheet the part of the ruled
+    surface between its two offsets, i.e. the surface which the normals sweep (`ThickenStrip`, a plane, cylinder or
+    cone where the offsets are lines or coaxial circles), with straight ends between the trimmed ends, and a sector of
+    a circle or a ring where a fillet ends at the border, in the plane perpendicular to its edge. A wall with the
+    sheet inside is made in two layers which meet in the border of the sheet. The open edges of a trimmed side are
+    recognised by their geometry (a point of the offset of an edge is at the distance along the normal from its
+    perpendicular foot on the edge). `BooleanOperation` keeps an open shell when it trims faces with `AllowOpenEdges`
+    (only `SetFaces`; operations on two shells and `ClipFace` are unchanged).
+    Tests: `ThickenOpenShellTests`, exact volumes for a rectangle, an L-shaped sheet, a sheet with a hole, an angle,
+    a step, the mantles of two pyramids, a box and a cylinder without the top, a tube, a single cylindrical face, the
+    mantle of a cone and half a sphere. Found on the way and fixed: the spherical face of `GetOffsetParts` at a vertex
+    of four or more faces (the apex of a pyramid) took the arcs of the fillets in the order they were found, not in
+    the order of its outline, and was not connected to them. Left open:
+    - [ ] No result (empty, by design) where the side faces of two neighbouring faces do not meet in a common line
+      on the concave side: a border which is not cut square to the edge that ends there (the mantle of a pyramid
+      whose apex is not above the centre, thickened to the inside), or a wall thicker than a face is wide. The true
+      wall is the union of the prisms over the faces there; it would need the side faces trimmed against each other
+      and against the offsets of the faces.
+    - [ ] Offsets of faces which are not neighbours and run into each other are not detected, as in `GetOffset`
+      when all edges are connected.
+    - [ ] A border which runs through the apex of a cone or the pole of a sphere (half a cone, a quarter of a
+      sphere) is not tested.
+    - [ ] `GetOffset` of the closed pyramid (square base 20, height 12) by 2 to the outside throws a
+      `GeoVectorException` in `BooleanOperation.FindLoops` (`GeneralCurve2D.GetTriangulationBasis`), with and
+      without the fix of the spherical face; its mantle alone is right.
   - [ ] A shell with more than one solid part (an island inside a cavity) or with cavities only is still offset as
     a whole by `GetOffset`.
 

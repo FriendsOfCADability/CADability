@@ -4169,9 +4169,24 @@ namespace CADability
             }
             for (int i = res.Count - 1; i >= 0; --i)
             {
-                if (res[i].Volume(triangulationPrecision) < 0) res.RemoveAt(i);
+                if (EnclosesNegativeVolume(res[i])) res.RemoveAt(i);
             }
             return res.ToArray();
+        }
+
+        /// <summary>
+        /// The sign of the volume of a shell of the result, from its triangulation with <see cref="triangulationPrecision"/>.
+        /// The mesh of a curved face is off the surface by up to this precision (inside the face by a multiple of it), so a
+        /// volume smaller than the area of the shell times the precision is below what the mesh resolves: two spheres on
+        /// the same centre with radii of 5 and 5 - 1e-6 leave a shell of 1.6e-4, and the meshes of its two faces, which are
+        /// not the same, differ by as much. Such a volume is computed again with a ten times finer mesh.
+        /// </summary>
+        private bool EnclosesNegativeVolume(Shell shell)
+        {
+            double volume = shell.Volume(triangulationPrecision);
+            double size = shell.GetExtent(0.0).Size;
+            if (Math.Abs(volume) < size * size * triangulationPrecision) volume = shell.Volume(triangulationPrecision / 10.0);
+            return volume < 0;
         }
 
         /// <summary>

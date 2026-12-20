@@ -1627,16 +1627,43 @@ None left: all of them have been fixed.
   (where the circles around the ends cross it), so a line there is in two
   pieces; these do not multiply either.
 
-- [ ] `HatchStyleContour.GenerateContent` throws an
+- [x] `HatchStyleContour.GenerateContent` threw an
   `IndexOutOfRangeException` for some shapes in the spiral modes
   (`Path2D.StartPoint` of a path without segments, from `MakeSpiral`): a
-  circle of radius 45 around (50, 50) with a long hole from (35, 45) to
-  (60, 55) of radius 6 and a square hole (60..70, 25..35), `ContourSpiral`,
-  `circumscribe` or `both`, inbound, distance 1.3 or 0.2. `MakeSpiral`
-  removes the first segments of the next contour that lie in the long hole
-  around the connection (`while (cc.Length == 0) ... RemoveFirstSegment()`)
-  and does not stop when none is left. Found on 2026-12-20 while comparing
-  results for the item above; the same before and after it.
+  circle of radius 45 around (50, 50) with a slot from (35, 45) to (60, 55)
+  of radius 6 made by `Border.MakeLongHole(new Line2D(...), 6)` and a
+  square hole (60..70, 25..35), `ContourSpiral` or `ContourSpiralClosed`,
+  `circumscribe` or `both`, `CounterClock` different from `Inbound`,
+  distance 0.2, 1.3 or 3. The cause was not the loop that removes the first
+  segments in the slot around the connection, as first noted here, but the
+  line before it: `MakeSpiral` lets each contour start where the connection
+  from the inner contour meets it, by splitting its path there and putting
+  the second part first. `Path2D.Split` returns one path for a position of
+  exactly 0 or 1, but for a position within 1e-6 of a segment of the start
+  or the end it returns two, one of them without segments (`TrimOff`
+  leaves out so short a piece), and `new Path2D(...)` of the two reads the
+  start point of the empty one. The position was that close to the start
+  when the connection met the contour in the point where its border
+  starts. Such a contour already starts where
+  it should; `MakeSpiral` takes it as it is now (`StartAt`), and does the
+  same for the outermost contour at a position of exactly 0 or 1, where
+  this start of the spiral was given up before ("cannot split"). The loop
+  that removes the segments in the slot keeps the last segment now; no case
+  was found in which it removed all (a contour would have to lie within
+  one distance of the connection as a whole), so this is a precaution
+  without a test. Tests: `HatchStyleContourTests.SpiralAroundASlotIsComplete`
+  (the shape with the slot made in three ways, both spiral modes, all hole
+  modes, both directions, four distances: 504 cases, 40 of which threw).
+  It also checks that the hatch is complete: no curve closer to the
+  border than the first distance, no point of the shape further than 1.2
+  distances from a curve (measured at most 0.94), total length 0.9 to 1.2
+  times that of the parallel contours (measured 1.005 to 1.055 with the
+  holes circumscribed). `OrdinaryHatchIsGeneratedAsBefore` is unchanged.
+  Left: `Path2D.Split(double)` itself still returns a path without
+  segments for such a position (and `Path2D.Trim` for a short interval);
+  other callers that use both parts have the same problem. Not changed
+  here, because every caller of `ICurve2D.Split` would have to be checked
+  for what it does with one part instead of two.
 
 - [x] `PositionOf` of a spline was only as precise as `Precision.eps`: a point
   on a `BSpline` through a sine wave (10 long) came back up to 1e-6 away
@@ -1656,6 +1683,20 @@ None left: all of them have been fixed.
   bend (their second derivative is a difference quotient that costs three
   more evaluations); `BSpline2D.PositionOf` and the other curves with their
   own `PositionOf` were not measured.
+
+- [x] `StringTable` wrote a file in a Debug build (2026-12-20): `C:\Temp\MissingString.txt` was deleted when the
+  class was initialised, and every string id without a text was appended to it. A library does not write to a fixed
+  path (on Linux it created a file with the literal name `C:\Temp\MissingString.txt` in the working directory), and
+  neither the file nor the `HashSet` in front of it was made for two threads: tests running in parallel in Debug
+  failed now and then with `IOException: The process cannot access the file` or a corrupted `HashSet`
+  (`ConstructActionInputTests`, which asks for the made-up ids `Test.First` and `Test.Copy` on purpose; no string was
+  missing in the tables). Now a Debug build keeps the ids in a `ConcurrentDictionary`, reports each once with
+  `Debug.WriteLine`, and offers them as `StringTable.MissingStringIds` and, as entries to paste into a string table,
+  `StringTable.MissingStringsTemplate` (both internal, look at them in the debugger). A Release build is unchanged.
+  Also removed: `JsonSerialize.DebugRead`/`DebugWrite` (Debug builds only, never called), which read and wrote
+  `C:\Temp\json.json`. Nothing else in the kernel, CADability.Forms or CADability.Printing.Gdi writes to a fixed
+  path; two such lines are commented out (`PaintToOpenGL.cs`, `PrintToGDI.cs`). Tests:
+  `StringTableMissingStringTests`.
 
 ## ShapeIt fork: changes not yet ported
 
@@ -2168,14 +2209,47 @@ two new limitations are a sphere touching the bottom of a box from inside within
     the posted callback; `OnDone` waits for the result. Without a `SynchronizationContext` (tests, no user interface)
     it computes on the calling thread. A superseded computation cannot be stopped (no `Thread.Abort`); the next one
     waits for it, and one that is superseded while waiting is skipped. Tests: `ModifyShellActionTests`
-    (`the_hollow_action_computes_once_at_start`, `the_hollow_action_computes_in_the_background`). Left: the kernel has
+    (`the_hollow_action_computes_once_at_start`, `the_hollow_action_computes_in_the_background`). The kernel had
     static state that is not made for two threads in a Debug build (`BooleanOperation.collectConnected`,
-    `Shell.orienting`); the action never runs two computations at once, but a boolean operation started on the UI thread
-    by something else while the task runs would share them.
+    `Shell.orienting`), which a boolean operation started on the UI thread while the task runs would have shared:
+    solved (2026-12-20), see "Static state of the kernel shared by all threads" below.
   - `MakeHollow` of a sphere with a wall as thick as or thicker than the radius, and the volume of the hollow sphere
     without poles, 6.9e-6 short at every precision: solved, see the next entry.
   The two failures of a Debug build noted with this entry before, "loops.Count should never be 0" and the throw
   in `Face.Area` for a wall of half the width of a box, are solved, see "In the Debug configuration nine tests" above.
+
+- [x] Static state of the kernel shared by all threads (2026-12-20), left over from the hollow action above. All
+  mutable static fields of `CADability/` were listed and classified.
+  - Debug-only diagnostics, fixed: `BooleanOperation.collectConnected` is removed. Every boolean operation of a Debug
+    build added the faces of its result to this static `HashSet`; nothing read it and nothing cleared it, so it kept
+    every face ever produced alive, and two operations adding at once corrupted it. `Shell.orienting` (the stack of
+    the private `OrientFace`, which has no caller) and `Triangulation.trcount` are `[ThreadStatic]`; the instance
+    numbers of `InterpolatedDualSurfaceCurve`, `CylindricalSurfaceNP`, `ProjectedCurve`, `ISurfaceImpl` and
+    `NDimTree.Node` are counted with `Interlocked.Increment` and so unique; the timer tables of `PerfTimer` and
+    `PerformanceTimer` (both without a user at present) are locked.
+  - Debug-only, left as they are, a lost update only makes a statistic or an id for the debugger inexact:
+    `RuledSurface.hitcount`, `ParallelepipedHull.maxCnt`/`dbgcnt`, `TetraederHull.maxCount`,
+    `IGeoObjectImpl.InstanceCounter`, `UndoRedoSystem.InstanceCounter`, `ModelView.dbg`, `ProjectedModel.dbgcnt`,
+    `ImportStep.faceCount`/`dbgfc`, and `LinkedIntersectionPoint.idCounter`, which the intersection of two surfaces
+    resets (in Debug the hash code of such a point is its id, a duplicate only costs a collision).
+  - Release code: nothing reachable from boolean operations, offsets, triangulation or PushPull needed a change.
+    The counters of faces, edges, vertices, borders and geometric objects already use `Interlocked`, `Precision` is
+    thread-static under a `PrecisionOverride`, the font cache, the JSON type lists, the stroke fonts and the
+    diagnostics (`DomainDiagnostics`, `DualSurfaceCurveDiagnostics`, `SolverTrace`, `ShellMetrics`) are locked or
+    concurrent. Not changed: `GeneralCurve2D.mtCount` (a counter nobody reads), the lazily built
+    `ExplicitPCurve3D.UnitCircle`/`ExplicitPCurve2D.UnitCircle` and `StrokeFontData.decompositions` (two threads may
+    build the same value twice), and `ComplexPolynomialRootFinder`, whose scratch arrays are static: it has no
+    caller, `RealPolynomialRootFinder` works on local arrays. It must not be used from two threads as it is.
+  - Global settings and state of the user interface, left: `Settings.GlobalSettings` (loaded at the first access,
+    without a lock), `Precision.eps`, `BooleanOperation.PrecalculateInParallel`, `NurbsSurface.CanonicalTolerance`,
+    `Solid.octTreeAlsoCheckInside`, `FontProvider.Current`, `Text.GlobalFontCache`, `StringTable`, `DebugBreak`,
+    `Frame`/`MainFrame`, the `Constructor`/`Constructed`/`OnPaintTo3D` hooks of the geometric objects,
+    `ConstrDefaults` and the values the construct actions keep from one use to the next.
+  Tests: `KernelThreadSafetyTests`. `the_kernel_has_no_unguarded_static_collections` goes through the static fields
+  of the assembly and fails for a collection that is neither thread-static nor listed there with the reason why it
+  may be shared, in Debug and Release; `a_boolean_operation_keeps_no_faces_in_static_fields`;
+  `operations_on_several_threads_do_not_disturb_each_other` runs three boolean operations, an offset and
+  `MakeHollow` on eight threads and compares the volumes.
 
 - [x] Wrong results of `MakeHollow` on spheres (2026-12-20), found while measuring the entry above. `MakeHollow`
   returns nothing when no cavity is left, as for a box with a wall of half its width:

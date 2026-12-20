@@ -333,7 +333,7 @@ namespace CADability
         bool preferHorizontal, preferVertical;
         public bool innerIntersection; // true, when the provided polyline intersect themselves (which they should not)
 #if DEBUG
-        static public int trcount;
+        [ThreadStatic] static public int trcount; // numbers the triangles of one triangulation, which runs on one thread
 #endif
 
 #if DEBUG

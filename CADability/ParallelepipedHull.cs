@@ -256,6 +256,30 @@ namespace CADability.GeoObject
             {
                 return BoundingBox.UnitCube.Contains(toUnit * p);
             }
+            /// <summary>
+            /// An estimate of the distance of <paramref name="p"/> from the part of the surface in this parallelepiped, which
+            /// rather is too small than too big: the distance from the base of the parallelepiped less its height.
+            /// </summary>
+            internal double DistanceEstimate(GeoPoint p)
+            {
+                GeoVector r = p - loc;
+                double a = diru * diru, b = diru * dirv, c = dirv * dirv, e = diru * r, g = dirv * r;
+                double det = a * c - b * b;
+                double s, t;
+                if (det > 1e-12 * a * c)
+                {
+                    s = (e * c - g * b) / det;
+                    t = (a * g - b * e) / det;
+                }
+                else
+                {
+                    s = a > 0.0 ? e / a : 0.0;
+                    t = c > 0.0 ? g / c : 0.0;
+                }
+                s = Math.Max(0.0, Math.Min(1.0, s));
+                t = Math.Max(0.0, Math.Min(1.0, t));
+                return Math.Max(0.0, (r - s * diru - t * dirv).Length - normal.Length);
+            }
 
             /// <summary>
             /// Fast calculation for a starting position for a PositionOf for the provided surface and a 3d point p3d, of which the position is queried.
@@ -482,9 +506,12 @@ namespace CADability.GeoObject
         double[] vSingularities;
         GeoPoint2D[] extrema;
         // The bounds of the pieces between the creases of a NURBS surface in u and in v (NurbsSurface.GetCreases), the natural
-        // bounds first and last. Null for a surface without creases, which is every other surface and almost every NURBS surface.
+        // bounds first and last. Without creases, as on almost every NURBS surface, these are the natural bounds alone. Null for
+        // every other surface.
         double[] uPieces;
         double[] vPieces;
+        // The surface is a NURBS surface with creases: PositionOf goes through PositionOfWithCreases.
+        bool hasCreases;
         // the extents the two trees were created with, kept for the copy, see ParallelepipedHull(ParallelepipedHull, ISurface)
         BoundingRect quadtreeExtent;
         BoundingBox octtreeExtent;
@@ -681,6 +708,7 @@ namespace CADability.GeoObject
                 extrema = toCopy.extrema;
                 uPieces = toCopy.uPieces;
                 vPieces = toCopy.vPieces;
+                hasCreases = toCopy.hasCreases;
                 uvbounds = toCopy.uvbounds;
                 quadtreeExtent = toCopy.quadtreeExtent;
                 octtreeExtent = toCopy.octtreeExtent;
@@ -1588,13 +1616,13 @@ namespace CADability.GeoObject
             return res;
         }
         /// <summary>
-        /// Sets <see cref="uPieces"/> and <see cref="vPieces"/> when the surface is a NURBS surface with creases.
+        /// Sets <see cref="uPieces"/>, <see cref="vPieces"/> and <see cref="hasCreases"/> when the surface is a NURBS surface.
         /// </summary>
         private void FindPieces()
         {
             if (!(surface is NurbsSurface ns)) return;
             ns.GetCreases(out double[] uCreases, out double[] vCreases);
-            if (uCreases.Length == 0 && vCreases.Length == 0) return;
+            hasCreases = uCreases.Length > 0 || vCreases.Length > 0;
             ns.GetNaturalBounds(out double umin, out double umax, out double vmin, out double vmax);
             uPieces = new double[uCreases.Length + 2];
             uPieces[0] = umin;
@@ -1755,7 +1783,7 @@ namespace CADability.GeoObject
                 {
                     double huu = a + cuu, huv = b + cuv, hvv = c + cvv;
                     double det = huu * hvv - huv * huv;
-                    if (!(huu > 0.1 * a && det > 0.01 * (a * c - b * b)))
+                    if (!(huu > 0.01 * a && det > 0.01 * (a * c - b * b)))
                     {   // not usable (no minimum there): the first derivatives alone
                         huu = a;
                         huv = b;
@@ -1789,11 +1817,13 @@ namespace CADability.GeoObject
                 {
                     // Nothing to gain in this piece. When the position is held at a crease, the search goes on at the other
                     // side, unless it has just come from there: then both sides send it to the crease.
-                    bool crossU = fixU && ((atUmin && iu > 0) || (atUmax && iu < uPieces.Length - 2));
-                    bool crossV = fixV && ((atVmin && iv > 0) || (atVmax && iv < vPieces.Length - 2));
+                    // In a periodic direction the first and the last piece meet at the seam like two pieces at a crease.
+                    bool crossU = fixU && (surface.IsUPeriodic || (atUmin && iu > 0) || (atUmax && iu < uPieces.Length - 2));
+                    bool crossV = fixV && (surface.IsVPeriodic || (atVmin && iv > 0) || (atVmax && iv < vPieces.Length - 2));
                     if (crossU && cameAcross != 1 && crossings < maxCrossings)
                     {
-                        iu += atUmin ? -1 : 1;
+                        if (atUmin) iu = iu > 0 ? iu - 1 : uPieces.Length - 2;
+                        else iu = iu < uPieces.Length - 2 ? iu + 1 : 0;
                         eu = (uPieces[iu + 1] - uPieces[iu]) * 1e-10;
                         umin = uPieces[iu] + eu;
                         umax = uPieces[iu + 1] - eu;
@@ -1803,7 +1833,8 @@ namespace CADability.GeoObject
                     }
                     else if (crossV && cameAcross != 2 && crossings < maxCrossings)
                     {
-                        iv += atVmin ? -1 : 1;
+                        if (atVmin) iv = iv > 0 ? iv - 1 : vPieces.Length - 2;
+                        else iv = iv < vPieces.Length - 2 ? iv + 1 : 0;
                         ev = (vPieces[iv + 1] - vPieces[iv]) * 1e-10;
                         vmin = vPieces[iv] + ev;
                         vmax = vPieces[iv + 1] - ev;
@@ -1875,7 +1906,7 @@ namespace CADability.GeoObject
         }
         public bool PositionOf(GeoPoint p3d, out GeoPoint2D res)
         {
-            if (uPieces != null) return PositionOfWithCreases(p3d, out res);
+            if (hasCreases) return PositionOfWithCreases(p3d, out res);
             ParEpi[] cubes = octtree.GetObjectsFromPoint(p3d);
             List<ParEpi> containingPoint = new List<ParEpi>();
             for (int i = 0; i < cubes.Length; i++)
@@ -1897,21 +1928,60 @@ namespace CADability.GeoObject
                 }
             }
             // so here we know some cubes that were found by the octtree. We look for the best one
+            // Each cube yields a foot point of p3d, when the iteration converges in it. Usually these are all the same
+            // point. Where the surface has more than one foot point near p3d (a narrow fold, a point near the centre of
+            // curvature, e.g. close to the axis of a tube) they differ: the closest one is the result, not the one the
+            // iteration happened to end most exactly at. The residual of the iteration (the distance of p3d from the normal
+            // at the position found) decides only between positions of the same distance, i.e. the same foot point found from
+            // different cubes, and when no iteration has come to an end within Precision.eps.
             res = GeoPoint2D.Origin;
-            double minDist = double.MaxValue;
+            double minDist = double.MaxValue; // the residual of res
+            double resDistance = double.MaxValue; // the distance of p3d from the surface at res
+            bool resConverged = false;
             for (int i = 0; i < cubes.Length; i++)
             {
                 GeoPoint2D tmp;
-                if (PositionOf(p3d, cubes[i], out tmp, out double d))
+                if (PositionOf(p3d, cubes[i], out tmp, out double d, out double distance))
                 {
-                    if (d < minDist)
+                    bool converged = d <= Precision.eps;
+                    bool better;
+                    if (minDist == double.MaxValue) better = true; // the first one
+                    else if (converged != resConverged) better = converged;
+                    else if (!converged) better = d < minDist;
+                    else if (distance < resDistance - Precision.eps) better = true;
+                    else if (distance > resDistance + Precision.eps) better = false;
+                    else better = d < minDist;
+                    if (better)
                     {
                         minDist = d;
                         res = tmp;
+                        resDistance = distance;
+                        resConverged = converged;
                     }
                 }
             }
-            if (minDist < double.MaxValue) return true;
+            if (minDist < double.MaxValue)
+            {
+                if (resConverged && resDistance > Precision.eps)
+                {
+                    // The point is off the surface. Another part of the surface may be closer than the foot point found (the
+                    // other side of a fold), without the point being in one of its cubes or the octtree having returned it:
+                    // the cubes that may hold a closer point are tried as well.
+                    ParEpi[] close = octtree.GetObjectsFromBox(new BoundingBox(p3d, resDistance));
+                    for (int i = 0; i < close.Length; i++)
+                    {
+                        if (Array.IndexOf(cubes, close[i]) >= 0) continue;
+                        if (close[i].DistanceEstimate(p3d) >= resDistance - Precision.eps) continue;
+                        if (PositionOf(p3d, close[i], out GeoPoint2D tmp, out double d, out double distance) && d <= Precision.eps && distance < resDistance - Precision.eps)
+                        {
+                            minDist = d;
+                            res = tmp;
+                            resDistance = distance;
+                        }
+                    }
+                }
+                return true;
+            }
 
             if (uSingularities.Length > 0)
             {
@@ -1942,6 +2012,13 @@ namespace CADability.GeoObject
                 }
             }
             if (minDist < Precision.eps) return true;
+            // No iteration has come to an end. The step in the tangent plane ignores the curvature of the surface: the error of
+            // the position shrinks by the factor (distance of the point / radius of curvature) per step only, and such a slow
+            // iteration is given up. So a point further off the surface than 0.9 times the radius of curvature there is not
+            // found: a point near the axis of a tube or one radius outside of it, a point in a narrow bend. For a NURBS
+            // surface the closest point is searched with the iteration on the distance, which takes the curvature into
+            // account. It answers false as well, when the point is beyond the border of the surface.
+            if (uPieces != null) return PositionOfWithCreases(p3d, out res);
             //BoundingRect ext = BoundingRect.EmptyBoundingRect;
             //for (int i = 0; i < cubes.Length; i++)
             //{
@@ -4170,9 +4247,12 @@ namespace CADability.GeoObject
         /// <param name="res">Receives the (u, v) position of the foot point.</param>
         /// <param name="mindist">Receives the distance of <paramref name="p3d"/> from the surface normal at
         /// <paramref name="res"/>, i.e. how far the result is from being the exact foot point (0 when exact).</param>
+        /// <param name="distance">Receives the distance of <paramref name="p3d"/> from the point of the surface at
+        /// <paramref name="res"/>.</param>
         /// <returns>true if the iteration converged inside the patch, false otherwise.</returns>
-        private bool PositionOf(GeoPoint p3d, ParEpi found, out GeoPoint2D res, out double mindist)
+        private bool PositionOf(GeoPoint p3d, ParEpi found, out GeoPoint2D res, out double mindist, out double distance)
         {
+            distance = double.MaxValue;
 #if DEBUGx
             // bool dbg = PositionOfWithFixedCurves(p3d, found, out res); 
             res = found.PositionOf(p3d, surface); // this is usually a good guess by the ParEpi
@@ -4279,15 +4359,18 @@ namespace CADability.GeoObject
                 if (polished.IsValid)
                 {
                     Directions(polished, out GeoVector px, out GeoVector py);
-                    double d = Geometry.DistPL(p3d, surface.PointAt(polished), px ^ py);
+                    GeoPoint ploc = surface.PointAt(polished);
+                    double d = Geometry.DistPL(p3d, ploc, px ^ py);
                     if (d < mindist)
                     {
                         res = polished;
                         mindist = d;
+                        loc = ploc;
                     }
                 }
             }
 
+            distance = loc | p3d;
             if (missed > 2)
             {   // need this case when an almost closed nurbs surface finds a wrong point on the other side of the domain (like in MO21775-001-00.stp)
                 BoundingRect brcopy = found.uvPatch;
@@ -4300,7 +4383,7 @@ namespace CADability.GeoObject
                 neighbourhood.Inflate(found.uvPatch.Width, found.uvPatch.Height);
                 BoundingRect bounds = uvbounds;
                 bounds.Inflate(uvbounds.Width / 100, uvbounds.Height / 100);
-                return neighbourhood.Contains(res) && bounds.Contains(res) && (surface.PointAt(res) | p3d) < startDistance;
+                return neighbourhood.Contains(res) && bounds.Contains(res) && distance < startDistance;
             }
             return true;
         }

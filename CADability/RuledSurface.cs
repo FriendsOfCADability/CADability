@@ -577,8 +577,46 @@ namespace CADability
                     }
                 }
             }
-            // allgeimer Fall: eine vermischte Kurve
+            if (BoundaryCurve(v, umin, umax) is ICurve boundary) return boundary;
+            // the general case: a curve blended of both
             return new IntermediateCurve(firstCurve, secondCurve, v, umin, umax);
+        }
+        /// <summary>
+        /// The parameter line at v = 0 or v = 1 is one of the two curves this surface is made of: returns that curve itself
+        /// (a clone), trimmed to the u range and reversed when <paramref name="umin"/> is greater than <paramref name="umax"/>,
+        /// instead of an <see cref="IntermediateCurve"/>, which is a <see cref="GeneralCurve"/> and only approximated by
+        /// everything that needs to know the kind of curve (the STEP export, intersections, the display). Null when v is
+        /// not a boundary, the u range is empty or leaves the curve (0 to 1), or the curve cannot be trimmed to it.
+        /// <para>
+        /// The parameter of the trimmed curve is not necessarily linear in u (a path trimmed within a segment), but
+        /// its start point, end point and direction are those of the parameter line.
+        /// </para>
+        /// </summary>
+        private ICurve BoundaryCurve(double v, double umin, double umax)
+        {
+            const double eps = 1e-12; // in the 0..1 parameter space
+            ICurve source;
+            if (Math.Abs(v) < eps) source = firstCurve;
+            else if (Math.Abs(v - 1.0) < eps) source = secondCurve;
+            else return null;
+            double u0 = Math.Min(umin, umax), u1 = Math.Max(umin, umax);
+            if (u0 < -eps || u1 > 1.0 + eps || u1 - u0 < 1e-9) return null;
+            u0 = Math.Max(u0, 0.0);
+            u1 = Math.Min(u1, 1.0);
+            try
+            {
+                ICurve res = source.Clone();
+                if (u0 > 0.0 || u1 < 1.0) res.Trim(u0, u1);
+                if (umin > umax) res.Reverse();
+                // not every curve trims exactly at the given parameters: only use the result when it is that part of the curve
+                double prec = 1e-6 * ((source.PointAt(u0) | source.PointAt(u1)) + source.Length);
+                if ((res.StartPoint | source.PointAt(umin > umax ? u1 : u0)) > prec || (res.EndPoint | source.PointAt(umin > umax ? u0 : u1)) > prec) return null;
+                return res;
+            }
+            catch (Exception)
+            {
+                return null;
+            }
         }
         /// <inheritdoc/>
         public override ISurface Clone()

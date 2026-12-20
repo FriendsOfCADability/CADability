@@ -1233,8 +1233,9 @@ namespace CADability.GeoObject
             {	// Punkt vor dem Anfang
                 i = 0; iend = 1;
             }
-            else if (Position > c - 1)
-            {	// Punkt nach dem Ende
+            else if (Position >= c - 1)
+            {	// at or beyond the end: the last segment. (At the end itself the index was that of the last vertex,
+                // and an open polyline returned the direction from its last to its first vertex.)
                 i = c - 2;
                 iend = c - 1;
             }

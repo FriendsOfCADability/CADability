@@ -491,8 +491,17 @@ None left: all of them have been fixed.
     the cylinder calculated from the equation of the plane (the fit to the
     major axis used for other planes is not stable for an almost circular
     ellipse: 2.6e-8 off at 3e-8, 8e-5 at 1e-11).
-- [ ] Left of the entry above: 36 results of the sweep with an edge more
-  than 1e-8 off one of its faces. No point lies on all surfaces of the
+- [x] Left of the entry above: 36 results of the sweep with an edge more
+  than 1e-8 off one of its faces. Decided 2026-12-20: option (a), they are
+  documented limitations. 28 are left (the 8 of the spheres are fixed, see
+  below); the column `seam` of the sweep enters the status now, an edge
+  more than 1e-8 off one of its faces is `SEAM` unless the variant
+  tolerates it up to |d| (`Variant.ToleratedSeam`), and these 28 are
+  `LIMITATION`. Option (b) changes surfaces the user made and covers only
+  the tangent cylinders, and only symmetric cases of them; option (c) is
+  the honest model, but a rework of everything that reads an edge, which
+  only a major version could take on if CADability is to handle data with
+  tolerances from other kernels. No point lies on all surfaces of the
   vertex in any of them, so nothing can be moved:
   - A cylinder tangent to a plane within the precision, taken as touching
     it in a line: `cylinder-box/tangent-to-the-sides-radius-5+d` (14, up to
@@ -1658,14 +1667,25 @@ Compared again on 2026-12-07 with ShapeIt 9036b1e (34 commits since
   units than the outer representation (`box_mapped_inch`,
   `box_mapped_outer_m`, `box_mapped_cto_scaled`); a millimetre variant of the
   last one is added.
-- [ ] Found while porting: master imports a mapped item at a wrong place or
+- [x] Found while porting: master imported a mapped item at a wrong place or
   size when the mapped representation or the representation with the
   `MAPPED_ITEM` is not in millimetres (ShapeIt's `box_mapped_inch.stp`,
-  `box_mapped_outer_m.stp` and `box_mapped_cto_scaled.stp` fail, before and
-  after this port; the latter gives x from -6.06 instead of 90): the
-  placements of the mapping are fitted in the units of the file without
-  conversion. ShapeIt solved this with its units rework (10afa3d,
-  `FitPlacements`), which overlaps with #574 and #581.
+  `box_mapped_outer_m.stp` and `box_mapped_cto_scaled.stp` failed; the latter
+  gave x from -6.06 instead of 90): the placements of the mapping were fitted
+  in the units of the file without conversion. Solved in master's way, not
+  with ShapeIt's units rework (10afa3d, `InitUnits`): master has its own unit
+  handling since #574 and #581 (`LengthUnitInMillimetres`,
+  `GetContextLengthFactor`, a context per thread). The mapping origin is now
+  converted with the length unit of the mapped representation, the mapping
+  target with that of the representation that has the mapped item in its items
+  (`RepresentationOfMappedItem`); `FitPlacements` has ShapeIt's name and
+  signature and also serves `OccurrenceTransformation`. Found with it and
+  fixed: after a mapped item the import went on with the units of the mapped
+  representation (left open in #581), so geometry following it in the same
+  representation was scaled by the wrong unit (`box_mapped_nested_units.stp`).
+  Still open, part of the product structure below: geometry beside a mapped
+  item in the representation of the product is not in the result when the file
+  has mapped items (only the root mapped items are returned).
 - [ ] Wait: the rewrite of `NurbsSurface.Init`/`GetCanonicalForm` (6222fb6,
   master still widens the precision to 1e-3 of the size), the exact clamping
   of unclamped closed NURBS surfaces (8b65733, master trims to one period

@@ -2231,6 +2231,18 @@ namespace CADability.GeoObject
                         if (ustart < 0.0) ustart += 2.0 * Math.PI;
                         double uend = Math.Atan2(e.EndPoint.y, e.EndPoint.x);
                         if (uend < 0.0) uend += 2.0 * Math.PI;
+                        if (Math.Abs(e.Center.x) + Math.Abs(e.Center.y) > Precision.eps)
+                        {   // The arc lies on the cylinder within the precision, but it is not a circle around the axis:
+                            // a boolean operation left the arc of another surface here, which may be curved the other way
+                            // round (e.g. the outline of a cylinder touching this one from outside). The sense of rotation
+                            // of the arc then says nothing about the direction on this cylinder; the middle point does.
+                            GeoPoint m = e.PointAt(0.5);
+                            double umiddle = Math.Atan2(m.y, m.x);
+                            double toMiddle = umiddle - ustart, toEnd = uend - ustart;
+                            while (toMiddle < 0.0) toMiddle += 2.0 * Math.PI;
+                            while (toEnd < 0.0) toEnd += 2.0 * Math.PI;
+                            forward = toMiddle < toEnd;
+                        }
                         // da der Bogen nicht über den Saum gehen darf müsste hier ustart und uend richtig sein
                         // man könnte mit forward checken, was jedoch, wenn nicht richtig?
                         if (!forward && ustart < uend)

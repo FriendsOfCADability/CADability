@@ -162,7 +162,7 @@ None left: all of them have been fixed.
 
 ## Found while fixing (not yet addressed)
 
-- [ ] Port the printing fixes of 2.0.1 to `release/1.x` (wrong results since
+- [x] Port the printing fixes of 2.0.1 to `release/1.x` (wrong results since
   1.x, see *Maintenance of 1.x* in `CLAUDE.md`): the layout moved by the
   hard margins of the printer, and lines without line width printed 1 mm
   thick (`RELEASE-NOTES-2.0.1.md`). In 1.x the code is
@@ -171,6 +171,9 @@ None left: all of them have been fixed.
   Port the fix of 2.0.2 as well: a curve without line width or pattern kept
   those of the object painted before (`Line`, `Polyline`, `Ellipse`,
   `BSpline`, `GeneralCurve.PaintTo3D`; the same code in 1.x).
+  Ported in #615, together with the precision and resolution of bitmap
+  printing; goes out with 1.11.2 (`RELEASE-NOTES-1.11.2.md` on
+  `release/1.x`), which collects further 1.x fixes before it is released.
 
 - [ ] In the Debug configuration nine tests of `CADability.Tests` fail on a
   `Debug.Assert` or `Debug.Fail` of the kernel, which MSTest turns into a
@@ -186,8 +189,15 @@ None left: all of them have been fixed.
 - [ ] Boolean operations in near-coincident configurations. The sweep of 267
   configurations made for #168, with 71 wrong results and 2 crashes, was
   never part of the repository; `tests/CADability.BooleanSweep` (#453)
-  replaced it and has had no crash or timeout since, now 713 OK and 35
-  documented limitations of 748. Tools much smaller than the other solid: a
+  replaced it and has had no crash or timeout since. Its 792 cases were
+  770 OK and 22 documented limitations (unions of solids which are apart or
+  touch only in a line or a point) when 35 more variants were added in
+  December 2026 (cones, tori, spheres in spheres, solids turned in space,
+  flush and tangent positions, 2332 cases): they showed the five bugs of the
+  following entries, now 2235 OK and 97 documented limitations. What the
+  sweep does not cover: BSpline and offset surfaces other than the one
+  revolved solid, more than two solids, imported solids with imprecise
+  edges, and solids with cavities. Tools much smaller than the other solid: a
   box of 10000 or 100000 with a box, cylinder or sphere of 1 down to 1e-5
   on its top face gives the exact result in all four operations, after
   `PlaneSurface.GetPlaneIntersection` no longer inverts a combined ModOp
@@ -205,6 +215,58 @@ None left: all of them have been fixed.
   triangulation at 1e-4, below 1e-6 integrated); `SphereBooleanTests` checks
   them to 1e-4 (triangulated at 1e-3) and 2e-6 (integrated) now instead of
   2e-3.
+- [x] Two spheres with the same centre whose radii differ by less than the
+  precision of the operation (0 to 1e-5 for a radius of 5) threw a
+  `NullReferenceException` in all four operations. The halves of the spheres
+  overlap, and `BooleanOperation.ProcessOverlappingFaces` asked the poles,
+  edges without a 3d curve, for their curve. Behind it: the common face of
+  two overlapping faces got no poles (`SplitPoleEdges` looked for them in the
+  original edges only), an edge along the outline of the other face in the
+  opposite direction was taken as a border of the common face
+  (`LiesOnOutlineOfNeighbour`), `IdenticalFaces` could not tell two faces
+  apart which share two vertices connected by several edges (both halves of
+  a sphere), and `Result` compared duplicates with the first face only.
+  `BooleanNearlyCoincidentTests.concentric_spheres_whose_radii_differ_by_less_than_the_precision`.
+- [x] A cylinder standing in a cube and reaching through its four sides by
+  1e-5 to 1e-4 (radius 5 + d in a cube of 10): no intersection, the
+  difference cylinder - cube was the whole cylinder, no union. The plane of
+  a side cuts the cylinder in two lines 2e-2 apart; `GetOrientation` probed
+  1e-1 beside one of them, beyond the other one, found both faces on the
+  same side and dropped the lines as a touching contact (it probes closer
+  now before it decides so). And the circle of the cylinder in the plane of
+  the top face was kept as an edge between two points on the border of that
+  face where it is 1e-5 outside of it (`LeavesFaceBetweenBorderPoints`; a
+  curve running along the border at the same distance, as beside the seam of
+  a cylinder whose axis lies in a face, stays an edge).
+  `a_cylinder_reaching_through_the_sides_of_a_cube_by_the_precision`,
+  `a_cylinder_whose_axis_lies_in_a_face_of_a_cube_within_the_precision`.
+- [x] A torus around a cylinder on its axis, not touching it: torus -
+  cylinder was empty and the union was the cylinder alone. Nothing to do
+  with near coincidence: `BooleanOperation.IsInsideShell` shoots a ray along
+  the normal in the middle of a face, and for both faces of the torus it
+  passes through the axis and hits the seam of the cylinder and the edge
+  opposite of it. Undecided for all faces meant "not inside". It tries four
+  skew directions now before it gives up.
+  `a_torus_around_a_cylinder_on_its_axis`.
+- [x] A cylinder standing on a cube with its bottom circle touching the four
+  top edges from inside, 1e-5 or less into the cube: no union. The vertices
+  at the four points are merged with the precision of the operation and
+  then lie up to 1e-5 beside the circle, but
+  `BooleanOperation.AddFaceFaceIntersection` asked with `Precision.eps`
+  whether a vertex splits a known intersection curve, did not split the
+  circle and made it a second time from the surfaces.
+  `a_cylinder_standing_flush_with_the_edges_of_a_cube_and_reaching_into_it_by_less_than_the_precision`.
+- [x] Two cylinders side by side, one reaching 1e-5 into the other and
+  beyond its top: the difference had the right faces, but its volume was
+  0.2 off (282.54 instead of 282.74) and it was drawn with a band around the
+  thicker cylinder. The strip of the thicker cylinder ends at the top in an
+  arc of the thinner one (the lens between the circles is 2.5e-6 wide),
+  which is curved the other way round, and
+  `CylindricalSurface.GetProjectedCurve` took the sense of rotation of any
+  arc perpendicular to the axis for its direction around the cylinder: the
+  2d curve went the long way round. It asks the middle point of an arc now
+  whose centre is not on the axis.
+  `the_arc_of_a_cylinder_touching_another_one_from_outside`.
 - [x] A cube of 10 and a sphere whose axis lies in a face of the cube had
   neither a union nor a difference: the sphere of radius 3 centred on the
   middle of an edge, (10, 5, 10), and the sphere of radius 4 centred on a

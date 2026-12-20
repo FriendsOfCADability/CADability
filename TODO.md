@@ -798,9 +798,34 @@ None left: all of them have been fixed.
     Left: (2)
     `NurbsSurface.PositionOf` misses the foot point on a surface with creases
     (0.05 to 0.11 off for points on the strip of a polyline with 50 corners
-    read from STEP). (3) `Path.DirectionAt` is the derivative by the
-    parameter of the segment, not of the path (the factor `CurveCount` is
-    missing), so `RuledSurface.UDirection` is too short on a path.
+    read from STEP). (3) Done in `claude/path-polyline-directionat`:
+    `Path.DirectionAt` was the derivative by the parameter of the segment,
+    not of the path (the factor `CurveCount` was missing, which
+    `Path.TryPointDeriv2At` had), and `Polyline.DirectionAt` was the unit
+    direction of the segment times the length of the whole polyline, the
+    derivative only for segments of equal length (12.7 instead of 4 on the
+    short first segment of a polyline in the tests). `Line`, `Ellipse`,
+    `BSpline` and the general curves return the derivative of `PointAt` by
+    the position, and the Newton iterations take it as that
+    (`Curves.NewtonMinDist` and the other iterations of `Curves`,
+    `GeneralCurve`, the curve/surface intersection in `Surface` and
+    `ParallelepipedHull`, `SweptCircleSurface.PositionOf`), as do the
+    surfaces made from curves (`RuledSurface.UDirection` and `DerivativeAt`,
+    `SurfaceOfLinearExtrusion`, the sweeps); now both curves return it, and
+    `ICurve.DirectionAt` says so. At a joint it is the derivative of the
+    following segment, at position 1 that of the last. No caller relied on
+    the old lengths: all others normalize the vector or use its sign or
+    direction only. `PathPolylineDirectionTests`.
+    Left: `Path2D.DirectionAt` has the same missing factor, and
+    `Polyline2D.DirectionAt` returns the vector of the segment although its
+    position runs by the length; the 2d curves were not changed, their
+    callers (2d intersection, `Border`, the 2d curves of
+    faces) need their own review. `StartDirection` and `EndDirection` of a
+    path and a polyline are still the vectors of the first and last segment
+    without the factor, as documented; of a `Line`, `Ellipse` and `BSpline`
+    they are the derivative. `GeneralSweptCurve.UDirection` builds its frame
+    from the unnormalized direction of the spine, wrong for any spine whose
+    speed is not 1; nothing in the kernel creates this surface any more.
     Seen with it and left: `BSpline.Approximate` starts with 8 intervals
     and checks their quarter points, i.e. the multiples of 1/32: a curve
     which is on its chord at all of them, sixteen full waves over the

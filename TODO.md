@@ -687,9 +687,86 @@ None left: all of them have been fixed.
     kinds, the tests make them.
     Left open: a hole that touches a kink from the side above it with a
     single point stays a hole of the strip whose boundary it touches (a
-    face that is hardly valid); kinks of a surface that is linear in both
-    directions are followed in one direction only; a curve of revolution
-    that is a polyline or a path of lines is not taken as straight.
+    face that is hardly valid).
+  - [x] A curve that is a polyline or a path of lines was not taken as
+    straight, and the kinks of a NURBS surface that is linear in both
+    directions were followed in one direction only. Done in
+    `claude/twisted-leftovers`. Both cost area, measured against the area
+    of a grid of 600 x 600 points of the surface at 1e-2, 1e-3, 1e-4 of the
+    size, before -> after (`GetTriangulation` and `GetSimpleTriangulation`
+    are the same):
+    - `SurfaceOfRevolution` of a polyline or a path of two lines: two cones
+      -8.7 %, 1.4 %, 0.07 % -> -3.9 %, -0.67 %, -0.04 % (what is left is
+      the error of the half circles of the border); the skew line of the
+      hyperboloid above in two pieces 3.0 %, 9.5 %, 6.6 % -> -2.7 %,
+      -0.28 %, -0.03 %, exactly as for the single line;
+    - `HelicalSweepSurface` of a path through the axis that bends there:
+      6.2 %, 4.2 %, 1.5 % -> -0.13 %, 0.06 %, -0.02 %;
+    - `HelicalSurface` of a path (a thread with a triangular profile):
+      -5.9 %, 3.4 %, 5.2 % -> -1.5 %, -0.37 %, -0.01 %;
+    - `SweptCurveSurface` of a V profile along an arc: -5.5 %, -0.08 %,
+      -0.007 % -> -0.64 %, -0.08 %, -0.006 %, with 28, 68, 260 triangles
+      instead of 14, 136, 1216;
+    - NURBS of degree (1, 1): a roof with its ridge along the direction
+      that was not followed -2.4 %, -1.0 %, 0.50 % -> exact with 10
+      triangles; two cones over a polygon -2.5 % at all three -> exact;
+      three rows of a polygon turned against each other 0.8 %, 3.6 %,
+      4.5 % -> 0.9 %, 0.20 %, 0.02 %; an egg box of 4 x 4 twisted patches
+      1.5 %, 0.61 %, 0.73 % -> 2.9 %, 0.68 %, 0.11 %. A pyramid of four
+      mildly twisted patches stays as it was (1.1 %, 0.39 %, 0.04 % ->
+      1.2 %, 0.47 %, 0.05 %): its error is the twist below the limit of a
+      strip, as for the two skew lines above.
+    The curve: `RuledFaceStrips.StraightPieces` takes a `Line`, a
+    `Polyline` and a `Path` of these (in 2d for `HelicalSurface`) as
+    straight and returns the positions of the corners. They are what the
+    inner knots are for a linear NURBS surface: the twist is measured from
+    corner to corner, and where the normal jumps at a corner, the face is
+    cut exactly along it. For that the normal must be right beside a
+    corner. `Polyline.TryPointDeriv2At` returned false, and
+    `SurfaceOfRevolution` then takes the difference of two points 1e-5 of
+    the curve apart, which mixes the two segments within this distance of
+    a corner: the normals a little below and above the corner were the
+    same, and no kink was seen. It returns the derivative of the segment
+    now (`SurfaceOfLinearExtrusion.Derivative2At` ignored the false and
+    returned the origin and null vectors for a polyline).
+    Both directions: the strips are made as before, along one direction.
+    Then every region is cut along the kinks at the knots of the other
+    direction that lie in it (`CutAcross`, the same `Cut` with the frame
+    turned). So that the regions still share their points, the cuts of the
+    strips get a point exactly on each of these kinks and are sampled from
+    kink to kink, and the tolerance for a point on a kink is that of the
+    whole face.
+    Faces of these kinds without twist and kink are not cut. The 3354
+    faces of the 138 STEP and JSON files of the tests and the primitives
+    triangulate bit by bit as before in both triangulations at 1e-2, 1e-3
+    and 1e-4 (20124 triangulations, one process per file).
+    Found on the way, not part of this:
+    - `Polyline.DirectionAt(1.0)` of an open polyline is the direction from
+      the last to the first vertex (fixed in
+      `claude/path-polyline-directionat`). `HelicalSweepSurface` and
+      `SweptCurveSurface` take their derivatives from `DirectionAt`, so
+      with a polyline as curve the normal at the end of the face is wrong
+      until then: the strips are still right (1.2 %, 0.11 %, 0.007 % for
+      the bent helicoid), but there are five times as many triangles as
+      with a path. With that fix a polyline gives the same triangles as
+      the path.
+    - A face on a `HelicalSurface` of a `Polyline` (a `Polyline2D` inside)
+      is triangulated over half of its parameter area only, before and
+      after: -25 % and -47 % of the area for a line in two pieces. Not
+      looked into; `Polyline2D.DirectionAt` is the vector of the segment,
+      not the derivative by the position, and the positions of a
+      `Polyline2D` go by the length while those of the `Polyline` it was
+      projected from go by the segment. A `Path` of lines works.
+    - `Face.GetTriangulation` does not return for a `HelicalSweepSurface`
+      of a straight polyline whose inner vertex lies on the axis
+      ((-50, 0, 0), (0, 0, 0), (50, 0, 0), pitch 40, half a turn), before
+      and after: `Edge.GetTriangulationBasis` calls
+      `HelicalSweepSurface.PositionOf`, which intersects the polyline with
+      a cylinder of the radius 0. The same as a path of two lines works.
+    - Kinks across the rulings of a surface that is not linear there are
+      not followed: a NURBS surface of degree (3, 1) with a knot of full
+      multiplicity in u, a `RuledSurface` between two paths with corners.
+      `CutAcross` would do it, given the positions of these kinks.
   - Done since: `RuledSurface.MakeNurbsSurface`, the surface a face on a
     `RuledSurface` is written with to a STEP file (its only use), was a
     different surface for most pairs of curves. It interpolated both curves

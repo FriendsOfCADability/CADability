@@ -1343,7 +1343,8 @@ namespace CADability.GeoObject
         /// out as splines 3e-3 off the offset sphere of radius 18, and the two faces along such a seam did not have the
         /// same outline). Where the offset is a modification of space (<see cref="OffsetAsModification"/>) the curve is
         /// the projection of the modified 3d curve instead, and the edge of the offset face is exact. A curve of an
-        /// intersection is left as it is: its 3d curve is defined by two surfaces, of which only one is offset.
+        /// intersection is left as it is: its 3d curve is defined by two surfaces, of which only one is offset. For that
+        /// and every other curve which is still interpolated, <see cref="MakeOffsetEdgePrecise"/> refines the 3d curve.
         /// </summary>
         private static ICurve2D OffsetCurve2D(Edge edge, Face face, ModOp2D toOffsetUv, ISurface offsetSurface)
         {
@@ -1388,6 +1389,34 @@ namespace CADability.GeoObject
             }
             c2d.UserData.Add("CADability.CurveToEdge", edge);
             return c2d;
+        }
+        /// <summary>
+        /// Replaces the 3d curve of an edge of an offset face by one which follows its 2d curve on the offset surface
+        /// within a tenth of the precision. The offset face takes over the 2d curves of the original face, and the edge of
+        /// the offset is the curve at the distance of the offset along the normals from the original edge: the same 2d
+        /// curve on the offset surface. Where that 2d curve is no line, arc or ellipse (the curve of an intersection, a
+        /// <see cref="ProjectedCurve"/>, or the spline to which the offset of a cone moves it), <see cref="ISurface.Make3dCurve"/>
+        /// only interpolates a spline through eleven points of it, or through the knots of a 2d spline: up to 4e-3 off
+        /// the offset surface for an edge of the length 20 between a cylinder and a torus, 2e-2 for an edge of the length
+        /// 200 between a plane and a torus. The fillet of the offset along that edge is connected to this very curve.
+        /// </summary>
+        private static void MakeOffsetEdgePrecise(Edge edge, Face offsetFace)
+        {
+            ISurface surface = offsetFace.Surface;
+            if (surface is PlaneSurface || !(edge.Curve3D is BSpline)) return;
+            ICurve interpolated = edge.Curve3D;
+            ICurve2D c2d = edge.Curve2D(offsetFace);
+            if (!(c2d is ProjectedCurve) && !(c2d is BSpline2D)) return;
+            double precision = Precision.eps * 0.1;
+            GeoPoint OnSurface(double position) => surface.PointAt(c2d.PointAt(position));
+            // a spline which was not interpolated, e.g. an exact edge on the offset of a sphere, stays as it is
+            bool isPrecise = true;
+            for (int i = 0; i < 16 && isPrecise; i++) isPrecise = interpolated.DistanceTo(OnSurface((i + 0.5) / 16.0)) < precision;
+            if (isPrecise) return;
+            ICurve precise = BSpline.Approximate(OnSurface, precision, 0.0, 1.0, 500);
+            // the vertices were made from the ends of the interpolated curve, which are points of the 2d curve as well
+            if (precise == null || (precise.StartPoint | interpolated.StartPoint) > Precision.eps || (precise.EndPoint | interpolated.EndPoint) > Precision.eps) return;
+            edge.Curve3D = precise;
         }
         public static Shell[] GetOffset(this Shell shell, double offset)
         {
@@ -1481,6 +1510,7 @@ namespace CADability.GeoObject
                     // we need a reference from edges of the original face to the edges of the paralell face.
                     foreach (Edge edg in offsetFace.Edges)
                     {
+                        MakeOffsetEdgePrecise(edg, offsetFace);
                         Edge originalEdge = edg.Curve2D(offsetFace).UserData["CADability.CurveToEdge"] as Edge;
                         if (originalEdge != null) faceEdgeToParallelEdge[(face, originalEdge)] = edg;
                         edg.Curve2D(offsetFace).UserData.Remove("CADability.CurveToEdge"); // no longer needed

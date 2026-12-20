@@ -1906,7 +1906,8 @@ two new limitations are a sphere touching the bottom of a box from inside within
     3.4e-3 off the 2d curve (a latitude) of the other face. `GetOffsetParts` now projects the edge scaled about the
     centre of the sphere (`OffsetAsModification`), so the edges of the offset of a spherical face are exact arcs. A
     curve of an intersection (`InterpolatedDualSurfaceCurve`) on a sphere, and a `ProjectedCurve` on a cone or torus,
-    whose offset is no modification of space, are still interpolated.
+    whose offset is no modification of space, were still interpolated: see the entry on interpolated offset edges
+    below.
   Tests: `MakeHollowCurvedSolidsTests`. Left open, needs a decision:
   - `MakeHollow` of a sphere or torus with an open face returns nothing. `Shell.PushPull`, which moves the open
     faces out by the wall first, fails: it only handles vertices where exactly three edges and three faces meet and
@@ -1922,6 +1923,32 @@ two new limitations are a sphere touching the bottom of a box from inside within
     `PushPull` move a vertex whose faces are all moved and tangential along the normal and skip poles, which makes
     pushing a sphere, a torus or the mantle of a cone with apex work.
 
+- [x] Interpolated edges of offset faces (2026-12-20), left open by the entry above. Measured with `Shell.GetOffset`
+  (2 and -2) and `MakeHollow` (wall 2) of a sphere (radius 20, with and without poles), a frustum and a torus (50/20),
+  each with a slanted cylindrical hole, with a cylindrical boss, and cut by a tilted plane. Every edge of an offset
+  face whose 2d curve is no line or arc was a spline through eleven points (`ISurfaceImpl.Make3dCurve`; through the
+  knots of the 2d spline on a cone, whose offset moves the 2d curve): the curve of an intersection on any curved
+  surface, also on a cylinder, and a `ProjectedCurve` on a cone or torus. Distance from the offset surface: 2e-5 to
+  4e-4 on sphere and cylinder (1.6e-3 on the sphere without poles), 2e-4 to 2.2e-3 on cone and cylinder, 4e-4 to 2.6e-3
+  on torus and cylinder, and 2.3e-2 for the edge of the length 200 between the torus and the plane. What it costs
+  depends on the edge. A convex edge of an inner offset (concave of an outer one) is cut away by the boolean operation
+  of the offset, which intersects the surfaces anew: the hollow sphere with a hole was right before (11114.670006 at
+  0.001, exact 11114.669939). Where the offset has a fillet along the edge, the fillet is connected to this very
+  curve, and the edge stays in the result with its faces meshed up to it: the offset by 2 of the torus under a plane
+  had a volume of 362322.448 or 362317.919 depending on where the seams of the torus are (1.2e-5), the sphere with a
+  hole 43340.8990 without and 43340.8838 with poles; the other offsets with a fillet changed by 3e-8 to 2.3e-7 with the fix
+  (no exact value to compare with), the hollow frustum with a boss by 3.4e-7, the other hollow solids by less than 1e-9. All results were closed
+  shells. Fix: `GetOffsetParts` replaces such a 3d curve by a spline which follows the 2d curve on the offset surface
+  within a tenth of the precision (`MakeOffsetEdgePrecise`, `BSpline.Approximate`, 30 to 230 poles instead of 13); the
+  2d curves stay as they are. Now at most 9e-8 off the surface, the torus 362318.9723 and 362318.9732, the sphere
+  43340.8848 and 43340.8838; no systematic change in CPU time (0.2 to 12 s per offset, measured on a shared machine). Not exact: the offset of such an edge is no curve
+  CADability has a class for, and the intersection of the two offset surfaces is a different curve unless the faces
+  are tangential. Tests: `OffsetEdgesOnCurvedFacesTests`. Left open:
+  - `Shell.PushPull` builds the offset of an edge between two moved faces the same way (`OffsetCurve` in
+    `ShellExtensions.PushPull`: `Make3dCurve` of the old 2d curve on the offset surface), not measured and not changed
+    here.
+  - The intersection curves themselves are up to 1e-5 off their faces between their base points (7e-5 on the torus
+    cut by the plane, 3d curve against the torus), which is now more than the offset edges are.
 
 - [x] Regression of 1.10.0 fixed for 1.10.1 (2026-12-13): the 2d chamfer of ShapeIt's `CornerCurvesAction`, which
   replaced `ToolsCutOff` and `ToolsCutOffMultiple` in the menu, had only a symmetric chamfer with the length of the

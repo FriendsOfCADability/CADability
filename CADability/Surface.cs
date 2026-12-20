@@ -671,13 +671,33 @@ namespace CADability.GeoObject
             }
         }
 
+        /// <summary>
+        /// Returns a NURBS surface, which approximates <paramref name="surface"/> in its <see cref="ISurface.Domain"/>, extended
+        /// by 1% of its extent (of the period in a periodic direction) on each side, so that curves on the border of the domain
+        /// can still be projected onto the result. A surface without a domain is approximated in its natural bounds, a
+        /// periodic direction without bounds in one period. The result has the same uv system as <paramref name="surface"/>
+        /// (see <see cref="ISurface.Approximate(double, double, double, double, double)"/>, which does the work). A full period
+        /// is not closed: the result overlaps itself by the extension at the seam.
+        /// </summary>
+        /// <param name="surface">the surface to approximate, a <see cref="NurbsSurface"/> is returned as it is</param>
+        /// <param name="precision">the maximum deviation of the result from <paramref name="surface"/>, 0.0: a small fraction
+        /// of the extent of the surface</param>
+        /// <returns>the NURBS surface or null, when the surface has a pole in the domain or the domain is not bounded</returns>
         public static NurbsSurface ToNurbs(this ISurface surface, double precision)
         {
             if (surface is NurbsSurface ns) return ns;
 
+            BoundingRect domain = surface.Domain;
+            if (!surface.HasDomain)
+            {   // An empty domain has the limits +-double.MaxValue: sampling it never ends (see Ellipse.StartParameter)
+                surface.GetNaturalBounds(out double umin, out double umax, out double vmin, out double vmax);
+                if (surface.IsUPeriodic && !IsBounded(umin, umax)) { umin = 0.0; umax = surface.UPeriod; }
+                if (surface.IsVPeriodic && !IsBounded(vmin, vmax)) { vmin = 0.0; vmax = surface.VPeriod; }
+                if (!IsBounded(umin, umax) || !IsBounded(vmin, vmax)) return null;
+                domain = new BoundingRect(umin, vmin, umax, vmax);
+            }
             double[] us = surface.GetUSingularities();
             double[] vs = surface.GetVSingularities();
-            BoundingRect domain = surface.Domain;
             for (int i = 0; i < us.Length; i++)
             {
                 if (us[i] >= domain.Left && us[i] <= domain.Right) return null; // poles are not allowed
@@ -691,37 +711,15 @@ namespace CADability.GeoObject
             double dv = domain.Height / 100.0;
             if (surface.IsVPeriodic) dv = surface.VPeriod / 100.0;
             domain.Inflate(du, dv);
-            int ui = 0;
-            ICurve tst = surface.FixedV(domain.Bottom, domain.Left, domain.Right);
-            ui = Math.Max(ui, (int)(tst.Length / precision));
-            tst = surface.FixedV(domain.Top, domain.Left, domain.Right);
-            ui = Math.Max(ui, (int)(tst.Length / precision));
-            tst = surface.FixedV((domain.Bottom + domain.Top) / 2, domain.Left, domain.Right);
-            ui = Math.Max(ui, (int)(tst.Length / precision));
-            ui = Math.Max(ui, 2); // at least 2 in u direction
-            int vi = 0;
-            tst = surface.FixedU(domain.Left, domain.Bottom, domain.Top);
-            vi = Math.Max(vi, (int)(tst.Length / precision));
-            tst = surface.FixedU(domain.Right, domain.Bottom, domain.Top);
-            vi = Math.Max(vi, (int)(tst.Length / precision));
-            tst = surface.FixedU((domain.Left + domain.Right) / 2, domain.Bottom, domain.Top);
-            vi = Math.Max(vi, (int)(tst.Length / precision));
-            vi = Math.Max(vi, 2); // at least 2 in v direction
+            // The number of points must not be derived from the lengths of the border curves divided by the precision
+            // (as it was): that makes the distance of the points the precision, 10^9 points for a patch of a torus at 1e-4, where
+            // a few hundred do, and an arc over more than a full period (the inflated domain) is not longer than a circle.
+            return surface.Approximate(domain.Left, domain.Right, domain.Bottom, domain.Top, precision);
 
-            GeoPoint[,] pts = new GeoPoint[ui + 1, vi + 1];
-            for (int i = 0; i <= ui; i++)
-            {
-                double u = domain.Left + (domain.Right - domain.Left) * i / ui;
-                for (int j = 0; j <= vi; j++)
-                {
-                    double v = domain.Bottom + (domain.Top - domain.Bottom) * j / vi;
-                    pts[i, j] = surface.PointAt(new GeoPoint2D(u, v));
-                }
+            bool IsBounded(double min, double max)
+            {   // natural bounds without a limit are infinite or +-double.MaxValue
+                return max > min && !double.IsInfinity(max - min) && Math.Abs(min) < 1e100 && Math.Abs(max) < 1e100;
             }
-
-
-            NurbsSurface res = new NurbsSurface(pts, 3, 3, false, false);
-            return res;
         }
     }
 

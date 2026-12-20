@@ -1,3 +1,4 @@
+using CADability.Curve2D;
 using CADability.GeoObject;
 using System;
 using System.Collections.Generic;
@@ -27,7 +28,14 @@ namespace CADability
     /// <para>
     /// A NURBS surface that is linear with several spans has rulings with kinks at the inner knots. It is a ruled surface
     /// from knot to knot, and its twist is measured there. Where it has a kink, the face is cut exactly along it, also when
-    /// there is no twist: a triangle that spans a kink does not follow it either.
+    /// there is no twist: a triangle that spans a kink does not follow it either. The same holds for a polyline or a path
+    /// of lines that is turned about an axis or moved along a curve: each of its segments is a ruling, and the corners
+    /// between them are the kinks.
+    /// </para>
+    /// <para>
+    /// A NURBS surface that is linear in both directions has rulings in both, and kinks at the knots of both. One
+    /// direction is taken for the rulings and the strips, and the face is cut along the kinks at the knots of the other
+    /// direction as well (the cross kinks), so that every triangle lies within one patch between the knots.
     /// </para>
     /// </summary>
     internal static class RuledFaceStrips
@@ -130,27 +138,37 @@ namespace CADability
 
         /// <summary>
         /// The direction of the rulings of <paramref name="surface"/>, when it is a surface this class handles: a surface
-        /// with a parameter direction in which all parameter lines are straight. <paramref name="knots"/> are the
-        /// positions along the rulings at which a ruling may have a kink (the inner knots of a NURBS surface that is
-        /// linear with several spans), or null when the rulings are straight from end to end.
+        /// with a parameter direction in which all parameter lines are straight, or straight piece by piece.
+        /// <paramref name="knots"/> are the positions along the rulings at which a ruling may have a kink (the inner knots
+        /// of a NURBS surface that is linear with several spans, the corners of a polyline that is turned or moved), or
+        /// null when the rulings are straight from end to end. <paramref name="crossKnots"/> are the positions across the
+        /// rulings at which the surface may have a kink that is a straight line as well (the inner knots of the other
+        /// direction of a NURBS surface that is linear in both), or null.
         /// </summary>
-        private static bool IsRuled(ISurface surface, out bool ruledInV, out double[] knots)
+        private static bool IsRuled(ISurface surface, out bool ruledInV, out double[] knots, out double[] crossKnots)
         {
             ruledInV = true;
             knots = null;
+            crossKnots = null;
             if (surface is RuledSurface) return true;
             if (surface is NurbsSurface nurbs)
-            {   // linear with a single span: straight lines from one side to the other
-                if (nurbs.VDegree == 1 && nurbs.Poles.GetLength(1) == 2) return true;
+            {
+                if (nurbs.VDegree == 1 && nurbs.Poles.GetLength(1) == 2)
+                {   // linear with a single span: straight lines from one side to the other
+                    if (nurbs.UDegree == 1 && nurbs.Poles.GetLength(0) > 2) crossKnots = InnerKnots(nurbs.UKnots);
+                    return true;
+                }
                 if (nurbs.UDegree == 1 && nurbs.Poles.GetLength(0) == 2)
                 {
                     ruledInV = false;
+                    if (nurbs.VDegree == 1) crossKnots = InnerKnots(nurbs.VKnots);
                     return true;
                 }
                 // linear with several spans: a ruled surface from knot to knot
                 if (nurbs.VDegree == 1)
                 {
                     knots = InnerKnots(nurbs.VKnots);
+                    if (nurbs.UDegree == 1) crossKnots = InnerKnots(nurbs.UKnots);
                     return true;
                 }
                 if (nurbs.UDegree == 1)
@@ -162,21 +180,129 @@ namespace CADability
                 return false;
             }
             // a line that is turned about an axis: a hyperboloid of one sheet when the line is skew to the axis
-            if (surface is SurfaceOfRevolution revolution) return revolution.BasisCurve is Line;
+            if (surface is SurfaceOfRevolution revolution)
+            {
+                if (!StraightPieces(revolution.BasisCurve, out knots)) return false;
+                ToParameters(knots, revolution.ToParameter);
+                return true;
+            }
             // a line that is moved along a helix: a helicoid
-            if (surface is HelicalSurface helical) return helical.BasisCurveIsLine;
+            if (surface is HelicalSurface helical)
+            {
+                if (!StraightPieces(helical.BasisCurve2D, out knots)) return false;
+                ToParameters(knots, helical.ToParameter);
+                return true;
+            }
             if (surface is HelicalSweepSurface helicalSweep)
             {
                 ruledInV = false;
-                return helicalSweep.Curve is Line;
+                return StraightPieces(helicalSweep.Curve, out knots);
             }
             // a line that is moved along a curve
             if (surface is SweptCurveSurface swept)
             {
                 ruledInV = false;
-                return swept.Profile is Line;
+                return StraightPieces(swept.Profile, out knots);
             }
             return false;
+        }
+
+        /// <summary>
+        /// True, when <paramref name="curve"/> consists of straight pieces only: a line, a polyline or a path of such
+        /// curves. <paramref name="corners"/> are the positions (from 0 to 1, ascending) at which one piece ends and the
+        /// next one begins, or null for a single line.
+        /// </summary>
+        internal static bool StraightPieces(ICurve curve, out double[] corners)
+        {
+            corners = null;
+            if (curve is Line) return true;
+            List<double> res = new List<double>();
+            bool straight = StraightPieces(curve, 0.0, 1.0, res);
+            corners = straight && res.Count > 0 ? res.ToArray() : null;
+            return straight;
+        }
+
+        /// <summary>
+        /// Adds the corners of <paramref name="curve"/>, which covers the positions from <paramref name="from"/> on over
+        /// <paramref name="length"/>, to <paramref name="corners"/>. The positions are those of <see cref="ICurve.PointAt"/>:
+        /// the segments of a polyline and the curves of a path cover equal parts of the position, whatever their lengths.
+        /// </summary>
+        private static bool StraightPieces(ICurve curve, double from, double length, List<double> corners)
+        {
+            if (curve is Line) return true;
+            if (curve is Polyline polyline)
+            {
+                int n = polyline.IsClosed ? polyline.PointCount : polyline.PointCount - 1;
+                if (n < 1) return false;
+                for (int i = 1; i < n; i++) corners.Add(from + i * length / n);
+                return true;
+            }
+            if (curve is Path path)
+            {
+                int n = path.CurveCount;
+                if (n < 1) return false;
+                for (int i = 0; i < n; i++)
+                {
+                    if (i > 0) corners.Add(from + i * length / n);
+                    if (!StraightPieces(path.Curve(i), from + i * length / n, length / n, corners)) return false;
+                }
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// The same for a curve in 2d. Here the positions are those of <see cref="ICurve2D.PointAt"/>: the curves of a
+        /// <see cref="Path2D"/> cover equal parts of the position, the segments of a <see cref="Polyline2D"/> parts
+        /// according to their lengths.
+        /// </summary>
+        internal static bool StraightPieces(ICurve2D curve, out double[] corners)
+        {
+            corners = null;
+            if (curve is Line2D) return true;
+            List<double> res = new List<double>();
+            bool straight = StraightPieces(curve, 0.0, 1.0, res);
+            corners = straight && res.Count > 0 ? res.ToArray() : null;
+            return straight;
+        }
+
+        private static bool StraightPieces(ICurve2D curve, double from, double length, List<double> corners)
+        {
+            if (curve is Line2D) return true;
+            if (curve is Polyline2D polyline)
+            {
+                GeoPoint2D[] vertex = polyline.Vertex;
+                double total = polyline.Length;
+                if (vertex.Length < 2 || total <= 0.0) return false;
+                double sum = 0.0;
+                for (int i = 1; i < vertex.Length - 1; i++)
+                {
+                    sum += vertex[i] | vertex[i - 1];
+                    corners.Add(from + sum / total * length);
+                }
+                return true;
+            }
+            if (curve is Path2D path)
+            {
+                ICurve2D[] subCurves = path.SubCurves;
+                int n = subCurves.Length;
+                if (n < 1) return false;
+                for (int i = 0; i < n; i++)
+                {
+                    if (i > 0) corners.Add(from + i * length / n);
+                    if (!StraightPieces(subCurves[i], from + i * length / n, length / n, corners)) return false;
+                }
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>Replaces the positions on a curve by the parameters of the surface along this curve, in ascending order.</summary>
+        private static void ToParameters(double[] positions, Func<double, double> toParameter)
+        {
+            if (positions == null) return;
+            for (int i = 0; i < positions.Length; i++) positions[i] = toParameter(positions[i]);
+            Array.Sort(positions);
         }
 
         /// <summary>The knots without the first and the last one, each of them once.</summary>
@@ -251,23 +377,12 @@ namespace CADability
         public static GeoPoint2D[][][] Split(GeoPoint2D[][] polylines, ISurface surface, double precision)
         {
             if (polylines == null || polylines.Length == 0 || polylines[0].Length < 3) return null;
-            if (!IsRuled(surface, out bool ruledInV, out double[] knots)) return null;
+            if (!IsRuled(surface, out bool ruledInV, out double[] knots, out double[] crossKnots)) return null;
             try
             {
                 Frame frame = new Frame(surface, ruledInV);
-                // the polygons in the frame of the rulings: x across, y along the rulings; the outline counterclockwise,
-                // the holes clockwise, so that the face is on the left side of each segment
-                GeoPoint2D[][] loops = new GeoPoint2D[polylines.Length][];
-                BoundingRect ext = BoundingRect.EmptyBoundingRect;
-                for (int i = 0; i < polylines.Length; i++)
-                {
-                    loops[i] = new GeoPoint2D[polylines[i].Length];
-                    for (int j = 0; j < loops[i].Length; j++) loops[i][j] = frame.ToFrame(polylines[i][j]);
-                    if (loops[i].Length < 3) return null;
-                    if ((GeoPoint2D.Area(loops[i]) > 0) != (i == 0)) Array.Reverse(loops[i]);
-                }
-                for (int j = 0; j < loops[0].Length; j++) ext.MinMax(loops[0][j]);
-                if (ext.Width <= 0.0 || ext.Height <= 0.0) return null;
+                GeoPoint2D[][] loops = Loops(frame, polylines, out BoundingRect ext);
+                if (loops == null) return null;
 
                 double[] cs = new double[CrossSamples];
                 for (int i = 0; i < cs.Length; i++) cs[i] = ext.Left + i * ext.Width / (cs.Length - 1);
@@ -281,16 +396,114 @@ namespace CADability
                 for (int i = 0; i < spans.Count; i++) twist += Twist(spans[i].nFrom, spans[i].nTo);
                 bool kinked = false;
                 for (int i = 0; i + 1 < spans.Count && !kinked; i++) kinked = IsKink(spans[i], spans[i + 1], maxTwist);
-                if (twist <= maxTwist && !kinked) return null;
+                double[] crossKinks = crossKnots == null ? null : CrossKinks(frame, crossKnots, ext, spans, maxTwist);
+                if (twist <= maxTwist && !kinked && crossKinks == null) return null;
 
-                double[] levels = Levels(frame, cs, ext, spans, maxTwist, loops, out bool[] onKink);
-                if (levels.Length == 0) return null;
-                return Cut(frame, loops, polylines, levels, onKink, ext, precision, maxTwist);
+                GeoPoint2D[][][] regions = null;
+                if (twist > maxTwist || kinked)
+                {
+                    double[] levels = Levels(frame, cs, ext, spans, maxTwist, loops, out bool[] onKink);
+                    if (levels.Length > 0)
+                    {
+                        regions = Cut(frame, loops, polylines, levels, onKink, crossKinks, ext, ext.Height * 1e-6, ext.Width * 1e-7, precision, maxTwist);
+                        if (regions == null) return null;
+                    }
+                }
+                if (crossKinks == null) return regions;
+                // The cuts along the kinks across the rulings. They start and end in the points that the strips have on these
+                // kinks, so the regions on both sides of a cut between two strips still have the same points there.
+                GeoPoint2D[][][] patches = CutAcross(new Frame(surface, !ruledInV), regions ?? new GeoPoint2D[][][] { polylines }, crossKinks, ext.Width * 1e-6, precision, maxTwist);
+                if (regions == null && patches != null && patches.Length < 2) return null; // nothing was cut
+                return patches ?? regions;
             }
             catch (Exception ex) when (ex is ApplicationException || ex is ArithmeticException || ex is IndexOutOfRangeException)
             {   // a surface that cannot be evaluated here: triangulate the face as a whole
                 return null;
             }
+        }
+
+        /// <summary>
+        /// The polygons in a frame of the rulings: x across, y along the rulings; the outline counterclockwise, the holes
+        /// clockwise, so that the face is on the left side of each segment. <paramref name="ext"/> is the extent of the
+        /// outline. Null, when a polygon has less than three points or the outline has no extent.
+        /// </summary>
+        private static GeoPoint2D[][] Loops(Frame frame, GeoPoint2D[][] polylines, out BoundingRect ext)
+        {
+            GeoPoint2D[][] loops = new GeoPoint2D[polylines.Length][];
+            ext = BoundingRect.EmptyBoundingRect;
+            for (int i = 0; i < polylines.Length; i++)
+            {
+                loops[i] = new GeoPoint2D[polylines[i].Length];
+                for (int j = 0; j < loops[i].Length; j++) loops[i][j] = frame.ToFrame(polylines[i][j]);
+                if (loops[i].Length < 3) return null;
+                if ((GeoPoint2D.Area(loops[i]) > 0) != (i == 0)) Array.Reverse(loops[i]);
+            }
+            for (int j = 0; j < loops[0].Length; j++) ext.MinMax(loops[0][j]);
+            if (ext.Width <= 0.0 || ext.Height <= 0.0) return null;
+            return loops;
+        }
+
+        /// <summary>
+        /// The positions across the rulings, out of <paramref name="crossKnots"/>, at which the surface has a kink within
+        /// the extent of the face: the normal jumps by more than half of what it may turn within a strip (as in
+        /// <see cref="IsKink"/>). It is compared a little before and behind the knot, at the ends and in the middle of each
+        /// of the <paramref name="spans"/>. Null, when there is no such kink.
+        /// </summary>
+        private static double[] CrossKinks(Frame frame, double[] crossKnots, BoundingRect ext, List<Span> spans, double maxTwist)
+        {
+            List<double> res = null;
+            double tolerance = ext.Width * 1e-6;
+            double beside = ext.Width * 1e-7;
+            for (int i = 0; i < crossKnots.Length; i++)
+            {
+                double c = crossKnots[i];
+                if (c - ext.Left <= tolerance || ext.Right - c <= tolerance) continue;
+                bool kink = false;
+                for (int j = 0; j < spans.Count && !kink; j++)
+                {
+                    double inside = (spans[j].to - spans[j].from) * 1e-7;
+                    double[] rs = { spans[j].from + inside, (spans[j].from + spans[j].to) / 2.0, spans[j].to - inside };
+                    for (int k = 0; k < rs.Length && !kink; k++)
+                    {
+                        kink = Angle(frame.Normal(c - beside, rs[k], out _), frame.Normal(c + beside, rs[k], out _)) > maxTwist / 2.0;
+                    }
+                }
+                if (!kink) continue;
+                if (res == null) res = new List<double>();
+                res.Add(c);
+            }
+            return res?.ToArray();
+        }
+
+        /// <summary>
+        /// Cuts the <paramref name="regions"/> (each with its outline and its holes, in the parameter space of the surface)
+        /// along the kinks at the positions <paramref name="kinks"/>. <paramref name="frame"/> is the frame in which these
+        /// kinks are positions along y. Returns null, when a region cannot be cut.
+        /// </summary>
+        private static GeoPoint2D[][][] CutAcross(Frame frame, GeoPoint2D[][][] regions, double[] kinks, double tolerance, double precision, double maxTwist)
+        {
+            List<GeoPoint2D[][]> res = new List<GeoPoint2D[][]>();
+            for (int i = 0; i < regions.Length; i++)
+            {
+                GeoPoint2D[][] loops = Loops(frame, regions[i], out BoundingRect ext);
+                if (loops == null) return null;
+                List<double> levels = new List<double>();
+                for (int j = 0; j < kinks.Length; j++)
+                {
+                    if (kinks[j] - ext.Bottom > tolerance && ext.Top - kinks[j] > tolerance) levels.Add(kinks[j]);
+                }
+                if (levels.Count == 0)
+                {
+                    res.Add(regions[i]);
+                    continue;
+                }
+                bool[] onKink = new bool[levels.Count];
+                for (int j = 0; j < onKink.Length; j++) onKink[j] = true;
+                GeoPoint2D[][][] cut = Cut(frame, loops, regions[i], levels.ToArray(), onKink, null, ext, tolerance, 0.0, precision, maxTwist);
+                if (cut == null) return null;
+                res.AddRange(cut);
+            }
+            return res.ToArray();
         }
 
         /// <summary>
@@ -440,10 +653,17 @@ namespace CADability
             return y;
         }
 
-        private static GeoPoint2D[][][] Cut(Frame frame, GeoPoint2D[][] loops, GeoPoint2D[][] polylines, double[] levels, bool[] onKink, BoundingRect ext, double precision, double maxTwist)
+        /// <summary>
+        /// Cuts the polygons <paramref name="loops"/> (in the <paramref name="frame"/>; <paramref name="polylines"/> are the
+        /// same in the parameter space of the surface) at the positions <paramref name="levels"/> along y, see
+        /// <see cref="Split"/>. A point of a polygon that is closer than <paramref name="tolerance"/> to a cut along a kink
+        /// (<paramref name="onKink"/>) is taken as on it. <paramref name="breaks"/> are positions along x at which the
+        /// surface has a kink that the cuts cross, or null: a cut gets a point exactly there, and is sampled from kink to
+        /// kink, with the normals taken <paramref name="beside"/> the kink.
+        /// </summary>
+        private static GeoPoint2D[][][] Cut(Frame frame, GeoPoint2D[][] loops, GeoPoint2D[][] polylines, double[] levels, bool[] onKink, double[] breaks, BoundingRect ext, double tolerance, double beside, double precision, double maxTwist)
         {
             bool cutsAtKinks = Array.IndexOf(onKink, true) >= 0;
-            double tolerance = ext.Height * 1e-6;
             List<Node>[] onLevel = new List<Node>[levels.Length];
             for (int i = 0; i < levels.Length; i++) onLevel[i] = new List<Node>();
             List<Node> crossings = new List<Node>();
@@ -516,7 +736,20 @@ namespace CADability
                         GeoVector nr = frame.Normal(right.p.x, levels[l], out _);
                         double below = l == 0 ? ext.Bottom : levels[l - 1];
                         double above = l == levels.Length - 1 ? ext.Top : levels[l + 1];
-                        SampleCut(frame, left.p.x, nl, right.p.x, nr, levels[l], below, above, precision, maxTwist, 0, cut);
+                        double from = left.p.x;
+                        if (breaks != null)
+                        {
+                            for (int k = 0; k < breaks.Length; k++)
+                            {
+                                if (breaks[k] - left.p.x <= 2.0 * beside || right.p.x - breaks[k] <= 2.0 * beside) continue;
+                                GeoVector nb = frame.Normal(breaks[k] - beside, levels[l], out _);
+                                SampleCut(frame, from, nl, breaks[k], nb, levels[l], below, above, precision, maxTwist, 0, cut);
+                                cut.Add(new GeoPoint2D(breaks[k], levels[l]));
+                                from = breaks[k];
+                                nl = frame.Normal(breaks[k] + beside, levels[l], out _);
+                            }
+                        }
+                        SampleCut(frame, from, nl, right.p.x, nr, levels[l], below, above, precision, maxTwist, 0, cut);
                     }
                     left.partner = right;
                     left.cut = cut.ToArray();

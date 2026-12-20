@@ -11,10 +11,9 @@ namespace CADability.Tests
     /// the placement inside the child representation (identity or not), the order of the items in the
     /// ITEM_DEFINED_TRANSFORMATION, and the number of assembly levels. The placement must always be
     /// "parent placement * inverse(child placement)", independent of how the file writes it.
-    /// Taken over from ShapeIt (92a68c9, 7c71046, 392c7c0). Left out are the tests of ShapeIt's product structure
-    /// (fd8c81c, 9f8a724: parts sharing a context, the root block, occurrence names) and of the units of mapped items
-    /// in other units than the outer representation (box_mapped_inch, box_mapped_outer_m, box_mapped_cto_scaled), which
-    /// master places differently; box_mapped_cto_scaled_mm is the millimetre variant of the last one.
+    /// Taken over from ShapeIt (92a68c9, 7c71046, 392c7c0, 10afa3d). Left out are the tests of ShapeIt's product structure
+    /// (fd8c81c, 9f8a724: parts sharing a context, the root block, occurrence names). box_mapped_cto_scaled_mm is the
+    /// millimetre variant of box_mapped_cto_scaled, box_mapped_nested_units is not in ShapeIt.
     /// </summary>
     [TestClass]
     public class StepAssemblyTests
@@ -57,8 +56,9 @@ namespace CADability.Tests
 
         /// <summary>
         /// Every representation has the length unit of its own context: the geometry and the placements are converted
-        /// to millimetres per representation, also when the part and the assemblies use different units. The files write
-        /// the same millimetre geometry in inch, metre, "INCH = 0.0254 METRE" and "MILLIMETRE = 0.001 METRE".
+        /// to millimetres per representation, also when the part, the assemblies or a mapped representation use
+        /// different units. The files write the same millimetre geometry in inch, metre, "INCH = 0.0254 METRE" and
+        /// "MILLIMETRE = 0.001 METRE".
         /// </summary>
         [TestMethod]
         [DataRow("box_unit_inch.stp", 0.0, 0.0, 0.0, 10.0, 20.0, 40.0)]
@@ -69,6 +69,8 @@ namespace CADability.Tests
         [DataRow("box_parent_first_offset_p2_assembly_inch.stp", -5.0, 45.0, 20.0, 35.0, 55.0, 40.0)]
         [DataRow("box_two_levels_units.stp", 58.0, -35.0, -2.0, 98.0, -15.0, 8.0)]
         [DataRow("box_mapped.stp", 95.0, -5.0, -5.0, 105.0, 15.0, 35.0)]
+        [DataRow("box_mapped_inch.stp", 95.0, -5.0, -5.0, 105.0, 15.0, 35.0)]
+        [DataRow("box_mapped_outer_m.stp", 95.0, -5.0, -5.0, 105.0, 15.0, 35.0)]
         public void each_representation_is_converted_to_millimetres_by_its_own_units(string file,
             double xmin, double ymin, double zmin, double xmax, double ymax, double zmax)
         {
@@ -83,11 +85,42 @@ namespace CADability.Tests
         [TestMethod]
         [DataRow("box_cto_child_first_offset_p1_assembly_inch.stp", 95.0, -5.0, -5.0, 105.0, 15.0, 35.0)]
         [DataRow("box_cto_parent_first_offset_p2_part_inch.stp", -5.0, 45.0, 20.0, 35.0, 55.0, 40.0)]
+        [DataRow("box_mapped_cto_scaled.stp", 90.0, -10.0, -10.0, 110.0, 30.0, 70.0)]
         [DataRow("box_mapped_cto_scaled_mm.stp", 90.0, -10.0, -10.0, 110.0, 30.0, 70.0)]
         public void a_cartesian_transformation_operator_places_the_occurrence(string file,
             double xmin, double ymin, double zmin, double xmax, double ymax, double zmax)
         {
             AssertImportedBox(file, xmin, ymin, zmin, xmax, ymax, zmax);
+        }
+
+        /// <summary>
+        /// A representation in metres, mapped into a representation in inch, has two items: a mapped item of the
+        /// representation of a small cube in millimetres, and after it the box. Making the representation of the cube
+        /// must not leave its units to the box that follows, and each mapping fits its origin and its target in the units
+        /// of their own representations.
+        /// </summary>
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public void geometry_after_a_mapped_item_keeps_the_units_of_its_own_representation(bool parallel)
+        {
+            const string parallelSetting = "StepImport.Parallel";
+            bool existed = Settings.GlobalSettings.ContainsSetting(parallelSetting);
+            object? old = existed ? Settings.GlobalSettings.GetValue(parallelSetting) : null;
+            Settings.GlobalSettings.SetValue(parallelSetting, parallel);
+            try
+            {
+                ImportStep import = new ImportStep();
+                GeoObjectList imported = import.Read(StepFile("box_mapped_nested_units.stp"));
+                AssertSolidExtents(Solids(imported).ToList(),
+                    new[] { 95.0, -5.0, -5.0, 105.0, 15.0, 35.0 },
+                    new[] { 65.0, 2.0, -7.0, 70.0, 7.0, -2.0 });
+            }
+            finally
+            {
+                if (existed) Settings.GlobalSettings.SetValue(parallelSetting, old);
+                else Settings.GlobalSettings.RemoveSetting(parallelSetting);
+            }
         }
 
         /// <summary>

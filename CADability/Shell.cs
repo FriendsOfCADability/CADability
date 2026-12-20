@@ -5461,11 +5461,14 @@ namespace CADability.GeoObject
             // vertices which are as far apart as the ends of an edge of the shell are different vertices. Edges which are shorter
             // than the coordinates resolve are degenerate and say nothing about the size of the features.
             double degenerate = ext.Size * 1e-12;
-            foreach (Edge edge in Edges)
-            {
-                if (edge.Vertex1 == null || edge.Vertex2 == null || edge.Vertex1 == edge.Vertex2) continue;
-                double length = edge.Vertex1.Position | edge.Vertex2.Position;
-                if (length > degenerate && length * 0.5 < prec) prec = length * 0.5;
+            foreach (Face face in Faces)
+            {   // not the Edges of the shell: they are cached, and this method is called while a shell is still being built
+                foreach (Edge edge in face.AllEdges)
+                {
+                    if (edge.Vertex1 == null || edge.Vertex2 == null || edge.Vertex1 == edge.Vertex2) continue;
+                    double length = edge.Vertex1.Position | edge.Vertex2.Position;
+                    if (length > degenerate && length * 0.5 < prec) prec = length * 0.5;
+                }
             }
             OctTree<Vertex> vertexOctTree = new OctTree<Vertex>(ext, prec);
             Vertex[] allVertices = this.Vertices;

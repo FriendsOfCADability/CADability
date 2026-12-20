@@ -1599,6 +1599,20 @@ None left: all of them have been fixed.
   more evaluations); `BSpline2D.PositionOf` and the other curves with their
   own `PositionOf` were not measured.
 
+- [x] `StringTable` wrote a file in a Debug build (2026-12-20): `C:\Temp\MissingString.txt` was deleted when the
+  class was initialised, and every string id without a text was appended to it. A library does not write to a fixed
+  path (on Linux it created a file with the literal name `C:\Temp\MissingString.txt` in the working directory), and
+  neither the file nor the `HashSet` in front of it was made for two threads: tests running in parallel in Debug
+  failed now and then with `IOException: The process cannot access the file` or a corrupted `HashSet`
+  (`ConstructActionInputTests`, which asks for the made-up ids `Test.First` and `Test.Copy` on purpose; no string was
+  missing in the tables). Now a Debug build keeps the ids in a `ConcurrentDictionary`, reports each once with
+  `Debug.WriteLine`, and offers them as `StringTable.MissingStringIds` and, as entries to paste into a string table,
+  `StringTable.MissingStringsTemplate` (both internal, look at them in the debugger). A Release build is unchanged.
+  Also removed: `JsonSerialize.DebugRead`/`DebugWrite` (Debug builds only, never called), which read and wrote
+  `C:\Temp\json.json`. Nothing else in the kernel, CADability.Forms or CADability.Printing.Gdi writes to a fixed
+  path; two such lines are commented out (`PaintToOpenGL.cs`, `PrintToGDI.cs`). Tests:
+  `StringTableMissingStringTests`.
+
 ## ShapeIt fork: changes not yet ported
 
 The kernel in the ShapeIt repository (FriendsOfCADability/ShapeIt, branch

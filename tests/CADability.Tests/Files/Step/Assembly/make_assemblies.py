@@ -243,6 +243,31 @@ def make_mapped(name, origin, target, outer_unit, inner_unit, target_scale=None)
     write(w, name)
 
 
+def make_mapped_nested(name, outer_unit, mid_unit, inner_unit):
+    """A product whose shape representation (unit outer_unit) instances by a MAPPED_ITEM (origin FC, target P1) a
+    representation (unit mid_unit) with two items: first a MAPPED_ITEM (origin IDENT, target Q) of the representation of
+    the small cube (unit inner_unit), then the box. The box follows the mapped item, so it must still get the units of
+    its own representation after the representation of the cube has been made."""
+    w, appctx = start()
+    pd, pds = product(w, appctx, "Box")
+    inner_ctx = context(w, inner_unit)
+    cube = box_brep(w, inner_unit, SMALL)
+    inner_origin = w.ax(IDENT, inner_unit)
+    inner = w.add(f"ADVANCED_BREP_SHAPE_REPRESENTATION('Cube',({cube},{inner_origin}),{inner_ctx})")
+    inner_map = w.add(f"REPRESENTATION_MAP({inner_origin},{inner})")
+    mid_ctx = context(w, mid_unit)
+    inner_mapped = w.add(f"MAPPED_ITEM('',{inner_map},{w.ax(Q, mid_unit)})")
+    brep = box_brep(w, mid_unit)
+    mid_origin = w.ax(FC, mid_unit)
+    mid = w.add(f"ADVANCED_BREP_SHAPE_REPRESENTATION('Box',({inner_mapped},{brep},{mid_origin}),{mid_ctx})")
+    mid_map = w.add(f"REPRESENTATION_MAP({mid_origin},{mid})")
+    outer_ctx = context(w, outer_unit)
+    mapped = w.add(f"MAPPED_ITEM('',{mid_map},{w.ax(P1, outer_unit)})")
+    sr = w.add(f"SHAPE_REPRESENTATION('Box',({w.ax(IDENT, outer_unit)},{mapped}),{outer_ctx})")
+    w.add(f"SHAPE_DEFINITION_REPRESENTATION({pds},{sr})")
+    write(w, name)
+
+
 def make_shared_context(name):
     """An assembly "Top" with two different parts, all representations share one representation context:
     "Box" (BOX) placed twice at P1 and P2, "Cube" (SMALL) placed once at R. Every occurrence must get only the
@@ -435,6 +460,10 @@ if __name__ == "__main__":
     show("box_mapped_inch.stp", [(P1, FC)])
     make_mapped("box_mapped_outer_m.stp", FC, P1, "m", "mm")
     show("box_mapped_outer_m.stp", [(P1, FC)])
+    # a mapped item in a mapped representation, followed by geometry of that representation, all in different units
+    make_mapped_nested("box_mapped_nested_units.stp", "inch", "m", "mm")
+    show("box_mapped_nested_units.stp", [(P1, FC)])
+    print("box_mapped_nested_units.stp", [round(v, 6) for v in expected([(P1, FC), (Q, IDENT)], SMALL)])
     # cartesian transformation operators instead of item defined transformations; the second one with axis2 omitted
     # and a non normalized axis1, the mapped one scaled by 2
     make("box_cto_child_first_offset_p1_assembly_inch.stp", [(P1, FC, True, False, {})], ["mm", "inch"])

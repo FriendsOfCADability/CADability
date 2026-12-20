@@ -4126,7 +4126,7 @@ namespace CADability.GeoObject
                                 double xm = (l2d.StartPoint.x + l2d.EndPoint.x) / 2.0;
                                 xm = Periodic.Near(xm, uKnots[uKnots.Length - 1], this.UPeriod);
                                 while (xm > uKnots[uKnots.Length - 1]) xm -= this.UPeriod;
-                                while (xm > uKnots[uKnots.Length - 1]) xm -= this.UPeriod;
+                                while (xm < uKnots[0]) xm += this.UPeriod;
                                 double dx = xm - (l2d.StartPoint.x + l2d.EndPoint.x) / 2.0;
                                 x0 = Math.Min(Math.Max(l2d.StartPoint.x + dx, uKnots[0]), uKnots[uKnots.Length - 1]);
                                 x1 = Math.Min(Math.Max(l2d.EndPoint.x + dx, uKnots[0]), uKnots[uKnots.Length - 1]);

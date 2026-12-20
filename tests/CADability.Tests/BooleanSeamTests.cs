@@ -283,5 +283,146 @@ namespace CADability.Tests
                 Assert.AreEqual(0.0, onSurface | arc.PointAt(i / 16.0), 1e-11, "2d curve off the arc at " + (i / 16.0));
             }
         }
+
+        /// <summary>
+        /// A cylinder whose axis lies in the top face of a cube within the precision: the two lines in which the halves of the
+        /// cylinder meet are taken as the lines where the cylinder cuts the face. Their vertices stayed on the cylinder, off the
+        /// face, although the face and the cylinder meet right beside them. No faces are coincident here.
+        /// </summary>
+        [TestMethod]
+        [DataRow(-1e-5, "A-B")]
+        [DataRow(1e-5, "intersection")]
+        [DataRow(1e-6, "union")]
+        [DataRow(-3e-7, "intersection")]
+        [DataRow(1e-7, "A-B")]
+        public void a_cylinder_with_its_axis_almost_in_a_face_meets_the_face_in_edges_on_both(double above, string operation)
+        {
+            Solid cube = Box(0, 0, 0, 10, 10, 10);
+            Solid cylinder = Cylinder(new GeoPoint(-5, 5, 10 + above), 3 * GeoVector.YAxis, 20 * GeoVector.XAxis);
+            AssertSeamsClosed(Operate(cube, cylinder, operation));
+        }
+
+        /// <summary>
+        /// Solids which touch in a point within the precision: two spheres from outside, a sphere in a corner of a box and a
+        /// sphere in a cylinder of almost the same radius. The vertex made where they touch was between both surfaces.
+        /// </summary>
+        [TestMethod]
+        [DataRow("spheres", -1e-6, "A-B")]
+        [DataRow("spheres", 3e-7, "B-A")]
+        [DataRow("corner", 3e-7, "A-B")]
+        [DataRow("corner", -1e-7, "intersection")]
+        [DataRow("in a cylinder", 1e-6, "A-B")]
+        [DataRow("in a cylinder", 3e-7, "intersection")]
+        public void the_vertex_where_two_solids_touch_in_a_point_lies_on_its_faces(string kind, double d, string operation)
+        {
+            Solid a, b;
+            switch (kind)
+            {
+                case "spheres":
+                    a = Make3D.MakeSphere(GeoPoint.Origin, 5);
+                    b = Make3D.MakeSphere(new GeoPoint(10 + d, 0, 0), 5);
+                    break;
+                case "corner":
+                    a = Box(0, 0, 0, 10, 10, 10);
+                    b = Make3D.MakeSphere(new GeoPoint(3 + d, 3 + d, 3 + d), 3);
+                    break;
+                default:
+                    a = Cylinder(new GeoPoint(0, 0, -10), 5 * GeoVector.XAxis, 20 * GeoVector.ZAxis);
+                    b = Make3D.MakeSphere(GeoPoint.Origin, 5 + d);
+                    break;
+            }
+            AssertSeamsClosed(Operate(a, b, operation));
+        }
+
+        /// <summary>
+        /// A sphere in a bigger one, touching it from inside within the precision: the difference has a cavity, a shell of its
+        /// own, which shared the vertex where they touch with the outer shell. A vertex has one position, so it could lie on one
+        /// of the two spheres only.
+        /// </summary>
+        [TestMethod]
+        [DataRow(-1e-6)]
+        [DataRow(3e-7)]
+        [DataRow(1e-7)]
+        public void a_cavity_touching_the_hull_in_a_point_has_a_vertex_of_its_own(double d)
+        {
+            Solid outer = Make3D.MakeSphere(GeoPoint.Origin, 5);
+            Solid inner = Make3D.MakeSphere(new GeoPoint(0.6 * (3 - d), 0, 0.8 * (3 - d)), 2);
+            Solid[] result = Solid.Subtract(outer, inner);
+            AssertSeamsClosed(result);
+            Assert.AreEqual(1, result.Length, "number of solids");
+            Assert.AreEqual(2, result[0].Shells.Length, "number of shells");
+            HashSet<Vertex> ofFirst = new HashSet<Vertex>(result[0].Shells[0].Vertices);
+            foreach (Vertex vertex in result[0].Shells[1].Vertices) Assert.IsFalse(ofFirst.Contains(vertex), "a vertex belongs to both shells");
+        }
+
+        /// <summary>A bar 40 x 100 x 20 whose edge along y at x == 0, z == 0 is rounded with the radius 3.</summary>
+        private static Solid BarWithRoundedEdge()
+        {
+            const double r = 3.0;
+            Plane xz = new Plane(GeoPoint.Origin, GeoVector.XAxis, GeoVector.ZAxis);
+            Ellipse arc = Ellipse.Construct();
+            arc.SetArc3Points(new GeoPoint(0, 0, r), new GeoPoint(r - r * Math.Sqrt(0.5), 0, r - r * Math.Sqrt(0.5)), new GeoPoint(r, 0, 0), xz);
+            CADability.GeoObject.Path outline = CADability.GeoObject.Path.Construct();
+            outline.Set(new ICurve[] {
+                Line.TwoPoints(new GeoPoint(r, 0, 0), new GeoPoint(40, 0, 0)),
+                Line.TwoPoints(new GeoPoint(40, 0, 0), new GeoPoint(40, 0, 20)),
+                Line.TwoPoints(new GeoPoint(40, 0, 20), new GeoPoint(0, 0, 20)),
+                Line.TwoPoints(new GeoPoint(0, 0, 20), new GeoPoint(0, 0, r)),
+                arc });
+            Face profile = Face.MakeFace(new GeoObjectList(outline));
+            return (Solid)Make3D.MakePrism(profile, 100 * GeoVector.YAxis, null);
+        }
+
+        /// <summary>
+        /// A box whose bottom is within the precision of the bottom of a bar with a rounded edge, and which covers the rounding.
+        /// Both bottoms are taken as the same plane and disappear where they overlap, but the rounding is left, which is tangent
+        /// to the bottom of the bar: the result is split along that tangent line, which the bottom of the box only meets
+        /// 2.4e-3 away (1e-6 above) or not at all (below). The bottom of the box takes the plane of the bottom of the bar.
+        /// </summary>
+        [TestMethod]
+        [DataRow(1e-6, "B-A")]
+        [DataRow(-1e-6, "B-A")]
+        [DataRow(1e-5, "intersection")]
+        [DataRow(-3e-7, "B-A")]
+        [DataRow(3e-7, "intersection")]
+        public void a_box_almost_on_the_plane_a_rounding_is_tangent_to_meets_the_rounding_in_an_edge_on_both(double above, string operation)
+        {
+            Solid bar = BarWithRoundedEdge();
+            Solid box = Box(-1, -50, above, 21, 80, 10);
+            AssertSeamsClosed(Operate(bar, box, operation));
+        }
+
+        /// <summary>
+        /// A plane which is perpendicular to the axis of a cylinder within the angular precision, but not exactly, was cut with
+        /// the cylinder in the circle perpendicular to the axis, which is up to the radius times the angle off the plane.
+        /// </summary>
+        [TestMethod]
+        [DataRow(3e-8)]
+        [DataRow(5e-7)]
+        [DataRow(1e-9)]
+        [DataRow(1e-11)]
+        [DataRow(0.0)]
+        [DataRow(1e-3)]
+        public void the_section_of_a_cylinder_with_an_almost_perpendicular_plane_lies_in_the_plane(double tilt)
+        {
+            CylindricalSurface cylinder = new CylindricalSurface(new GeoPoint(1, 2, 3), 3 * GeoVector.XAxis, 3 * GeoVector.YAxis, GeoVector.ZAxis);
+            PlaneSurface plane = new PlaneSurface(new Plane(new GeoPoint(1, 2, 5), new GeoVector(Math.Cos(tilt), 0, Math.Sin(tilt)), new GeoVector(0, Math.Cos(tilt / 2), Math.Sin(tilt / 2))));
+            IDualSurfaceCurve[] curves = cylinder.GetPlaneIntersection(plane, 0.5, 2.5, 0, 10, 0.0);
+            Assert.AreEqual(1, curves.Length);
+            ICurve2D onCylinder = curves[0].Surface1 == cylinder ? curves[0].Curve2D1 : curves[0].Curve2D2;
+            ICurve2D onPlane = curves[0].Surface1 == cylinder ? curves[0].Curve2D2 : curves[0].Curve2D1;
+            Assert.AreEqual(0.0, cylinder.PointAt(new GeoPoint2D(0.5, cylinder.PositionOf(curves[0].Curve3D.StartPoint).y)) | curves[0].Curve3D.StartPoint, 1e-11, "start");
+            Assert.AreEqual(0.0, cylinder.PointAt(new GeoPoint2D(2.5, cylinder.PositionOf(curves[0].Curve3D.EndPoint).y)) | curves[0].Curve3D.EndPoint, 1e-11, "end");
+            for (int i = 0; i <= 16; i++)
+            {
+                GeoPoint p = curves[0].Curve3D.PointAt(i / 16.0);
+                Assert.AreEqual(0.0, Distance(plane, p), 1e-11, "3d curve off the plane at " + (i / 16.0));
+                Assert.AreEqual(0.0, Distance(cylinder, p), 1e-11, "3d curve off the cylinder at " + (i / 16.0));
+                Assert.AreEqual(0.0, cylinder.PointAt(onCylinder.PointAt(i / 16.0)) | p, 1e-11, "2d curve on the cylinder off the 3d curve at " + (i / 16.0));
+                Assert.AreEqual(0.0, Distance(curves[0].Curve3D, plane.PointAt(onPlane.PointAt(i / 16.0))), 1e-11, "2d curve on the plane off the 3d curve at " + (i / 16.0));
+            }
+        }
+
+        private static double Distance(ICurve curve, GeoPoint p) => curve.PointAt(curve.PositionOf(p)) | p;
     }
 }

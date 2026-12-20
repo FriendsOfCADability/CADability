@@ -445,33 +445,105 @@ None left: all of them have been fixed.
   d = 1e-5, 0.65 of the tolerance of the sweep). In the sweep no status
   changed; 260 of the 2332 results had an edge more than 1e-8 off a face,
   176 are left (of the first 792: 123, 71 left).
-- [ ] Left of the two entries above: 176 results of the sweep still have an
-  edge up to 1e-5 off one of its faces. None of them has coincident faces or
-  crossing cylinders of almost the same radius, so `SeamAlignment.Align` does
-  not look at them, or finds no point on all surfaces within its reach:
+- [x] Left of the two entries above: 176 results of the sweep still had an
+  edge up to 1e-5 off one of its faces, none of them with coincident faces
+  at the vertex or crossing cylinders of almost the same radius. 140 are
+  fixed, in four groups by cause:
   - A face touching another surface in a line or a point within the
-    precision, where the operation makes a vertex on one of the two:
-    `cylinder-box/axis-in-the-face` (24), `tangent-to-the-sides-radius-5+d`
-    (19), `lying-on-the-box` (3), `inside-on-the-bottom` (2),
-    `tangent-to-the-sides-seam-turned` and `hole-tangent-to-a-side` (4 each,
-    5e-8), `cylinder-cylinder/side-by-side` (2),
-    `sphere-sphere/touching` (12) and `inside-touching-in-a-point` (18),
-    `sphere-box/in-a-corner` (8), `sphere-cylinder/sphere-radius-5+d-in-the-cylinder`
-    (6). `Align` would have to look at the vertices the operation made or
-    merged, not only at those on coincident faces (`BooleanOperation` would
-    have to hand them over). Where looked at (`lying-on-the-box`,
-    `tangent-to-the-sides-radius-5+d`) the vertex is on two planes and a
-    point on all of its surfaces exists; the others are not analysed.
+    precision (`cylinder-box/axis-in-the-face` 24, `sphere-sphere/touching`
+    12, `sphere-box/in-a-corner` 8,
+    `sphere-cylinder/sphere-radius-5+d-in-the-cylinder` 6, 12 of
+    `sphere-sphere/inside-touching-in-a-point`, 5 of
+    `tangent-to-the-sides-radius-5+d`, 1 of `lying-on-the-box`): the
+    operation makes the vertex on one of the two surfaces (the end of the
+    line between the halves of the cylinder, which is taken as the
+    intersection with the face) or between them (`CreateOrFindVertex` of a
+    contact point). A point on all surfaces exists right beside it, but
+    `SeamAlignment.Align` was not called without coincident faces, and only
+    looked at vertices on them. `BooleanOperation` collects the vertices it
+    makes, reuses for an intersection point or merges (`operationVertices`)
+    and hands them to `Align`. A line of a cylinder one end of which moves
+    along the cylinder gets the line between its vertices as 2d curve
+    (`SeamAlignment.Reproject`); the projection took it for the line of the
+    cylinder.
+  - Two shells of a result sharing a vertex (the 6 differences of
+    `sphere-sphere/inside-touching-in-a-point`: the cavity touches the hull
+    within the precision): one vertex cannot lie on both spheres.
+    `SeamAlignment.SeparateSharedVertices` gives each shell its own.
   - `fillet-bar-box/covering-the-rounding` and `starting-on-the-rounding`
-    (11 each) and `covering-the-rounding-tilted-3e-8` (44): the bottom of the
-    box is within the precision of the plane the rounding is tangent to. The
-    edge is made on the tangent line, but the plane of the box d above it
-    cuts the rounding sqrt(2 r d) away from there (2.4e-3 for r = 3 and
-    d = 1e-6), far beyond the precision, so no vertex can be moved onto all
-    surfaces (looked at for `covering-the-rounding` at d = 1e-6 only).
-  - `sphere-sphere/same-centre-radius-5+d`, A − B or B − A where the result
-    is a shell thinner than the precision (8): the result is one shell with
-    the vertices of one sphere and the curves of the other one.
+    (11 each): the bottoms of box and bar are taken as coincident and
+    disappear where they overlap, but the rounding, tangent to the bottom of
+    the bar, is left and meets the bottom of the box in the result. The edge
+    is the tangent line; the plane of the box d above it cuts the rounding
+    sqrt(2 r d) away from there (2.4e-3 for r = 3 and d = 1e-6) or not at
+    all. Where no point lies on all surfaces of a vertex, a planar face now
+    takes the plane of the face it was taken as coincident with, if the
+    vertex can lie on all surfaces then (step 0 of `Align`). The price: the
+    rest of the bottom of the box moves by d, so box − bar at d = 1e-5 is
+    0.011 of 10858 off the exact volume (0.6 of the tolerance of the sweep,
+    before 0.03).
+  - `covering-the-rounding-tilted-3e-8` (44): besides the cause above, the
+    side of the tilted box is 3e-8 from perpendicular to the axis of the
+    rounding, and `CylindricalSurface.GetPlaneIntersection` took every plane
+    within `Precision.epsa` of perpendicular as perpendicular: the edge was
+    the circle of the cylinder, 9e-8 (radius times angle) off the plane, at
+    every d. It makes the ellipse in the plane now, with the sine curve on
+    the cylinder calculated from the equation of the plane (the fit to the
+    major axis used for other planes is not stable for an almost circular
+    ellipse: 2.6e-8 off at 3e-8, 8e-5 at 1e-11).
+- [ ] Left of the entry above: 36 results of the sweep with an edge more
+  than 1e-8 off one of its faces. No point lies on all surfaces of the
+  vertex in any of them, so nothing can be moved:
+  - A cylinder tangent to a plane within the precision, taken as touching
+    it in a line: `cylinder-box/tangent-to-the-sides-radius-5+d` (14, up to
+    1e-5), `tangent-to-the-sides-seam-turned` and `hole-tangent-to-a-side`
+    (4 each, 5e-8). For d < 0 cylinder and plane are |d| apart, for d > 0
+    they cross sqrt(2 r d) away from the line (3.2e-3 for d = 1e-6), and the
+    sliver between is dropped. The vertex is on the cylinder (or between
+    both), so the edges of the box through it are off the side of the box.
+    Options: (a) leave it; (b) make the surfaces what they were taken for,
+    as for crossing cylinders of almost the same radius: give the cylinder
+    the radius (and, with one plane, the axis) which makes it tangent. That
+    changes a whole cylinder for a contact, and with several planes
+    (tangent to four sides) only a symmetric case can be met exactly;
+    (c) vertices and edges with a tolerance of their own, as in STEP and
+    other kernels: the honest model of such a result, but a rework of
+    everything that reads an edge.
+  - Faces narrower than the precision which collapsed into an edge, all at
+    d = -1e-5: `cylinder-box/lying-on-the-box` (2), `inside-on-the-bottom`
+    (2), `cylinder-cylinder/side-by-side` (2). The segment of a circle
+    1e-5 high at the end of the cut is no face of the result; its chord and
+    its arc are one edge, a line, which is 1e-5 off the cylinder. Only (c)
+    above would describe this.
+  - [x] `sphere-sphere/same-centre-radius-5+d`, A − B or B − A where the result
+    is a shell thinner than the precision (8): the result was one shell made
+    of one half of A and the same half of B reversed, half the volume of the
+    shell between the spheres, also for two identical spheres (volume 0,
+    returned or dropped by the sign of the noise of its mesh). Three causes
+    (`BooleanNearlyCoincidentTests.concentric_spheres_within_the_precision_are_one_sphere`):
+    - `SphericalSurface.SameGeometry` returned the identity as `firstToSecond`
+      for every sphere with parallel axes. `Precision.SameDirection` is true for
+      opposite vectors too, and `ReverseOrientation` reverses the y-axis: in
+      A − B the halves of A and the reversed halves of B counted as overlapping
+      faces with the same orientation. It returns the real mapping now (turned
+      about the axis, mirrored, upside down), its determinant has the sign.
+    - With the second sphere turned about another axis and radii 1e-6 to 5e-6
+      apart, the intersection was empty and the union both spheres (twice the
+      volume): the points where the seams cross were found only within
+      `Precision.eps`, not within the precision of the operation, and the
+      halves were not split (`IntersectEdgesOfCoincidentFaces`).
+    - A closed part of a shell whose faces all lie on overlapping faces of the
+      other shell is no "untouched part inside the other shell": the ray test
+      found the smaller sphere inside the bigger one from 1e-5 on, which gave
+      the right volume by accident and the sphere twice once the halves were
+      split (`LiesOnOverlappingFaces`).
+    Now, below the precision (3e-5 for radius 5, between 2e-5 and 4e-5
+    measured), both differences are empty, the intersection is the smaller
+    sphere and the union the bigger one, with the seams in any position
+    (72 combinations of d and rotation probed). Not looked at: cones and tori
+    that coincide within the precision with reversed orientation
+    (`ToroidalSurface.SameGeometry` fits the mapping from points and is not
+    affected by the first cause; `ConicalSurface` not checked).
 - [x] CADability had no "floating" layer 0 in blocks. The DXF import
   resolved block contents on layer 0 to the layer of the INSERT (#293), so
   they were displayed and hidden like in AutoCAD, but the information was
@@ -1205,6 +1277,39 @@ None left: all of them have been fixed.
   half that does not contain a point near the seam (u = 0.009 of the
   original) returned a position 0.03 to 0.07 off the point (circles of
   radius 50 and 30); the half that contains the point is exact.
+- [x] The loops with a step that can be negative, zero or lost in the value
+  (left open by the entry above) and what else of that kind was found on
+  2026-12-20. `HatchStyleLines.GenerateContent` never returned with a
+  negative `LineDistance` and filled the memory with a tiny one (a distance
+  of 0 or NaN drew nothing already); `HatchStyleContour.GenerateContent`
+  never returned in the mode `Parallel` with a distance <= 0, which is what
+  the public constructor leaves, threw an `OverflowException` in
+  `RoundSpiral` and recursed until the stack overflowed in `ContourSpiral`.
+  Both draw nothing now without a positive distance, and nothing when the
+  hatch would need more than `HatchStyle.MaxLines` (1e6, all directions of
+  `Number` together) lines or `MaxContours` (1e5) contours, counted before
+  anything is made; ordinary hatches are generated by the unchanged loops.
+  The DXF import passes `Math.Abs` of the pattern offset and the hatch
+  dialog whatever is typed, so both are covered by the check in the styles.
+  `NurbsSurface.Make3dCurve` of a line of constant v: the second
+  `while (xm > ...)` was meant to be `while (xm < uKnots[0]) xm += UPeriod`
+  as in the branch for constant u; a line one or more periods below the
+  knots returned the whole closed curve instead of the arc (not a hang).
+  `Face.Contains(ref GeoPoint2D, bool)` reduced the point with a cast to
+  int, which is int.MinValue beyond 2^31 periods, and then walked back
+  period by period (forever from -1e300 or -infinity): `Math.Truncate`
+  now, the same value for everything a cast can hold.
+  `Triangulation.InsertLengthEdge` belongs to `ApproximateAlt`, which
+  nothing calls; its loop now goes to the next number when the step is
+  lost. `ShapeMiddleLine.GetMiddlePathAlt` gives up with a step below 1e-6
+  (not reachable with a shape that has an extent). Tests:
+  `EndlessLoopTests`. Checked and left alone: the grid of `ModelView`
+  (already guards a distance of 0 and doubles it to at most 200 lines), line
+  patterns (handed to GDI or OpenGL as they are), `EncodedImage` and
+  `TrueTypeFont` (the position always advances). Still open: the recursion
+  of `HatchStyleContour.GenerateBorderLists` is as deep as there are
+  contours, so `ContourSpiral` with some thousand contours can still
+  overflow the stack.
 
 - [x] `PositionOf` of a spline was only as precise as `Precision.eps`: a point
   on a `BSpline` through a sine wave (10 long) came back up to 1e-6 away

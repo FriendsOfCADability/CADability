@@ -440,10 +440,12 @@ namespace CADability.Tests
             (Project project, Model model, Solid box, IFrame frame) = Setup();
             Shell original = box.Shells[0];
             Constr3DMakeHollow action = new Constr3DMakeHollow();
-            Start(frame, action);
-            Click(action, "OnMouseOverSolid", "solidInput", box);
-            Assert.IsNull(action.MessageId, "no message without a wall thickness");
+            // Set before the start, the thickness is independent of the default, which is the thickness the action was last
+            // finished with: a static value that the tests running in parallel change.
             action.WallThickness = 1.0;
+            Start(frame, action);
+            Assert.IsNull(action.MessageId, "no message without a solid");
+            Click(action, "OnMouseOverSolid", "solidInput", box);
             action.WaitForResult();
             Assert.AreEqual(MakeHollowFailure.None, action.Failure);
             Assert.IsNull(action.MessageId, "no message with a result");
@@ -468,6 +470,37 @@ namespace CADability.Tests
             Assert.AreEqual(1, messageBoxes.Count, "finishing without a result says why");
             StringAssert.StartsWith(messageBoxes[0], StringTable.GetString("Constr.MakeHollow.Error." + expected, StringTable.Category.label));
             Assert.AreSame(original, TheSolid(model).Shells[0], "the solid is unchanged");
+        }
+
+        /// <summary>
+        /// The action starts with the wall thickness it was last finished with. A thickness that gave no result is not kept:
+        /// the next use would start with the message that the wall is too thick. Not run in parallel, because the default is
+        /// a static value that every hollow action finished in another test changes.
+        /// </summary>
+        [TestMethod]
+        [DoNotParallelize]
+        public void a_thickness_without_a_result_is_not_the_default_of_the_next_use()
+        {
+            (Project project, Model model, Solid box, IFrame frame) = Setup();
+            DefaultThickness().Length = 3.0;
+            Constr3DMakeHollow action = new Constr3DMakeHollow(box);
+            Start(frame, action);
+            Assert.AreEqual(3.0, action.WallThickness, "starts with the default");
+            action.WallThickness = 6.0; // no cavity
+            action.OnDone();
+            Assert.AreEqual(3.0, (double)DefaultThickness(), "the thickness without a result is not kept");
+
+            action = new Constr3DMakeHollow(box);
+            Start(frame, action);
+            action.WallThickness = 2.0;
+            action.OnDone();
+            Assert.AreEqual(2.0, (double)DefaultThickness(), "the thickness of a result is kept");
+        }
+
+        /// <summary>The thickness the hollow action starts with: the one it was last finished with.</summary>
+        private static ConstructAction.DefaultLength DefaultThickness()
+        {
+            return (ConstructAction.DefaultLength)typeof(Constr3DMakeHollow).GetField("defaultThickness", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!;
         }
 
         /// <summary>
@@ -501,12 +534,11 @@ namespace CADability.Tests
         /// does not compute either.
         /// </summary>
         [TestMethod]
+        [DoNotParallelize] // sets the default thickness, a static value that hollow actions finished in other tests change
         public void the_hollow_action_computes_once_at_start()
         {
             (Project project, Model model, Solid box, IFrame frame) = Setup();
-            ConstructAction.DefaultLength defaultThickness = (ConstructAction.DefaultLength)typeof(Constr3DMakeHollow)
-                .GetField("defaultThickness", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!;
-            defaultThickness.Length = 1.0; // as if the action had been used with this thickness before
+            DefaultThickness().Length = 1.0; // as if the action had been used with this thickness before
             Constr3DMakeHollow action = new Constr3DMakeHollow(box);
             Start(frame, action);
             action.WaitForResult();

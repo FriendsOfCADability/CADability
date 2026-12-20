@@ -391,6 +391,8 @@ namespace CADability.Actions
                 if (!string.IsNullOrEmpty(explanation)) text += Environment.NewLine + explanation;
                 Frame.UIService?.ShowMessageBox(text, StringTable.GetString("Constr.MakeHollow", StringTable.Category.label), Substitutes.MessageBoxButtons.OK);
             }
+            // a thickness that gave no result is not the default of the next use of the action
+            if (results == null) thicknessInput.DefaultLength = null;
             base.OnDone();
         }
         /// <inheritdoc/>

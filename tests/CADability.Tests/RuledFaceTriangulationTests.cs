@@ -289,19 +289,7 @@ namespace CADability.Tests
         [TestMethod]
         public void TrimmedTwistedFaces()
         {
-            GeoObject.Path square(double z, double angle)
-            {
-                GeoPoint[] p = new GeoPoint[4];
-                for (int i = 0; i < 4; i++) p[i] = new GeoPoint(40 * Math.Cos(angle + i * Math.PI / 2), 40 * Math.Sin(angle + i * Math.PI / 2), z);
-                ICurve[] lines = new ICurve[4];
-                for (int i = 0; i < 4; i++) lines[i] = Line.MakeLine(p[i], p[(i + 1) % 4]);
-                GeoObject.Path path = GeoObject.Path.Construct();
-                path.Set(lines);
-                return path;
-            }
-            Solid prism = Make3D.MakeRuledSolid(square(0, 0), square(80, 1.0), null);
-            Solid cylinder = Make3D.MakeCylinder(new GeoPoint(-100, 3, 40), 12 * GeoVector.YAxis, 200 * GeoVector.XAxis);
-            Solid[] cut = Solid.Subtract(prism, cylinder);
+            Solid[] cut = TrimmedPrism();
             Assert.AreEqual(1, cut.Length);
             double area = 0.0;
             int twisted = 0;
@@ -318,6 +306,178 @@ namespace CADability.Tests
             Assert.AreEqual(4, twisted);
             Assert.AreEqual(27583.0, area, 0.002 * 27583.0, "area of the solid");
             Assert.AreEqual(214674.75, cut[0].Volume(0.1), 0.1, "volume of the solid");
+        }
+
+        /// <summary>A square ruled to a turned square, with a cylinder through two of its sides.</summary>
+        private static Solid[] TrimmedPrism()
+        {
+            GeoObject.Path square(double z, double angle)
+            {
+                GeoPoint[] p = new GeoPoint[4];
+                for (int i = 0; i < 4; i++) p[i] = new GeoPoint(40 * Math.Cos(angle + i * Math.PI / 2), 40 * Math.Sin(angle + i * Math.PI / 2), z);
+                ICurve[] lines = new ICurve[4];
+                for (int i = 0; i < 4; i++) lines[i] = Line.MakeLine(p[i], p[(i + 1) % 4]);
+                GeoObject.Path path = GeoObject.Path.Construct();
+                path.Set(lines);
+                return path;
+            }
+            Solid prism = Make3D.MakeRuledSolid(square(0, 0), square(80, 1.0), null);
+            Solid cylinder = Make3D.MakeCylinder(new GeoPoint(-100, 3, 40), 12 * GeoVector.YAxis, 200 * GeoVector.XAxis);
+            Solid[] cut = Solid.Subtract(prism, cylinder);
+            Assert.AreEqual(1, cut.Length);
+            return cut;
+        }
+
+        /// <summary>
+        /// The same for <see cref="Face.GetSimpleTriangulation"/>, the triangulation of the WebGL export, which had the same
+        /// errors, at a hundredth and a thousandth of the size: band 45.8 % and 8.7 %, wave 7.9 % and 4.9 %, ellipse 10.0 % and
+        /// 8.5 %, skew lines 7.8 % and 5.1 %. Now: band -2.7 % and -0.24 %, wave 0.94 % and 0.10 %, ellipse 0.46 % and 0.02 %,
+        /// skew lines 1.1 % and 0.25 %.
+        /// </summary>
+        [TestMethod]
+        [DataRow("band", 1e-2, 3.0)]
+        [DataRow("band", 1e-3, 0.5)]
+        [DataRow("wave", 1e-2, 3.0)]
+        [DataRow("wave", 1e-3, 0.5)]
+        [DataRow("ellipse", 1e-2, 3.0)]
+        [DataRow("ellipse", 1e-3, 0.5)]
+        [DataRow("skew", 1e-2, 3.0)]
+        [DataRow("skew", 1e-3, 0.5)]
+        public void AreaOfATwistedFaceInTheSimpleTriangulation(string name, double relativePrecision, double bound)
+        {
+            foreach (string form in forms)
+            {
+                Face face = MakeFace(name, form);
+                double precision = relativePrecision * face.GetExtent(0.0).Size;
+                double expected = IntegratedArea(face.Surface, face.Area.GetExtent());
+                face.GetSimpleTriangulation(precision, false, out GeoPoint[] points, out GeoPoint2D[] uv, out int[] index, out _);
+                double error = (TriangulatedArea(points, index) / expected - 1.0) * 100.0;
+                Assert.IsTrue(Math.Abs(error) < bound, $"{name}/{form} at {relativePrecision}: the area is off by {error:F3} %, {index.Length / 3} triangles");
+                Assert.AreEqual(face.Area.Area, AreaInParameterSpace(uv, index, $"{name}/{form}"), 1e-9, $"{name}/{form}: area in the parameter space");
+            }
+        }
+
+        /// <summary>
+        /// Checks what <see cref="Face.GetSimpleTriangulation"/> promises, also for a face that is cut into strips: the points
+        /// of the boundary polygons come first, unchanged and in their order (they are what the triangulation without inner
+        /// points returns), all points are on the surface, and the triangles are one connected mesh: an edge inside the face
+        /// belongs to two triangles, in opposite directions, and an edge of a single triangle lies on a boundary polygon.
+        /// </summary>
+        private static void AssertSimpleTriangulationKeepsThePolygons(Face face, double precision, string what)
+        {
+            face.GetSimpleTriangulation(precision, true, out GeoPoint[] polygonPoints, out GeoPoint2D[] polygonUv, out _, out int[] polygonLoops);
+            face.GetSimpleTriangulation(precision, false, out GeoPoint[] points, out GeoPoint2D[] uv, out int[] index, out int[] loops);
+            CollectionAssert.AreEqual(polygonLoops, loops, $"{what}: the loops");
+            Assert.AreEqual(points.Length, uv.Length, what);
+            Assert.IsTrue(points.Length >= polygonPoints.Length, what);
+            Assert.AreEqual(polygonPoints.Length, loops[loops.Length - 1], $"{what}: without inner points there are only the points of the polygons");
+            for (int i = 0; i < polygonPoints.Length; i++)
+            {
+                Assert.IsTrue(polygonUv[i].x == uv[i].x && polygonUv[i].y == uv[i].y, $"{what}: point {i} of the polygons in the parameter space");
+                Assert.IsTrue(polygonPoints[i].x == points[i].x && polygonPoints[i].y == points[i].y && polygonPoints[i].z == points[i].z, $"{what}: point {i} of the polygons");
+            }
+            bool[] used = new bool[points.Length];
+            Dictionary<(int, int), int> edges = new Dictionary<(int, int), int>();
+            for (int i = 0; i < index.Length; i += 3)
+            {
+                for (int j = 0; j < 3; j++)
+                {
+                    (int, int) edge = (index[i + j], index[i + (j + 1) % 3]);
+                    used[edge.Item1] = true;
+                    Assert.IsFalse(edges.ContainsKey(edge), $"{what}: the edge {edge} belongs to two triangles in the same direction");
+                    edges[edge] = i / 3;
+                }
+            }
+            for (int i = 0; i < points.Length; i++)
+            {
+                Assert.IsTrue(used[i], $"{what}: point {i} belongs to no triangle");
+                Assert.IsTrue((face.Surface.PointAt(uv[i]) | points[i]) < 1e-9, $"{what}: point {i} is not on the surface");
+            }
+            // the segments of the boundary polygons
+            List<(GeoPoint2D, GeoPoint2D)> segments = new List<(GeoPoint2D, GeoPoint2D)>();
+            for (int i = 0; i < loops.Length; i++)
+            {
+                int first = i == 0 ? 0 : loops[i - 1];
+                for (int j = first; j < loops[i]; j++) segments.Add((uv[j], uv[j + 1 < loops[i] ? j + 1 : first]));
+            }
+            BoundingRect ext = new BoundingRect(uv);
+            double tolerance = 1e-9 * (ext.Width + ext.Height);
+            double distance(GeoPoint2D p, (GeoPoint2D, GeoPoint2D) segment)
+            {
+                GeoVector2D dir = segment.Item2 - segment.Item1;
+                double t = Math.Max(0.0, Math.Min(1.0, ((p - segment.Item1) * dir) / (dir * dir)));
+                return p | (segment.Item1 + t * dir);
+            }
+            int open = 0;
+            foreach ((int, int) edge in edges.Keys)
+            {
+                if (edges.ContainsKey((edge.Item2, edge.Item1))) continue;
+                ++open;
+                bool onPolygon = false;
+                foreach ((GeoPoint2D, GeoPoint2D) segment in segments)
+                {
+                    if (distance(uv[edge.Item1], segment) < tolerance && distance(uv[edge.Item2], segment) < tolerance)
+                    {
+                        onPolygon = true;
+                        break;
+                    }
+                }
+                Assert.IsTrue(onPolygon, $"{what}: the edge {edge} belongs to one triangle only and is not on a boundary polygon");
+            }
+            Assert.IsTrue(open >= polygonPoints.Length, $"{what}: {open} edges on the boundary of {polygonPoints.Length} points");
+        }
+
+        /// <summary>
+        /// <see cref="Face.GetSimpleTriangulation"/> cuts a twisted face into strips as well, and keeps its promise: the
+        /// points of the outline come first and unchanged, what the cuts add follows them. Without inner points
+        /// (noInnerPoints) the polygons are triangulated as they are, also for a twisted face.
+        /// </summary>
+        [TestMethod]
+        [DataRow("band", 1e-2)]
+        [DataRow("band", 1e-3)]
+        [DataRow("wave", 1e-3)]
+        [DataRow("ellipse", 1e-3)]
+        [DataRow("skew", 1e-3)]
+        [DataRow("cone", 1e-3)]
+        [DataRow("cylinder", 1e-3)]
+        public void SimpleTriangulationKeepsTheOutlineFirst(string name, double relativePrecision)
+        {
+            foreach (string form in forms)
+            {
+                Face face = MakeFace(name, form);
+                double precision = relativePrecision * face.GetExtent(0.0).Size;
+                AssertSimpleTriangulationKeepsThePolygons(face, precision, $"{name}/{form}");
+                // without inner points nothing is added
+                face.GetSimpleTriangulation(precision, true, out GeoPoint[] points, out _, out int[] index, out int[] loops);
+                Assert.AreEqual(1, loops.Length);
+                Assert.AreEqual(points.Length, loops[0]);
+                Assert.AreEqual(points.Length - 2, index.Length / 3);
+                bool twisted = name != "cone" && name != "cylinder";
+                face.GetSimpleTriangulation(precision, false, out GeoPoint[] all, out _, out _, out _);
+                if (twisted) Assert.IsTrue(all.Length > 2 * points.Length, $"{name}/{form}: {all.Length} points of which {points.Length} are on the outline: not cut");
+            }
+        }
+
+        /// <summary>
+        /// The simple triangulation of the trimmed twisted faces of <see cref="TrimmedTwistedFaces"/>, which have holes or
+        /// notches from the cylinder: the same area, and the points of the outline and of the holes first.
+        /// </summary>
+        [TestMethod]
+        public void SimpleTriangulationOfTrimmedTwistedFaces()
+        {
+            Solid[] cut = TrimmedPrism();
+            double area = 0.0;
+            foreach (Face face in cut[0].Shells[0].Faces)
+            {
+                face.GetSimpleTriangulation(0.1, false, out GeoPoint[] points, out GeoPoint2D[] uv, out int[] index, out _);
+                area += TriangulatedArea(points, index);
+                if (face.Surface is RuledSurface)
+                {
+                    Assert.AreEqual(face.Area.Area, AreaInParameterSpace(uv, index, "twisted face"), 1e-3 * face.Area.Area, "area in the parameter space");
+                    AssertSimpleTriangulationKeepsThePolygons(face, 0.1, "twisted face");
+                }
+            }
+            Assert.AreEqual(27583.0, area, 0.002 * 27583.0, "area of the solid");
         }
     }
 }

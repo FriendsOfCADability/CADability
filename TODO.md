@@ -330,19 +330,66 @@ None left: all of them have been fixed.
   is 9576000 from any point now (before 9576000.008 from the origin,
   9575999.16 from beside the bar); in the sweep 301 of 792 results had edges
   more than 1e-8 off a face, 123 are left.
-- [ ] Left of the entry above: edges between faces on nearly coincident
-  cylinders stay off one of their faces by the difference (in the sweep
+- [x] Left of the entry above: edges between faces on nearly coincident
+  cylinders stayed off one of their faces by the difference (in the sweep
   `cylinder-cylinder/crossing-radius-5+d` at all small offsets,
   `parallel-axes-apart-by-d` and the unions of `same-axis-radius-5+d`, 1e-7
-  to 1e-5; `cylinder-box/lying-on-the-box` and
-  `fillet-bar-box/covering-the-rounding-tilted-3e-8` in some cases). A vertex
-  there lies on two surfaces which are the same within the precision but not
-  parallel planes, so no point lies on both, and `SeamAlignment` leaves it
-  where it is. One of the two faces would have to take the surface of the
-  other one, as the planes do, or the common face of the boolean operation
-  would have to be the only one left at such a vertex. Curves that are no
-  line in either parameter space (the ellipse of a tilted plane with a
-  cylinder) are not made anew either.
+  to 1e-5). Measured: the edges are off by exactly the difference d of the
+  radii or axes, the meshes of the two faces do not meet there, and the
+  volume of the result depends on the point the tetrahedra are spanned from
+  by up to 8e-3 of 785 (parallel axes, d = 1e-5) and 4e-3 of 452 (crossing).
+  A vertex there lies on two cylinders which are the same within the
+  precision, or which are intersected like crossing cylinders of the same
+  radius (`CylindricalSurface.CrossingWithSameRadius`), so no point lies on
+  both. `SeamAlignment.UnifyCylinders` makes the cylinders what the operation
+  took them for: the faces on the cylinder with the smaller extent get the
+  axis and radius of the other one, with crossing axes its radius, in their
+  own parameter system; all faces of the result on that cylinder follow.
+  `BooleanOperation` hands the faces on such crossing cylinders to
+  `SeamAlignment.Align` like the coincident ones. Curves that are a line in
+  neither parameter space are made anew now where they are the ellipse of a
+  cylinder with a plane or with a crossing cylinder of the same radius
+  (`SeamAlignment.PlaneSection`). Three more things showed up with the 1540
+  newer cases of the sweep: a curve whose ends are off its vertices was only
+  made anew when it was a line (the circles of two cones, the circles of two
+  tori and the meridians of two spheres that are the same within the
+  precision stayed on the other solid); a vertex at a pole was never moved,
+  because the pole has no normal and its edge no curve; and
+  `CylindricalSurface.GetProjectedCurve` calculated the phase of the sine
+  curve of an elliptical arc with an arc cosine, which was 5e-8 off where
+  the arc starts at a zero of the sine (an end of the minor axis). The result of crossing
+  cylinders is that of cylinders of one radius now, so its volume differs
+  from the exact one by up to the area of a cylinder times d (2e-3 of 904 at
+  d = 1e-5, 0.65 of the tolerance of the sweep). In the sweep no status
+  changed; 260 of the 2332 results had an edge more than 1e-8 off a face,
+  176 are left (of the first 792: 123, 71 left).
+- [ ] Left of the two entries above: 176 results of the sweep still have an
+  edge up to 1e-5 off one of its faces. None of them has coincident faces or
+  crossing cylinders of almost the same radius, so `SeamAlignment.Align` does
+  not look at them, or finds no point on all surfaces within its reach:
+  - A face touching another surface in a line or a point within the
+    precision, where the operation makes a vertex on one of the two:
+    `cylinder-box/axis-in-the-face` (24), `tangent-to-the-sides-radius-5+d`
+    (19), `lying-on-the-box` (3), `inside-on-the-bottom` (2),
+    `tangent-to-the-sides-seam-turned` and `hole-tangent-to-a-side` (4 each,
+    5e-8), `cylinder-cylinder/side-by-side` (2),
+    `sphere-sphere/touching` (12) and `inside-touching-in-a-point` (18),
+    `sphere-box/in-a-corner` (8), `sphere-cylinder/sphere-radius-5+d-in-the-cylinder`
+    (6). `Align` would have to look at the vertices the operation made or
+    merged, not only at those on coincident faces (`BooleanOperation` would
+    have to hand them over). Where looked at (`lying-on-the-box`,
+    `tangent-to-the-sides-radius-5+d`) the vertex is on two planes and a
+    point on all of its surfaces exists; the others are not analysed.
+  - `fillet-bar-box/covering-the-rounding` and `starting-on-the-rounding`
+    (11 each) and `covering-the-rounding-tilted-3e-8` (44): the bottom of the
+    box is within the precision of the plane the rounding is tangent to. The
+    edge is made on the tangent line, but the plane of the box d above it
+    cuts the rounding sqrt(2 r d) away from there (2.4e-3 for r = 3 and
+    d = 1e-6), far beyond the precision, so no vertex can be moved onto all
+    surfaces (looked at for `covering-the-rounding` at d = 1e-6 only).
+  - `sphere-sphere/same-centre-radius-5+d`, A − B or B − A where the result
+    is a shell thinner than the precision (8): the result is one shell with
+    the vertices of one sphere and the curves of the other one.
 - [x] CADability had no "floating" layer 0 in blocks. The DXF import
   resolved block contents on layer 0 to the layer of the INSERT (#293), so
   they were displayed and hidden like in AutoCAD, but the information was
@@ -477,10 +524,27 @@ None left: all of them have been fixed.
   changed. `Shell.Volume` hardly depends on any of this, it corrects each
   triangle by the distance of the surface.
   Left as it is:
-  - `Face.GetSimpleTriangulation`, the triangulation of the WebGL export:
-    it promises the points of the outline first and unchanged, which a cut
-    through the outline cannot keep. It still has the old errors on twisted
-    faces.
+  - [x] `Face.GetSimpleTriangulation`, the triangulation of the WebGL
+    export, had the old errors on twisted faces. It promises the points of
+    the boundary polygons first and unchanged (`edgeIndizes`), and it can
+    keep that: the points of the polygons stay where they are in the
+    arrays, and what the strips add (the crossings of the cuts with the
+    polygons, the points on the cuts, the inner points) follows them, each
+    point of a cut once for the two strips beside it, so the mesh stays
+    connected. Nobody reads `edgeIndizes`: the WebGL export, the only
+    caller in the kernel, uses points, normals and indices and draws the
+    edges from the curves, and ShapeIt has the same single caller. With
+    `noInnerPoints` the polygons are triangulated as they are, as before.
+    Area errors at 1e-2 and 1e-3 of the size (`RuledSurface`): band 45.8 %,
+    8.7 % -> -2.7 %, -0.24 %; waves 7.9 %, 4.9 % -> 0.94 %, 0.10 %; ellipse
+    10.0 %, 8.5 % -> 0.46 %, 0.02 %; skew lines 7.8 %, 5.1 % -> 1.1 %,
+    0.25 %. Compared before and after, bit by bit, on the 3329 faces of 138
+    STEP, BRep and JSON files of the tests and the primitives (9987
+    triangulations): only the 8 twisted ruled faces of
+    `RuledSurface1.cdb.json` and `ruled-solid-minus-box.cdb.json` changed.
+    Not kept, and not kept before either: when the boundary polygons
+    intersect, the face is triangulated region by region and
+    `edgeIndizes` does not describe the points.
   - Twisted surfaces of other kinds, where the rulings are not a parameter
     direction of a `RuledSurface` or of a NURBS surface with a linear
     direction: a `SurfaceOfRevolution` of a line skew to the axis
@@ -887,11 +951,12 @@ two new limitations are a sphere touching the bottom of a box from inside within
   projection with a non-isometric modification as a BSpline2D; the binary (BinaryFormatter) writer does not
   substitute. `Shell.GetOffset` of ruled solids and solids of revolution returns nothing or takes minutes.
 
-- [ ] Seven menu ids of context menus have no text in the string tables, also in master and 1.9.x, and show
-  "missing string": `MenuId.GeoObjectList.Remove`, `MenuId.GeoObjectList.Show`, `MenuId.LayerEntry.Clone`,
-  `MenuId.LayerEntry.Current`, `MenuId.LayerEntry.Delete`, `MenuId.LayerEntry.Edit`, `MenuId.Navigate.Index`.
-  `StringTableResourceTests.EveryMenuIdHasATextInBothLanguages` lists them as known gaps; remove them there when they
-  get their texts.
+- [x] Seven menu ids of context menus had no text in the string tables, also in 1.9.x, and showed "missing string".
+  `MenuId.GeoObjectList.Remove` and `.Show` (context menu of an object in the list of moved objects of a drive, the
+  only reachable one) and `MenuId.Navigate.Index` (the popup `MenuId.Navigate` of the former help browser, loaded
+  nowhere in the kernel, its other items have texts) got their texts in both languages. The popup `MenuId.LayerEntry`
+  with the other four was removed: nothing loads it and nothing handles its commands, the context menu of a layer is
+  `MenuId.LayerListEntry`. `StringTableResourceTests.EveryMenuIdHasATextInBothLanguages` has no known gaps any more.
 
 - [ ] `MakeHollow` of a sphere (radius 20, wall 2) takes about 8 s in Release (55 s in Debug); the action computes it on the
   click and the window freezes meanwhile. Box and cylinder take well below a second. In a Debug build,

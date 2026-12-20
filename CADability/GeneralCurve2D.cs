@@ -2997,13 +2997,30 @@ namespace CADability.Curve2D
             innerPoint = c1 = c2 = new GeoPoint2D(0.0, 0.0);
             return false;
         }
+        /// <summary>
+        /// Is the curve between <paramref name="par1"/> and <paramref name="par2"/> closer than <paramref name="maxError"/>
+        /// to its approximation also beside the middle? <see cref="approxLin"/> and <see cref="approxArc"/> compare the
+        /// point in the middle of the interval only, and the intervals they start with and those they get by halving
+        /// are simple fractions of the parameter range. A curve which repeats with such a period (sixteen waves, with the
+        /// crests at the base points of the triangulation) is on its chord in all of these middles, down to an interval
+        /// of half a wave, which passes the middle of its chord as well. So an interval that was found to be precise in its
+        /// middle is checked at the inner Gauss-Lobatto points (1 -/+ 1/sqrt(5))/2 too, which are no simple fractions (as
+        /// <see cref="BSpline2D.Approximate(Func{double, GeoPoint2D}, double, double, double, int)"/> does it).
+        /// </summary>
+        private bool StaysClose(double par1, double par2, Func<GeoPoint2D, double> distance, double maxError)
+        {
+            const double q = 0.27639320225002106; // 0.5 - 0.5 / sqrt(5)
+            double d = par2 - par1;
+            return distance((this as ICurve2D).PointAt(par1 + q * d)) < maxError && distance((this as ICurve2D).PointAt(par2 - q * d)) < maxError;
+        }
         private List<ICurve2D> approxLin(double par1, double par2, double maxError)
         {
             GeoPoint2D p1 = (this as ICurve2D).PointAt(par1);
             GeoPoint2D p2 = (this as ICurve2D).PointAt(par2);
             GeoPoint2D pi = new GeoPoint2D(p1, p2);
             GeoPoint2D ps = (this as ICurve2D).PointAt((par1 + par2) / 2.0);
-            if (maxError < 0.0 || (ps | pi) < maxError || (par2 - par1) < 1e-6) // Notbremse bei zu hoher Aufteilung
+            // (par2 - par1) < 1e-6: emergency stop when the subdivision gets too deep
+            if (maxError < 0.0 || (par2 - par1) < 1e-6 || ((ps | pi) < maxError && StaysClose(par1, par2, p => Math.Abs(Geometry.DistPL(p, p1, p2)), maxError)))
             {
                 Line2D l = new Line2D(p1, p2);
                 List<ICurve2D> al = new List<ICurve2D>(1);
@@ -3023,19 +3040,22 @@ namespace CADability.Curve2D
         }
         private List<ICurve2D> approxArc(double par1, double par2, double maxError)
         {
-            // maxError<0.0: nur eine einfache Aufteilung, nicht rekursiv
+            // maxError < 0.0: a single subdivision only, not recursive
             double par = (par1 + par2) / 2.0;
             GeoPoint2D ps = (this as ICurve2D).PointAt(par);
             GeoPoint2D p1 = (this as ICurve2D).PointAt(par1);
             GeoPoint2D p2 = (this as ICurve2D).PointAt(par2);
             GeoVector2D dir1 = (this as ICurve2D).DirectionAt(par1);
             GeoVector2D dir2 = (this as ICurve2D).DirectionAt(par2);
-            if (Geometry.DistPL(ps, p1, p2) < maxError)
-            {   // überprüfen, ob eine einfache Linie genügt
-                // eine Linie ist weniger als zwei Bögen und sollte deshalb bevorzugt werden
+            // DistPL is signed, positive on the left side of the line: without the absolute value a curve which turns to
+            // the left, and so is on the right side of its chord, passed this test however far away it was. (With
+            // maxError below zero, a single subdivision, the test is left as it was.)
+            double chordDistance = Geometry.DistPL(ps, p1, p2);
+            if (maxError < 0.0 ? chordDistance < maxError : Math.Abs(chordDistance) < maxError)
+            {   // check whether a single line will do: a line is less than two arcs and is preferred
                 if (Geometry.DistPL(ps, p1, dir1) < maxError)
                 {
-                    if (Geometry.DistPL(ps, p2, dir2) < maxError)
+                    if (Geometry.DistPL(ps, p2, dir2) < maxError && (maxError < 0.0 || StaysClose(par1, par2, p => Math.Abs(Geometry.DistPL(p, p1, p2)), maxError)))
                     {
                         List<ICurve2D> al = new List<ICurve2D>(1);
                         Line2D l2d = new Line2D(p1, p2);
@@ -3049,10 +3069,16 @@ namespace CADability.Curve2D
             GeoPoint2D c1, c2, innerPoint;
             bool ok = approxTwoArcs(par1, par2, out c1, out c2, out innerPoint);
             if (!ok) return approxLin(par1, par2, maxError);
-            if (maxError < 0.0 || (innerPoint | ps) < maxError || (par2 - par1) < 1e-6) // letzeres ist Notbremse bei zu hoher Aufteilung
+            Arc2D a1 = null, a2 = null;
+            bool accept = maxError < 0.0 || (par2 - par1) < 1e-6; // the latter is the emergency stop when the subdivision gets too deep
+            if (accept || (innerPoint | ps) < maxError)
             {
-                Arc2D a1 = new Arc2D(c1, Geometry.Dist(c1, innerPoint), p1, innerPoint, !Geometry.OnLeftSide(p1, c1, innerPoint - c1));
-                Arc2D a2 = new Arc2D(c2, Geometry.Dist(c2, innerPoint), innerPoint, p2, Geometry.OnLeftSide(p2, c2, innerPoint - c2));
+                a1 = new Arc2D(c1, Geometry.Dist(c1, innerPoint), p1, innerPoint, !Geometry.OnLeftSide(p1, c1, innerPoint - c1));
+                a2 = new Arc2D(c2, Geometry.Dist(c2, innerPoint), innerPoint, p2, Geometry.OnLeftSide(p2, c2, innerPoint - c2));
+                accept = accept || StaysClose(par1, par2, p => Math.Min(a1.MinDistance(p), a2.MinDistance(p)), maxError);
+            }
+            if (accept)
+            {
                 BoundingRect ext = this.GetExtent();
                 if (a1.Radius > ext.Size * 1e+3 || a2.Radius > ext.Size * 1e+3 || Math.Abs(a1.Sweep) < 1e-3 || Math.Abs(a2.Sweep) < 1e-3)
                 {   // es sind sehr große oder sehr kurze Bögen entstanden, d.h. es handelt sich fast um eine Linie

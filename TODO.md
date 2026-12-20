@@ -1316,7 +1316,78 @@ two new limitations are a sphere touching the bottom of a box from inside within
   two check positions (a single narrow bump) can still be missed, as by any
   sampling; nothing in the kernel produces such curves. `Path2D.Approximate`
   and `GeneralCurve2D.Approximate` (arcs and lines) use other schemes and were
-  not examined.
+  not examined (done since, next entry).
+- [x] What the entry above left open (branch `claude/approximate-budget-ruled`):
+  the point budget of `RuledSurface.MakeNurbsSurface` and the two
+  approximations by lines and arcs. `ApproximateBudgetTests`.
+  `RuledSurface.MakeNurbsSurface` already checks the deviation at the middle
+  and the inner Gauss-Lobatto points, but its budget (64 interpolation points
+  for each piece between two corners and 1000 more for all pieces together)
+  was used up by whoever came first, twice: within a piece the intervals with
+  the largest deviation got all the parts they asked for, and the pieces took
+  from the pool in their order. Now the number of parts per interval is
+  reduced until the budget covers all failing intervals, as #636 did it for
+  the `Approximate` methods, and when the pool did not suffice for the pieces,
+  they are made once more with the pool shared: a piece that needs less than
+  its share gets what it needs, the others share the rest equally (the points
+  of the curves are cached). Measured at 19998 positions, curves about 10
+  long: two splines around a circle with 32 radial waves at 1e-7, one piece,
+  1064 poles: 8.6e-4 -> 6.7e-7 off; a path of 4 wavy splines opposite to a
+  line at 1e-8, 1253 poles: 3.8e-5 -> 2.4e-8 (the first three pieces had 357
+  points each, the last one 185; now 314 each); a path of 8 such splines, 1505
+  poles: 1.0e-4 -> 3.8e-7 (491, 491, 210 and five times 64 points; now 189
+  each).
+  `GeneralCurve2D.Approximate(linesOnly, maxError)` halves the intervals of
+  the triangulation until the point in the middle of an interval is close to
+  the chord (`approxLin`) or to the joint of two arcs (`approxArc`). Two
+  faults. (1) Only the middle was looked at, and the intervals are simple
+  fractions of the parameter range. A curve with the default base points
+  (0, 1/4, 1/2, 3/4, 1) whose crests are there, a cosine with 16, 32 or 64
+  waves or the square of a sine with 16, came back as 4 lines, off by twice
+  the amplitude: all base points are on a line with the same tangent, so
+  neither the triangulation nor the search for inflection points
+  (`GetInflectionPoints` returns nothing for colinear base points) subdivide,
+  and all middles are crests too. Now an interval that is precise in its
+  middle is also checked at the inner Gauss-Lobatto points
+  (1 -/+ 1/sqrt(5))/2: their distance from the chord or from the two arcs.
+  (2) `approxArc` first tries a single line and compared the signed distance
+  `Geometry.DistPL` of the middle from the chord with `maxError` without the
+  absolute value. A curve that turns to the left is on the right side of its
+  chord, its distance is negative and passed, so only the distances from the
+  two tangents decided: a corner rounded with a radius below the precision
+  (a hyperbola), in the middle of an interval, became a line 1.0 away from the
+  corner at a precision of 1e-3; the mirrored curve, turning to the right, was
+  correct. Now the absolute value is compared.
+  `Path2D.Approximate` of a path without lines, splines or (when arcs are
+  allowed) arcs approximates the path as a whole and measured it at 16
+  equidistant points per sub-curve: a path of two curves with 16 or 32 sine
+  waves each came back as one line. Now a part that fits at these points is
+  measured at one more point inside each of the 16 intervals, alternately at
+  the two inner Gauss-Lobatto points.
+  The additional checks are made only where the old ones passed, so nothing is
+  accepted that was rejected before, and results change only where they were
+  wrong. Measured on ordinary inputs: the 2d fixtures of the tests (ellipses,
+  an elliptical arc, a circle, a `SineCurve2D`, splines and functions: sine,
+  spiral, parabola, exponential, S curve, with lines and with arcs, 46
+  results) keep their number of segments and their deviation; over 573 tests
+  (STEP export, import and round trip, ruled surfaces, `Path2D`, `Arc2D`,
+  parallels and offsets, borders, hatches, glyphs and text) every call was
+  logged before and after: 4637 calls of `GeneralCurve2D.Approximate` (42549
+  segments), 29 of `Path2D.Approximate` (2134 segments) and 75 of
+  `MakeNurbsSurface` (20162 poles) return exactly the same counts. The price:
+  two more evaluations of the curve for each segment of the result (5 instead
+  of 3 for a line), 16 more per sub-curve of a path. The approximation with
+  `maxError` 0 (the base points of the triangulation only, used for lengths
+  and areas) is not touched. The boolean operations do not use these methods.
+  Left: the triangulation itself (`MakeTriangulation`, `GetInflectionPoints`),
+  which `HitTest`, `Intersect` and `PositionOf` of a `GeneralCurve2D` use, still
+  takes such a periodic curve with the default base points for a line; classes
+  of the kernel supply base points that fit their shape
+  (`GetTriangulationBasis`), so this needs a class of an application that does
+  not. The line test of `approxArc` still compares the signed distances from
+  the two tangents, which is right for a curve that turns to the left and no
+  test at all for one that turns to the right (there the chord decides, as in
+  `approxLin`, and the result is within the precision).
 - [ ] Minor: an intersection 2d curve moved by a period or trimmed reaches 1.9.2 as a plain projection, a plane
   projection with a non-isometric modification as a BSpline2D; the binary (BinaryFormatter) writer does not
   substitute. `Shell.GetOffset` of ruled solids and solids of revolution returns nothing or takes minutes.

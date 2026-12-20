@@ -876,15 +876,27 @@ namespace CADability
         internal bool ContainsPeriodic(GeoPoint2D uv, double up, double vp)
         {
             if (uv.x >= Left && uv.x <= Right && uv.y >= Bottom && uv.y <= Top) return true;
+            // An interval without end (±double.MaxValue, infinity) contains a representative of every value, the
+            // value is clamped into it; stepping towards such a bound would never arrive.
             if (up > 0.0)
             {
-                while (Right - uv.x >= up) uv.x += up;
-                while (uv.x - Left >= up) uv.x -= up;
+                if (Periodic.IsUnbounded(Left, Right, up)) uv.x = Math.Max(Left, Math.Min(Right, uv.x));
+                else
+                {
+                    uv.x = Periodic.Near(uv.x, Left, up);
+                    while (Right - uv.x >= up) uv.x += up;
+                    while (uv.x - Left >= up) uv.x -= up;
+                }
             }
             if (vp > 0.0)
             {
-                while (Top - uv.y >= vp) uv.y += vp;
-                while (uv.y - Bottom >= vp) uv.y -= vp;
+                if (Periodic.IsUnbounded(Bottom, Top, vp)) uv.y = Math.Max(Bottom, Math.Min(Top, uv.y));
+                else
+                {
+                    uv.y = Periodic.Near(uv.y, Bottom, vp);
+                    while (Top - uv.y >= vp) uv.y += vp;
+                    while (uv.y - Bottom >= vp) uv.y -= vp;
+                }
             }
             if (up > 0.0 || vp > 0.0) return (uv.x >= Left && uv.x <= Right && uv.y >= Bottom && uv.y <= Top);
             return false;

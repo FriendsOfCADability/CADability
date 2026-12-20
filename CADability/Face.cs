@@ -6944,18 +6944,19 @@ namespace CADability.GeoObject
                             {
                                 tmpTriInd[j] += sumTriPoint.Count;
                             }
-                            sumTriPoint.AddRange(tmpTriPoint);
-                            sumTriUv.AddRange(tmpTriUv);
-                            sumTriInd.AddRange(tmpTriInd);
                             if (Surface is IRestrictedDomain rd)
                             {   // in this case, where we have self intersecting polygons, the polygon intersection points may be outside the defined area of the surface.
                                 // This is especially the case, when there is a cylindrical surface, which has usually a round inner hole. When this hole is split,
-                                // we get points far outside the domain of the cylinder, which look ugly. Here we restrict these points into the domain
+                                // we get points far outside the domain of the cylinder, which look ugly. Here we restrict these points into the domain.
+                                // This must happen before the points are copied to sumTriPoint (it used to come after and had no effect).
                                 for (int j = 0; j < tmpTriUv.Length; j++)
                                 {
                                     if (!rd.IsInside(tmpTriUv[j])) tmpTriPoint[j] = rd.RestrictedPointAt(tmpTriUv[j]);
                                 }
                             }
+                            sumTriPoint.AddRange(tmpTriPoint);
+                            sumTriUv.AddRange(tmpTriUv);
+                            sumTriInd.AddRange(tmpTriInd);
 #if DEBUG
                             BoundingBox bc = BoundingBox.Empty;
                             for (int k = 0; k < tmpTriPoint.Length; k++)
@@ -8041,7 +8042,9 @@ namespace CADability.GeoObject
             GetUVBounds(out uMin, out uMax, out vMin, out vMax);
             if (!surface.IsUPeriodic)
             {
-                double v2 = (int)((v1 - vMin) / b);
+                // Math.Truncate and not a cast to int: more than 2^31 periods away the cast yields int.MinValue, and
+                // the loop then walks all the way back period by period (or never arrives)
+                double v2 = Math.Truncate((v1 - vMin) / b);
                 v1 -= v2 * b;
                 while (v1 <= vMax + Precision.eps)
                 {
@@ -8056,7 +8059,7 @@ namespace CADability.GeoObject
             }
             if (!surface.IsVPeriodic)
             {
-                double u2 = (int)((u1 - uMin) / a);
+                double u2 = Math.Truncate((u1 - uMin) / a);
                 u1 -= u2 * a;
                 while (u1 <= uMax + Precision.eps)
                 {
@@ -8071,9 +8074,9 @@ namespace CADability.GeoObject
             }
             else
             {
-                double u2 = (int)((u1 - uMin) / a);
+                double u2 = Math.Truncate((u1 - uMin) / a);
                 u1 -= u2 * a;
-                double v2 = (int)((v1 - vMin) / b);
+                double v2 = Math.Truncate((v1 - vMin) / b);
                 v1 -= v2 * b;
                 while (u1 <= uMax + Precision.eps)
                 {

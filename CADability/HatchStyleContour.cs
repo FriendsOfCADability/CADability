@@ -612,6 +612,14 @@ namespace CADability.Attribute
         {
             GeoObjectList res = new GeoObjectList();
             BoundingRect ext = shape.GetExtent();
+            // Without a positive line distance the shape never shrinks to nothing, and with one that is tiny compared
+            // to the shape there is no end in sight: such a hatch is not drawn. The round spiral reaches from the
+            // center to the corners, the contours only to the middle of the narrow side.
+            if (!(lineDistance > 0.0)) return res;
+            double contours = spiralMode == ESpiralMode.RoundSpiral
+                ? Math.Sqrt(ext.Width * ext.Width + ext.Height * ext.Height) / 2.0 / lineDistance
+                : Math.Min(ext.Width, ext.Height) / 2.0 / lineDistance;
+            if (contours > MaxContours) return res;
             if (firstDistance <= 0.0) firstDistance = lineDistance;
             CompoundShape shrunk = shape.Clone();
             shrunk.Approximate(false, Settings.GlobalSettings.GetDoubleValue("Approximate.Precision", 0.01));

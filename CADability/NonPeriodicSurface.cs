@@ -44,6 +44,20 @@ namespace CADability.GeoObject
         ISurface periodicSurface;
         BoundingRect periodicBounds;
         bool hasPole, fullPeriod;
+        /// <summary>
+        /// The parametric system of the files written up to version 2.0.1: a periodic surface with its pole at the upper end of the
+        /// bounds (<see cref="BoundingRect.Top"/> or <see cref="BoundingRect.Right"/>) had the pole on the unit circle and the other
+        /// end of the bounds in the center, where the pole belongs. No face around the pole can be made on such a surface, but a
+        /// face which touches neither works, and its 2d curves are stored in this system. So a surface read from a file without
+        /// <see cref="poleAtCenterProperty"/> keeps it, and so do its clones and modifications.
+        /// </summary>
+        bool poleOnRim;
+        /// <summary>
+        /// True, if the pole of a periodic surface is at the upper end of the bounds and is mapped to the center
+        /// (see <see cref="poleOnRim"/>). Only then the files contain <see cref="poleAtCenterProperty"/>.
+        /// </summary>
+        bool upperPoleAtCenter;
+        const string poleAtCenterProperty = "PoleAtCenter";
         ModOp2D toNonPeriodicBounds, toPeriodicBounds;
         /// <summary>
         /// Creates a non-periodic surface which describes the same geometry as the provided periodic surface (or surface with a pole)
@@ -91,6 +105,7 @@ namespace CADability.GeoObject
         {
             hasPole = false;
             fullPeriod = false;
+            upperPoleAtCenter = false;
             if (uPeriodic)
             {
                 fullPeriod = true;
@@ -119,11 +134,21 @@ namespace CADability.GeoObject
                         }
                         else if (sv[0] == periodicBounds.Top)
                         {
-                            // bounds.Bottom => 0.0, bounds.Top => 1.0
-                            // bounds.Left => 2*pi, bountd.Right => 0
                             double fvu = 2.0 * Math.PI / periodicBounds.Width;
                             double fuv = 1.0 / periodicBounds.Height;
-                            toNonPeriodicBounds = new ModOp2D(-fvu, 0, fvu * periodicBounds.Right, 0, fuv, -fuv * periodicBounds.Bottom);
+                            if (poleOnRim)
+                            {   // the system of older files, see poleOnRim: the pole is on the unit circle
+                                // bounds.Bottom => 0.0, bounds.Top => 1.0
+                                // bounds.Left => 2*pi, bounds.Right => 0
+                                toNonPeriodicBounds = new ModOp2D(-fvu, 0, fvu * periodicBounds.Right, 0, fuv, -fuv * periodicBounds.Bottom);
+                            }
+                            else
+                            {   // the pole in the center, as in the branch without a period below
+                                // bounds.Bottom => 1.0, bounds.Top => 0.0
+                                // bounds.Left => 0, bounds.Right => 2*pi
+                                toNonPeriodicBounds = new ModOp2D(fvu, 0, -fvu * periodicBounds.Left, 0, -fuv, fuv * periodicBounds.Top);
+                                upperPoleAtCenter = true;
+                            }
                         }
                         else throw new ApplicationException("pole must be on border");
                     }
@@ -166,7 +191,15 @@ namespace CADability.GeoObject
                         {
                             double fvu = 2.0 * Math.PI / periodicBounds.Height;
                             double fuv = 1.0 / periodicBounds.Width;
-                            toNonPeriodicBounds = new ModOp2D(0, -fvu, fvu * periodicBounds.Top, fuv, 0, -fuv * periodicBounds.Left);
+                            if (poleOnRim)
+                            {   // the system of older files, see poleOnRim: the pole is on the unit circle
+                                toNonPeriodicBounds = new ModOp2D(0, -fvu, fvu * periodicBounds.Top, fuv, 0, -fuv * periodicBounds.Left);
+                            }
+                            else
+                            {   // the pole in the center, as in the branch without a period below
+                                toNonPeriodicBounds = new ModOp2D(0, -fvu, fvu * periodicBounds.Top, -fuv, 0, fuv * periodicBounds.Right);
+                                upperPoleAtCenter = true;
+                            }
                         }
                         else throw new ApplicationException("pole must be on border");
                     }
@@ -366,7 +399,13 @@ namespace CADability.GeoObject
         /// <inheritdoc/>
         public override ISurface GetModified(ModOp m)
         {
-            return new NonPeriodicSurface(periodicSurface.GetModified(m), periodicBounds);
+            NonPeriodicSurface res = new NonPeriodicSurface(periodicSurface.GetModified(m), periodicBounds);
+            if (poleOnRim)
+            {   // the 2d curves of the faces stay valid
+                res.poleOnRim = true;
+                res.Init(res.UPeriodicFromBounds());
+            }
+            return res;
         }
         /// <inheritdoc/>
         public override void GetSafeParameterSteps(double umin, double umax, double vmin, double vmax, out double[] intu, out double[] intv)
@@ -603,6 +642,8 @@ namespace CADability.GeoObject
             res.periodicBounds = periodicBounds;
             res.hasPole = hasPole;
             res.fullPeriod = fullPeriod;
+            res.poleOnRim = poleOnRim;
+            res.upperPoleAtCenter = upperPoleAtCenter;
             res.toNonPeriodicBounds = toNonPeriodicBounds;
             res.toPeriodicBounds = toPeriodicBounds;
             return res;
@@ -617,6 +658,8 @@ namespace CADability.GeoObject
                 periodicBounds = nps.periodicBounds;
                 hasPole = nps.hasPole;
                 fullPeriod = nps.fullPeriod;
+                poleOnRim = nps.poleOnRim;
+                upperPoleAtCenter = nps.upperPoleAtCenter;
                 toNonPeriodicBounds = nps.toNonPeriodicBounds;
                 toPeriodicBounds = nps.toPeriodicBounds;
             }
@@ -632,24 +675,29 @@ namespace CADability.GeoObject
         {
             info.AddValue("PeriodicSurface", periodicSurface);
             info.AddValue("PeriodicBounds", periodicBounds);
+            if (upperPoleAtCenter) info.AddValue(poleAtCenterProperty, true);
         }
         protected NonPeriodicSurface(SerializationInfo info, StreamingContext context)
         {
             periodicSurface = info.GetValue("PeriodicSurface", typeof(ISurface)) as ISurface;
             periodicBounds = (BoundingRect)info.GetValue("PeriodicBounds", typeof(BoundingRect));
+            poleOnRim = true; // the system of the files which do not say otherwise
+            foreach (SerializationEntry entry in info)
+            {
+                if (entry.Name == poleAtCenterProperty) poleOnRim = !(bool)entry.Value;
+            }
         }
         void IDeserializationCallback.OnDeserialization(object sender)
         {
-            bool uperiodic;
-            if (periodicSurface.IsUPeriodic && periodicSurface.IsVPeriodic)
-            {
-                uperiodic = periodicBounds.Width == periodicSurface.UPeriod;
-            }
-            else
-            {
-                uperiodic = periodicSurface.IsUPeriodic;
-            }
-            Init(uperiodic);
+            Init(UPeriodicFromBounds());
+        }
+        /// <summary>
+        /// The direction in which the constructor took the full period, found again from the bounds
+        /// </summary>
+        private bool UPeriodicFromBounds()
+        {
+            if (periodicSurface.IsUPeriodic && periodicSurface.IsVPeriodic) return periodicBounds.Width == periodicSurface.UPeriod;
+            return periodicSurface.IsUPeriodic;
         }
         public ISurface AdaptToCurves(IEnumerable<ICurve> curves)
         {
@@ -723,25 +771,19 @@ namespace CADability.GeoObject
         {
             data.AddProperty("PeriodicSurface", periodicSurface);
             data.AddProperty("PeriodicBounds", periodicBounds);
+            if (upperPoleAtCenter) data.AddProperty(poleAtCenterProperty, true);
         }
         public void SetObjectData(IJsonReadData data)
         {
             periodicSurface = data.GetProperty<ISurface>("PeriodicSurface");
             periodicBounds = data.GetProperty<BoundingRect>("PeriodicBounds");
+            // the system of the files which do not say otherwise, see poleOnRim
+            poleOnRim = !(data.HasProperty(poleAtCenterProperty) && data.GetProperty<bool>(poleAtCenterProperty));
             data.RegisterForSerializationDoneCallback(this);
         }
         void IJsonSerializeDone.SerializationDone(JsonSerialize jsonSerialize)
         {
-            bool uperiodic;
-            if (periodicSurface.IsUPeriodic && periodicSurface.IsVPeriodic)
-            {
-                uperiodic = periodicBounds.Width == periodicSurface.UPeriod;
-            }
-            else
-            {
-                uperiodic = periodicSurface.IsUPeriodic;
-            }
-            Init(uperiodic);
+            Init(UPeriodicFromBounds());
         }
 
     }

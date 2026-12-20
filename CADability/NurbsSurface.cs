@@ -4126,7 +4126,7 @@ namespace CADability.GeoObject
                                 double xm = (l2d.StartPoint.x + l2d.EndPoint.x) / 2.0;
                                 xm = Periodic.Near(xm, uKnots[uKnots.Length - 1], this.UPeriod);
                                 while (xm > uKnots[uKnots.Length - 1]) xm -= this.UPeriod;
-                                while (xm > uKnots[uKnots.Length - 1]) xm -= this.UPeriod;
+                                while (xm < uKnots[0]) xm += this.UPeriod;
                                 double dx = xm - (l2d.StartPoint.x + l2d.EndPoint.x) / 2.0;
                                 x0 = Math.Min(Math.Max(l2d.StartPoint.x + dx, uKnots[0]), uKnots[uKnots.Length - 1]);
                                 x1 = Math.Min(Math.Max(l2d.EndPoint.x + dx, uKnots[0]), uKnots[uKnots.Length - 1]);
@@ -5869,6 +5869,44 @@ namespace CADability.GeoObject
             return double.MaxValue;
         }
 
+        /// <summary>
+        /// True, when a surface with this data is clamped in the u direction (<paramref name="inU"/>) or the v direction and
+        /// its first and last row of poles in this direction are the same, with the same weights up to a common factor: then
+        /// the two boundary curves of this direction are the same curve and the surface is closed, whatever its periodic
+        /// flags or the <c>u_closed</c> and <c>v_closed</c> of a STEP file say.
+        /// </summary>
+        internal static bool IsClosedByPoles(GeoPoint[,] poles, double[,] weights, int[] mults, int degree, bool inU)
+        {
+            if (mults[0] != degree + 1 || mults[mults.Length - 1] != degree + 1) return false; // the poles are not on the surface
+            int last = poles.GetLength(inU ? 0 : 1) - 1;
+            int count = poles.GetLength(inU ? 1 : 0);
+            if (last < 1) return false;
+            BoundingBox extent = BoundingBox.Empty;
+            foreach (GeoPoint p in poles) extent.MinMax(p);
+            double eps = Math.Max(Precision.eps, extent.Size * 1e-10);
+            double weightFactor = 0.0;
+            bool differentPoles = false; // a surface which is a single curve or point in this direction is not a closed one
+            for (int i = 0; i < count; i++)
+            {
+                GeoPoint first = inU ? poles[0, i] : poles[i, 0];
+                GeoPoint lastPole = inU ? poles[last, i] : poles[i, last];
+                if ((first | lastPole) > eps) return false;
+                for (int k = 1; k < last && !differentPoles; k++)
+                {
+                    if (((inU ? poles[k, i] : poles[i, k]) | first) > eps) differentPoles = true;
+                }
+                if (weights != null)
+                {
+                    double w0 = inU ? weights[0, i] : weights[i, 0];
+                    double w1 = inU ? weights[last, i] : weights[i, last];
+                    if (w0 <= 0.0 || w1 <= 0.0) return false;
+                    if (weightFactor == 0.0) weightFactor = w1 / w0;
+                    else if (Math.Abs(w1 / w0 - weightFactor) > 1e-9 * weightFactor) return false;
+                }
+            }
+            return differentPoles;
+        }
+
         int IExportStep.Export(ExportStep export, bool topLevel)
         {
             //#28884 = B_SPLINE_SURFACE_WITH_KNOTS( '', 4, 5, ( ( #58103, #58104, #58105, #58106, #58107, #58108 ), ( #58109, #58110, #58111, #58112, #58113, #58114 ), ( #58115, #58116, #58117, #58118, #58119, #58120 ), ( #58121, #58122, #58123, #58124, #58125, #58126 ), ( #58127, #58128, #58129, #58130, #58131, #58132 ) ), .UNSPECIFIED., .F., .F., .F., ( 5, 5 ), ( 6, 6 ), ( 0.000000000000000, 2.84002372450000 ), ( 0.000000000000000, 0.979961490352000 ), .UNSPECIFIED. );
@@ -5885,11 +5923,13 @@ namespace CADability.GeoObject
                     spoles.Append(n.ToString());
                 }
             }
-            string closed;
-            if (uPeriodic && vPeriodic) closed = ".T.,.T.";
-            else if (uPeriodic) closed = ".T.,.F.";
-            else if (vPeriodic) closed = ".F.,.T.";
-            else closed = ".F.,.F.";
+            // u_closed and v_closed tell whether the surface is closed, not how it is used here: a clamped surface whose first
+            // and last row of poles coincide is closed, whether it is flagged as periodic or not (e.g. the surface written for
+            // a RuledSurface between two circles). A reader relies on these flags to find the seam of a face which goes all
+            // the way around; CADability itself did not read such a face when they were .F.
+            bool uClosed = uPeriodic || IsClosedByPoles(poles, weights, uMults, uDegree, true);
+            bool vClosed = vPeriodic || IsClosedByPoles(poles, weights, vMults, vDegree, false);
+            string closed = (uClosed ? ".T." : ".F.") + "," + (vClosed ? ".T." : ".F.");
             if (isRational)
             {
                 //#1292=(

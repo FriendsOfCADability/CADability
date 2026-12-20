@@ -217,6 +217,57 @@ None left: all of them have been fixed.
   `CheckConsistency` found; the assertion shows it. Not done: a complete
   Debug run of `CADability.Tests` on a free machine to see that nothing else
   is left.
+- [x] Vertices merged by a distance which depends only on the size of the
+  whole collapse tiny features: after `Shell.RecalcVertices` (entry above)
+  the other places which merge vertices by distance were examined with a box
+  of 10000 with a pocket of 0.0001 (found and solved 2026-12-20,
+  `TinyFeatureVertexTests`). All of them now take
+  `Edge.VertexMergeDistance` (internal): the given precision, but less than
+  half the distance between the ends of the shortest edge; edges shorter
+  than 1e-12 of the size are degenerate and do not count.
+  - `Make3D.SewFaces` (1e-6 of the extent of all faces): the sewn pocket
+    came back in three shells with one vertex each, a tiny box sewn in one
+    call with a big one fell into pieces, and `Make3D.MakeFillet` on a long
+    edge of the box returned the pocket with one vertex.
+  - `BooleanOperation` (precision 1e-6 of the size of both shells, or of the
+    smaller one if they differ by more than a factor of ten): a second
+    operation on the box with the pocket merged the vertices of the pocket
+    (`combineVertices`, `AddToVertexOctTree`), or lost the pocket where it
+    belongs to the result (intersection with a block around it,
+    `SplitByPlane`). The precision of the operation as a whole is now
+    limited by the shortest edge of the operands (`FeaturePrecision`), not
+    only the merging of the vertices: the pocket was also lost without any
+    vertex being merged.
+  - `Shell.ConnectFaces` merges within the precision of the caller, which is
+    1e-5 of the size in `SplitPeriodicFaces`/`ReplaceFace`.
+  - `Edge.RecalcVertices` (1e-8 of the extent), used by `Make3D.Rotate`: the
+    revolution of a square with a tiny notch returned null (a quarter turn)
+    or a solid without the notch vertices (a full turn).
+  - Fine as they are: `Face.MakeFacesFromStepAdvancedFace` (already limits
+    its tolerance by a tenth of the shortest curve; the STEP round trip of
+    the box with the pocket keeps its 16 vertices), the JSON round trip,
+    `Shell.Clone`, `Modify`, `Make3D.MakePrism` (uses
+    `Shell.RecalcVertices`), `Shell.FromFaces`, and the octrees of
+    `MakeHollow`, which only look vertices up.
+  - Consequence for ordinary models: none while the shortest edge is longer
+    than 2e-6 of the size (boolean sweep and BRep cases unchanged). A solid
+    with a shorter edge, e.g. a sliver edge of an imported part, used to get
+    the two ends of that edge merged by a boolean operation and now gets a
+    smaller precision instead. If such a part turns up which worked before
+    and fails now, that is the place to look.
+  - Left open, found on the way, none of them a matter of merged vertices:
+    `Shell.GetOffset(10)` and `MakeHollow` of the box with the tiny pocket
+    throw a `NullReferenceException` (`Face.UseEdge` in `GetOffsetParts`),
+    with a pocket of 1000 they work. `Shell.MakeThick(0, 10)` throws a
+    `KeyNotFoundException` in `GetRawOffset` also for the pocket of 1000.
+    `Make3D.MakeRevolution` of a face with a hole ignores the hole (full
+    turn) or returns null (quarter turn), whatever the size of the hole.
+    `Make3D.SewFaces` with the faces of a cloned shell, which still share
+    their edges, returns an inconsistent shell ("the two faces of an edge
+    use it in the same direction"); with independent clones of the faces it
+    is right. A box smaller than `Precision.eps` (5e-7) has a single vertex
+    from `Make3D.MakeBox` on: below the global precision the kernel does not
+    tell points apart, which is by design.
 - [ ] Boolean operations in near-coincident configurations. The sweep of 267
   configurations made for #168, with 71 wrong results and 2 crashes, was
   never part of the repository; `tests/CADability.BooleanSweep` (#453)
@@ -394,33 +445,105 @@ None left: all of them have been fixed.
   d = 1e-5, 0.65 of the tolerance of the sweep). In the sweep no status
   changed; 260 of the 2332 results had an edge more than 1e-8 off a face,
   176 are left (of the first 792: 123, 71 left).
-- [ ] Left of the two entries above: 176 results of the sweep still have an
-  edge up to 1e-5 off one of its faces. None of them has coincident faces or
-  crossing cylinders of almost the same radius, so `SeamAlignment.Align` does
-  not look at them, or finds no point on all surfaces within its reach:
+- [x] Left of the two entries above: 176 results of the sweep still had an
+  edge up to 1e-5 off one of its faces, none of them with coincident faces
+  at the vertex or crossing cylinders of almost the same radius. 140 are
+  fixed, in four groups by cause:
   - A face touching another surface in a line or a point within the
-    precision, where the operation makes a vertex on one of the two:
-    `cylinder-box/axis-in-the-face` (24), `tangent-to-the-sides-radius-5+d`
-    (19), `lying-on-the-box` (3), `inside-on-the-bottom` (2),
-    `tangent-to-the-sides-seam-turned` and `hole-tangent-to-a-side` (4 each,
-    5e-8), `cylinder-cylinder/side-by-side` (2),
-    `sphere-sphere/touching` (12) and `inside-touching-in-a-point` (18),
-    `sphere-box/in-a-corner` (8), `sphere-cylinder/sphere-radius-5+d-in-the-cylinder`
-    (6). `Align` would have to look at the vertices the operation made or
-    merged, not only at those on coincident faces (`BooleanOperation` would
-    have to hand them over). Where looked at (`lying-on-the-box`,
-    `tangent-to-the-sides-radius-5+d`) the vertex is on two planes and a
-    point on all of its surfaces exists; the others are not analysed.
+    precision (`cylinder-box/axis-in-the-face` 24, `sphere-sphere/touching`
+    12, `sphere-box/in-a-corner` 8,
+    `sphere-cylinder/sphere-radius-5+d-in-the-cylinder` 6, 12 of
+    `sphere-sphere/inside-touching-in-a-point`, 5 of
+    `tangent-to-the-sides-radius-5+d`, 1 of `lying-on-the-box`): the
+    operation makes the vertex on one of the two surfaces (the end of the
+    line between the halves of the cylinder, which is taken as the
+    intersection with the face) or between them (`CreateOrFindVertex` of a
+    contact point). A point on all surfaces exists right beside it, but
+    `SeamAlignment.Align` was not called without coincident faces, and only
+    looked at vertices on them. `BooleanOperation` collects the vertices it
+    makes, reuses for an intersection point or merges (`operationVertices`)
+    and hands them to `Align`. A line of a cylinder one end of which moves
+    along the cylinder gets the line between its vertices as 2d curve
+    (`SeamAlignment.Reproject`); the projection took it for the line of the
+    cylinder.
+  - Two shells of a result sharing a vertex (the 6 differences of
+    `sphere-sphere/inside-touching-in-a-point`: the cavity touches the hull
+    within the precision): one vertex cannot lie on both spheres.
+    `SeamAlignment.SeparateSharedVertices` gives each shell its own.
   - `fillet-bar-box/covering-the-rounding` and `starting-on-the-rounding`
-    (11 each) and `covering-the-rounding-tilted-3e-8` (44): the bottom of the
-    box is within the precision of the plane the rounding is tangent to. The
-    edge is made on the tangent line, but the plane of the box d above it
-    cuts the rounding sqrt(2 r d) away from there (2.4e-3 for r = 3 and
-    d = 1e-6), far beyond the precision, so no vertex can be moved onto all
-    surfaces (looked at for `covering-the-rounding` at d = 1e-6 only).
-  - `sphere-sphere/same-centre-radius-5+d`, A − B or B − A where the result
-    is a shell thinner than the precision (8): the result is one shell with
-    the vertices of one sphere and the curves of the other one.
+    (11 each): the bottoms of box and bar are taken as coincident and
+    disappear where they overlap, but the rounding, tangent to the bottom of
+    the bar, is left and meets the bottom of the box in the result. The edge
+    is the tangent line; the plane of the box d above it cuts the rounding
+    sqrt(2 r d) away from there (2.4e-3 for r = 3 and d = 1e-6) or not at
+    all. Where no point lies on all surfaces of a vertex, a planar face now
+    takes the plane of the face it was taken as coincident with, if the
+    vertex can lie on all surfaces then (step 0 of `Align`). The price: the
+    rest of the bottom of the box moves by d, so box − bar at d = 1e-5 is
+    0.011 of 10858 off the exact volume (0.6 of the tolerance of the sweep,
+    before 0.03).
+  - `covering-the-rounding-tilted-3e-8` (44): besides the cause above, the
+    side of the tilted box is 3e-8 from perpendicular to the axis of the
+    rounding, and `CylindricalSurface.GetPlaneIntersection` took every plane
+    within `Precision.epsa` of perpendicular as perpendicular: the edge was
+    the circle of the cylinder, 9e-8 (radius times angle) off the plane, at
+    every d. It makes the ellipse in the plane now, with the sine curve on
+    the cylinder calculated from the equation of the plane (the fit to the
+    major axis used for other planes is not stable for an almost circular
+    ellipse: 2.6e-8 off at 3e-8, 8e-5 at 1e-11).
+- [ ] Left of the entry above: 36 results of the sweep with an edge more
+  than 1e-8 off one of its faces. No point lies on all surfaces of the
+  vertex in any of them, so nothing can be moved:
+  - A cylinder tangent to a plane within the precision, taken as touching
+    it in a line: `cylinder-box/tangent-to-the-sides-radius-5+d` (14, up to
+    1e-5), `tangent-to-the-sides-seam-turned` and `hole-tangent-to-a-side`
+    (4 each, 5e-8). For d < 0 cylinder and plane are |d| apart, for d > 0
+    they cross sqrt(2 r d) away from the line (3.2e-3 for d = 1e-6), and the
+    sliver between is dropped. The vertex is on the cylinder (or between
+    both), so the edges of the box through it are off the side of the box.
+    Options: (a) leave it; (b) make the surfaces what they were taken for,
+    as for crossing cylinders of almost the same radius: give the cylinder
+    the radius (and, with one plane, the axis) which makes it tangent. That
+    changes a whole cylinder for a contact, and with several planes
+    (tangent to four sides) only a symmetric case can be met exactly;
+    (c) vertices and edges with a tolerance of their own, as in STEP and
+    other kernels: the honest model of such a result, but a rework of
+    everything that reads an edge.
+  - Faces narrower than the precision which collapsed into an edge, all at
+    d = -1e-5: `cylinder-box/lying-on-the-box` (2), `inside-on-the-bottom`
+    (2), `cylinder-cylinder/side-by-side` (2). The segment of a circle
+    1e-5 high at the end of the cut is no face of the result; its chord and
+    its arc are one edge, a line, which is 1e-5 off the cylinder. Only (c)
+    above would describe this.
+  - [x] `sphere-sphere/same-centre-radius-5+d`, A − B or B − A where the result
+    is a shell thinner than the precision (8): the result was one shell made
+    of one half of A and the same half of B reversed, half the volume of the
+    shell between the spheres, also for two identical spheres (volume 0,
+    returned or dropped by the sign of the noise of its mesh). Three causes
+    (`BooleanNearlyCoincidentTests.concentric_spheres_within_the_precision_are_one_sphere`):
+    - `SphericalSurface.SameGeometry` returned the identity as `firstToSecond`
+      for every sphere with parallel axes. `Precision.SameDirection` is true for
+      opposite vectors too, and `ReverseOrientation` reverses the y-axis: in
+      A − B the halves of A and the reversed halves of B counted as overlapping
+      faces with the same orientation. It returns the real mapping now (turned
+      about the axis, mirrored, upside down), its determinant has the sign.
+    - With the second sphere turned about another axis and radii 1e-6 to 5e-6
+      apart, the intersection was empty and the union both spheres (twice the
+      volume): the points where the seams cross were found only within
+      `Precision.eps`, not within the precision of the operation, and the
+      halves were not split (`IntersectEdgesOfCoincidentFaces`).
+    - A closed part of a shell whose faces all lie on overlapping faces of the
+      other shell is no "untouched part inside the other shell": the ray test
+      found the smaller sphere inside the bigger one from 1e-5 on, which gave
+      the right volume by accident and the sphere twice once the halves were
+      split (`LiesOnOverlappingFaces`).
+    Now, below the precision (3e-5 for radius 5, between 2e-5 and 4e-5
+    measured), both differences are empty, the intersection is the smaller
+    sphere and the union the bigger one, with the seams in any position
+    (72 combinations of d and rotation probed). Not looked at: cones and tori
+    that coincide within the precision with reversed orientation
+    (`ToroidalSurface.SameGeometry` fits the mapping from points and is not
+    affected by the first cause; `ConicalSurface` not checked).
 - [x] CADability had no "floating" layer 0 in blocks. The DXF import
   resolved block contents on layer 0 to the layer of the INSERT (#293), so
   they were displayed and hidden like in AutoCAD, but the information was
@@ -621,9 +744,9 @@ None left: all of them have been fixed.
     it (the crossings of intersecting polygons, 2e-4 to 9e-3 in 3d for a
     ring 5e-4 to 5e-5 wide on a torus at a precision of 0.1) or by rounding
     (the points of the polygons on the rim, 1e-15). In the branch for
-    intersecting polygons, for which the correction was written, it is dead
-    code anyway: it changes the array of the part after its points were
-    copied. But for a `NonPeriodicSurface` with a pole (the unit disc with
+    intersecting polygons, for which the correction was written, it was dead
+    code: it changed the array of the part after its points were
+    copied (see below). But for a `NonPeriodicSurface` with a pole (the unit disc with
     the pole in its center, e.g. a cone from its apex or a NURBS cap, made
     by the STEP import with `StepImport.PreferNonPeriodic` or by a caller)
     `IsInside` returned true outside the disc and false inside, and
@@ -636,13 +759,41 @@ None left: all of them have been fixed.
     right all the time. Both methods are corrected
     (`NonPeriodicSurfaceDomainTests`); ShapeIt has the same two lines.
     Seen on the way, not followed up:
-    - A `NonPeriodicSurface` of a periodic surface whose pole is at the
+    - [x] A `NonPeriodicSurface` of a periodic surface whose pole is at the
       upper end of the bounds (`sv[0] == periodicBounds.Top`, likewise
-      `su[0] == periodicBounds.Right`) maps the pole to the unit circle and
+      `su[0] == periodicBounds.Right`) mapped the pole to the unit circle and
       the other end to the origin, where the pole belongs: a face around
-      the pole cannot be made (the upper half of a sphere as a disc has no
-      edges and no triangles). The branch without a period does reverse the
-      direction. Changing it changes the u/v system of stored surfaces.
+      the pole could not be made (the upper half of a sphere as a disc had no
+      edges and no triangles), and a whole circle of the surface was a single
+      point of the u/v system. `NurbsSurface.GetNonPeriodicSurface` (STEP
+      import with `StepImport.PreferNonPeriodic`) makes such a surface for
+      every face on a NURBS surface with a pole at the end of its range,
+      because it extends the bounds to the pole; the other creators are
+      `ToroidalSurface.GetNonPeriodicSurface` (no pole) and callers of the
+      public constructor. Fixed in `claude/nonperiodic-pole-top`: the radius
+      is reversed as in the branch without a period, the orientation stays
+      the one of the periodic surface. The file format stores only the
+      periodic surface and the bounds, so a surface with the pole in the
+      center now writes `PoleAtCenter` (only then; all other surfaces are
+      written as before), and a surface read without it keeps the old system
+      with its clones and modifications: a face which touches neither the
+      pole nor the lower end worked before and has its 2d curves stored in
+      that system. Versions up to 2.0.1 and ShapeIt ignore the property and
+      read such a surface in the old system, in which its faces are wrong
+      (`NonPeriodicSurfaceUpperPoleTests`). Left open: the binary format
+      (`ISerializable`) has the same property but no test, there is no
+      binary serialization in the tests; `ReverseOrientation` reverses the
+      periodic surface and keeps the bounds, which is only right while the
+      reversal leaves the pole at the same end; and by the same computation
+      a surface periodic in u with its pole at the lower end has the normal
+      opposite to the periodic surface, all other cases have the same.
+    - [x] The dead correction in the branch for intersecting polygons of
+      `Face.Triangulate` was a bug, not a leftover: the branch without
+      intersections applies the same correction to the array it then
+      stores, here the points were copied first. It is applied before the
+      copy now. For a ring on a torus 5e-4 to 5e-3 wide at precision 1 the
+      16 points inside the inner circle were 0.03 to 0.05 off the domain,
+      for a ring 5e-5 wide at 0.01 144 points by 2e-4.
     - `torus.ToNurbs(1e-4)` (`SurfaceExtension.ToNurbs`) of a full
       `ToroidalSurface` (radii 10 and 3) did not return within two minutes.
   - [x] Twisted surfaces of other kinds: a `SurfaceOfRevolution` of a line
@@ -927,11 +1078,30 @@ None left: all of them have been fixed.
     following segment, at position 1 that of the last. No caller relied on
     the old lengths: all others normalize the vector or use its sign or
     direction only. `PathPolylineDirectionTests`.
-    Left: `Path2D.DirectionAt` has the same missing factor, and
-    `Polyline2D.DirectionAt` returns the vector of the segment although its
-    position runs by the length; the 2d curves were not changed, their
-    callers (2d intersection, `Border`, the 2d curves of
-    faces) need their own review. `StartDirection` and `EndDirection` of a
+    The 2d curves, done in `claude/directionat-2d`: `Path2D.DirectionAt` had
+    the same missing factor, and `Polyline2D.DirectionAt` returned the
+    vector of the segment although its position runs by the length (the
+    derivative is the unit direction of the segment times the length of the
+    polyline). Both return the derivative now, and `ICurve2D.DirectionAt`
+    says so. All callers were reviewed: the Newton iterations of
+    `GeneralCurve2D` (intersection of two curves, foot points), the 3d
+    curves on a surface (`SurfaceCurve`, `ProjectedCurve` in `GeneralCurve`),
+    `HelicalSurface.VDirection` and `Derivative2At`, the transformation of
+    `NonPeriodicCylindricalSurface` and the curvature in `ArcLineFitting`
+    take the vector as the derivative and got wrong lengths from these two
+    curves; all others (`Border`, `BorderOperation`, `ShapeMiddleLine`,
+    `CornerGeometry`, the constructions, `Face`, the tangent polygon of
+    `GeneralCurve2D`) normalize it or use its direction or sign only. One
+    caller depended on the old length: the self-intersections in
+    `Border.GetParallel` scale the directions of a `Path2D` by 1/length and
+    compare their cross product with a fixed limit; it divides by the
+    number of segments now and gets the values it had.
+    `Path2DPolyline2DDirectionTests`. Left: `Path2D.TryPointDeriv2At`
+    returns false with the origin as point and no derivatives (the base
+    class at least returns point and direction); `ArcLineFitting` ignores
+    the return value and computes a curvature from it. `Polyline2D` has no
+    `TryPointDeriv2At` of its own, the base returns the point, the
+    direction and false. `StartDirection` and `EndDirection` of a
     path and a polyline are still the vectors of the first and last segment
     without the factor, as documented; of a `Line`, `Ellipse` and `BSpline`
     they are the derivative. `GeneralSweptCurve.UDirection` builds its frame
@@ -977,11 +1147,64 @@ None left: all of them have been fixed.
   handled as before. Now exact to 1e-8 in all fixtures, at the same or a
   shorter time per call (on the surface 4 to 7 us instead of 6 to 10, off
   the surface 30 to 75 us instead of 34 to 150). `NurbsSurfaceCreaseTests`.
-  Left: cause (1) also applies to a smooth surface whose patches near the
-  point hold more than one foot point (a narrow fold, a point near the
-  centre of curvature); `ParallelepipedHull.PositionOf` still takes the
-  smallest residual there. Not changed, because it would move results of
-  every surface; no case seen.
+  Cause (1) on smooth surfaces and the seam of periodic surfaces with
+  creases: see the next entry.
+- [x] `PositionOf` for a point off a smooth NURBS surface with more than one
+  foot point nearby or a strong curvature (left by the entry above).
+  Measured with `PositionOfClosestCandidateTests` (2000 points each, up to
+  the given distance off the surface along the normal): a fold with a gap
+  of 0.2 (points up to 0.15 off) 146 points with a result up to 0.105
+  further away than the closest point, a fold with a gap of 0.05 (0.04
+  off) 65 points, up to 0.66; a round tube of radius 1 (0.98 off, i.e. up
+  to the axis and almost a radius outside) 191 points, up to 0.50; a cone
+  51 points, up to 0.33. Points of the surface itself were always found.
+  Three causes, only the first one was known:
+  (1) The candidate with the smallest residual was taken, not the closest
+  one (7 of the 146 points of the fold).
+  (2) The closer side of a fold is often not among the candidates at all:
+  the cubes are those the point is in or the first ones a growing box
+  meets (120 of the 146).
+  (3) The largest part, all points of the tube: the iteration with the
+  tangent plane ignores the curvature. Its error shrinks per step by the
+  factor distance / radius of curvature only; it is given up as "converges
+  poorly" above 0.9 and diverges above 1. So a point further off than 0.9
+  times the radius of curvature (closer to the axis of a tube than a tenth
+  of its radius, or 0.9 radii outside of it, or in the bend of a fold) had
+  no result from any cube, and the fallback of `ISurfaceImpl.PositionOf`
+  for points beyond the border answered with a position somewhere.
+  Fixed in `ParallelepipedHull.PositionOf`: of the converged candidates
+  the closest one is taken (the residual decides only between positions of
+  the same distance within `Precision.eps`, which is the same foot point
+  found from several cubes, so those results are bitwise the same as
+  before); for a point off the surface the cubes within the distance found
+  which may hold a closer point (`ParEpi.DistanceEstimate`) are tried as
+  well; and when no cube converges on a NURBS surface, the closest point is
+  searched with the iteration on the distance of the surfaces with creases
+  (`PositionOfWithCreases`, with the whole surface as a single piece),
+  which estimates the curvature. That iteration now also continues across
+  the seam of a periodic surface (first and last piece meet there like two
+  pieces at a crease) and uses its curvature estimate down to 1 % of the
+  first-order term (was 10 %: within a tenth of the radius around the axis
+  of a tube it fell back to steps without curvature and did not arrive
+  within its 200 steps). All fixtures: 0 misses. Time per call (us, before
+  -> after): point of the surface 0.90 -> 0.91; 1e-4 off a tube 0.90 ->
+  1.27, 0.01 off 1.02 -> 1.44, 0.1 off 1.97 -> 2.53 (the query for closer
+  cubes, 0.4 to 0.6 us for every point further off than `Precision.eps`);
+  up to 0.98 off the tube 17.4 -> 15.7; folds 7.8 -> 8.9 and 3.7 -> 4.4;
+  surfaces with creases 2 to 9 us, within 10 % (one fixture 3.9 -> 4.7).
+  Results on the fixtures with creases moved by up to 2e-9 in uv.
+  Left: (a) no fixture shows a miss that the step across the seam cures:
+  with it switched off the periodic fixtures (tube, cone, lens, prisms with
+  the seam at a corner, on a side, in a concave corner) are found all the
+  same, because a cube on the other side of the seam is among the
+  candidates or is tried as a closer cube. (b) Cause (3) remains for
+  surfaces that are not NURBS and use `ParallelepipedHull.PositionOf`
+  (surfaces of revolution and extrusion of a curve, offset surfaces):
+  there is no iteration on the distance for them. `ClosestPointAcrossCreases`
+  needs only the point and the first derivatives, so it could serve every
+  surface with finite bounds; not tried. (c) A point exactly on the axis of
+  a tube has no closest point; within 2 % of the radius around the axis
+  the position is exact to about 1e-8 in distance only.
 - [x] `SurfaceExtension.ToNurbs` did not return for a full torus
   (`torus.ToNurbs(1e-4)`, radii 10 and 3, found by a test that timed out
   after two minutes). Three defects, none of them an exponential refinement:
@@ -1102,6 +1325,97 @@ None left: all of them have been fixed.
   with a negative or tiny line distance, `Triangulation.InsertLengthEdge`
   (`d += maxDeflection / 1000`), `ShapeMiddleLine.GetMiddlePathAlt`
   (`maxpstep` of a curve of infinite length).
+- [x] A face all the way around a ruled surface between two full circles
+  (`Face.MakeFace(ruled, new BoundingRect(0, 0, 1, 1))`) was written to STEP
+  and read back as no face at all ("face not imported"), unless the circles
+  are coaxial in parallel planes (then the import recognizes a cone or a
+  cylinder). Fixed in `claude/step-ruled-full-circle`, two causes:
+  (1) The writer (`NurbsSurface`'s `IExportStep.Export`) wrote `u_closed` and
+  `v_closed` from the periodic flags of the `NurbsSurface`, and the surface
+  made for the export (`RuledSurface.MakeNurbsSurface`, also
+  `ISurfaceImpl.Approximate` for surfaces without a STEP entity) is never
+  flagged, so a closed surface went out with `.F.`. Now a clamped surface
+  whose first and last row of poles coincide (weights up to a common factor)
+  is written as closed (`NurbsSurface.IsClosedByPoles`).
+  (2) The reader (`ImportStep.MakeNurbsSurface`) made the surface periodic
+  only when the file said `.T.`, although the flags are for information
+  only and may be `.U.`. `Face.MakeFacesFromStepAdvancedFace` removes the
+  seam of the loop first; what remains are the two circles, which on a
+  surface that is not periodic are open lines without area in the parameter
+  space, and the face was dropped as empty. This hit every face with a seam
+  on a closed B-spline surface that is not a cone, cylinder, sphere or torus
+  and comes with `.F.` or `.U.`, from any system. Now the reader decides by
+  the poles as well. `StepClosedNurbsFaceTests` (with
+  `Files/Step/closed_bspline_face_seam.stp`: one vertex per circle and one
+  seam edge used twice, `u_closed` = `.F.`). Arcs that are not closed and
+  `Make3D.MakeRuledShell` (two half cones, written as conical surfaces)
+  were not affected.
+- [ ] Left from the item above: `Face.MakeFace(ISurface, SimpleShape)` (and
+  so `MakeFace(ISurface, BoundingRect)`) on a periodic surface over the
+  whole period makes four independent edges with four vertices: the start
+  and the end of each closed boundary curve are two vertices at the same
+  point, and the seam is two edges on the same line instead of one edge
+  used twice (no `PrimaryFace == SecondaryFace`). The STEP export writes it
+  like that (two `VERTEX_POINT`s 1e-14 apart, two `EDGE_CURVE`s on the same
+  line). CADability's import merges them by position; other readers may
+  not. Either `MakeFace` should build a real seam there, or the export
+  should merge coincident vertices and edges of a face. Also seen: on the
+  two half faces read from such a file, `NurbsSurface.PositionOf` of the
+  half that does not contain a point near the seam (u = 0.009 of the
+  original) returned a position 0.03 to 0.07 off the point (circles of
+  radius 50 and 30); the half that contains the point is exact.
+- [x] The loops with a step that can be negative, zero or lost in the value
+  (left open by the entry above) and what else of that kind was found on
+  2026-12-20. `HatchStyleLines.GenerateContent` never returned with a
+  negative `LineDistance` and filled the memory with a tiny one (a distance
+  of 0 or NaN drew nothing already); `HatchStyleContour.GenerateContent`
+  never returned in the mode `Parallel` with a distance <= 0, which is what
+  the public constructor leaves, threw an `OverflowException` in
+  `RoundSpiral` and recursed until the stack overflowed in `ContourSpiral`.
+  Both draw nothing now without a positive distance, and nothing when the
+  hatch would need more than `HatchStyle.MaxLines` (1e6, all directions of
+  `Number` together) lines or `MaxContours` (1e5) contours, counted before
+  anything is made; ordinary hatches are generated by the unchanged loops.
+  The DXF import passes `Math.Abs` of the pattern offset and the hatch
+  dialog whatever is typed, so both are covered by the check in the styles.
+  `NurbsSurface.Make3dCurve` of a line of constant v: the second
+  `while (xm > ...)` was meant to be `while (xm < uKnots[0]) xm += UPeriod`
+  as in the branch for constant u; a line one or more periods below the
+  knots returned the whole closed curve instead of the arc (not a hang).
+  `Face.Contains(ref GeoPoint2D, bool)` reduced the point with a cast to
+  int, which is int.MinValue beyond 2^31 periods, and then walked back
+  period by period (forever from -1e300 or -infinity): `Math.Truncate`
+  now, the same value for everything a cast can hold.
+  `Triangulation.InsertLengthEdge` belongs to `ApproximateAlt`, which
+  nothing calls; its loop now goes to the next number when the step is
+  lost. `ShapeMiddleLine.GetMiddlePathAlt` gives up with a step below 1e-6
+  (not reachable with a shape that has an extent). Tests:
+  `EndlessLoopTests`. Checked and left alone: the grid of `ModelView`
+  (already guards a distance of 0 and doubles it to at most 200 lines), line
+  patterns (handed to GDI or OpenGL as they are), `EncodedImage` and
+  `TrueTypeFont` (the position always advances). Still open: the recursion
+  of `HatchStyleContour.GenerateBorderLists` is as deep as there are
+  contours, so `ContourSpiral` with some thousand contours can still
+  overflow the stack.
+
+- [x] `PositionOf` of a spline was only as precise as `Precision.eps`: a point
+  on a `BSpline` through a sine wave (10 long) came back up to 1e-6 away
+  from itself, and on a spline of the size 0.01 the result was off by 1e-4
+  of the size. Found with `RuledSurfaceBoundaryEdgeTests`, which needed a
+  tolerance of 2e-6. The search in a piece of the tetrahedron hull
+  (`TetraederHull.FindClosestPoint`, also behind `GeneralCurve.PositionOf`
+  and `InterpolatedDualSurfaceCurve`) stopped as soon as the distance was
+  below `Precision.eps`; it runs until the parameter stands still now, for a
+  spline with the real Newton step (second derivative), which also finds
+  the foot of a point on the convex side of a bend tighter than its
+  distance, where the step to the foot on the tangent swings up.
+  `BSpline.TryPointDeriv2At` keeps the control points of the second
+  derivative, so the speed is the same or better
+  (`BSplinePositionOfPrecisionTests`). Left: curves other than `BSpline`
+  still step to the foot on the tangent and can miss the foot in such a
+  bend (their second derivative is a difference quotient that costs three
+  more evaluations); `BSpline2D.PositionOf` and the other curves with their
+  own `PositionOf` were not measured.
 
 ## ShapeIt fork: changes not yet ported
 

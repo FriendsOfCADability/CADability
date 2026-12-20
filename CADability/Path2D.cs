@@ -349,15 +349,22 @@ namespace CADability.Curve2D
                 throw new NotSupportedException("Get MiddleDirection of Path2D");
             }
         }
-        /// <inheritdoc/>
+        /// <summary>
+        /// The derivative of <see cref="PointAt"/> by the position on the path. Each of the n segments covers 1/n of the
+        /// position, so this is n times the direction of the segment at its local position. At a joint between two
+        /// segments the direction of the following segment is returned, at the end of the path (position 1.0) that of
+        /// the last segment.
+        /// </summary>
+        /// <param name="Position">Position on the path, 0.0 is the start point, 1.0 the end point</param>
+        /// <returns>The derivative by the position, not normalized</returns>
         public override GeoVector2D DirectionAt(double Position)
         {
             double l = Position * subCurves.Length;
-            int i = (int)l; // (int) schneidet ab, also ist i der Index der Kurve
+            int i = (int)l; // truncates: the index of the segment, the same as in PointAt
             if (i < 0) i = 0;
             if (i >= subCurves.Length) i = subCurves.Length - 1;
             double p = l - i;
-            return subCurves[i].DirectionAt(p);
+            return subCurves.Length * subCurves[i].DirectionAt(p);
         }
         /// <inheritdoc/>
         public override GeoPoint2D PointAt(double Position)

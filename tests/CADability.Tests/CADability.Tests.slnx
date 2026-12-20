@@ -6,4 +6,19 @@
   <Project Path="CADability.Tests.csproj">
     <Platform Solution="*|x64" Project="x64" />
   </Project>
+  <!-- The projects the tests reference belong to the solution as well. MSBuild builds a referenced project that is
+       not in the solution without the configuration and platform of the solution, while Directory.Build.props hands
+       the configuration on to the direct references of the tests. CADability, which the tests reference directly and
+       through CADability.LegacyBinary and CADability.Printing.Gdi, was therefore built twice at the same time, into
+       the same folders ("... is being used by another process"). -->
+  <Project Path="../../CADability/CADability.csproj">
+    <Platform Solution="*|x64" Project="x64" />
+  </Project>
+  <Project Path="../../CADability.LegacyBinary/CADability.LegacyBinary.csproj">
+    <Platform Solution="*|x64" Project="x64" />
+  </Project>
+  <Project Path="../../CADability.Printing.Gdi/CADability.Printing.Gdi.csproj">
+    <Platform Solution="*|x64" Project="x64" />
+  </Project>
+  <Project Path="../../external/ACadSharp/src/ACadSharp/ACadSharp.csproj" />
 </Solution>

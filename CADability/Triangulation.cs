@@ -1001,7 +1001,14 @@ namespace CADability
             {
                 Edge edge = edges[i];
                 double d = -(vertex[edge.v1].p3d | vertex[edge.v2].p3d); // negative Länge wg. sortieren
-                while (sortededges.ContainsKey(d)) d += this.maxDeflection / 1000; // d *= f; sortedlist-> multilist
+                while (sortededges.ContainsKey(d))
+                {   // the list takes each key once: move an equal length a little. Where the step is lost in the
+                    // length (or is 0), go to the next number instead of staying on the same key forever
+                    double next = d + this.maxDeflection / 1000;
+                    if (!(next > d)) next = d + Math.Abs(d) * 1e-15 + double.Epsilon;
+                    if (!(next > d)) break; // NaN or infinity: there is no other key
+                    d = next;
+                }
                 edge.length = d;
                 sortededges[d] = edge;
             }

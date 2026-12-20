@@ -1864,6 +1864,9 @@ namespace CADability
                 pl.Add(new GeoPoint2D(p1, p2)); // mit dem Mittelpunkt anfangen
                 opening.Add(Math.Abs(new SweepAngle(curve1.DirectionAt(pc1), -curve2.DirectionAt(pc2))));
                 double maxpstep = precision / curve1.Length;
+                // A step of 0 (a shape without extent, a curve without a finite length) would stay on the same
+                // position and add points forever. No ordinary outline needs more than a million steps.
+                if (!(maxpstep > 1e-6)) return null;
                 while (pc1 > 0.0)
                 {
                     pc1 -= maxpstep;

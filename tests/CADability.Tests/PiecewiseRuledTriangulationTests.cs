@@ -82,6 +82,8 @@ namespace CADability.Tests
                     return Revolved(Pieces(kind, new GeoPoint(30, -50, -40), new GeoPoint(30, 0, 0), new GeoPoint(60, 50, 40)));
                 case "helicoidBent": // a helicoid through the axis that bends upward there, half a turn with a pitch of 40; on the axis the two pieces have the same normal
                     return Face.MakeFace(new HelicalSweepSurface(Pieces(kind, new GeoPoint(-50, 0, 0), new GeoPoint(0, 0, 0), new GeoPoint(50, 0, 20)), 40, zAxis), new BoundingRect(0, 0, 1, Math.PI));
+                case "helicoidStraight": // the same without the bend: a straight curve in two pieces whose inner vertex lies on the axis
+                    return Face.MakeFace(new HelicalSweepSurface(Pieces(kind, new GeoPoint(-50, 0, 0), new GeoPoint(0, 0, 0), new GeoPoint(50, 0, 0)), 40, zAxis), new BoundingRect(0, 0, 1, Math.PI));
                 case "thread": // a triangular thread: one turn of a HelicalSurface
                     return Face.MakeFace(new HelicalSurface(Pieces(kind, new GeoPoint(5, 0, 0), new GeoPoint(30, 0, 10), new GeoPoint(50, 0, 0)), GeoPoint.Origin, GeoVector.ZAxis, 40, 0, 1), new BoundingRect(0, 0, 2 * Math.PI, 1));
                 case "helicalSteep": // helicalSurfaceSteep of TwistedSurfaceTriangulationTests, its line in two pieces
@@ -205,6 +207,74 @@ namespace CADability.Tests
             error = (RuledFaceTriangulationTests.TriangulatedArea(points, index) / expected - 1.0) * 100.0;
             Assert.IsTrue(Math.Abs(error) < bound, $"{name} at {relativePrecision}, simple triangulation: the area is off by {error:F3} %, {index.Length / 3} triangles");
             Assert.AreEqual(face.Area.Area, RuledFaceTriangulationTests.AreaInParameterSpace(uv, index, name), 1e-4 * face.Area.Area, $"{name}: area in the parameter space, simple triangulation");
+        }
+
+        /// <summary>
+        /// A polyline gives the same triangles as a path of lines through the same points, where both run alike (in 3d
+        /// each segment covers the same part of the position). With <see cref="Polyline.DirectionAt"/> of the end of an
+        /// open polyline pointing back to its start, the normals at the end of the face were wrong and a polyline needed
+        /// five times as many triangles. A straight polyline through the axis did not return or threw, see
+        /// <see cref="PositionOfOnAHelicalSweepSurfaceOfAStraightPolyline"/>.
+        /// </summary>
+        [TestMethod]
+        [Timeout(120000)]
+        [DataRow("helicoidBent", 1e-2)]
+        [DataRow("helicoidBent", 1e-3)]
+        [DataRow("helicoidBent", 1e-4)]
+        [DataRow("helicoidStraight", 1e-2)]
+        [DataRow("helicoidStraight", 1e-3)]
+        [DataRow("groove", 1e-2)]
+        [DataRow("groove", 1e-3)]
+        [DataRow("groove", 1e-4)]
+        public void APolylineIsTriangulatedLikeAPath(string name, double relativePrecision)
+        {
+            Face polyline = MakeFace(name + "Polyline"), path = MakeFace(name + "Path");
+            double precision = relativePrecision * path.GetExtent(0.0).Size;
+            double expected = AreaOfTheGrid(path.Surface, path.Area.GetExtent());
+            path.GetTriangulation(precision, out GeoPoint[] pathPoints, out _, out int[] pathIndex, out _);
+            polyline.GetTriangulation(precision, out GeoPoint[] points, out GeoPoint2D[] uv, out int[] index, out _);
+            Assert.AreEqual(pathIndex.Length / 3, index.Length / 3, $"{name} at {relativePrecision}: number of triangles");
+            double area = RuledFaceTriangulationTests.TriangulatedArea(points, index);
+            Assert.AreEqual(RuledFaceTriangulationTests.TriangulatedArea(pathPoints, pathIndex), area, 1e-9 * expected, $"{name} at {relativePrecision}: area");
+            Assert.AreEqual(expected, area, 0.02 * expected, $"{name} at {relativePrecision}: area of the surface");
+            Assert.AreEqual(polyline.Area.Area, RuledFaceTriangulationTests.AreaInParameterSpace(uv, index, name), 1e-4 * polyline.Area.Area, $"{name}: area in the parameter space");
+
+            polyline = MakeFace(name + "Polyline");
+            path = MakeFace(name + "Path");
+            path.GetSimpleTriangulation(precision, false, out pathPoints, out _, out pathIndex, out _);
+            polyline.GetSimpleTriangulation(precision, false, out points, out _, out index, out _);
+            Assert.AreEqual(pathIndex.Length / 3, index.Length / 3, $"{name} at {relativePrecision}: number of triangles, simple triangulation");
+            Assert.AreEqual(RuledFaceTriangulationTests.TriangulatedArea(pathPoints, pathIndex), RuledFaceTriangulationTests.TriangulatedArea(points, index), 1e-9 * expected, $"{name} at {relativePrecision}: area, simple triangulation");
+        }
+
+        /// <summary>
+        /// <see cref="HelicalSweepSurface.PositionOf"/> finds the points of the surface, also those on the axis, for a curve
+        /// that is a straight polyline. It intersects the curve with a cylinder about the axis through the point. This
+        /// cylinder had no domain, and a straight polyline (neither planar nor a line for the cylinder) is intersected by
+        /// the general method, which needs the hull of the cylinder: without bounds along the axis, it never returned
+        /// (later <see cref="Ellipse.StartParameter"/> threw for the parameter that is not finite).
+        /// </summary>
+        [TestMethod]
+        [Timeout(60000)]
+        [DataRow("helicoidStraightPolyline")]
+        [DataRow("helicoidStraightPath")]
+        [DataRow("helicoidBentPolyline")]
+        [DataRow("helicoidBentPath")]
+        public void PositionOfOnAHelicalSweepSurfaceOfAStraightPolyline(string name)
+        {
+            ISurface surface = MakeFace(name).Surface;
+            for (int i = 0; i <= 8; i++)
+            {
+                for (int j = 0; j <= 8; j++)
+                {
+                    GeoPoint2D uv = new GeoPoint2D(i / 8.0, j * Math.PI / 8.0);
+                    GeoPoint p = surface.PointAt(uv);
+                    GeoPoint2D found = surface.PositionOf(p);
+                    Assert.IsTrue((surface.PointAt(found) | p) < 1e-6, $"{name}: the point at {uv} is found at {found}");
+                    Assert.AreEqual(uv.x, found.x, 1e-6, $"{name}: u of the point at {uv}");
+                    Assert.AreEqual(uv.y, found.y, 1e-6, $"{name}: v of the point at {uv}");
+                }
+            }
         }
 
         /// <summary>

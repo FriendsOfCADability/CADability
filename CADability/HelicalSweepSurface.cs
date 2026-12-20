@@ -253,7 +253,22 @@ namespace CADability.GeoObject
             diry.Length = dirx.Length;
 
             CylindricalSurface cs = new CylindricalSurface(axis.Location, dirx, diry, axis.Direction);
-            cs.Intersect(curve, domain, out GeoPoint[] ips, out GeoPoint2D[] uv, out double[] u);
+            // The part of the cylinder that can meet the curve: all the way round, and along the axis as far as the curve
+            // reaches. The cylinder needs it as its domain: a curve that it intersects by the general method, e.g. a
+            // straight polyline, asks for the hull of the cylinder, which has no bounds along the axis without a domain.
+            // (The domain of this surface was passed as the extent, which has nothing to do with the parameters of the
+            // cylinder.)
+            double from = double.MaxValue, to = double.MinValue;
+            foreach (GeoPoint corner in curve.GetExtent().Points)
+            {
+                double along = (corner - axis.Location) * axis.Direction;
+                from = Math.Min(from, along);
+                to = Math.Max(to, along);
+            }
+            double margin = Math.Max(1e-6, (to - from) * 1e-3);
+            BoundingRect onCylinder = new BoundingRect(0.0, from - margin, 2.0 * Math.PI, to + margin);
+            cs.Domain = onCylinder;
+            cs.Intersect(curve, onCylinder, out GeoPoint[] ips, out GeoPoint2D[] uv, out double[] u);
             if (ips.Length > 0)
             {
                 // now find the point with the right v-parameter

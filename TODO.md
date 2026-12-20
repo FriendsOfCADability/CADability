@@ -741,28 +741,62 @@ None left: all of them have been fixed.
     triangulate bit by bit as before in both triangulations at 1e-2, 1e-3
     and 1e-4 (20124 triangulations, one process per file).
     Found on the way, not part of this:
-    - `Polyline.DirectionAt(1.0)` of an open polyline is the direction from
-      the last to the first vertex (fixed in
+    - [x] `Polyline.DirectionAt(1.0)` of an open polyline was the direction
+      from the last to the first vertex (fixed on master with
       `claude/path-polyline-directionat`). `HelicalSweepSurface` and
       `SweptCurveSurface` take their derivatives from `DirectionAt`, so
-      with a polyline as curve the normal at the end of the face is wrong
-      until then: the strips are still right (1.2 %, 0.11 %, 0.007 % for
-      the bent helicoid), but there are five times as many triangles as
-      with a path. With that fix a polyline gives the same triangles as
-      the path.
-    - A face on a `HelicalSurface` of a `Polyline` (a `Polyline2D` inside)
-      is triangulated over half of its parameter area only, before and
-      after: -25 % and -47 % of the area for a line in two pieces. Not
-      looked into; `Polyline2D.DirectionAt` is the vector of the segment,
-      not the derivative by the position, and the positions of a
-      `Polyline2D` go by the length while those of the `Polyline` it was
-      projected from go by the segment. A `Path` of lines works.
-    - `Face.GetTriangulation` does not return for a `HelicalSweepSurface`
+      with a polyline as curve the normal at the end of the face was
+      wrong: the strips were still right, but there were five times as
+      many triangles as with a path. Checked in `claude/helical-polyline`
+      on this branch merged with master: the bent helicoid and the groove
+      give the same triangles for a polyline and a path (86, 870, 7022 and
+      28, 68, 260 at 1e-2, 1e-3, 1e-4), `APolylineIsTriangulatedLikeAPath`.
+    - [x] `Face.GetTriangulation` did not return for a `HelicalSweepSurface`
       of a straight polyline whose inner vertex lies on the axis
-      ((-50, 0, 0), (0, 0, 0), (50, 0, 0), pitch 40, half a turn), before
-      and after: `Edge.GetTriangulationBasis` calls
-      `HelicalSweepSurface.PositionOf`, which intersects the polyline with
-      a cylinder of the radius 0. The same as a path of two lines works.
+      ((-50, 0, 0), (0, 0, 0), (50, 0, 0), pitch 40, half a turn); since
+      `Ellipse.StartParameter` checks its value it threw instead. Done in
+      `claude/helical-polyline`. It was not the radius 0:
+      `HelicalSweepSurface.PositionOf` intersects the curve with a
+      cylinder about the axis through the point, and this cylinder had no
+      domain (the domain of the helical surface was passed as the extent
+      to look at, which means nothing on the cylinder). A planar curve and
+      a B-spline are intersected without it, but a straight polyline is
+      neither planar nor a line, goes to the general method and that asks
+      for the hull of the cylinder, which has no bounds along the axis.
+      Every point of the face failed that way, not only the one on the
+      axis. The cylinder now gets the part that can meet the curve as
+      domain: all the way round and as far along the axis as the curve
+      reaches. The polyline gives the same 1558 triangles as the path.
+    - A face on a `HelicalSurface` of a `Polyline` (a `Polyline2D` inside)
+      is triangulated over half of its parameter area only: -4 %, -7 %,
+      -22 % of the area for a thread with a triangular profile and -43 %,
+      -46 %, -47 % for a line in two pieces at 1e-2, 1e-3, 1e-4. Cause
+      found in `claude/helical-polyline`, fixed by `claude/directionat-2d`:
+      `Polyline2D.DirectionAt` is the vector of the segment, not the
+      derivative by the position (which runs by the length over the whole
+      polyline), so `HelicalSurface.VDirection` is too short by the number
+      of segments for equal ones. With two segments the Newton steps of
+      `PositionOf` are twice as long as they should be and jump from one
+      side of the point to the other for ever; `PositionOf` then returns
+      (0, 0) for almost every point of the surface, and the points of the
+      edges of the face end up there. With `DirectionAt` of that branch the
+      polyline gives the areas of the path (-1.5 %, -0.39 %, -0.03 % and
+      1.0 %, 0.28 %, 0.02 %) and covers the whole parameter area. The same
+      holds, less visibly, for a `Path2D`, whose `DirectionAt` was the
+      derivative by the position in its piece: the points of the edges were
+      a little off the border (the reason for the tolerance of 1e-4 for the
+      area in the parameter space in the tests; a path of three lines
+      missed 1.5 % of it at 1e-3). Making the corners of the curve steps of
+      `HelicalSurface.GetSafeParameterSteps` was tried and changes nothing.
+      Open until that branch is merged: the rows `threadPolyline`,
+      `helicalSteepPolyline` and `helicalCylinderPolyline` of
+      `PiecewiseRuledTriangulationTests` (they pass with it).
+    - The edge of a face on a `HelicalSurface` of a polyline that follows
+      the curve (`HelicalSurface.FixedU`) is a `Polyline` in 3d, whose
+      position runs by the segment, while its 2d curve is a line along v,
+      which runs by the length: at the same position the two are different
+      points unless the segments are equally long. Nothing was seen to
+      depend on it.
     - Kinks across the rulings of a surface that is not linear there are
       not followed: a NURBS surface of degree (3, 1) with a knot of full
       multiplicity in u, a `RuledSurface` between two paths with corners.

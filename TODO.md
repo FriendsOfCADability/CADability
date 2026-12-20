@@ -1569,16 +1569,43 @@ None left: all of them have been fixed.
   separate segments and is quadratic in the number of segments; whoever
   else calls `Shrink` or `GetParallel` in a loop has the same growth.
 
-- [ ] `HatchStyleContour.GenerateContent` throws an
+- [x] `HatchStyleContour.GenerateContent` threw an
   `IndexOutOfRangeException` for some shapes in the spiral modes
   (`Path2D.StartPoint` of a path without segments, from `MakeSpiral`): a
-  circle of radius 45 around (50, 50) with a long hole from (35, 45) to
-  (60, 55) of radius 6 and a square hole (60..70, 25..35), `ContourSpiral`,
-  `circumscribe` or `both`, inbound, distance 1.3 or 0.2. `MakeSpiral`
-  removes the first segments of the next contour that lie in the long hole
-  around the connection (`while (cc.Length == 0) ... RemoveFirstSegment()`)
-  and does not stop when none is left. Found on 2026-12-20 while comparing
-  results for the item above; the same before and after it.
+  circle of radius 45 around (50, 50) with a slot from (35, 45) to (60, 55)
+  of radius 6 made by `Border.MakeLongHole(new Line2D(...), 6)` and a
+  square hole (60..70, 25..35), `ContourSpiral` or `ContourSpiralClosed`,
+  `circumscribe` or `both`, `CounterClock` different from `Inbound`,
+  distance 0.2, 1.3 or 3. The cause was not the loop that removes the first
+  segments in the slot around the connection, as first noted here, but the
+  line before it: `MakeSpiral` lets each contour start where the connection
+  from the inner contour meets it, by splitting its path there and putting
+  the second part first. `Path2D.Split` returns one path for a position of
+  exactly 0 or 1, but for a position within 1e-6 of a segment of the start
+  or the end it returns two, one of them without segments (`TrimOff`
+  leaves out so short a piece), and `new Path2D(...)` of the two reads the
+  start point of the empty one. The position was that close to the start
+  when the connection met the contour in the point where its border
+  starts. Such a contour already starts where
+  it should; `MakeSpiral` takes it as it is now (`StartAt`), and does the
+  same for the outermost contour at a position of exactly 0 or 1, where
+  this start of the spiral was given up before ("cannot split"). The loop
+  that removes the segments in the slot keeps the last segment now; no case
+  was found in which it removed all (a contour would have to lie within
+  one distance of the connection as a whole), so this is a precaution
+  without a test. Tests: `HatchStyleContourTests.SpiralAroundASlotIsComplete`
+  (the shape with the slot made in three ways, both spiral modes, all hole
+  modes, both directions, four distances: 504 cases, 40 of which threw).
+  It also checks that the hatch is complete: no curve closer to the
+  border than the first distance, no point of the shape further than 1.2
+  distances from a curve (measured at most 0.94), total length 0.9 to 1.2
+  times that of the parallel contours (measured 1.005 to 1.055 with the
+  holes circumscribed). `OrdinaryHatchIsGeneratedAsBefore` is unchanged.
+  Left: `Path2D.Split(double)` itself still returns a path without
+  segments for such a position (and `Path2D.Trim` for a short interval);
+  other callers that use both parts have the same problem. Not changed
+  here, because every caller of `ICurve2D.Split` would have to be checked
+  for what it does with one part instead of two.
 
 - [x] `PositionOf` of a spline was only as precise as `Precision.eps`: a point
   on a `BSpline` through a sine wave (10 long) came back up to 1e-6 away

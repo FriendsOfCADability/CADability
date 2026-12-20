@@ -1113,11 +1113,64 @@ None left: all of them have been fixed.
   handled as before. Now exact to 1e-8 in all fixtures, at the same or a
   shorter time per call (on the surface 4 to 7 us instead of 6 to 10, off
   the surface 30 to 75 us instead of 34 to 150). `NurbsSurfaceCreaseTests`.
-  Left: cause (1) also applies to a smooth surface whose patches near the
-  point hold more than one foot point (a narrow fold, a point near the
-  centre of curvature); `ParallelepipedHull.PositionOf` still takes the
-  smallest residual there. Not changed, because it would move results of
-  every surface; no case seen.
+  Cause (1) on smooth surfaces and the seam of periodic surfaces with
+  creases: see the next entry.
+- [x] `PositionOf` for a point off a smooth NURBS surface with more than one
+  foot point nearby or a strong curvature (left by the entry above).
+  Measured with `PositionOfClosestCandidateTests` (2000 points each, up to
+  the given distance off the surface along the normal): a fold with a gap
+  of 0.2 (points up to 0.15 off) 146 points with a result up to 0.105
+  further away than the closest point, a fold with a gap of 0.05 (0.04
+  off) 65 points, up to 0.66; a round tube of radius 1 (0.98 off, i.e. up
+  to the axis and almost a radius outside) 191 points, up to 0.50; a cone
+  51 points, up to 0.33. Points of the surface itself were always found.
+  Three causes, only the first one was known:
+  (1) The candidate with the smallest residual was taken, not the closest
+  one (7 of the 146 points of the fold).
+  (2) The closer side of a fold is often not among the candidates at all:
+  the cubes are those the point is in or the first ones a growing box
+  meets (120 of the 146).
+  (3) The largest part, all points of the tube: the iteration with the
+  tangent plane ignores the curvature. Its error shrinks per step by the
+  factor distance / radius of curvature only; it is given up as "converges
+  poorly" above 0.9 and diverges above 1. So a point further off than 0.9
+  times the radius of curvature (closer to the axis of a tube than a tenth
+  of its radius, or 0.9 radii outside of it, or in the bend of a fold) had
+  no result from any cube, and the fallback of `ISurfaceImpl.PositionOf`
+  for points beyond the border answered with a position somewhere.
+  Fixed in `ParallelepipedHull.PositionOf`: of the converged candidates
+  the closest one is taken (the residual decides only between positions of
+  the same distance within `Precision.eps`, which is the same foot point
+  found from several cubes, so those results are bitwise the same as
+  before); for a point off the surface the cubes within the distance found
+  which may hold a closer point (`ParEpi.DistanceEstimate`) are tried as
+  well; and when no cube converges on a NURBS surface, the closest point is
+  searched with the iteration on the distance of the surfaces with creases
+  (`PositionOfWithCreases`, with the whole surface as a single piece),
+  which estimates the curvature. That iteration now also continues across
+  the seam of a periodic surface (first and last piece meet there like two
+  pieces at a crease) and uses its curvature estimate down to 1 % of the
+  first-order term (was 10 %: within a tenth of the radius around the axis
+  of a tube it fell back to steps without curvature and did not arrive
+  within its 200 steps). All fixtures: 0 misses. Time per call (us, before
+  -> after): point of the surface 0.90 -> 0.91; 1e-4 off a tube 0.90 ->
+  1.27, 0.01 off 1.02 -> 1.44, 0.1 off 1.97 -> 2.53 (the query for closer
+  cubes, 0.4 to 0.6 us for every point further off than `Precision.eps`);
+  up to 0.98 off the tube 17.4 -> 15.7; folds 7.8 -> 8.9 and 3.7 -> 4.4;
+  surfaces with creases 2 to 9 us, within 10 % (one fixture 3.9 -> 4.7).
+  Results on the fixtures with creases moved by up to 2e-9 in uv.
+  Left: (a) no fixture shows a miss that the step across the seam cures:
+  with it switched off the periodic fixtures (tube, cone, lens, prisms with
+  the seam at a corner, on a side, in a concave corner) are found all the
+  same, because a cube on the other side of the seam is among the
+  candidates or is tried as a closer cube. (b) Cause (3) remains for
+  surfaces that are not NURBS and use `ParallelepipedHull.PositionOf`
+  (surfaces of revolution and extrusion of a curve, offset surfaces):
+  there is no iteration on the distance for them. `ClosestPointAcrossCreases`
+  needs only the point and the first derivatives, so it could serve every
+  surface with finite bounds; not tried. (c) A point exactly on the axis of
+  a tube has no closest point; within 2 % of the radius around the axis
+  the position is exact to about 1e-8 in distance only.
 - [x] `SurfaceExtension.ToNurbs` did not return for a full torus
   (`torus.ToNurbs(1e-4)`, radii 10 and 3, found by a test that timed out
   after two minutes). Three defects, none of them an exponential refinement:
@@ -1713,7 +1766,78 @@ two new limitations are a sphere touching the bottom of a box from inside within
   two check positions (a single narrow bump) can still be missed, as by any
   sampling; nothing in the kernel produces such curves. `Path2D.Approximate`
   and `GeneralCurve2D.Approximate` (arcs and lines) use other schemes and were
-  not examined.
+  not examined (done since, next entry).
+- [x] What the entry above left open (branch `claude/approximate-budget-ruled`):
+  the point budget of `RuledSurface.MakeNurbsSurface` and the two
+  approximations by lines and arcs. `ApproximateBudgetTests`.
+  `RuledSurface.MakeNurbsSurface` already checks the deviation at the middle
+  and the inner Gauss-Lobatto points, but its budget (64 interpolation points
+  for each piece between two corners and 1000 more for all pieces together)
+  was used up by whoever came first, twice: within a piece the intervals with
+  the largest deviation got all the parts they asked for, and the pieces took
+  from the pool in their order. Now the number of parts per interval is
+  reduced until the budget covers all failing intervals, as #636 did it for
+  the `Approximate` methods, and when the pool did not suffice for the pieces,
+  they are made once more with the pool shared: a piece that needs less than
+  its share gets what it needs, the others share the rest equally (the points
+  of the curves are cached). Measured at 19998 positions, curves about 10
+  long: two splines around a circle with 32 radial waves at 1e-7, one piece,
+  1064 poles: 8.6e-4 -> 6.7e-7 off; a path of 4 wavy splines opposite to a
+  line at 1e-8, 1253 poles: 3.8e-5 -> 2.4e-8 (the first three pieces had 357
+  points each, the last one 185; now 314 each); a path of 8 such splines, 1505
+  poles: 1.0e-4 -> 3.8e-7 (491, 491, 210 and five times 64 points; now 189
+  each).
+  `GeneralCurve2D.Approximate(linesOnly, maxError)` halves the intervals of
+  the triangulation until the point in the middle of an interval is close to
+  the chord (`approxLin`) or to the joint of two arcs (`approxArc`). Two
+  faults. (1) Only the middle was looked at, and the intervals are simple
+  fractions of the parameter range. A curve with the default base points
+  (0, 1/4, 1/2, 3/4, 1) whose crests are there, a cosine with 16, 32 or 64
+  waves or the square of a sine with 16, came back as 4 lines, off by twice
+  the amplitude: all base points are on a line with the same tangent, so
+  neither the triangulation nor the search for inflection points
+  (`GetInflectionPoints` returns nothing for colinear base points) subdivide,
+  and all middles are crests too. Now an interval that is precise in its
+  middle is also checked at the inner Gauss-Lobatto points
+  (1 -/+ 1/sqrt(5))/2: their distance from the chord or from the two arcs.
+  (2) `approxArc` first tries a single line and compared the signed distance
+  `Geometry.DistPL` of the middle from the chord with `maxError` without the
+  absolute value. A curve that turns to the left is on the right side of its
+  chord, its distance is negative and passed, so only the distances from the
+  two tangents decided: a corner rounded with a radius below the precision
+  (a hyperbola), in the middle of an interval, became a line 1.0 away from the
+  corner at a precision of 1e-3; the mirrored curve, turning to the right, was
+  correct. Now the absolute value is compared.
+  `Path2D.Approximate` of a path without lines, splines or (when arcs are
+  allowed) arcs approximates the path as a whole and measured it at 16
+  equidistant points per sub-curve: a path of two curves with 16 or 32 sine
+  waves each came back as one line. Now a part that fits at these points is
+  measured at one more point inside each of the 16 intervals, alternately at
+  the two inner Gauss-Lobatto points.
+  The additional checks are made only where the old ones passed, so nothing is
+  accepted that was rejected before, and results change only where they were
+  wrong. Measured on ordinary inputs: the 2d fixtures of the tests (ellipses,
+  an elliptical arc, a circle, a `SineCurve2D`, splines and functions: sine,
+  spiral, parabola, exponential, S curve, with lines and with arcs, 46
+  results) keep their number of segments and their deviation; over 573 tests
+  (STEP export, import and round trip, ruled surfaces, `Path2D`, `Arc2D`,
+  parallels and offsets, borders, hatches, glyphs and text) every call was
+  logged before and after: 4637 calls of `GeneralCurve2D.Approximate` (42549
+  segments), 29 of `Path2D.Approximate` (2134 segments) and 75 of
+  `MakeNurbsSurface` (20162 poles) return exactly the same counts. The price:
+  two more evaluations of the curve for each segment of the result (5 instead
+  of 3 for a line), 16 more per sub-curve of a path. The approximation with
+  `maxError` 0 (the base points of the triangulation only, used for lengths
+  and areas) is not touched. The boolean operations do not use these methods.
+  Left: the triangulation itself (`MakeTriangulation`, `GetInflectionPoints`),
+  which `HitTest`, `Intersect` and `PositionOf` of a `GeneralCurve2D` use, still
+  takes such a periodic curve with the default base points for a line; classes
+  of the kernel supply base points that fit their shape
+  (`GetTriangulationBasis`), so this needs a class of an application that does
+  not. The line test of `approxArc` still compares the signed distances from
+  the two tangents, which is right for a curve that turns to the left and no
+  test at all for one that turns to the right (there the chord decides, as in
+  `approxLin`, and the result is within the precision).
 - [ ] Minor: an intersection 2d curve moved by a period or trimmed reaches 1.9.2 as a plain projection, a plane
   projection with a non-isometric modification as a BSpline2D; the binary (BinaryFormatter) writer does not
   substitute. `Shell.GetOffset` of ruled solids and solids of revolution returns nothing or takes minutes.
@@ -1782,7 +1906,8 @@ two new limitations are a sphere touching the bottom of a box from inside within
     3.4e-3 off the 2d curve (a latitude) of the other face. `GetOffsetParts` now projects the edge scaled about the
     centre of the sphere (`OffsetAsModification`), so the edges of the offset of a spherical face are exact arcs. A
     curve of an intersection (`InterpolatedDualSurfaceCurve`) on a sphere, and a `ProjectedCurve` on a cone or torus,
-    whose offset is no modification of space, are still interpolated.
+    whose offset is no modification of space, were still interpolated: see the entry on interpolated offset edges
+    below.
   Tests: `MakeHollowCurvedSolidsTests`.
   - Open faces of a sphere, a torus or a cone with its apex (decided: option (c), the meaning of "open faces" stays
     as it is). `Shell.PushPull`, which `MakeHollow` uses to move the open faces out by the wall first, only handled
@@ -1815,6 +1940,32 @@ two new limitations are a sphere touching the bottom of a box from inside within
     precision (929.506 instead of 980.20 for the cone of radius 10 and height 20 offset by -2 with its base at
     z = 0), so the hollow cone reports 50.7 too much volume.
 
+- [x] Interpolated edges of offset faces (2026-12-20), left open by the entry above. Measured with `Shell.GetOffset`
+  (2 and -2) and `MakeHollow` (wall 2) of a sphere (radius 20, with and without poles), a frustum and a torus (50/20),
+  each with a slanted cylindrical hole, with a cylindrical boss, and cut by a tilted plane. Every edge of an offset
+  face whose 2d curve is no line or arc was a spline through eleven points (`ISurfaceImpl.Make3dCurve`; through the
+  knots of the 2d spline on a cone, whose offset moves the 2d curve): the curve of an intersection on any curved
+  surface, also on a cylinder, and a `ProjectedCurve` on a cone or torus. Distance from the offset surface: 2e-5 to
+  4e-4 on sphere and cylinder (1.6e-3 on the sphere without poles), 2e-4 to 2.2e-3 on cone and cylinder, 4e-4 to 2.6e-3
+  on torus and cylinder, and 2.3e-2 for the edge of the length 200 between the torus and the plane. What it costs
+  depends on the edge. A convex edge of an inner offset (concave of an outer one) is cut away by the boolean operation
+  of the offset, which intersects the surfaces anew: the hollow sphere with a hole was right before (11114.670006 at
+  0.001, exact 11114.669939). Where the offset has a fillet along the edge, the fillet is connected to this very
+  curve, and the edge stays in the result with its faces meshed up to it: the offset by 2 of the torus under a plane
+  had a volume of 362322.448 or 362317.919 depending on where the seams of the torus are (1.2e-5), the sphere with a
+  hole 43340.8990 without and 43340.8838 with poles; the other offsets with a fillet changed by 3e-8 to 2.3e-7 with the fix
+  (no exact value to compare with), the hollow frustum with a boss by 3.4e-7, the other hollow solids by less than 1e-9. All results were closed
+  shells. Fix: `GetOffsetParts` replaces such a 3d curve by a spline which follows the 2d curve on the offset surface
+  within a tenth of the precision (`MakeOffsetEdgePrecise`, `BSpline.Approximate`, 30 to 230 poles instead of 13); the
+  2d curves stay as they are. Now at most 9e-8 off the surface, the torus 362318.9723 and 362318.9732, the sphere
+  43340.8848 and 43340.8838; no systematic change in CPU time (0.2 to 12 s per offset, measured on a shared machine). Not exact: the offset of such an edge is no curve
+  CADability has a class for, and the intersection of the two offset surfaces is a different curve unless the faces
+  are tangential. Tests: `OffsetEdgesOnCurvedFacesTests`. Left open:
+  - `Shell.PushPull` builds the offset of an edge between two moved faces the same way (`OffsetCurve` in
+    `ShellExtensions.PushPull`: `Make3dCurve` of the old 2d curve on the offset surface), not measured and not changed
+    here.
+  - The intersection curves themselves are up to 1e-5 off their faces between their base points (7e-5 on the torus
+    cut by the plane, 3d curve against the torus), which is now more than the offset edges are.
 
 - [x] Regression of 1.10.0 fixed for 1.10.1 (2026-12-13): the 2d chamfer of ShapeIt's `CornerCurvesAction`, which
   replaced `ToolsCutOff` and `ToolsCutOffMultiple` in the menu, had only a symmetric chamfer with the length of the

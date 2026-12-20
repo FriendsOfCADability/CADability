@@ -1138,8 +1138,11 @@ namespace CADability.Curve2D
         /// <summary>
         /// Points of this path between the path parameters <paramref name="par1"/> and <paramref name="par2"/>:
         /// the start and end of that part and <paramref name="perSegment"/> intervals on each sub-curve it touches.
+        /// With <paramref name="between"/> one point inside each of these intervals instead, at a position which is no
+        /// simple fraction of it: a sub-curve which repeats with the period of the intervals (sixteen waves) is on its
+        /// chord at all their ends.
         /// </summary>
-        private List<GeoPoint2D> SamplePart(double par1, double par2, int perSegment)
+        private List<GeoPoint2D> SamplePart(double par1, double par2, int perSegment, bool between = false)
         {
             List<GeoPoint2D> res = new List<GeoPoint2D>();
             double l1 = par1 * subCurves.Length;
@@ -1151,6 +1154,15 @@ namespace CADability.Curve2D
                 double s = Math.Max(0.0, l1 - i);
                 double e = Math.Min(1.0, l2 - i);
                 if (e < s) continue;
+                if (between)
+                {   // alternately at the two inner Gauss-Lobatto points (1 -/+ 1/sqrt(5))/2 of the intervals
+                    const double q = 0.27639320225002106;
+                    for (int j = 0; j < perSegment; ++j)
+                    {
+                        res.Add(subCurves[i].PointAt(s + (e - s) * (j + ((j & 1) == 0 ? q : 1.0 - q)) / perSegment));
+                    }
+                    continue;
+                }
                 for (int j = 0; j <= perSegment; ++j)
                 {
                     res.Add(subCurves[i].PointAt(s + (e - s) * j / perSegment));
@@ -1252,6 +1264,7 @@ namespace CADability.Curve2D
             GeoPoint2D p1 = PointAt(par1);
             GeoPoint2D p2 = PointAt(par2);
             ICurve2D[] arcs = null;
+            bool between = false; // the points between the sampling intervals are in samples as well
             if (!linesOnly)
             {
                 arcs = Curves2D.ConnectByTwoArcs(p1, p2, DirectionAt(par1), DirectionAt(par2));
@@ -1262,7 +1275,7 @@ namespace CADability.Curve2D
             }
             if (arcs == null)
             {
-                if (tooSmall || ChordFits(samples, p1, p2, maxError))
+                if (tooSmall || (ChordFits(samples, p1, p2, maxError) && ChordFits(SamplePart(par1, par2, samplesPerSegment, true), p1, p2, maxError)))
                 {
                     return new List<ICurve2D>(1) { new Line2D(p1, p2) };
                 }
@@ -1270,9 +1283,15 @@ namespace CADability.Curve2D
             else
             {
                 bool ok = true;
-                // every point of this part of the path must be close to the arcs
+                // every point of this part of the path must be close to the arcs: the points at the ends of the sampling
+                // intervals first, then, when they are, the points between them
                 for (int i = 0; i < samples.Count && ok; ++i)
                 {
+                    if (i == samples.Count - 1 && !between)
+                    {
+                        samples.AddRange(SamplePart(par1, par2, samplesPerSegment, true));
+                        between = true;
+                    }
                     bool close = false;
                     for (int j = 0; j < arcs.Length; ++j)
                     {

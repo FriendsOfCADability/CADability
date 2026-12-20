@@ -2262,8 +2262,13 @@ namespace CADability.GeoObject
             get { return startParameter; }
             set
             {
+                if (double.IsInfinity(value)) throw new ArgumentOutOfRangeException(nameof(value), "the start parameter must be finite");
                 using (new Changing(this, "StartParameter", startParameter))
                 {
+                    // Far away from the first periods take the remainder: subtracting 2*pi step by step takes forever
+                    // there, and beyond 2^53*2*pi it does not change the value any more, so that the loops never ended
+                    // (e.g. with the limit of an empty BoundingRect, double.MaxValue).
+                    if (Math.Abs(value) > 1e3) value %= 2.0 * Math.PI;
                     startParameter = value;
                     while (startParameter > 2.0 * Math.PI) startParameter -= 2.0 * Math.PI;
                     while (startParameter < -2.0 * Math.PI) startParameter += 2.0 * Math.PI;

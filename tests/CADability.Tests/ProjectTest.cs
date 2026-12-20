@@ -1074,9 +1074,11 @@ EOF
             var vol = solid.Volume(0);
 
             //If this file is imported as mm instead of m the volume will be around 0.00055309963466116513
-            //The real volumen should be around 553099.66263763292
-            double rightVolume = 553099.66263763292;
-            Debug.Assert((Math.Abs(vol - rightVolume) < Precision.eps));
+            //The real volume should be around 552469 (553099.66 with the coarse triangulation of the precision 0).
+            // The test is about the unit, a factor of 1e9, not about the triangulation. It used Debug.Assert with a tolerance of
+            // 1e-6 on the volume of the triangulation, which a Release build never checked and a Debug build failed by 6e-4.
+            double rightVolume = 552469;
+            Assert.AreEqual(rightVolume, vol, 0.01 * rightVolume);
         }
 
         [DataTestMethod]

@@ -119,9 +119,14 @@ namespace CADability.GeoObject
         /// Returns the direction of the curve at a specified point. The parameter position of the start-point
         /// is 0.0, the parameter position of the endpoint is 1.0. Directions of a position outside
         /// this interval may be undefined.
+        /// The vector is not normalized: it is the derivative of <see cref="PointAt"/> by the position, so its length
+        /// is the speed of the point. The Newton iterations on curves and on the surfaces made from curves rely on
+        /// that. Where the curve has a corner (the joints of a <c>Path</c>, the vertices of a
+        /// <c>Polyline</c>) the derivative of the following part is returned, at position 1.0 that of the
+        /// last part.
         /// </summary>
         /// <param name="Position">Position on the curve</param>
-        /// <returns>The requested direction</returns>
+        /// <returns>The derivative of the point by the position</returns>
         GeoVector DirectionAt(double Position);
         /// <summary>
         /// Returns the point of the given position. The parameter position of the start-point

@@ -43,7 +43,7 @@ namespace CADability.Tests
                 Assert.IsNotNull(offsetSurface);
                 foreach (Edge edge in face.AllEdges)
                 {
-                    ICurve2D c2d = (ICurve2D)offsetCurve2D.Invoke(null, new object[] { edge, face, toOffsetUv })!;
+                    ICurve2D c2d = (ICurve2D)offsetCurve2D.Invoke(null, new object[] { edge, face, toOffsetUv, offsetSurface })!;
                     ICurve c3d = offsetSurface.Make3dCurve(c2d);
                     if (c3d == null) continue;
                     ++curves;

@@ -129,6 +129,7 @@ namespace CADability
         HashSet<Face> totalyCoveredByOppositeFace = new HashSet<Face>(); // faces which are totally covered by an opposite oriented face
         Dictionary<(Face, Face), ModOp2D> sameGeometry; // the pairs of faces of CreateFaceIntersections with the same surface, see there
         Dictionary<Face, HashSet<Face>> coincidentFaces; // for each face the faces of the other shell with the same surface, either orientation
+        HashSet<Face> crossingCylinders; // the faces on cylinders which are taken as crossing cylinders of the same radius, see SeamAlignment
         // grazing intersection points of an edge with a face, which are taken as a contact and not used, with their position on the edge,
         // see DropGrazingIntersections
         Dictionary<(Edge edge, Face face), List<double>> droppedGrazingIntersections;
@@ -175,8 +176,14 @@ namespace CADability
             // the edges are intersected with the faces, see SnapTangentialIntersection
             sameGeometry = new Dictionary<(Face, Face), ModOp2D>();
             coincidentFaces = new Dictionary<Face, HashSet<Face>>();
+            crossingCylinders = new HashSet<Face>();
             foreach (var (f1, f2) in allPairs)
             {
+                if (SeamAlignment.AreCrossingCylindersOfAlmostTheSameRadius(f1.Surface, f2.Surface, this.precision))
+                {
+                    crossingCylinders.Add(f1);
+                    crossingCylinders.Add(f2);
+                }
                 if (f1.Surface.SameGeometry(f1.Domain, f2.Surface, f2.Domain, this.precision, out ModOp2D firstToSecond))
                 {
                     sameGeometry[(f1, f2)] = firstToSecond;
@@ -4121,9 +4128,9 @@ namespace CADability
                 }
             }
 
-            if (coincidentFaces != null && coincidentFaces.Count > 0)
+            if (coincidentFaces != null && (coincidentFaces.Count > 0 || crossingCylinders.Count > 0))
             {   // faces taken as coincident lie up to the precision apart: the edges taken over from one of them are off the other one
-                foreach (Shell sh in res) SeamAlignment.Align(sh, precision, coincidentFaces.Keys);
+                foreach (Shell sh in res) SeamAlignment.Align(sh, precision, coincidentFaces.Keys.Concat(crossingCylinders));
             }
             for (int i = 0; i < res.Count; i++)
             {
@@ -4174,9 +4181,24 @@ namespace CADability
             }
             for (int i = res.Count - 1; i >= 0; --i)
             {
-                if (res[i].Volume(triangulationPrecision) < 0) res.RemoveAt(i);
+                if (EnclosesNegativeVolume(res[i])) res.RemoveAt(i);
             }
             return res.ToArray();
+        }
+
+        /// <summary>
+        /// The sign of the volume of a shell of the result, from its triangulation with <see cref="triangulationPrecision"/>.
+        /// The mesh of a curved face is off the surface by up to this precision (inside the face by a multiple of it), so a
+        /// volume smaller than the area of the shell times the precision is below what the mesh resolves: two spheres on
+        /// the same centre with radii of 5 and 5 - 1e-6 leave a shell of 1.6e-4, and the meshes of its two faces, which are
+        /// not the same, differ by as much. Such a volume is computed again with a ten times finer mesh.
+        /// </summary>
+        private bool EnclosesNegativeVolume(Shell shell)
+        {
+            double volume = shell.Volume(triangulationPrecision);
+            double size = shell.GetExtent(0.0).Size;
+            if (Math.Abs(volume) < size * size * triangulationPrecision) volume = shell.Volume(triangulationPrecision / 10.0);
+            return volume < 0;
         }
 
         /// <summary>

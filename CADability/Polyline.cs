@@ -1221,20 +1221,28 @@ namespace CADability.GeoObject
                 else return new GeoVector(vertex[vertex.Length - 2], vertex[vertex.Length - 1]);
             }
         }
-        /// <inheritdoc/>
+        /// <summary>
+        /// The derivative of <see cref="PointAt"/> by the position on the polyline. Each of the n segments (the closing
+        /// segment of a closed polyline included) covers 1/n of the position, so this is n times the vector of the
+        /// segment. At a vertex the direction of the following segment is returned, at the end of the polyline
+        /// (position 1.0) that of the last segment.
+        /// </summary>
+        /// <param name="Position">Position on the polyline, 0.0 is the start point, 1.0 the end point</param>
+        /// <returns>The derivative by the position, not normalized</returns>
         public GeoVector DirectionAt(double Position)
-        {	// TODO: noch skalierung des Parameters beachten
+        {
             if (vertex.Length < 2) throw new PolylineException("DirectionAt: NoPoints", PolylineException.PolylineExceptionType.NoPoints);
             int c = vertex.Length;
             if (closed) ++c;
             int i, iend;
-            Position *= (c - 1); // auf 0..n normiert
+            Position *= (c - 1); // 0..n, n segments
             if (Position < 0.0)
-            {	// Punkt vor dem Anfang
+            {	// before the start: the first segment
                 i = 0; iend = 1;
             }
-            else if (Position > c - 1)
-            {	// Punkt nach dem Ende
+            else if (Position >= c - 1)
+            {	// at or beyond the end: the last segment. (At the end itself the index was that of the last vertex,
+                // and an open polyline returned the direction from its last to its first vertex.)
                 i = c - 2;
                 iend = c - 1;
             }
@@ -1245,19 +1253,10 @@ namespace CADability.GeoObject
             }
             if (iend >= vertex.Length) iend = 0;
             if (i >= vertex.Length) i = vertex.Length - 1;
-            GeoVector dir = new GeoVector(vertex[i], vertex[iend]);
-
-            //double LastPositiv = Position;
-            //int i = 0;
-            //for (i=1; i<vertex.Length; ++i)
-            //{
-            //    LastPositiv = Position;
-            //    Position -= Geometry.Dist(vertex[i],vertex[i-1]);
-            //    if (Position<0.0) break;
-            //}
-            //GeoVector dir = new GeoVector(vertex[i-1],vertex[i]);
-            dir.Norm();
-            return Length * dir.Normalized;
+            // the derivative by the position: PointAt runs through this segment while the position changes by 1/n.
+            // (It was the unit direction of the segment times the length of the whole polyline, which is the derivative
+            // only when all segments have the same length.)
+            return (c - 1) * new GeoVector(vertex[i], vertex[iend]);
         }
         /// <inheritdoc/>
         public GeoPoint PointAt(double Position)
@@ -1873,10 +1872,25 @@ namespace CADability.GeoObject
         }
         /// <inheritdoc/>
         public virtual bool TryPointDeriv2At(double position, out GeoPoint point, out GeoVector deriv, out GeoVector deriv2)
-        {
-            point = GeoPoint.Origin;
-            deriv = deriv2 = GeoVector.NullVector;
-            return false;
+        {   // The same segment as PointAt: each of the n segments (the closing segment of a closed polyline included)
+            // covers 1/n of the position, so the derivative is n times the vector of the segment. At a vertex it is that
+            // of the following segment, at the end of the polyline (position 1.0) that of the last segment.
+            deriv2 = GeoVector.NullVector;
+            if (vertex == null || vertex.Length < 2)
+            {
+                point = GeoPoint.Origin;
+                deriv = GeoVector.NullVector;
+                return false;
+            }
+            int n = closed ? vertex.Length : vertex.Length - 1;
+            double pos = position * n;
+            int i = (int)Math.Floor(pos);
+            if (i < 0) i = 0;
+            if (i > n - 1) i = n - 1;
+            GeoVector dir = new GeoVector(vertex[i], vertex[(i + 1) % vertex.Length]);
+            point = vertex[i] + (pos - i) * dir;
+            deriv = n * dir;
+            return true;
         }
         /// <inheritdoc/>
         public IReadOnlyList<GeoVector> PointAndDerivativesAt(double position, int grad)

@@ -846,6 +846,34 @@ None left: all of them have been fixed.
   centre of curvature); `ParallelepipedHull.PositionOf` still takes the
   smallest residual there. Not changed, because it would move results of
   every surface; no case seen.
+- [x] `SurfaceExtension.ToNurbs` did not return for a full torus
+  (`torus.ToNurbs(1e-4)`, radii 10 and 3, found by a test that timed out
+  after two minutes). Three defects, none of them an exponential refinement:
+  - A surface without a `Domain` has the empty rectangle
+    (±`double.MaxValue`), and `ToNurbs` sampled it: `FixedV` set
+    `Ellipse.StartParameter = double.MaxValue`, and the setter reduces the
+    value by 2π in a loop, which does not change a value that large: an
+    endless loop (the same for sphere, cylinder and cone; a
+    `SurfaceOfRevolution` threw). `ToNurbs` now uses the natural bounds, one
+    period for a periodic direction without bounds, and returns null when
+    the surface has no bounds; the setter takes the remainder beyond 1000
+    (values up to there are stored bit for bit as before) and throws an
+    `ArgumentOutOfRangeException` for an infinite value.
+  - With a domain, the number of points was the length of the border curves
+    divided by the precision, i.e. the points were one precision apart:
+    6·10^9 points for a patch of 1.3 × 1 in uv of the torus at 1e-4 (out of
+    memory), 12 s and 1679 × 338 poles at 1e-2.
+  - The domain is extended by 1 % of the period on each side, and an arc
+    over more than a full turn is a short arc for `Ellipse`: a domain of a
+    full period got 3 × 3 poles at precision 1 and a deviation of 6.5 (torus),
+    4.7 (cylinder), 7.5 (surface of revolution), and still 6·10^7 points
+    at 1e-4 (no result within a minute).
+  `ToNurbs` now leaves the sampling to `ISurface.Approximate`, which refines
+  until the deviation is below the precision: the full torus takes 50 ms at
+  1e-4 (43 × 33 poles) and 0.3 s at 1e-6 (161 × 87 poles); the result has the
+  uv system of the surface instead of 0..1 (`SurfaceToNurbsTests`). Nothing
+  in the kernel calls `ToNurbs`; ShapeIt has the same method, called from a
+  debug menu entry only.
 - [ ] The DXF writer of ACadSharp needs gigabytes for nested blocks: a
   document with one line in block L7 and 10 INSERTs of the next level in
   each of L1 to L6 (10^6 lines when expanded) took 5.7 GB to write a file

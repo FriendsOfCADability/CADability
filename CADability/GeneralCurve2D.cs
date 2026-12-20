@@ -204,9 +204,14 @@ namespace CADability.Curve2D
         GeoVector2D MiddleDirection { get; }
         /// <summary>
         /// Returns the direction of the curve at the provided normalized position.
+        /// The vector is not normalized: it is the derivative of <see cref="PointAt"/> by the position, so its length
+        /// is the speed of the point. The Newton iterations on 2d curves (intersections, foot points) and the surfaces
+        /// made from 2d curves rely on that. Where the curve has a corner (the joints of a <c>Path2D</c>, the vertices
+        /// of a <c>Polyline2D</c>) the derivative of the following part is returned, at position 1.0 that of the
+        /// last part.
         /// </summary>
         /// <param name="Position">Where to get the direction</param>
-        /// <returns>The direction</returns>
+        /// <returns>The derivative of the point by the position</returns>
         GeoVector2D DirectionAt(double Position);
         /// <summary>
         /// Returns the point of the curve at the provided normalized position

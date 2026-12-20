@@ -1440,7 +1440,8 @@ namespace CADability.GeoObject
             get => base.Layer;
             set
             {
-                using (ChangingAttribute.Create(this, base.Layer))
+                // LayerOrFromParent: undo restores "from parent" and not the layer it resolved to
+                using (ChangingAttribute.Create(this, LayerOrFromParent))
                 {
                     base.Layer = value;
                     if (subCurves != null)

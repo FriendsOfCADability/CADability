@@ -318,12 +318,61 @@ None left: all of them have been fixed.
   the volume of bar - box became 0.11 off instead of 0.0085. Projecting the
   merged vertices onto the coincident faces in `BRepOperation` would be the
   fix.
-- [ ] CADability has no "floating" layer 0 in blocks. The DXF import
-  resolves block contents on layer 0 to the layer of the INSERT (#293), so
-  they are displayed and hidden like in AutoCAD, but the information is lost:
-  moving the block to another layer later leaves those contents on the old
-  layer, and the DXF export writes them on that layer instead of layer 0. A
-  complete solution needs a "layer from parent" counterpart to `CDfromParent`.
+- [x] CADability had no "floating" layer 0 in blocks. The DXF import
+  resolved block contents on layer 0 to the layer of the INSERT (#293), so
+  they were displayed and hidden like in AutoCAD, but the information was
+  lost: moving the block to another layer later left those contents on the old
+  layer, and the DXF export wrote them on that layer instead of layer 0.
+  Solved with `Layer.FromParent`, the counterpart of `ColorDef.CDfromParent`
+  (new public API, so it belongs to 2.1.0, see `RELEASE-NOTES-2.1.0.md`).
+  Design:
+  - *Representation.* A flag in `IGeoObjectImpl`, set by assigning the
+    placeholder `Layer.FromParent` to `Layer` and cleared by assigning any
+    other layer. The getter resolves it: it returns the `Layer` of the owner
+    when the owner is a GeoObject (a `Block`, but also the `Path`, `Hatch`,
+    `Solid` or `Shell` the object is a part of), so nested blocks resolve
+    against the outermost block with a layer of its own. The placeholder is
+    never returned; `IGeoObjectImpl.IsLayerFromParent` tells. A placeholder
+    instance per block, as `CDfromParent` does it, is not possible for
+    layers: views, filters and display lists use the `Layer` instance as key.
+  - *Readers.* Because the getter resolves, the display lists per layer
+    (`ICategorizedDisplayLists`), `visibleLayers` in the pick methods of
+    `Model`, `IsLayerVisible`, layouts, filters, printing and the exports need
+    no change. A change of the block's layer marks the display lists of the
+    model dirty like any attribute change, and they are rebuilt.
+  - *Without a parent* the getter returns the field, which is a fallback
+    then: the layer the object had in the block it was taken from (`Owner`
+    setter), copied from (`CopyAttributes`, so `Clone`) or read with (JSON).
+    Temporary copies of block contents therefore still show their layer.
+  - *Persistence.* JSON writes `"LayerFromParent": true` next to the resolved
+    layer; a 2.0.x reader ignores the flag and sees what its own import
+    produced. No new type, so the allow-list of the reader is untouched, and
+    nothing changes in CADability.LegacyBinary. `Project.PrepareForPaste`
+    keeps the flag for the contents of a pasted block and gives a single
+    object pasted without its block the layer it showed.
+    `LayerList.Update` and the unification of layers by name skip such
+    objects, their layer is handled with the owner.
+  - *Explode.* `PropagateAttributes` (so `Block.Decompose`) gives an object
+    without parent the layer of the block; objects that still have a parent
+    keep following it, which also keeps `GeoObjectList.DecomposeBlocks` from
+    changing the blocks it only looks into.
+  - *DXF/DWG.* The import sets `Layer.FromParent` for entities on layer "0"
+    of a block definition instead of moving them to the layer of the INSERT
+    in every placed copy; the export writes them on layer "0".
+  Open:
+  - Only the layer floats. ByLayer color, linetype and lineweight of such
+    contents are still resolved once at import (`ResolveLayerZero`), because
+    CADability has no "by layer" for these attributes: after moving the block
+    they keep the values of the old layer.
+  - The control center offers no "of the block" entry in the layer selection
+    (`LayerSelectionProperty`): it shows the resolved layer, and choosing a
+    layer gives the object a layer of its own. `ColorList` has such an entry
+    for colors (`StaticFlags.allowFromParent`).
+  - A file written with such contents and saved again by 2.0.x loses the
+    setting (2.0.x reads them on the layer they were shown on).
+  Tests: `BlockLayerTests` (import, display lists and picking per layer,
+  moving the block, nested blocks, DXF and DWG round trip, JSON, explode,
+  undo, paste, `Path`, `Hatch` and `BlockRef`).
 - [x] A DXF SPLINE comes back without the periodic flag when its knots are
   clamped (the issue 173 file has flags 11, the export writes 9), and with the
   default knot and control point tolerances (42, 43). Closed as working as

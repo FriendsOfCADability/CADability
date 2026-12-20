@@ -39,7 +39,7 @@ namespace CADability.DXF
         /// <summary>
         /// Stand-ins for the linetype and lineweight of block contents that are only known when the
         /// block is placed: ByBlock, and ByLayer on layer "0". CADability has nothing like
-        /// <see cref="ColorDef.CDfromParent"/> for these, so they are not part of the project's lists
+        /// <see cref="ColorDef.CDfromParent"/> or <see cref="Attribute.Layer.FromParent"/> for these, so they are not part of the project's lists
         /// and are replaced in every placed copy of the block, see <see cref="ResolveLayerZero(GeoObject.Block, Entity)"/>.
         /// </summary>
         private readonly LinePattern byLayerPattern = new LinePattern("ByLayer"), byBlockPattern = new LinePattern("ByBlock");
@@ -779,7 +779,12 @@ namespace CADability.DXF
                     if (parts.Item(i) is IColorDef part && part.ColorDef == null) part.ColorDef = ColorDef.CDfromParent;
                 }
             }
-            if (entity.Layer != null && layerTable.TryGetValue(entity.Layer.Name, out Attribute.Layer layer))
+            // Inside a block definition layer "0" means "the layer of the placing INSERT", which CADability
+            // expresses with Layer.FromParent: the child is on the layer of the Block it belongs to and follows
+            // it when the Block is moved to another layer. The export writes it on layer "0" again.
+            if (blockDefinitionDepth > 0 && IsLayerZero(entity.Layer))
+                go.Layer = Attribute.Layer.FromParent;
+            else if (entity.Layer != null && layerTable.TryGetValue(entity.Layer.Name, out Attribute.Layer layer))
                 go.Layer = layer;
             if (go is ILinePattern lp && entity.LineType != null)
                 lp.LinePattern = FindLinePattern(entity.LineType.Name, entity.Layer);
@@ -910,10 +915,13 @@ namespace CADability.DXF
 
         /// <summary>
         /// Entities on layer "0" inside a block definition are drawn on the layer of the entity
-        /// that places the block, and with that layer's color when they are ByLayer. The block
-        /// definition is converted once and cached, so its layer-0 children carry layer "0" and
-        /// the "0:ByLayer" color; this moves them, including those of nested blocks, to the layer
-        /// of <paramref name="placing"/> on the clone that belongs to this placement.
+        /// that places the block, and with that layer's color when they are ByLayer. The layer
+        /// needs nothing here: these children have <see cref="Attribute.Layer.FromParent"/> (see
+        /// <see cref="SetAttributes"/>) and follow the layer of the block they are in. The block
+        /// definition is converted once and cached, so they carry the "0:ByLayer" color; this
+        /// replaces it, including in nested blocks, with the ByLayer color of the layer of
+        /// <paramref name="placing"/> on the clone that belongs to this placement. Unlike the layer,
+        /// the color does not follow when the block is moved to another layer later.
         /// The stand-ins for linetype and lineweight (ByLayer on layer "0" and ByBlock) are replaced
         /// with the values of that layer and of <paramref name="placing"/>. While
         /// <paramref name="placing"/> is itself part of a block definition, these values may be
@@ -921,15 +929,14 @@ namespace CADability.DXF
         /// </summary>
         private void ResolveLayerZero(GeoObject.Block placed, Entity placing)
         {
-            Attribute.Layer layerZero = null, target = null;
             ColorDef byLayerZero = null, byLayerTarget = null;
-            if (placing.Layer != null && layerTable.TryGetValue(placing.Layer.Name, out target)
-                && layerTable.TryGetValue("0", out layerZero) && target != layerZero)
+            // placed on layer "0" the contents keep the color of that layer, and inside a block definition
+            // the placement of the enclosing block decides
+            if (placing.Layer != null && !IsLayerZero(placing.Layer))
             {
                 layerColorTable.TryGetValue("0", out byLayerZero);
                 layerColorTable.TryGetValue(placing.Layer.Name, out byLayerTarget);
             }
-            else target = null; // the contents on layer "0" stay there
             LinePattern patternByLayer = FindLinePattern(LineType.ByLayerName, placing.Layer);
             LinePattern patternByBlock = FindLinePattern(placing.LineType?.Name ?? LineType.ByLayerName, placing.Layer);
             LineWidth widthByLayer = FindLineWidth(LineWeightType.ByLayer, placing.Layer);
@@ -941,11 +948,10 @@ namespace CADability.DXF
                 for (int i = 0; i < block.Count; i++)
                 {
                     IGeoObject child = block.Item(i);
-                    if (target != null && child.Layer == layerZero)
+                    if (byLayerZero != null && byLayerTarget != null && child is IGeoObjectImpl impl && impl.IsLayerFromParent
+                        && child is IColorDef cd && cd.ColorDef == byLayerZero)
                     {
-                        child.Layer = target;
-                        if (child is IColorDef cd && byLayerZero != null && byLayerTarget != null && cd.ColorDef == byLayerZero)
-                            cd.ColorDef = byLayerTarget;
+                        cd.ColorDef = byLayerTarget;
                     }
                     if (child is ILinePattern lp)
                     {

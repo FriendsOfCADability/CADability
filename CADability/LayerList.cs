@@ -527,6 +527,8 @@ namespace CADability.Attribute
         }
         void IAttributeList.Update(IGeoObject Object2Update)
         {
+            // a layer "from parent" is the layer of the owner, which is updated with the owner
+            if (Object2Update is IGeoObjectImpl impl && impl.IsLayerFromParent) return;
             if (Object2Update is ILayer)
             {
                 Layer oldL = (Object2Update as ILayer).Layer;
@@ -677,7 +679,8 @@ namespace CADability.Attribute
         }
         private void GetAllLayer(Dictionary<string, Layer> collect, IGeoObject go)
         {
-            if (go.Layer != null)
+            // a layer "from parent" is the layer of the owner, which has been handled with the owner
+            if (go.Layer != null && !(go is IGeoObjectImpl impl && impl.IsLayerFromParent))
             {
                 Layer found = null;
                 if (collect.TryGetValue(go.Layer.Name, out found))

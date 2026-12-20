@@ -6597,6 +6597,20 @@ namespace CADability.GeoObject
             return true;
         }
         /// <summary>
+        /// The number of segments into which <see cref="Triangulate(double)"/> splits the 2d curve of a pole (an edge without a
+        /// 3d curve) in the outline: one for every started eighth of a turn around the pole. Only on a surface that is periodic
+        /// in the direction of the 2d curve the turn is known; everywhere else the result is 1.
+        /// </summary>
+        private int PoleEdgeSegments(ICurve2D poleCurve)
+        {
+            GeoVector2D span = poleCurve.EndPoint - poleCurve.StartPoint;
+            double turns = 0.0;
+            if (surface.IsUPeriodic && surface.UPeriod > 0.0) turns = Math.Max(turns, Math.Abs(span.x) / surface.UPeriod);
+            if (surface.IsVPeriodic && surface.VPeriod > 0.0) turns = Math.Max(turns, Math.Abs(span.y) / surface.VPeriod);
+            if (double.IsNaN(turns) || turns > 1.0 + 1e-6) return 1; // not the 2d curve of a pole of a periodic surface
+            return Math.Max(1, (int)Math.Ceiling(turns * 8.0 - 1e-6));
+        }
+        /// <summary>
         /// Set by <see cref="Triangulate(double)"/>, when a triangulation stopped at its maximum number of triangles before the
         /// precision was reached (<see cref="Triangulation.ReachedMaxTriangles"/>).
         /// </summary>
@@ -6642,7 +6656,13 @@ namespace CADability.GeoObject
                 }
                 else
                 {
+                    // A pole: all points of this 2d curve are the same 3d point. With its start point only, the outline of half a
+                    // sphere is a rectangle with all its points on the two meridians, and ear clipping covers it with strips from
+                    // one meridian to the other, whose long edges and their zigzag the refinement then has to split: 2.5 times as
+                    // many triangles as with a few more points on the pole, from which the first triangles fan out.
                     polyoutline.Add(usedCurves[i].StartPoint);
+                    int segments = PoleEdgeSegments(usedCurves[i]);
+                    for (int j = 1; j < segments; j++) polyoutline.Add(usedCurves[i].PointAt(j / (double)segments));
                 }
             }
             GeoPoint2D[] tmp = polyoutline.ToArray();

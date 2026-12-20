@@ -1096,6 +1096,45 @@ None left: all of them have been fixed.
   with a negative or tiny line distance, `Triangulation.InsertLengthEdge`
   (`d += maxDeflection / 1000`), `ShapeMiddleLine.GetMiddlePathAlt`
   (`maxpstep` of a curve of infinite length).
+- [x] A face all the way around a ruled surface between two full circles
+  (`Face.MakeFace(ruled, new BoundingRect(0, 0, 1, 1))`) was written to STEP
+  and read back as no face at all ("face not imported"), unless the circles
+  are coaxial in parallel planes (then the import recognizes a cone or a
+  cylinder). Fixed in `claude/step-ruled-full-circle`, two causes:
+  (1) The writer (`NurbsSurface`'s `IExportStep.Export`) wrote `u_closed` and
+  `v_closed` from the periodic flags of the `NurbsSurface`, and the surface
+  made for the export (`RuledSurface.MakeNurbsSurface`, also
+  `ISurfaceImpl.Approximate` for surfaces without a STEP entity) is never
+  flagged, so a closed surface went out with `.F.`. Now a clamped surface
+  whose first and last row of poles coincide (weights up to a common factor)
+  is written as closed (`NurbsSurface.IsClosedByPoles`).
+  (2) The reader (`ImportStep.MakeNurbsSurface`) made the surface periodic
+  only when the file said `.T.`, although the flags are for information
+  only and may be `.U.`. `Face.MakeFacesFromStepAdvancedFace` removes the
+  seam of the loop first; what remains are the two circles, which on a
+  surface that is not periodic are open lines without area in the parameter
+  space, and the face was dropped as empty. This hit every face with a seam
+  on a closed B-spline surface that is not a cone, cylinder, sphere or torus
+  and comes with `.F.` or `.U.`, from any system. Now the reader decides by
+  the poles as well. `StepClosedNurbsFaceTests` (with
+  `Files/Step/closed_bspline_face_seam.stp`: one vertex per circle and one
+  seam edge used twice, `u_closed` = `.F.`). Arcs that are not closed and
+  `Make3D.MakeRuledShell` (two half cones, written as conical surfaces)
+  were not affected.
+- [ ] Left from the item above: `Face.MakeFace(ISurface, SimpleShape)` (and
+  so `MakeFace(ISurface, BoundingRect)`) on a periodic surface over the
+  whole period makes four independent edges with four vertices: the start
+  and the end of each closed boundary curve are two vertices at the same
+  point, and the seam is two edges on the same line instead of one edge
+  used twice (no `PrimaryFace == SecondaryFace`). The STEP export writes it
+  like that (two `VERTEX_POINT`s 1e-14 apart, two `EDGE_CURVE`s on the same
+  line). CADability's import merges them by position; other readers may
+  not. Either `MakeFace` should build a real seam there, or the export
+  should merge coincident vertices and edges of a face. Also seen: on the
+  two half faces read from such a file, `NurbsSurface.PositionOf` of the
+  half that does not contain a point near the seam (u = 0.009 of the
+  original) returned a position 0.03 to 0.07 off the point (circles of
+  radius 50 and 30); the half that contains the point is exact.
 
 - [x] `PositionOf` of a spline was only as precise as `Precision.eps`: a point
   on a `BSpline` through a sine wave (10 long) came back up to 1e-6 away

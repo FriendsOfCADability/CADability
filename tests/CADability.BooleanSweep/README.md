@@ -63,6 +63,16 @@ Added in December 2026 (`Cases.MoreVariants`), to find what the first 18 variant
   pin flush in a hole of the radius 2 + d
 - the first box/box and cylinder/box variants turned in space, so that no face is parallel to a coordinate plane
 
+Added for surfaces of revolution which coincide within the precision (`Cases.CoincidentRevolvedVariants`, 22 variants, 968
+cases), each with the seam of B turned by 17° about the axis and again with B upside down as well:
+
+- the same orientation: cylinders on the same axis with the radii 5 and 5 + d, two frustums on the same cone (of the same
+  height and B longer at both ends), tori with the same centre line, and spheres with the same centre whose seams meet only
+  in the poles
+- opposite normals: a pin of the radius 2 + d in a hole of the radius 2, shorter and longer than the hole; a conical plug in a
+  conical hole with the radii bigger by d, shorter than the hole, flush with the plate and longer; a ring in a groove (half
+  of a torus) whose tube is thicker by d
+
 A variant says where its solids are apart (`Variant.Disjoint`, by default d > 0; some overlap at every d, the cylinder in the
 torus is apart for d < 0). Where faces of the size F lie within 1e-5 of each other, the result may take them as the same
 face, and the tolerance grows by F · |d| (`Variant.NearCoincidentArea`).

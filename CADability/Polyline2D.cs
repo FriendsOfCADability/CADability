@@ -216,16 +216,33 @@ namespace CADability.Curve2D
             this.vertex = (GeoPoint2D[])c.vertex.Clone();
             UserData.CloneFrom(c.UserData);
         }
-        /// <inheritdoc/>
+        /// <summary>
+        /// The derivative of <see cref="PointAt"/> by the position on the polyline. The position runs by the length
+        /// (0.5 is the point halfway along the polyline, wherever the vertices are), so the point moves with the same
+        /// speed everywhere: the result is the unit direction of the segment times the <see cref="Length"/> of the
+        /// whole polyline. At a vertex the direction of the following segment is returned, at the end of the polyline
+        /// (position 1.0) that of the last segment.
+        /// </summary>
+        /// <param name="Position">Position on the polyline, 0.0 is the start point, 1.0 the end point</param>
+        /// <returns>The derivative by the position, not normalized</returns>
         public override GeoVector2D DirectionAt(double Position)
-        {	// normiert auf 0 bis 1
-            double tot = Length * Position;
+        {
+            double total = Length;
+            double tot = total * Position;
+            GeoVector2D dir = vertex[vertex.Length - 1] - vertex[vertex.Length - 2];
             for (int i = 1; i < vertex.Length; ++i)
             {
                 tot -= Geometry.Dist(vertex[i - 1], vertex[i]);
-                if (tot < 0.0) return vertex[i] - vertex[i - 1];
+                if (tot < 0.0)
+                {
+                    dir = vertex[i] - vertex[i - 1];
+                    break;
+                }
             }
-            return vertex[vertex.Length - 1] - vertex[vertex.Length - 2];
+            // (It was the vector of the segment, which is the derivative only for a polyline of a single segment.)
+            double l = dir.Length;
+            if (l == 0.0) return dir; // a last segment without length has no direction
+            return (total / l) * dir;
         }
         /// <inheritdoc/>
         public override double Distance(GeoPoint2D p)

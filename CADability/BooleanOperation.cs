@@ -130,6 +130,9 @@ namespace CADability
         Dictionary<(Face, Face), ModOp2D> sameGeometry; // the pairs of faces of CreateFaceIntersections with the same surface, see there
         Dictionary<Face, HashSet<Face>> coincidentFaces; // for each face the faces of the other shell with the same surface, either orientation
         HashSet<Face> crossingCylinders; // the faces on cylinders which are taken as crossing cylinders of the same radius, see SeamAlignment
+        // the vertices which the operation made, reused for an intersection point or merged with another one: where a face only touches
+        // a surface of the other shell within the precision, they are on one of the two and off the other one, see SeamAlignment
+        HashSet<Vertex> operationVertices = new HashSet<Vertex>();
         // grazing intersection points of an edge with a face, which are taken as a contact and not used, with their position on the edge,
         // see DropGrazingIntersections
         Dictionary<(Edge edge, Face face), List<double>> droppedGrazingIntersections;
@@ -2350,6 +2353,7 @@ namespace CADability
                     if (close[j] == v) found = true;
                     else if ((close[j].Position | v.Position) < precision)
                     {
+                        operationVertices.Add(close[j]);
                         close[j].MergeWith(v);
                         found = true;
                         break;
@@ -2369,6 +2373,7 @@ namespace CADability
                     {
                         if ((close[j].Position | iv.Position) < precision)
                         {
+                            operationVertices.Add(close[j]);
                             close[j].MergeWith(iv);
                             found = true;
                             break;
@@ -2921,7 +2926,11 @@ namespace CADability
             foreach (var v in vertices)
             {
                 var existing = verticesOctTree.GetObjectsCloseTo(v).FirstOrDefault(c => (c.Position | v.Position) < precision);
-                if (existing != null) existing.MergeWith(v);
+                if (existing != null)
+                {
+                    operationVertices.Add(existing);
+                    existing.MergeWith(v);
+                }
                 else verticesOctTree.AddObject(v);
             }
         }
@@ -2934,13 +2943,18 @@ namespace CADability
             Vertex[] close = verticesOctTree.GetObjectsFromPoint(p);
             for (int i = 0; i < close.Length; i++)
             {
-                if ((close[i].Position | p) < precision) return close[i];
+                if ((close[i].Position | p) < precision)
+                {
+                    operationVertices.Add(close[i]);
+                    return close[i];
+                }
 #if DEBUG
                 if ((close[i].Position | p) < 100 * precision) { }
 #endif
             }
             Vertex v = new Vertex(p);
             verticesOctTree.AddObject(v);
+            operationVertices.Add(v);
             return v;
         }
 
@@ -4128,9 +4142,11 @@ namespace CADability
                 }
             }
 
-            if (coincidentFaces != null && (coincidentFaces.Count > 0 || crossingCylinders.Count > 0))
-            {   // faces taken as coincident lie up to the precision apart: the edges taken over from one of them are off the other one
-                foreach (Shell sh in res) SeamAlignment.Align(sh, precision, coincidentFaces.Keys.Concat(crossingCylinders));
+            if (coincidentFaces != null && (coincidentFaces.Count > 0 || crossingCylinders.Count > 0 || operationVertices.Count > 0))
+            {   // faces taken as coincident lie up to the precision apart: the edges taken over from one of them are off the other one.
+                // And a vertex where a face touches a surface of the other shell within the precision is on one of the two only
+                if (res.Count > 1) SeamAlignment.SeparateSharedVertices(res, operationVertices);
+                foreach (Shell sh in res) SeamAlignment.Align(sh, precision, coincidentFaces.Keys.Concat(crossingCylinders), operationVertices);
             }
             for (int i = 0; i < res.Count; i++)
             {

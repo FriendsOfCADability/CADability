@@ -183,6 +183,37 @@ namespace CADability.Tests
         }
 
         /// <summary>
+        /// A wall as thick as half the width of the box (or thicker) leaves no cavity: the inward offset of the faces meets in the
+        /// middle or passes it, and nothing of it remains. A wall a little thinner leaves a slot. With exactly half the width a
+        /// Debug build threw a NullReferenceException in its check of the faces: when no face of the offset was left, the
+        /// boolean operation went on with all of them, although they had been disconnected from their edges.
+        /// </summary>
+        [TestMethod]
+        [DataRow(40.0, 30.0, 20.0, 15.0)] // half the width in y
+        [DataRow(40.0, 40.0, 20.0, 20.0)] // half the width in x and y, and the whole height
+        [DataRow(10.0, 10.0, 10.0, 5.0)] // a cube, half its size
+        [DataRow(40.0, 30.0, 20.0, 16.0)] // more than half
+        public void make_hollow_with_a_wall_of_half_the_width_leaves_nothing(double x, double y, double z, double wall)
+        {
+            Solid box = Make3D.MakeBox(GeoPoint.Origin, x * GeoVector.XAxis, y * GeoVector.YAxis, z * GeoVector.ZAxis);
+            Face[] open = [.. box.Shells[0].Faces.Where(f => f.GetExtent(0.0).Zmin > z - 1e-6)];
+            Assert.AreEqual(1, open.Length);
+            Assert.AreEqual(0, box.Shells[0].MakeHollow(open, wall).Length);
+        }
+
+        [TestMethod]
+        public void make_hollow_with_a_wall_of_almost_half_the_width_leaves_a_slot()
+        {
+            Solid box = Make3D.MakeBox(GeoPoint.Origin, 40 * GeoVector.XAxis, 30 * GeoVector.YAxis, 20 * GeoVector.ZAxis);
+            Face[] open = [.. box.Shells[0].Faces.Where(f => f.GetExtent(0.0).Zmin > 20 - 1e-6)];
+            Shell[] hollow = box.Shells[0].MakeHollow(open, 14.0);
+            Assert.AreEqual(1, hollow.Length);
+            AssertClosedAndConsistent(hollow[0], 11);
+            double expected = 40 * 30 * 20 - 12 * 2 * 6; // the slot [14, 26] x [14, 16] x [14, 20]
+            Assert.AreEqual(expected, hollow[0].Volume(0.01), expected * 1e-9);
+        }
+
+        /// <summary>
         /// CADability allows neither closed edges (an edge from a vertex back to the same vertex) nor faces with a seam (an edge
         /// with the same face on both sides): periodic faces are split, e.g. into two halves of a cylinder. So the strip in
         /// PushPull never has to deal with a closed tangential edge.

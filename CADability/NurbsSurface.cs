@@ -3647,6 +3647,14 @@ namespace CADability.GeoObject
         /// </summary>
         internal void UVDirections(GeoPoint2D uv, out GeoVector du, out GeoVector dv)
         {
+            PointAndDirections(uv, out _, out du, out dv);
+        }
+        /// <summary>
+        /// <see cref="PointAt"/> and <see cref="UVDirections"/> from the same single evaluation, i.e. what
+        /// <see cref="DerivativeAt"/> returns, without the arrays it allocates.
+        /// </summary>
+        internal void PointAndDirections(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv)
+        {
             if (nubs == null && nurbs == null) Init();
             if (IsUPeriodic && UPeriod > 0)
             {
@@ -3661,15 +3669,71 @@ namespace CADability.GeoObject
             if (nubs != null)
             {
                 nubs.SurfaceDeriv1(uv.x, uv.y, out GeoPoint pnt, out GeoPoint derivu, out GeoPoint derivv);
+                location = pnt;
                 du = derivu.ToVector();
                 dv = derivv.ToVector();
             }
             else
             {
                 nurbs.SurfaceDeriv1(uv.x, uv.y, out GeoPointH pnt, out GeoPointH derivu, out GeoPointH derivv);
+                location = (GeoPoint)pnt;
                 du = (GeoVector)derivu;
                 dv = (GeoVector)derivv;
             }
+        }
+        /// <summary>
+        /// The creases of the surface: the inner knots in u and in v, where the surface has a kink, i.e. the tangent across the knot
+        /// changes its direction. Only a knot with at least the multiplicity of the degree can be one (a C0 joint), and it is one
+        /// only where the pieces really meet at an angle: surfaces made of Bezier pieces which join smoothly have such knots as
+        /// well. A Newton iteration must not cross a crease, see ParallelepipedHull.PositionOfWithCreases.
+        /// </summary>
+        /// <param name="uCreases">Receives the u values of the creases along v, ascending, inside the natural bounds.</param>
+        /// <param name="vCreases">Receives the v values of the creases along u, ascending, inside the natural bounds.</param>
+        internal void GetCreases(out double[] uCreases, out double[] vCreases)
+        {
+            GetNaturalBounds(out double umin, out double umax, out double vmin, out double vmax);
+            uCreases = FindCreases(uKnots, uMults, uDegree, umin, umax, vKnots, vmin, vmax, true);
+            vCreases = FindCreases(vKnots, vMults, vDegree, vmin, vmax, uKnots, umin, umax, false);
+        }
+        private double[] FindCreases(double[] knots, int[] mults, int degree, double min, double max, double[] otherKnots, double otherMin, double otherMax, bool inU)
+        {
+            List<double> res = null;
+            double prec = (max - min) * 1e-6;
+            for (int i = 1; i < knots.Length - 1; i++)
+            {
+                if (mults[i] < degree || knots[i] <= min + prec || knots[i] >= max - prec) continue;
+                // The tangents on both sides of the knot, in the middle of each span of the other direction: a kink that exists
+                // somewhere in a span exists in all of it but at single points.
+                double before = knots[i] - (knots[i] - knots[i - 1]) * 1e-10;
+                double after = knots[i] + (knots[i + 1] - knots[i]) * 1e-10;
+                bool isCrease = false;
+                for (int j = 0; j < otherKnots.Length - 1 && !isCrease; j++)
+                {
+                    double other = (Math.Max(otherKnots[j], otherMin) + Math.Min(otherKnots[j + 1], otherMax)) / 2.0;
+                    if (other <= otherMin || other >= otherMax) continue;
+                    GeoVector dirBefore, dirAfter;
+                    if (inU)
+                    {
+                        UVDirections(new GeoPoint2D(before, other), out dirBefore, out _);
+                        UVDirections(new GeoPoint2D(after, other), out dirAfter, out _);
+                    }
+                    else
+                    {
+                        UVDirections(new GeoPoint2D(other, before), out _, out dirBefore);
+                        UVDirections(new GeoPoint2D(other, after), out _, out dirAfter);
+                    }
+                    double l = dirBefore.Length * dirAfter.Length;
+                    if (l == 0.0) continue; // a singularity
+                    // an angle of 1e-3 and less is no obstacle for the Newton iteration
+                    isCrease = (dirBefore ^ dirAfter).Length > 1e-3 * l || dirBefore * dirAfter < 0.0;
+                }
+                if (isCrease)
+                {
+                    if (res == null) res = new List<double>();
+                    res.Add(knots[i]);
+                }
+            }
+            return res == null ? Array.Empty<double>() : res.ToArray();
         }
         /// <inheritdoc/>
         public override GeoVector UDirection(GeoPoint2D uv)

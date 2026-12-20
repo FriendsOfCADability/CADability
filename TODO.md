@@ -807,6 +807,45 @@ None left: all of them have been fixed.
     parameter range, comes out as a line (the fixture `sine16` of the tests
     had to avoid that). `ISurfaceImpl.Approximate` checks the middles of
     its 8 intervals in the same way; not tried.
+- [x] `PositionOf` on a NURBS surface with creases (pieces that meet at an
+  angle in knots of the multiplicity of the degree: a strip of degree 1
+  through a polyline, cubic or rational pieces with corners, e.g. the
+  surface a ruled surface between two polylines is written with to STEP)
+  missed the point. Measured on strips 10 long with 5 to 50 pieces: points
+  of the surface were found up to 0.04 away (0.23 on a strip of arcs), most
+  often next to a crease; for points up to 0.3 off the surface the result
+  was up to 2.5 further away than the closest point (10 to 30 % of the
+  points). Found with the STEP test of `RuledSurface.MakeNurbsSurface`.
+  Three causes in `ParallelepipedHull.PositionOf`: (1) of the positions
+  found from the patches near the point, the one with the smallest residual
+  of the Newton iteration was taken (the distance of the point from the
+  normal there), not the closest one. In a concave crease a point has a
+  foot point on both sides, both with a residual of about 0, so a point of
+  one piece next to the crease was answered with its foot point on the
+  other piece. (2) The iteration with the tangent plane steps across a
+  crease, where the tangent plane jumps: it was thrown back and forth and
+  given up. (3) A point beyond a convex crease has no foot point at all,
+  its closest point is on the crease: no patch converged, and the fallback
+  for points outside of the surface answered with a position on the border
+  of the surface.
+  Fixed for surfaces with creases only (`NurbsSurface.GetCreases`: knots of
+  at least the multiplicity of the degree where the tangent really turns,
+  by more than 1e-3; smooth joints of Bezier pieces are none, such surfaces
+  and all others take the old path unchanged): `PositionOfWithCreases`
+  searches the closest point with an iteration on the distance that stays
+  inside the piece between the creases, continues on the other side of a
+  crease only while the distance decreases there and ends on the crease
+  when both sides send it there; the closest of the candidates is the
+  result, and for a point off the surface the other pieces within that
+  distance are tried too. A point beyond the border of the surface is
+  handled as before. Now exact to 1e-8 in all fixtures, at the same or a
+  shorter time per call (on the surface 4 to 7 us instead of 6 to 10, off
+  the surface 30 to 75 us instead of 34 to 150). `NurbsSurfaceCreaseTests`.
+  Left: cause (1) also applies to a smooth surface whose patches near the
+  point hold more than one foot point (a narrow fold, a point near the
+  centre of curvature); `ParallelepipedHull.PositionOf` still takes the
+  smallest residual there. Not changed, because it would move results of
+  every surface; no case seen.
 - [ ] The DXF writer of ACadSharp needs gigabytes for nested blocks: a
   document with one line in block L7 and 10 INSERTs of the next level in
   each of L1 to L6 (10^6 lines when expanded) took 5.7 GB to write a file

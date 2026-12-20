@@ -1850,7 +1850,9 @@ namespace CADability
 
         /// <summary>
         /// Computes all external and internal tangents between two circles.
-        /// Returns a list of point pairs (on circle1 and circle2 respectively) that define the tangents.
+        /// Returns a list of point pairs (on circle1 and circle2 respectively) that define the tangents: first the two
+        /// crossing inner tangents, if the circles lie apart, then the two outer tangents, if none of the circles lies
+        /// inside of the other.
         /// </summary>
         public static GeoPoint2D[] TangentCC(GeoPoint2D c1, double r1, GeoPoint2D c2, double r2)
         {
@@ -1872,8 +1874,10 @@ namespace CADability
             // Loop for outer (+1) and inner (-1) tangents
             for (int sign = -1; sign <= 1; sign += 2)
             {
-                // Compute effective radius ratio
-                double r = (r2 - sign * r1) / dist;
+                // The unit normal n of a tangent line, with the touching points c1 + sign * r1 * n and c2 + r2 * n, satisfies
+                // (c2 - c1) * n = sign * r1 - r2. (The sign was reversed here, r2 - sign * r1: the returned points were on
+                // the circles, but the lines through them were tangents only for outer tangents of two equal circles.)
+                double r = (sign * r1 - r2) / dist;
 
                 // Check if tangent is possible (|r| <= 1)
                 if (r * r > 1.0)

@@ -14,7 +14,10 @@
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>cad drawing winforms geometry netstandard net48</PackageTags>
-    <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+    <!-- No GeneratePackageOnBuild: the package is made with "dotnet pack" only (.github/workflows/nuget.yml), not by
+         every build. Packing as part of the build cost time in each build of a project that references the kernel,
+         and failed with "CADability.<version>.nupkg is being used by another process" whenever one build happened
+         to build this project twice at the same time. -->
 
     <BuildDocFx Condition=" '$(Configuration)'!='RelWithDoc' ">false</BuildDocFx>
     <Configurations>Debug;Release;RelWithDoc</Configurations>

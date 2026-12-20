@@ -6597,6 +6597,20 @@ namespace CADability.GeoObject
             return true;
         }
         /// <summary>
+        /// The number of segments into which <see cref="Triangulate(double)"/> splits the 2d curve of a pole (an edge without a
+        /// 3d curve) in the outline: one for every started eighth of a turn around the pole. Only on a surface that is periodic
+        /// in the direction of the 2d curve the turn is known; everywhere else the result is 1.
+        /// </summary>
+        private int PoleEdgeSegments(ICurve2D poleCurve)
+        {
+            GeoVector2D span = poleCurve.EndPoint - poleCurve.StartPoint;
+            double turns = 0.0;
+            if (surface.IsUPeriodic && surface.UPeriod > 0.0) turns = Math.Max(turns, Math.Abs(span.x) / surface.UPeriod);
+            if (surface.IsVPeriodic && surface.VPeriod > 0.0) turns = Math.Max(turns, Math.Abs(span.y) / surface.VPeriod);
+            if (double.IsNaN(turns) || turns > 1.0 + 1e-6) return 1; // not the 2d curve of a pole of a periodic surface
+            return Math.Max(1, (int)Math.Ceiling(turns * 8.0 - 1e-6));
+        }
+        /// <summary>
         /// Set by <see cref="Triangulate(double)"/>, when a triangulation stopped at its maximum number of triangles before the
         /// precision was reached (<see cref="Triangulation.ReachedMaxTriangles"/>).
         /// </summary>
@@ -6642,7 +6656,13 @@ namespace CADability.GeoObject
                 }
                 else
                 {
+                    // A pole: all points of this 2d curve are the same 3d point. With its start point only, the outline of half a
+                    // sphere is a rectangle with all its points on the two meridians, and ear clipping covers it with strips from
+                    // one meridian to the other, whose long edges and their zigzag the refinement then has to split: 2.5 times as
+                    // many triangles as with a few more points on the pole, from which the first triangles fan out.
                     polyoutline.Add(usedCurves[i].StartPoint);
+                    int segments = PoleEdgeSegments(usedCurves[i]);
+                    for (int j = 1; j < segments; j++) polyoutline.Add(usedCurves[i].PointAt(j / (double)segments));
                 }
             }
             GeoPoint2D[] tmp = polyoutline.ToArray();
@@ -11764,37 +11784,53 @@ namespace CADability.GeoObject
         /// the vertices of the edge.
         /// </summary>
         internal bool CheckConsistency(double vertexPrecision)
-        {   // consistency check
-            if (!IsConnectedLoop(outline)) return false;
+        {
+            return FindInconsistency(vertexPrecision) == null;
+        }
+        /// <summary>
+        /// The first violation <see cref="CheckConsistency()"/> finds, as a text for a debugger or the message of an assertion,
+        /// or null if the face is consistent.
+        /// </summary>
+        /// <param name="vertexPrecision">how far the curves of an edge may end from its vertices</param>
+        /// <param name="vertexTolerance">a greater distance for single vertices, or null: the vertices a boolean operation made on
+        /// an edge which does not lie on the surfaces of its faces</param>
+        internal string FindInconsistency(double vertexPrecision = 1e-4, IReadOnlyDictionary<Vertex, double> vertexTolerance = null)
+        {
+            double PrecisionAt(Vertex vertex)
+            {
+                if (vertexTolerance != null && vertexTolerance.TryGetValue(vertex, out double tolerance)) return Math.Max(vertexPrecision, tolerance);
+                return vertexPrecision;
+            }
+            if (!IsConnectedLoop(outline)) return "the outline is not a closed loop of edges";
             for (int i = 0; i < holes.Length; i++)
             {
-                if (!IsConnectedLoop(holes[i])) return false;
+                if (!IsConnectedLoop(holes[i])) return "hole " + i + " is not a closed loop of edges";
             }
             foreach (Edge edg in Edges)
             {
-                if (edg.PrimaryFace != this && edg.SecondaryFace != this) return false;
+                if (edg.PrimaryFace != this && edg.SecondaryFace != this) return "an edge does not refer to the face";
                 if (edg.Curve3D != null && edg.SecondaryFace != null)
                 {   // the two faces must use the edge in opposite directions. A seam edge (both faces are this face) occurs twice in
                     // the same loop, there Forward(face) cannot tell the two occurrences apart.
                     if (edg.PrimaryFace == edg.SecondaryFace)
                     {
-                        if (edg.ForwardOnPrimaryFace == edg.ForwardOnSecondaryFace) return false;
+                        if (edg.ForwardOnPrimaryFace == edg.ForwardOnSecondaryFace) return "a seam edge is used twice in the same direction";
                     }
-                    else if (edg.Forward(edg.PrimaryFace) == edg.Forward(edg.SecondaryFace)) return false; // wrong orientation of the two connected faces
+                    else if (edg.Forward(edg.PrimaryFace) == edg.Forward(edg.SecondaryFace)) return "the two faces of an edge use it in the same direction";
                 }
             }
             // do the curves end at the vertices, are the 2d curves oriented correctly?
             foreach (Edge edg in Edges)
             {
-                if (edg.Curve3D != null && !EndsAtVertex(edg.Curve3D.StartPoint, edg.Vertex1.Position, vertexPrecision)) return false;
-                if (edg.Curve3D != null && !EndsAtVertex(edg.Curve3D.EndPoint, edg.Vertex2.Position, vertexPrecision)) return false;
+                if (edg.Curve3D != null && !EndsAtVertex(edg.Curve3D.StartPoint, edg.Vertex1.Position, PrecisionAt(edg.Vertex1))) return "a 3d curve does not start at its vertex, distance " + (edg.Curve3D.StartPoint | edg.Vertex1.Position);
+                if (edg.Curve3D != null && !EndsAtVertex(edg.Curve3D.EndPoint, edg.Vertex2.Position, PrecisionAt(edg.Vertex2))) return "a 3d curve does not end at its vertex, distance " + (edg.Curve3D.EndPoint | edg.Vertex2.Position);
                 // the orientation of the 2d curve is such that the interior of the face is on the left side
                 ICurve2D c2d = edg.Curve2D(this);
                 GeoPoint sp, ep;
                 sp = surface.PointAt(c2d.StartPoint);
                 ep = surface.PointAt(c2d.EndPoint);
-                if (!EndsAtVertex(sp, edg.StartVertex(this).Position, vertexPrecision)) return false;
-                if (!EndsAtVertex(ep, edg.EndVertex(this).Position, vertexPrecision)) return false;
+                if (!EndsAtVertex(sp, edg.StartVertex(this).Position, PrecisionAt(edg.StartVertex(this)))) return "a 2d curve does not start at its vertex, distance " + (sp | edg.StartVertex(this).Position);
+                if (!EndsAtVertex(ep, edg.EndVertex(this).Position, PrecisionAt(edg.EndVertex(this)))) return "a 2d curve does not end at its vertex, distance " + (ep | edg.EndVertex(this).Position);
 
                 GeoPoint loc;
                 GeoVector diru, dirv;
@@ -11816,11 +11852,11 @@ namespace CADability.GeoObject
                             forward3d = -edg.Curve3D.EndDirection;
                         }
                         double d = forward3d * forward;
-                        if (d < 0) return false;
+                        if (d < 0) return "a 2d curve runs against its 3d curve (" + c2d.GetType().Name + ", length 2d " + c2d.Length + ", 3d " + edg.Curve3D.Length + ", d " + d + ")";
                     }
                 }
             }
-            return true;
+            return null;
         }
 
         /// <summary>

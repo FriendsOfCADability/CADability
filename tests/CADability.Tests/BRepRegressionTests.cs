@@ -301,6 +301,12 @@ namespace CADability.Tests
             if (!testCase.IsRunnable) Assert.Fail($"not runnable: {string.Join("; ", testCase.Problems)}");
 
             int timeout = entry.TimeoutSeconds ?? Manifest.Defaults.TimeoutSeconds;
+#if DEBUG
+            // The timeouts are made for a Release build. A Debug build of the kernel takes three to four times as long (it also
+            // collects the objects for the debugger visualizers and checks its intermediate results): UniteBug25 needs 33 s in
+            // Release and 120 s in Debug, and next to other tests more than its 300 s.
+            timeout *= 4;
+#endif
             double tolerance = entry.RelativeTolerance ?? Manifest.Defaults.RelativeTolerance;
             BRepRunResult run = BRepRunner.Run(testCase, timeout);
             BRepSummary summary = BRepSummary.Describe(testCase, run);

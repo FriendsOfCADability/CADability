@@ -175,17 +175,48 @@ None left: all of them have been fixed.
   printing; goes out with 1.11.2 (`RELEASE-NOTES-1.11.2.md` on
   `release/1.x`), which collects further 1.x fixes before it is released.
 
-- [ ] In the Debug configuration nine tests of `CADability.Tests` fail on a
+- [x] In the Debug configuration nine tests of `CADability.Tests` failed on a
   `Debug.Assert` or `Debug.Fail` of the kernel, which MSTest turns into a
-  failure (found 2026-12-17, the same on a0f4634f before the last 2.0
-  changes): `TinyBoxOnABigBox (10000, 0.0001)`, four cases of
-  `a_small_cube_at_an_imprecise_edge_of_an_imported_part`,
-  `make_hollow_with_a_fillet_at_the_open_face` ("loops.Count should never be
-  0"), `import_step_issue153_succeeds` and `SlowCaseMatchesBaseline`
-  (`DifferenceTest3`, `UniteBug25`). Most stop at
-  `Debug.Assert(shell.CheckConsistency())` in `BooleanOperation.Result`. In
-  Release, which the CI runs, they pass. Either the results are inconsistent
-  and the Release tests do not see it, or the assertions are too strict.
+  failure, while they passed in Release, which the CI runs (found 2026-12-17,
+  solved 2026-12-20). One result was really inconsistent, the other
+  assertions were wrong:
+  - `TinyBoxOnABigBox (10000, 0.0001)`: the pocket and the part on top had a
+    single vertex for all their edges. `Shell.RecalcVertices`, called by
+    `CombineConnectedFaces` for the result of every boolean operation, merged
+    all vertices within 1e-8 of the size of the shell; it now merges only
+    vertices closer than half the shortest edge. The case with 100000 and
+    1e-5 was wrong as well, below the 1e-4 of the check. The test now checks
+    the consistency and the number of vertices in Release.
+  - four cases of `a_small_cube_at_an_imprecise_edge_of_an_imported_part`:
+    the vertex where a face of the cube crosses an edge which is 7e-3 off
+    its surfaces lies on the curve of the edge, the new edges lie on the
+    surfaces and end up to 1.3e-2 from it. That is the imprecision of the
+    file, not of the operation. The assertion in `BooleanOperation.Result`
+    now allows at these vertices (`vertexTolerance`) what the operation
+    accepted when it connected the curves, and 1e-4 everywhere else; the
+    test limits the gap in Release. `Shell.CheckConsistency` with its fixed
+    1e-4 still says no to these results.
+  - `make_hollow_with_a_fillet_at_the_open_face` ("loops.Count should never
+    be 0"): a face of the raw offset whose outline lost an edge to a reverse
+    intersection edge is an open chain of edges and correctly yields no
+    part of the result. The assertion now fails only if the edges contain a
+    closed path which `FindLoops` did not find.
+  - `import_step_issue153_succeeds`: a `Debug.Assert` of the test itself,
+    with a tolerance of 1e-6 on a volume of 5.5e5 from a triangulation; now
+    an `Assert` of the unit the test is about.
+  - `SlowCaseMatchesBaseline` (`DifferenceTest3`, `UniteBug25`): timeouts
+    only, a Debug build takes three to four times as long. The timeouts of
+    `cases.json` count four times in a Debug build.
+  - `MakeHollow` with a wall of exactly half the width of a box threw a
+    `NullReferenceException` in the DEBUG check of the faces
+    (`Face.Area`): when no face of the offset is left, `Result` went on with
+    all faces, also those it had disconnected from their edges. Release
+    returned nothing, as it should, by way of open edges.
+
+  `Face.FindInconsistency` and `Shell.FindInconsistency` (internal) say what
+  `CheckConsistency` found; the assertion shows it. Not done: a complete
+  Debug run of `CADability.Tests` on a free machine to see that nothing else
+  is left.
 - [ ] Boolean operations in near-coincident configurations. The sweep of 267
   configurations made for #168, with 71 wrong results and 2 crashes, was
   never part of the repository; `tests/CADability.BooleanSweep` (#453)
@@ -701,14 +732,49 @@ None left: all of them have been fixed.
     takes 3 poles (50 corners against a sine wave: 154 poles, 500: 1504), a
     curved piece what the precision needs. Each piece may use 64
     interpolation points and all pieces together 1000 more.
-    Left: an arc is approximated like any other curve, a half circle at a
-    relative precision of 1e-6 takes 40 poles (a path of 50 half circles
-    1301, of 500 very small ones 7501). `ExportStep.ExactBSpline` writes
-    arcs exactly as rational quadratic pieces, but their parameter is not
-    the angle, so the rulings would connect other points unless the other
-    curve is reparametrized with it. Corners of other curves
-    (`IntermediateCurve`, `OffsetCurve`, curves of applications) are not
-    known; such a curve is still rounded off within the 1000 points.
+    Arcs opposite to arcs are exact: where both curves are circular or
+    elliptical arcs with the same sweep angle (two circles, the rounded
+    corners of an outline and of its offset in a loft), the piece is written
+    as rational quadratic Bézier segments of at most 90 degrees
+    (`RuledSurface.NurbsPiece.Arcs`). The weights of an arc depend on its
+    sweep only, so both arcs get the same ones, and the rulings connect the
+    same angles as those of the ruled surface; only the parameter u within
+    a segment is not proportional to the angle (up to 1 % of a segment of
+    90 degrees), which no reader sees, STEP has no uv curves here. The
+    surface has the highest degree of its pieces (lines and arcs: 2, raised
+    to 3 beside an approximated piece): two circles of radius 50 and 30
+    take 9 x 2 poles instead of 133 x 2, the four corner faces of a loft
+    between two rounded rectangles 3 x 2 instead of 25 x 2.
+    Not possible, and so left as it is: an arc opposite to any other curve
+    (a line, a spline, an arc with another sweep angle). The ruled surface
+    pairs the angle of the arc with the parameter of the other curve
+    linearly, and a rational curve cannot have the angle as its parameter
+    (cos and sin of a rational function are not rational): this surface is
+    no NURBS surface at all, whatever the parametrisation. It stays an
+    approximation within the precision of the export, a half circle against
+    a line at a relative precision of 1e-6 with 40 poles (a path of 50 half
+    circles 1301, of 500 very small ones 7501). Exact would only be another
+    surface, with other rulings (the arc by its rational parameter): that
+    changes the model and was not done.
+    Corners of other curves are found as well: a curve of constant v of
+    another ruled surface (`IntermediateCurve`) passes on the breaks of its
+    two curves, and in a curve of any other type (curves of applications,
+    curves on surfaces) a corner is found where the splines do not converge
+    as on a smooth curve: an interval which was refined and still fails is
+    searched for a jump of `ICurve.DirectionAt` by bisection down to 1e-13
+    of the parameter range, and the piece is split there. Over that width
+    the derivative of a smooth curve does not change, however narrow a bend
+    is (a bend of radius 1e-4 in a curve 10 long is no corner), so only
+    real jumps (1e-5 of the length of the derivative, also a jump of the
+    speed alone) are taken. Before, such a corner was rounded off with 165
+    poles, and with twenty of them or with the 50 corners of a polyline
+    behind an `IntermediateCurve` the 1000 points ran out (5e-3 and 0.09
+    off with curves 10 long); now 35 poles for one corner, 3 for a corner
+    between two lines, 154 for the 50 corners.
+    Left: a break of the second derivative only (a spline with a knot of
+    multiplicity degree - 1, tangential joints of an unknown curve) is not
+    a break for `TangentBreaks`; the cubic splines converge there, with
+    more poles nearby.
     Seen with it: (1) Done: `RuledSurface.FixedV` returned an
     `IntermediateCurve` also for v = 0 and v = 1, so the edges of a face made
     by `Face.MakeFace(ruled, rect)` on curves with corners were written with
@@ -766,6 +832,73 @@ None left: all of them have been fixed.
     parameter range, comes out as a line (the fixture `sine16` of the tests
     had to avoid that). `ISurfaceImpl.Approximate` checks the middles of
     its 8 intervals in the same way; not tried.
+- [x] `PositionOf` on a NURBS surface with creases (pieces that meet at an
+  angle in knots of the multiplicity of the degree: a strip of degree 1
+  through a polyline, cubic or rational pieces with corners, e.g. the
+  surface a ruled surface between two polylines is written with to STEP)
+  missed the point. Measured on strips 10 long with 5 to 50 pieces: points
+  of the surface were found up to 0.04 away (0.23 on a strip of arcs), most
+  often next to a crease; for points up to 0.3 off the surface the result
+  was up to 2.5 further away than the closest point (10 to 30 % of the
+  points). Found with the STEP test of `RuledSurface.MakeNurbsSurface`.
+  Three causes in `ParallelepipedHull.PositionOf`: (1) of the positions
+  found from the patches near the point, the one with the smallest residual
+  of the Newton iteration was taken (the distance of the point from the
+  normal there), not the closest one. In a concave crease a point has a
+  foot point on both sides, both with a residual of about 0, so a point of
+  one piece next to the crease was answered with its foot point on the
+  other piece. (2) The iteration with the tangent plane steps across a
+  crease, where the tangent plane jumps: it was thrown back and forth and
+  given up. (3) A point beyond a convex crease has no foot point at all,
+  its closest point is on the crease: no patch converged, and the fallback
+  for points outside of the surface answered with a position on the border
+  of the surface.
+  Fixed for surfaces with creases only (`NurbsSurface.GetCreases`: knots of
+  at least the multiplicity of the degree where the tangent really turns,
+  by more than 1e-3; smooth joints of Bezier pieces are none, such surfaces
+  and all others take the old path unchanged): `PositionOfWithCreases`
+  searches the closest point with an iteration on the distance that stays
+  inside the piece between the creases, continues on the other side of a
+  crease only while the distance decreases there and ends on the crease
+  when both sides send it there; the closest of the candidates is the
+  result, and for a point off the surface the other pieces within that
+  distance are tried too. A point beyond the border of the surface is
+  handled as before. Now exact to 1e-8 in all fixtures, at the same or a
+  shorter time per call (on the surface 4 to 7 us instead of 6 to 10, off
+  the surface 30 to 75 us instead of 34 to 150). `NurbsSurfaceCreaseTests`.
+  Left: cause (1) also applies to a smooth surface whose patches near the
+  point hold more than one foot point (a narrow fold, a point near the
+  centre of curvature); `ParallelepipedHull.PositionOf` still takes the
+  smallest residual there. Not changed, because it would move results of
+  every surface; no case seen.
+- [x] `SurfaceExtension.ToNurbs` did not return for a full torus
+  (`torus.ToNurbs(1e-4)`, radii 10 and 3, found by a test that timed out
+  after two minutes). Three defects, none of them an exponential refinement:
+  - A surface without a `Domain` has the empty rectangle
+    (±`double.MaxValue`), and `ToNurbs` sampled it: `FixedV` set
+    `Ellipse.StartParameter = double.MaxValue`, and the setter reduces the
+    value by 2π in a loop, which does not change a value that large: an
+    endless loop (the same for sphere, cylinder and cone; a
+    `SurfaceOfRevolution` threw). `ToNurbs` now uses the natural bounds, one
+    period for a periodic direction without bounds, and returns null when
+    the surface has no bounds; the setter takes the remainder beyond 1000
+    (values up to there are stored bit for bit as before) and throws an
+    `ArgumentOutOfRangeException` for an infinite value.
+  - With a domain, the number of points was the length of the border curves
+    divided by the precision, i.e. the points were one precision apart:
+    6·10^9 points for a patch of 1.3 × 1 in uv of the torus at 1e-4 (out of
+    memory), 12 s and 1679 × 338 poles at 1e-2.
+  - The domain is extended by 1 % of the period on each side, and an arc
+    over more than a full turn is a short arc for `Ellipse`: a domain of a
+    full period got 3 × 3 poles at precision 1 and a deviation of 6.5 (torus),
+    4.7 (cylinder), 7.5 (surface of revolution), and still 6·10^7 points
+    at 1e-4 (no result within a minute).
+  `ToNurbs` now leaves the sampling to `ISurface.Approximate`, which refines
+  until the deviation is below the precision: the full torus takes 50 ms at
+  1e-4 (43 × 33 poles) and 0.3 s at 1e-6 (161 × 87 poles); the result has the
+  uv system of the surface instead of 0..1 (`SurfaceToNurbsTests`). Nothing
+  in the kernel calls `ToNurbs`; ShapeIt has the same method, called from a
+  debug menu entry only.
 - [ ] The DXF writer of ACadSharp needs gigabytes for nested blocks: a
   document with one line in block L7 and 10 INSERTs of the next level in
   each of L1 to L6 (10^6 lines when expanded) took 5.7 GB to write a file
@@ -1143,6 +1276,72 @@ two new limitations are a sphere touching the bottom of a box from inside within
     an overlap of up to 1e-6 is below the precision (about 1e-5) and taken as contact on purpose
     (`DropGrazingIntersections`; at -1e-5 the union is one solid). Nothing to fix in the engine; they would only go
     away with a union that may return several solids, which is a change of the API of `Solid.Unite`.
+- [x] `BSpline.Approximate(Func...)`, `BSpline2D.Approximate(Func...)`,
+  `ISurfaceImpl.Approximate` and `OffsetSurface.Approximate` did not see
+  periodic shapes (branch `claude/approximate-sampling`; found with
+  `RuledSurface.MakeNurbsSurface` on `claude/ruled-make-nurbs-surface`, which
+  got the same scheme there and records this as left open in its own entry).
+  All four interpolate at a grid of parameters that starts with 8 intervals
+  and refine where the deviation between the grid parameters is too large.
+  The deviation was checked at simple fractions of the intervals only: the
+  quarter points for the curves, the middles for the surfaces, so every
+  position looked at in the first round was a multiple of 1/32 (curves) or
+  1/16 (surfaces) of the range. A shape that repeats with such a period is on
+  the first spline at all of them and was returned as precise: a sine curve
+  with 16, 32 or 48 waves, or the square of one, as a line with 9 poles (off
+  by the amplitude), a helix with 32 turns as a line beside its axis, a
+  surface with 8 or 16 waves in u, in v, in both or along the diagonal as a
+  plane with 9 x 9 poles.
+  The default precision (a fraction of the extent of the first grid points)
+  was wrong for them as well. Callers: `ExportStep.ToBSpline` (curves without
+  a STEP entity), `ISurfaceImpl.ExportApproximation` (surfaces without one:
+  `HelicalSurface`, `SweptCircleSurface`, `OffsetSurface`, ...),
+  `OffsetSurface.GetModified` (scaling that is not uniform), `ProjectedCurve`
+  (2d curves of edges, used by the STEP import and the boolean operations),
+  `InterpolatedDualSurfaceCurve`, `ConicalSurface.GetPlaneIntersection`,
+  `PipeContactCurve` and `ShellMetrics`.
+  Now the deviation is checked at the middle and at the inner Gauss-Lobatto
+  points (1 -/+ 1/sqrt(5))/2 of each interval, for the surfaces at these three
+  positions on each edge of a grid cell and at five positions inside it (the
+  middle and the four combinations of the two outer ones), and the default
+  precision takes the extent from these points too. As before the largest
+  deviation counts and a failing interval is split by the h^4 prediction.
+  Two faults of the budgets came out with the new tests and are fixed with it:
+  `ISurfaceImpl.Approximate` returned the grid as it was before the step that
+  would have exceeded 400 intervals in a direction (the surface with 16 waves
+  in u: 113 x 9 poles and 1.3e-3 off, where 401 x 9 poles reach 1.2e-6), and
+  refined the
+  other direction with the deviation inside the cells when one direction could
+  not be refined any more; and all of them gave the intervals with the largest
+  deviation all the parts they asked for until the points were used up, so the
+  rest of the curve was not refined at all (a circle with 32 radial waves at
+  1e-6: 1000 poles and 0.03 off, now 1000 poles and 6e-6). Now the number of
+  parts per interval is reduced until the budget suffices for all failing
+  intervals. `ApproximateSamplingTests`.
+  Measured on ordinary inputs, each call logged before and after with the
+  real deviation at nine (curves) or sixteen (surfaces) further positions per
+  interval, in the STEP export, import and round trip tests, the offset,
+  projection, intersection curve, pipe, helix and ruled surface tests and
+  nine classes of boolean tests (24750 calls for curves, 30 for surfaces):
+  the number of poles is the same within 0.04 % (curves in 2d 652406 ->
+  652373 in total, in 3d 95531 -> 95567), the
+  largest deviation stays at the precision (the 41 of 12955 2d curves of the
+  STEP tests that were up to 8 % over it are now within it), the surfaces get
+  the same or slightly fewer poles (`HelicalSurface` 109 x 9 unchanged,
+  `SweptCircleSurface` 130 x 34 -> 129 x 26, 139 x 30 -> 141 x 28, all within
+  the precision). The price: the new check positions do not become
+  interpolation points when an interval is halved, so a curve is evaluated 11
+  to 15 % more often, and a surface 3.3 times as often (11 instead of 3
+  positions per cell); the approximation of a swept circle surface with
+  130 x 34 poles takes 1.6 times as long.
+  The boolean sweep (2332 cases) is unchanged against `baseline.csv`: 2235 OK,
+  97 LIMITATION, nothing fixed or broken, 20 volumes differ by at most 2e-7 of
+  their value.
+  Left: a shape with a feature narrower than a quarter of an interval between
+  two check positions (a single narrow bump) can still be missed, as by any
+  sampling; nothing in the kernel produces such curves. `Path2D.Approximate`
+  and `GeneralCurve2D.Approximate` (arcs and lines) use other schemes and were
+  not examined.
 - [ ] Minor: an intersection 2d curve moved by a period or trimmed reaches 1.9.2 as a plain projection, a plane
   projection with a non-isometric modification as a BSpline2D; the binary (BinaryFormatter) writer does not
   substitute. `Shell.GetOffset` of ruled solids and solids of revolution returns nothing or takes minutes.
@@ -1154,11 +1353,41 @@ two new limitations are a sphere touching the bottom of a box from inside within
   with the other four was removed: nothing loads it and nothing handles its commands, the context menu of a layer is
   `MenuId.LayerListEntry`. `StringTableResourceTests.EveryMenuIdHasATextInBothLanguages` has no known gaps any more.
 
-- [ ] `MakeHollow` of a sphere (radius 20, wall 2) takes about 8 s in Release (55 s in Debug); the action computes it on the
-  click and the window freezes meanwhile. Box and cylinder take well below a second. In a Debug build,
-  `BooleanOperation.Result` stops at `Debug.Assert(false, "loops.Count should never be 0")` for some hollows, and a wall
-  of exactly half the width of a box throws in the DEBUG consistency check (`Face.Area`); Release gives the correct
-  result or none.
+- [x] `MakeHollow` of a sphere (radius 20, wall 2) "takes about 8 s in Release (55 s in Debug)" (2026-12-20). Measured,
+  it was not `MakeHollow`: that took 0.2 to 0.4 s in Release (2 to 3.5 s in Debug), the action included. The 8 s and 55 s
+  were `Shell.Volume(1e-4)` of the result, the precision the tests of the actions use (4 to 5 s in Release, 47 s in Debug):
+  at that precision each of the four spherical faces is triangulated up to the limit of 100000 triangles. What both
+  have in common is the triangulation of the faces of `Make3D.MakeSphere`: 88 % of `MakeHollow` of a sphere is
+  triangulation too (`Shell.Volume` in `BooleanOperation.Result`, `Face.PreCalcTriangulation` in `SetFaces`), and a
+  face with a pole needed 2.5 times as many triangles as necessary: its outline had one point on the pole, so ear
+  clipping started with strips from one meridian to the other. The outline now gets a point for every eighth of a
+  turn on the 2d curve of a pole (`Face.PoleEdgeSegments`): sphere of radius 20 at the precision 0.007 48684 -> 19216
+  triangles, at 0.001 417324 -> 219936, a cone with apex 4328 -> 1798; `MakeHollow` of the sphere 220 -> 110 ms of CPU
+  time, box, cylinder, cone, torus, filleted boxes and HollowBug1 unchanged (`PoleOutlineTriangulationTests`). Left open:
+  - `Shell.Volume(1e-4)` of the hollow sphere itself still takes seconds (Release: about 4 s before, 3 s after): below
+    a precision of about 0.001 a spherical face of this size stops at 100000 triangles, `Volume` then triangulates all
+    faces again ten times coarser, and the first attempt is wasted. Tests should not ask for 1e-4 on curved faces of
+    this size; an estimate of the number of triangles before triangulating would avoid the wasted attempt.
+  - The sphere without poles (`Make3D.MakeSphereWithoutPoles`) still needs less than half the triangles of the sphere
+    with poles (8056 at 0.007). The refinement only splits the edges it starts with, so the mesh inside a large face
+    depends on the first triangles from the outline; a start mesh with points inside the face would help all faces.
+  - `BooleanOperation.Result` triangulates every result with a precision of 1e-4 of its size only for the sign of
+    its volume (and `SetFaces` all faces in advance). A coarser mesh is no way out: the sign of the shell between two
+    spheres closer than the precision of the operation (boolean sweep, `sphere-sphere/same-centre-radius-5+d` at
+    1e-6) was right only thanks to the too dense meshes and came out wrong with the new ones. `Result` now computes a
+    volume below what the mesh resolves again with a ten times finer mesh (`EnclosesNegativeVolume`). A sign that
+    does not come from a mesh at all (an integral over the faces, as `ShellMetrics.IntegratedVolume` of the sweep
+    computes it) would be exact and cheaper.
+  - The hollow action (`Constr3DMakeHollow`) computes on the UI thread, and twice when it starts with a solid (`Recalc`
+    runs twice with the default thickness in `OnSetAction`). With 0.1 to 0.4 s per computation
+    this is hardly noticeable for a sphere, but HollowBug1 takes 1 to 2 s.
+  - `MakeHollow` of a sphere with a wall as thick as or thicker than the radius: the sphere with poles returns
+    nothing, the one without poles returns the full sphere (wall = radius) or a sphere of the radius wall - radius
+    (wall 25: volume 523.6). The hollow sphere without poles is 6.9e-6 short of the exact volume at every precision
+    (9081.2345 instead of 9081.2972; with poles 1e-8).
+  The two failures of a Debug build noted with this entry before, "loops.Count should never be 0" and the throw
+  in `Face.Area` for a wall of half the width of a box, are solved, see "In the Debug configuration nine tests" above.
+
 
 - [x] Regression of 1.10.0 fixed for 1.10.1 (2026-12-13): the 2d chamfer of ShapeIt's `CornerCurvesAction`, which
   replaced `ToolsCutOff` and `ToolsCutOffMultiple` in the menu, had only a symmetric chamfer with the length of the

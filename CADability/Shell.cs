@@ -4741,6 +4741,9 @@ namespace CADability.GeoObject
                     }
                 }
             }
+            // the two ends of an edge are never the same vertex, however small the faces are compared to the precision:
+            // a part smaller than Precision.eps, or a small feature and a precision by the size of the shell (ReplaceFace)
+            precision = Edge.VertexMergeDistance(toConnect.SelectMany(face => face.AllEdges), ext.Size, precision);
             OctTree<Vertex> ovtx = new OctTree<Vertex>(ext, ext.Size * 1e-8);
             foreach (Vertex vtx in toAdd)
             {
@@ -5455,21 +5458,9 @@ namespace CADability.GeoObject
         {
             BoundingBox ext = GetExtent(0.0);
             ext.Expand(ext.Size * 1e-3);
-            double prec = ext.Size * 1e-8;
-            // Duplicates are vertices at the same position, not the vertices of a small feature: a pocket of 1e-4 in a box of 10000
-            // has eight vertices within 1e-8 of the size of the box, and merging them left all its edges with a single vertex. Two
-            // vertices which are as far apart as the ends of an edge of the shell are different vertices. Edges which are shorter
-            // than the coordinates resolve are degenerate and say nothing about the size of the features.
-            double degenerate = ext.Size * 1e-12;
-            foreach (Face face in Faces)
-            {   // not the Edges of the shell: they are cached, and this method is called while a shell is still being built
-                foreach (Edge edge in face.AllEdges)
-                {
-                    if (edge.Vertex1 == null || edge.Vertex2 == null || edge.Vertex1 == edge.Vertex2) continue;
-                    double length = edge.Vertex1.Position | edge.Vertex2.Position;
-                    if (length > degenerate && length * 0.5 < prec) prec = length * 0.5;
-                }
-            }
+            // not within 1e-8 of the size alone: these may be the vertices of a small feature, see Edge.VertexMergeDistance.
+            // Not the Edges of the shell: they are cached, and this method is called while a shell is still being built.
+            double prec = Edge.VertexMergeDistance(Faces.SelectMany(face => face.AllEdges), ext.Size, ext.Size * 1e-8);
             OctTree<Vertex> vertexOctTree = new OctTree<Vertex>(ext, prec);
             Vertex[] allVertices = this.Vertices;
             for (int i = 0; i < allVertices.Length; i++)

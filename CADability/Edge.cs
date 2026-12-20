@@ -3344,6 +3344,31 @@ namespace CADability
         }
         #endregion
 
+        /// <summary>
+        /// The distance below which two vertices of the given edges are the same vertex: <paramref name="precision"/>, but less
+        /// than half the distance between the two vertices of the shortest edge.
+        /// <para>
+        /// Duplicates are vertices at the same position, not the vertices of a small feature: a pocket of 1e-4 in a box of 10000
+        /// has eight vertices within 1e-8 of the size of the box. Merging by a distance which only depends on the size of the
+        /// whole leaves all edges of such a feature with a single vertex. Two vertices which are as far apart as the two ends
+        /// of an edge are different vertices. Edges which are shorter than the coordinates resolve (1e-12 of
+        /// <paramref name="size"/>) are degenerate and say nothing about the size of the features.
+        /// </para>
+        /// </summary>
+        /// <param name="edges">the edges whose vertices are going to be merged, edges without vertices are ignored</param>
+        /// <param name="size">the size of the extent of the edges</param>
+        /// <param name="precision">the distance to merge at when there are no short edges</param>
+        internal static double VertexMergeDistance(IEnumerable<Edge> edges, double size, double precision)
+        {
+            double degenerate = size * 1e-12;
+            foreach (Edge edge in edges)
+            {
+                if (edge.v1 == null || edge.v2 == null || edge.v1 == edge.v2) continue;
+                double length = edge.v1.Position | edge.v2.Position;
+                if (length > degenerate && length * 0.5 < precision) precision = length * 0.5;
+            }
+            return precision;
+        }
         internal static List<Vertex> RecalcVertices(IEnumerable<Edge> edges)
         {
             BoundingBox ext = BoundingBox.Empty;
@@ -3367,7 +3392,7 @@ namespace CADability
                 if (edg.v1 != null) ext.MinMax(edg.v1.Position);
                 if (edg.v2 != null) ext.MinMax(edg.v2.Position);
             }
-            double prec = ext.Size * 1e-8;
+            double prec = VertexMergeDistance(edges, ext.Size, ext.Size * 1e-8);
             OctTree<Vertex> vertexOctTree = new OctTree<Vertex>(ext, prec);
             for (int i = 0; i < allVertices.Count; i++)
             {

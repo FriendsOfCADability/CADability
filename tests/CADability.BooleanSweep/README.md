@@ -141,6 +141,14 @@ History:
   of cylinders of one radius now, up to 0.65 of the tolerance from the exact volume (before 0.08), the cones on the same axis
   are closer to it. The column `seam` was added: 260 of the 2332 results had an edge more than 1e-8 off one of its faces (123
   of the first 792), 176 are left (71). They are listed in `TODO.md`.
+- Vertices which the operation made or merged moved onto all of their surfaces also where no faces are coincident (a face
+  touching another surface in a line or a point), a planar face taking the plane it was taken as coincident with where that
+  plane is gone and a face tangent to it is left (the box on the bar with the rounded edge), shells of a result which
+  touch in a point given vertices of their own, and a plane tilted by less than 1e-6 against the perpendicular of a cylinder
+  cut in the exact ellipse instead of the circle of the cylinder: no status changed. 148 volumes changed within the tolerance,
+  68 closer to the exact volume and 80 further away; the box on the bar with the rounded edge at 1e-5 is 0.55 to 0.7 of the
+  tolerance off now (before 0.02 to 0.24), because its bottom lies in the plane of the bottom of the bar. Of the 176 results
+  with an edge more than 1e-8 off one of its faces 36 are left (4 of the first 792), see `TODO.md`.
 
 Replace it with the `sweep.csv` of a newer run when a change fixes cases, so the next comparison starts from there.
 

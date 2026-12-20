@@ -2019,7 +2019,9 @@ namespace CADability.GeoObject
                     ext.MinMax(v[j].Position);
                 }
             }
-            double precision = ext.Size * 1e-6;
+            // vertices of different faces at the same position become one vertex, but not the vertices of a feature which is
+            // smaller than 1e-6 of the whole: see Edge.VertexMergeDistance
+            double precision = Edge.VertexMergeDistance(faces.SelectMany(face => face.AllEdges), ext.Size, ext.Size * 1e-6);
             OctTree<Vertex> vtxs = new OctTree<Vertex>(ext, precision);
             for (int i = 0; i < allVertices.Count; i++)
             {

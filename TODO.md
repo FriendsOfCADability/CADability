@@ -709,11 +709,27 @@ None left: all of them have been fixed.
     curve is reparametrized with it. Corners of other curves
     (`IntermediateCurve`, `OffsetCurve`, curves of applications) are not
     known; such a curve is still rounded off within the 1000 points.
-    Seen with it and left: (1) `RuledSurface.FixedV` returns an
+    Seen with it: (1) Done: `RuledSurface.FixedV` returned an
     `IntermediateCurve` also for v = 0 and v = 1, so the edges of a face made
-    by `Face.MakeFace(ruled, rect)` on curves with corners are written with
+    by `Face.MakeFace(ruled, rect)` on curves with corners were written with
     `BSpline.Approximate` over the corners (1000 poles, rounded); faces of
-    `Make3D.MakeRuledShell` have the curves themselves as edges. (2)
+    `Make3D.MakeRuledShell` have the curves themselves as edges. Now
+    `FixedV` returns the curve itself there (`BoundaryCurve`: a clone,
+    trimmed to the u range, reversed for umin > umax; the blend as before
+    when u leaves 0..1 or the trimmed curve does not end at the points of
+    the surface). The STEP file of the face between two polylines of 50 and
+    36 corners has 274 points instead of 2184. `FixedU` always was a line.
+    The parameter of a trimmed `Path` or `Polyline` is not linear in u (it
+    counts segments), like the edges of `MakeRuledShell`; nothing relies on
+    it. Found with it and fixed: `Polyline.DirectionAt(1.0)` of an open
+    polyline was the direction from the last to the first vertex, and with
+    it `RuledSurface.UDirection` at u = 1. The blended edge had the same
+    wrong direction, so `Face.CheckConsistency` agreed; with the exact edge
+    it failed and a boolean with such a solid was empty
+    (`RuledSurfaceBoundaryEdgeTests`). Other callers of `Face.MakeFace` with
+    a ruled surface (`ShellExtensions`, chamfers, `Shell` offset) pass 3d
+    curves or projected curves and never came through `FixedV`.
+    Left: (2)
     `NurbsSurface.PositionOf` misses the foot point on a surface with creases
     (0.05 to 0.11 off for points on the strip of a polyline with 50 corners
     read from STEP). (3) `Path.DirectionAt` is the derivative by the

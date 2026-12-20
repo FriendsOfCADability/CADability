@@ -698,23 +698,20 @@ namespace CADability.GeoObject
                 {
                     if (Precision.SameDirection(this.ZAxis, othersphere.ZAxis, false))
                     {
-                        if (Precision.SameDirection(this.XAxis, othersphere.XAxis, false) && Precision.SameDirection(this.YAxis, othersphere.YAxis, false))
-                        {
-                            firstToSecond = ModOp2D.Identity;
-                        }
-                        else
-                        {
-                            GeoPoint2D[] src = new GeoPoint2D[3];
-                            GeoPoint2D[] dst = new GeoPoint2D[3];
-                            src[0] = GeoPoint2D.Origin;
-                            src[1] = new GeoPoint2D(1.0, 0.0);
-                            src[2] = new GeoPoint2D(0.0, 1.0);
-                            for (int i = 0; i < 3; ++i)
-                            {
-                                dst[i] = othersphere.PositionOf(PointAt(src[i]));
-                            }
-                            firstToSecond = ModOp2D.Fit(src, dst, true);
-                        }
+                        // The same poles: u of the other sphere is u of this one, turned around the axis and, when the two
+                        // systems have a different handedness, running the other way; v changes its sign when the axes are
+                        // opposite. Precision.SameDirection does not tell the same direction from the opposite one, so
+                        // the signs must be taken from the axes: ReverseOrientation reverses the y-axis, and taking a
+                        // reversed sphere for the same u/v system (identity) made the boolean operations take faces with
+                        // opposite normals for faces with the same orientation.
+                        double sv = this.ZAxis * othersphere.ZAxis > 0 ? 1.0 : -1.0;
+                        double u0 = othersphere.PositionOf(PointAt(GeoPoint2D.Origin)).x;
+                        double du = othersphere.PositionOf(PointAt(new GeoPoint2D(Math.PI / 2.0, 0.0))).x - u0;
+                        while (du > Math.PI) du -= 2.0 * Math.PI;
+                        while (du <= -Math.PI) du += 2.0 * Math.PI;
+                        double su = du > 0 ? 1.0 : -1.0;
+                        if (Math.Abs(u0) < 1e-12 || Math.Abs(u0 - 2.0 * Math.PI) < 1e-12) u0 = su > 0 ? 0.0 : 2.0 * Math.PI; // as ReverseOrientation
+                        firstToSecond = new ModOp2D(su, 0.0, u0, 0.0, sv, 0.0);
                     }
                     else firstToSecond = ModOp2D.Null; // it is the same surface but with different axis orientation
 

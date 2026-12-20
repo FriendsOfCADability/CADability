@@ -93,23 +93,23 @@ namespace CADability.Tests
 
         /// <summary>
         /// Two spheres on the same centre whose radii differ by less than the precision of the operation are taken as
-        /// coincident, and the difference is at most the shell between a half of each, 1.6e-4 for radii of 5 and 5 - 1e-6.
-        /// <see cref="BooleanOperation"/> decides by the sign of the volume of that shell which of the two differences it
-        /// belongs to, from a mesh that is off the spheres by more than the 1e-6 between them: the meshes of the two faces
-        /// must not decide it. With the wrong sign the smaller sphere minus the bigger one was a solid with a negative volume.
+        /// coincident: both differences are empty. The bigger one minus the smaller one used to be a closed shell made of a
+        /// half of each sphere, 1.6e-4 in volume for radii of 5 and 5 - 1e-6 (see
+        /// <c>BooleanNearlyCoincidentTests.concentric_spheres_within_the_precision_are_one_sphere</c>), and
+        /// <see cref="BooleanOperation"/> decided by the sign of the volume of that shell which of the two differences it
+        /// belonged to, from a mesh that is off the spheres by more than the 1e-6 between them. With the wrong sign the smaller
+        /// sphere minus the bigger one was a solid with a negative volume.
         /// </summary>
         [TestMethod]
         [DataRow(1e-6)]
         [DataRow(3e-7)]
         [DataRow(1e-7)]
-        public void the_smaller_of_two_nearly_identical_spheres_minus_the_bigger_one_is_empty(double difference)
+        public void the_differences_of_two_nearly_identical_spheres_are_empty(double difference)
         {
             Solid[] smallMinusBig = Solid.Subtract(Make3D.MakeSphere(GeoPoint.Origin, 5.0 - difference), Make3D.MakeSphere(GeoPoint.Origin, 5.0));
             Assert.IsTrue(smallMinusBig == null || smallMinusBig.Length == 0, "the smaller sphere minus the bigger one is not empty");
             Solid[] bigMinusSmall = Solid.Subtract(Make3D.MakeSphere(GeoPoint.Origin, 5.0), Make3D.MakeSphere(GeoPoint.Origin, 5.0 - difference));
-            double shell = 4.0 * Math.PI * 25.0 * difference; // the whole shell between the spheres
-            double volume = bigMinusSmall == null ? 0.0 : bigMinusSmall.Sum(solid => solid.Volume(1e-4));
-            Assert.IsTrue(volume > 0.0 && volume < 1.1 * shell, $"the bigger sphere minus the smaller one has the volume {volume}, the shell between them {shell}");
+            Assert.IsTrue(bigMinusSmall == null || bigMinusSmall.Length == 0, "the bigger sphere minus the smaller one is not empty");
         }
     }
 }

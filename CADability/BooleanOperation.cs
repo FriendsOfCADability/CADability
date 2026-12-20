@@ -208,6 +208,50 @@ namespace CADability
         }
 
         /// <summary>
+        /// The intersection points of two edges of faces which have the same surface within the <see cref="precision"/>.
+        /// <see cref="Curves.Intersect(ICurve, ICurve, out double[], out double[], out GeoPoint[])"/> finds the points where two
+        /// curves in different planes meet within <see cref="Precision.eps"/> only. The surfaces of the two faces may be further
+        /// apart than that and still the same for this operation: the seams of two spheres on the same centre, turned against
+        /// each other, with radii of 5 and 5.000002 pass each other at a distance of 2e-6 where they cross. Without a vertex
+        /// there, the halves of the two spheres, which all overlap each other, were not split, the intersection of the spheres
+        /// was empty and the union consisted of both spheres. So where the curves pass each other within the precision of the
+        /// operation, they cross.
+        /// </summary>
+        private void IntersectEdgesOfCoincidentFaces(ICurve curve1, ICurve curve2, out double[] par1, out double[] par2, out GeoPoint[] ip)
+        {
+            Curves.Intersect(curve1, curve2, out par1, out par2, out ip);
+            if (ip.Length > 0 || precision <= Precision.eps) return;
+            bool swapped = false;
+            if (curve1.GetPlanarState() != PlanarState.Planar)
+            {
+                if (curve2.GetPlanarState() != PlanarState.Planar) return;
+                (curve1, curve2) = (curve2, curve1);
+                swapped = true;
+            }
+            if (curve2.GetPlanarState() == PlanarState.Planar && Precision.SameDirection(curve1.GetPlane().Normal, curve2.GetPlane().Normal, false)) return; // parallel planes: no crossing
+            double[] onCurve2 = curve2.GetPlaneIntersection(curve1.GetPlane());
+            List<double> lpar1 = new List<double>(), lpar2 = new List<double>();
+            List<GeoPoint> lip = new List<GeoPoint>();
+            for (int i = 0; i < onCurve2.Length; i++)
+            {
+                if (onCurve2[i] < -1e-6 || onCurve2[i] > 1 + 1e-6) continue;
+                GeoPoint p2 = curve2.PointAt(onCurve2[i]);
+                double pos1 = curve1.PositionOf(p2);
+                if (pos1 < -1e-6 || pos1 > 1 + 1e-6) continue;
+                GeoPoint p1 = curve1.PointAt(pos1);
+                if ((p1 | p2) < precision)
+                {
+                    lpar1.Add(pos1);
+                    lpar2.Add(onCurve2[i]);
+                    lip.Add(new GeoPoint(p1, p2));
+                }
+            }
+            par1 = (swapped ? lpar2 : lpar1).ToArray();
+            par2 = (swapped ? lpar1 : lpar2).ToArray();
+            ip = lip.ToArray();
+        }
+
+        /// <summary>
         /// Whether <see cref="PrecalculateEdgeIntersections"/> uses more than one thread. Off in the debug version, so that a debug
         /// session is reproducible. The result must not depend on it: a test switches it off in the release version and compares.
         /// </summary>
@@ -436,7 +480,7 @@ namespace CADability
                         if (edga.Curve3D.DistanceTo(edgb.Curve3D.EndPoint) < precision) continue; // necessary for tangential intersections as in DifferenzBug10
                         if (edgb.Curve3D.DistanceTo(edga.Curve3D.StartPoint) < precision) continue;
                         if (edgb.Curve3D.DistanceTo(edga.Curve3D.EndPoint) < precision) continue;
-                        Curves.Intersect(edga.Curve3D, edgb.Curve3D, out double[] par1, out double[] par2, out GeoPoint[] ip);
+                        IntersectEdgesOfCoincidentFaces(edga.Curve3D, edgb.Curve3D, out double[] par1, out double[] par2, out GeoPoint[] ip);
                         for (int i = 0; i < ip.Length; i++)
                         {
                             Vertex v = CreateOrFindVertex(ip[i]);
@@ -4078,6 +4122,7 @@ namespace CADability
                     {
                         if (part.Any(fc => usedFaces.Contains(fc))) continue; // this part has been cut, it is already contained in res
                         if (!IsClosedPart(part)) continue; // all parts should be closed
+                        if (LiesOnOverlappingFaces(part)) continue; // it is a part of the other shell as well: the common faces are the result
                         if (!IsInsideShell(part, other)) continue; // the material behind this part is not inside the other shell
                         Shell untouchedShell = Shell.MakeShell(part.ToArray());
                         untouchedShell.CombineConnectedFaces(false, false);
@@ -4177,9 +4222,9 @@ namespace CADability
         /// <summary>
         /// The sign of the volume of a shell of the result, from its triangulation with <see cref="triangulationPrecision"/>.
         /// The mesh of a curved face is off the surface by up to this precision (inside the face by a multiple of it), so a
-        /// volume smaller than the area of the shell times the precision is below what the mesh resolves: two spheres on
-        /// the same centre with radii of 5 and 5 - 1e-6 leave a shell of 1.6e-4, and the meshes of its two faces, which are
-        /// not the same, differ by as much. Such a volume is computed again with a ten times finer mesh.
+        /// volume smaller than the area of the shell times the precision is below what the mesh resolves: a shell between
+        /// faces on two spheres with radii of 5 and 5 - 1e-6 has a volume of 1.6e-4, and the meshes of its two faces, which
+        /// are not the same, differ by as much. Such a volume is computed again with a ten times finer mesh.
         /// </summary>
         private bool EnclosesNegativeVolume(Shell shell)
         {
@@ -4187,6 +4232,45 @@ namespace CADability
             double size = shell.GetExtent(0.0).Size;
             if (Math.Abs(volume) < size * size * triangulationPrecision) volume = shell.Volume(triangulationPrecision / 10.0);
             return volume < 0;
+        }
+
+        /// <summary>
+        /// Whether each of the provided faces is covered by faces of the other shell which have the same surface within the
+        /// precision and the same orientation (faceToOverlappingFaces). Such a part is a part of the other shell as well, and
+        /// what the two have in common are the common faces made by <see cref="ProcessOverlappingFaces"/>. It is neither inside
+        /// nor outside the other shell, and a ray cannot tell: for two spheres on the same centre whose radii differ by 1e-5,
+        /// the same sphere for an operation with a precision of 3e-5, <see cref="IsInsideShell(IEnumerable{Face}, Shell)"/>
+        /// found the smaller one inside the bigger one, and the intersection contained it twice.
+        /// </summary>
+        private bool LiesOnOverlappingFaces(HashSet<Face> part)
+        {
+            if (faceToOverlappingFaces == null || faceToOverlappingFaces.Count == 0) return false;
+            foreach (Face face in part)
+            {
+                if (!faceToOverlappingFaces.TryGetValue(face, out Dictionary<Face, ModOp2D> overlapping) || overlapping.Count == 0) return false;
+                // an inner point and the edges of the face lie on overlapping faces
+                GeoPoint inner = face.Surface.PointAt(face.Area.GetSomeInnerPoint());
+                if (!overlapping.Keys.Any(other => other.Contains(inner, true))) return false;
+                foreach (Edge edge in face.Edges)
+                {
+                    if (edge.Curve3D == null) continue;
+                    GeoPoint middle = edge.Curve3D.PointAt(0.5);
+                    if (!overlapping.Keys.Any(other => other.Contains(middle, true))) return false;
+                }
+                // and no border of the overlapping faces to a face which does not overlap runs through the face
+                foreach (Face other in overlapping.Keys)
+                {
+                    foreach (Edge edge in other.Edges)
+                    {
+                        if (edge.Curve3D == null) continue;
+                        Face neighbour = edge.OtherFace(other);
+                        if (neighbour != null && overlapping.ContainsKey(neighbour)) continue;
+                        GeoPoint middle = edge.Curve3D.PointAt(0.5);
+                        if (face.Contains(middle, false) && face.DistanceToEdges(middle) > precision) return false;
+                    }
+                }
+            }
+            return true;
         }
 
         /// <summary>

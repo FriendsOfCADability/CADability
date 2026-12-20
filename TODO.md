@@ -175,17 +175,48 @@ None left: all of them have been fixed.
   printing; goes out with 1.11.2 (`RELEASE-NOTES-1.11.2.md` on
   `release/1.x`), which collects further 1.x fixes before it is released.
 
-- [ ] In the Debug configuration nine tests of `CADability.Tests` fail on a
+- [x] In the Debug configuration nine tests of `CADability.Tests` failed on a
   `Debug.Assert` or `Debug.Fail` of the kernel, which MSTest turns into a
-  failure (found 2026-12-17, the same on a0f4634f before the last 2.0
-  changes): `TinyBoxOnABigBox (10000, 0.0001)`, four cases of
-  `a_small_cube_at_an_imprecise_edge_of_an_imported_part`,
-  `make_hollow_with_a_fillet_at_the_open_face` ("loops.Count should never be
-  0"), `import_step_issue153_succeeds` and `SlowCaseMatchesBaseline`
-  (`DifferenceTest3`, `UniteBug25`). Most stop at
-  `Debug.Assert(shell.CheckConsistency())` in `BooleanOperation.Result`. In
-  Release, which the CI runs, they pass. Either the results are inconsistent
-  and the Release tests do not see it, or the assertions are too strict.
+  failure, while they passed in Release, which the CI runs (found 2026-12-17,
+  solved 2026-12-20). One result was really inconsistent, the other
+  assertions were wrong:
+  - `TinyBoxOnABigBox (10000, 0.0001)`: the pocket and the part on top had a
+    single vertex for all their edges. `Shell.RecalcVertices`, called by
+    `CombineConnectedFaces` for the result of every boolean operation, merged
+    all vertices within 1e-8 of the size of the shell; it now merges only
+    vertices closer than half the shortest edge. The case with 100000 and
+    1e-5 was wrong as well, below the 1e-4 of the check. The test now checks
+    the consistency and the number of vertices in Release.
+  - four cases of `a_small_cube_at_an_imprecise_edge_of_an_imported_part`:
+    the vertex where a face of the cube crosses an edge which is 7e-3 off
+    its surfaces lies on the curve of the edge, the new edges lie on the
+    surfaces and end up to 1.3e-2 from it. That is the imprecision of the
+    file, not of the operation. The assertion in `BooleanOperation.Result`
+    now allows at these vertices (`vertexTolerance`) what the operation
+    accepted when it connected the curves, and 1e-4 everywhere else; the
+    test limits the gap in Release. `Shell.CheckConsistency` with its fixed
+    1e-4 still says no to these results.
+  - `make_hollow_with_a_fillet_at_the_open_face` ("loops.Count should never
+    be 0"): a face of the raw offset whose outline lost an edge to a reverse
+    intersection edge is an open chain of edges and correctly yields no
+    part of the result. The assertion now fails only if the edges contain a
+    closed path which `FindLoops` did not find.
+  - `import_step_issue153_succeeds`: a `Debug.Assert` of the test itself,
+    with a tolerance of 1e-6 on a volume of 5.5e5 from a triangulation; now
+    an `Assert` of the unit the test is about.
+  - `SlowCaseMatchesBaseline` (`DifferenceTest3`, `UniteBug25`): timeouts
+    only, a Debug build takes three to four times as long. The timeouts of
+    `cases.json` count four times in a Debug build.
+  - `MakeHollow` with a wall of exactly half the width of a box threw a
+    `NullReferenceException` in the DEBUG check of the faces
+    (`Face.Area`): when no face of the offset is left, `Result` went on with
+    all faces, also those it had disconnected from their edges. Release
+    returned nothing, as it should, by way of open edges.
+
+  `Face.FindInconsistency` and `Shell.FindInconsistency` (internal) say what
+  `CheckConsistency` found; the assertion shows it. Not done: a complete
+  Debug run of `CADability.Tests` on a free machine to see that nothing else
+  is left.
 - [ ] Boolean operations in near-coincident configurations. The sweep of 267
   configurations made for #168, with 71 wrong results and 2 crashes, was
   never part of the repository; `tests/CADability.BooleanSweep` (#453)
@@ -701,14 +732,49 @@ None left: all of them have been fixed.
     takes 3 poles (50 corners against a sine wave: 154 poles, 500: 1504), a
     curved piece what the precision needs. Each piece may use 64
     interpolation points and all pieces together 1000 more.
-    Left: an arc is approximated like any other curve, a half circle at a
-    relative precision of 1e-6 takes 40 poles (a path of 50 half circles
-    1301, of 500 very small ones 7501). `ExportStep.ExactBSpline` writes
-    arcs exactly as rational quadratic pieces, but their parameter is not
-    the angle, so the rulings would connect other points unless the other
-    curve is reparametrized with it. Corners of other curves
-    (`IntermediateCurve`, `OffsetCurve`, curves of applications) are not
-    known; such a curve is still rounded off within the 1000 points.
+    Arcs opposite to arcs are exact: where both curves are circular or
+    elliptical arcs with the same sweep angle (two circles, the rounded
+    corners of an outline and of its offset in a loft), the piece is written
+    as rational quadratic Bézier segments of at most 90 degrees
+    (`RuledSurface.NurbsPiece.Arcs`). The weights of an arc depend on its
+    sweep only, so both arcs get the same ones, and the rulings connect the
+    same angles as those of the ruled surface; only the parameter u within
+    a segment is not proportional to the angle (up to 1 % of a segment of
+    90 degrees), which no reader sees, STEP has no uv curves here. The
+    surface has the highest degree of its pieces (lines and arcs: 2, raised
+    to 3 beside an approximated piece): two circles of radius 50 and 30
+    take 9 x 2 poles instead of 133 x 2, the four corner faces of a loft
+    between two rounded rectangles 3 x 2 instead of 25 x 2.
+    Not possible, and so left as it is: an arc opposite to any other curve
+    (a line, a spline, an arc with another sweep angle). The ruled surface
+    pairs the angle of the arc with the parameter of the other curve
+    linearly, and a rational curve cannot have the angle as its parameter
+    (cos and sin of a rational function are not rational): this surface is
+    no NURBS surface at all, whatever the parametrisation. It stays an
+    approximation within the precision of the export, a half circle against
+    a line at a relative precision of 1e-6 with 40 poles (a path of 50 half
+    circles 1301, of 500 very small ones 7501). Exact would only be another
+    surface, with other rulings (the arc by its rational parameter): that
+    changes the model and was not done.
+    Corners of other curves are found as well: a curve of constant v of
+    another ruled surface (`IntermediateCurve`) passes on the breaks of its
+    two curves, and in a curve of any other type (curves of applications,
+    curves on surfaces) a corner is found where the splines do not converge
+    as on a smooth curve: an interval which was refined and still fails is
+    searched for a jump of `ICurve.DirectionAt` by bisection down to 1e-13
+    of the parameter range, and the piece is split there. Over that width
+    the derivative of a smooth curve does not change, however narrow a bend
+    is (a bend of radius 1e-4 in a curve 10 long is no corner), so only
+    real jumps (1e-5 of the length of the derivative, also a jump of the
+    speed alone) are taken. Before, such a corner was rounded off with 165
+    poles, and with twenty of them or with the 50 corners of a polyline
+    behind an `IntermediateCurve` the 1000 points ran out (5e-3 and 0.09
+    off with curves 10 long); now 35 poles for one corner, 3 for a corner
+    between two lines, 154 for the 50 corners.
+    Left: a break of the second derivative only (a spline with a knot of
+    multiplicity degree - 1, tangential joints of an unknown curve) is not
+    a break for `TangentBreaks`; the cubic splines converge there, with
+    more poles nearby.
     Seen with it: (1) Done: `RuledSurface.FixedV` returned an
     `IntermediateCurve` also for v = 0 and v = 1, so the edges of a face made
     by `Face.MakeFace(ruled, rect)` on curves with corners were written with
@@ -1196,10 +1262,9 @@ two new limitations are a sphere touching the bottom of a box from inside within
   `MenuId.LayerListEntry`. `StringTableResourceTests.EveryMenuIdHasATextInBothLanguages` has no known gaps any more.
 
 - [ ] `MakeHollow` of a sphere (radius 20, wall 2) takes about 8 s in Release (55 s in Debug); the action computes it on the
-  click and the window freezes meanwhile. Box and cylinder take well below a second. In a Debug build,
-  `BooleanOperation.Result` stops at `Debug.Assert(false, "loops.Count should never be 0")` for some hollows, and a wall
-  of exactly half the width of a box throws in the DEBUG consistency check (`Face.Area`); Release gives the correct
-  result or none.
+  click and the window freezes meanwhile. Box and cylinder take well below a second. (The two failures of a Debug build
+  noted here, "loops.Count should never be 0" and the throw in `Face.Area` for a wall of half the width of a box, are
+  solved, see "In the Debug configuration nine tests" above.)
 
 - [x] Regression of 1.10.0 fixed for 1.10.1 (2026-12-13): the 2d chamfer of ShapeIt's `CornerCurvesAction`, which
   replaced `ToolsCutOff` and `ToolsCutOffMultiple` in the menu, had only a symmetric chamfer with the length of the

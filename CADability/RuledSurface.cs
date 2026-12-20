@@ -199,55 +199,289 @@ namespace CADability
                 return secondCurve;
             }
         }
-        internal NurbsSurface MakeNurbsSurface()
+        /// <summary>
+        /// Returns a NURBS surface which is this surface within <paramref name="precision"/> and has the same uv system: cubic
+        /// in u, linear in v (the rulings), with u and v from 0 to 1. It is the surface a face on this surface is written
+        /// with to a STEP file.
+        /// <para>
+        /// Both curves are interpolated by cubic splines at the same parameters, so they share the knots, and the point of
+        /// a spline at u is the point of its curve at u: the rulings of the NURBS surface connect the same points as the
+        /// rulings of this surface. The deviation is the distance of the points with the same parameter; it is checked at
+        /// three positions in each interval between two interpolation parameters, and an interval that deviates more than
+        /// <paramref name="precision"/> is split into as many parts as the error order of cubic interpolation (h^4)
+        /// predicts to be necessary (the method of <see cref="BSpline.Approximate(Func{double, GeoPoint}, double, double, double, int)"/>
+        /// and <see cref="ISurfaceImpl.Approximate"/>).
+        /// </para>
+        /// <para>
+        /// A curve with corners (a path, a polyline, a spline with multiple knots) cannot be met by a single smooth spline.
+        /// The parameter range is split at the corners of both curves (<see cref="TangentBreaks"/>; a corner of one curve
+        /// is a knot of the surface and so of both), each piece is approximated on its own, and the pieces are joined with
+        /// knots of the multiplicity of the degree, as <see cref="ExportStep.ToBSpline"/> does it for a single curve: the
+        /// surface passes through the corners and keeps them. Where both curves are lines in their parameter in all pieces
+        /// (two lines, two polylines), the surface is linear in u as well and exact: a bilinear patch or a strip of them.
+        /// </para>
+        /// </summary>
+        /// <param name="precision">the maximum deviation, 0.0: a small fraction of the extent of the curves</param>
+        internal NurbsSurface MakeNurbsSurface(double precision = 0.0)
         {
-            // zwei Splines mit gleicher Anzahl von Polen machen, die von 0 bis 1 gehen und einen maximalen Fehler haben
-            int n = 2;
-            Nurbs<GeoPoint, GeoPointPole> nurbs1 = null;
-            Nurbs<GeoPoint, GeoPointPole> nurbs2 = null;
-            while (n <= 128) // maximal 128 Stützpunkte
+            const int initialIntervals = 8; // of the whole parameter range; a piece between two corners gets its share
+            const int minInitialIntervals = 3; // of a piece: four points, a single cubic segment
+            const int maxCount = 1000; // interpolation points, avoids absurd surfaces; there the precision may not be reached
+            const int guaranteedCount = 64; // interpolation points every piece may use, whatever the other pieces needed
+            const double minInterval = 1.0 / (1L << 40); // don't split intervals any further (at an unknown corner of a curve)
+            const int maxSplit = 16; // the h^4 prediction is not reliable at corners or with very large deviations
+            // Where the deviation is checked within an interval: the middle and the inner Gauss-Lobatto points
+            // (1 -/+ 1/sqrt(5))/2. The deviation of an interpolating spline is a smooth bump between two interpolation
+            // points, three positions sample it well enough. They are deliberately no simple fractions: a periodic curve
+            // (a sine wave) returns to its chord at simple fractions of its length, and with the middle as the only check
+            // position the spline through the two end points of a full wave, a line, was found to be precise.
+            double[] checkPositions = new double[] { 0.5 - 0.5 / Math.Sqrt(5.0), 0.5, 0.5 + 0.5 / Math.Sqrt(5.0) };
+            Dictionary<double, (GeoPoint, GeoPoint)> samples = new Dictionary<double, (GeoPoint, GeoPoint)>();
+            (GeoPoint first, GeoPoint second) Sample(double u)
             {
-                double[] throughpointsparam;
-                GeoPoint[] through1 = new GeoPoint[n];
-                GeoPoint[] through2 = new GeoPoint[n];
-
-                for (int i = 0; i < n; ++i)
-                {
-                    through1[i] = firstCurve.PointAt((double)i / (double)(n - 1));
-                    through2[i] = secondCurve.PointAt((double)i / (double)(n - 1));
-                }
-                nurbs1 = new Nurbs<GeoPoint, GeoPointPole>(3, through1, false, out throughpointsparam);
-                nurbs2 = new Nurbs<GeoPoint, GeoPointPole>(3, through2, false, out throughpointsparam);
-                nurbs1.NormKnots(0.0, 1.0);
-                nurbs2.NormKnots(0.0, 1.0);
-                double error1 = 0.0;
-                double error2 = 0.0;
-                for (int i = 0; i < n - 1; ++i)
-                {
-                    double par = (double)i / (double)(n - 1) + 1.0 / n;
-                    GeoPoint p1 = firstCurve.PointAt(par);
-                    GeoPoint p2 = secondCurve.PointAt(par);
-                    GeoPoint n1 = nurbs1.CurvePoint(par);
-                    GeoPoint n2 = nurbs2.CurvePoint(par);
-                    error1 += p1 | n1;
-                    error2 += p2 | n2;
-                }
-                error1 /= n;
-                error2 /= n;
-                if (error1 < Precision.eps && error2 < Precision.eps) break;
-                n *= 2;
+                if (!samples.TryGetValue(u, out (GeoPoint, GeoPoint) p)) samples[u] = p = (firstCurve.PointAt(u), secondCurve.PointAt(u));
+                return p;
             }
-            GeoPoint[,] poles = new GeoPoint[nurbs1.Poles.Length, 2];
-            double[,] weights = new double[nurbs1.Poles.Length, 2];
-            for (int i = 0; i < nurbs1.Poles.Length; ++i)
+            if (precision <= 0.0)
             {
-                poles[i, 0] = nurbs1.Poles[i];
-                poles[i, 1] = nurbs2.Poles[i];
-                weights[i, 0] = 1.0;
-                weights[i, 1] = 1.0;
+                BoundingBox ext = BoundingBox.Empty;
+                for (int i = 0; i <= initialIntervals; i++)
+                {
+                    ext.MinMax(Sample((double)i / initialIntervals).first);
+                    ext.MinMax(Sample((double)i / initialIntervals).second);
+                }
+                precision = ext.Size * 1e-6;
+                if (precision <= 0.0) precision = Precision.eps; // all points coincide
             }
-            return new NurbsSurface(poles, weights, nurbs1.UKnots, new double[] { 0.0, 0.0, 1.0, 1.0 }, nurbs1.UDegree, 1, false, false);
 
+            // The pieces without a corner: bounds[i] to bounds[i + 1]
+            List<double> bounds = new List<double> { 0.0 };
+            List<double> breaks = TangentBreaks(firstCurve);
+            breaks.AddRange(TangentBreaks(secondCurve));
+            breaks.Sort();
+            foreach (double u in breaks)
+            {   // the same corner in both curves is found twice, the parameters may differ by rounding
+                if (u - bounds[bounds.Count - 1] > 1e-10 && 1.0 - u > 1e-10) bounds.Add(u);
+            }
+            bounds.Add(1.0);
+            int pieceCount = bounds.Count - 1;
+
+            Nurbs<GeoPoint, GeoPointPole> nurbs1 = null, nurbs2 = null;
+            bool Interpolate(List<double> at, int degree)
+            {
+                GeoPoint[] through1 = new GeoPoint[at.Count], through2 = new GeoPoint[at.Count];
+                for (int i = 0; i < at.Count; i++) (through1[i], through2[i]) = Sample(at[i]);
+                try
+                {   // the knots depend on the parameters only: they are the same for both splines
+                    Nurbs<GeoPoint, GeoPointPole> n1 = new Nurbs<GeoPoint, GeoPointPole>(through1, at, Math.Min(degree, at.Count - 1));
+                    Nurbs<GeoPoint, GeoPointPole> n2 = new Nurbs<GeoPoint, GeoPointPole>(through2, at, Math.Min(degree, at.Count - 1));
+                    nurbs1 = n1;
+                    nurbs2 = n2;
+                    return true;
+                }
+                catch (NurbsException)
+                {
+                    return false; // keep the last usable result
+                }
+            }
+            // The largest deviation of the two splines from their curves within the interval ua...ub. The deviation of
+            // the surfaces at (u, v) is not larger than the larger one of the deviations of the two curves at u.
+            double Deviation(double ua, double ub)
+            {
+                double error = 0.0;
+                foreach (double q in checkPositions)
+                {
+                    double u = ua + (ub - ua) * q;
+                    (GeoPoint p1, GeoPoint p2) = Sample(u);
+                    error = Math.Max(error, Math.Max(nurbs1.CurvePoint(u) | p1, nurbs2.CurvePoint(u) | p2));
+                }
+                return error;
+            }
+            List<double> InitialNodes(double a, double b)
+            {
+                int n = Math.Max(minInitialIntervals, (int)Math.Ceiling(initialIntervals * (b - a) - 1e-9));
+                List<double> res = new List<double>();
+                for (int i = 0; i < n; i++) res.Add(a + (b - a) * i / n);
+                res.Add(b);
+                return res;
+            }
+            // Both curves are lines in their parameter between a and b (two lines, segments of polylines). It is checked
+            // in all initial intervals, at their ends as well, not only between the two end points.
+            bool IsLinear(double a, double b)
+            {
+                if (!Interpolate(new List<double> { a, b }, 1)) return false;
+                List<double> initial = InitialNodes(a, b);
+                for (int i = 0; i < initial.Count - 1; i++)
+                {
+                    (GeoPoint p1, GeoPoint p2) = Sample(initial[i]);
+                    if (Deviation(initial[i], initial[i + 1]) > precision || (nurbs1.CurvePoint(initial[i]) | p1) > precision || (nurbs2.CurvePoint(initial[i]) | p2) > precision) return false;
+                }
+                return true;
+            }
+            // Sets nurbs1 and nurbs2 to cubic splines which are the curves between a and b within the precision, as far
+            // as maxNodes interpolation points allow.
+            void Approximate(double a, double b, int maxNodes)
+            {
+                List<double> nodes = InitialNodes(a, b);
+                while (Interpolate(nodes, 3))
+                {
+                    // All intervals are checked in every round, not only the new ones: interpolation is not local, so
+                    // adding points changes the splines in the neighbouring intervals as well. The points of the curves
+                    // are cached.
+                    List<(int index, double error)> failed = new List<(int index, double error)>();
+                    for (int i = 0; i < nodes.Count - 1; i++)
+                    {
+                        if (nodes[i + 1] - nodes[i] <= minInterval) continue;
+                        double error = Deviation(nodes[i], nodes[i + 1]);
+                        if (error > precision) failed.Add((i, error));
+                    }
+                    int budget = maxNodes - nodes.Count;
+                    if (failed.Count == 0 || budget <= 0) break;
+                    // The error of cubic interpolation decreases with h^4, so splitting an interval with the error e into
+                    // k parts leaves about e/k^4. An interval that still fails is split again in the next round. The
+                    // intervals with the largest error are served first, in case the budget doesn't suffice for all.
+                    failed.Sort((x, y) => y.error.CompareTo(x.error));
+                    Dictionary<int, int> splitInto = new Dictionary<int, int>();
+                    foreach ((int index, double error) in failed)
+                    {
+                        int k = Math.Max(2, Math.Min(maxSplit, (int)Math.Ceiling(Math.Pow(error / precision, 0.25))));
+                        k = Math.Min(k, budget + 1);
+                        if (k < 2) break; // budget exhausted
+                        splitInto[index] = k;
+                        budget -= k - 1;
+                    }
+                    if (splitInto.Count == 0) break;
+                    List<double> refined = new List<double>();
+                    for (int i = 0; i < nodes.Count - 1; i++)
+                    {
+                        refined.Add(nodes[i]);
+                        if (splitInto.TryGetValue(i, out int k))
+                        {
+                            for (int j = 1; j < k; j++) refined.Add(nodes[i] + (nodes[i + 1] - nodes[i]) * j / k);
+                        }
+                    }
+                    refined.Add(nodes[nodes.Count - 1]);
+                    nodes = refined;
+                }
+            }
+
+            bool[] linear = new bool[pieceCount];
+            bool allLinear = true;
+            for (int i = 0; i < pieceCount; i++)
+            {
+                linear[i] = IsLinear(bounds[i], bounds[i + 1]);
+                allLinear &= linear[i];
+            }
+            double[] vKnots = new double[] { 0.0, 0.0, 1.0, 1.0 };
+            if (allLinear)
+            {   // a bilinear patch or a strip of them, with the corners as simple knots
+                GeoPoint[,] corners = new GeoPoint[bounds.Count, 2];
+                List<double> linearKnots = new List<double> { 0.0 };
+                for (int i = 0; i < bounds.Count; i++)
+                {
+                    (corners[i, 0], corners[i, 1]) = Sample(bounds[i]);
+                    linearKnots.Add(bounds[i]);
+                }
+                linearKnots.Add(1.0);
+                return new NurbsSurface(corners, null, linearKnots.ToArray(), vKnots, 1, 1, false, false);
+            }
+
+            // Concatenate the clamped pieces: the last pole of a piece and the first pole of the next one are the same
+            // point, the corner, so it is used only once, and the knot there has the multiplicity of the degree. The
+            // splines are made with the parameters of the curves, the knots of the pieces need no mapping.
+            const int cubic = 3;
+            List<GeoPoint> poles1 = new List<GeoPoint>(), poles2 = new List<GeoPoint>();
+            List<double> uKnots = new List<double>();
+            int pool = maxCount; // interpolation points beyond the guaranteed ones, for all pieces together
+            for (int i = 0; i < pieceCount; i++)
+            {
+                double a = bounds[i], b = bounds[i + 1];
+                bool ok;
+                if (linear[i])
+                {   // a line as a cubic segment: exact
+                    ok = Interpolate(new List<double> { a, a + (b - a) / 3.0, a + (b - a) * 2.0 / 3.0, b }, cubic);
+                }
+                else
+                {
+                    nurbs1 = nurbs2 = null;
+                    Approximate(a, b, guaranteedCount + pool);
+                    ok = nurbs1 != null;
+                    if (ok) pool -= Math.Max(0, nurbs1.Poles.Length - guaranteedCount);
+                }
+                if (!ok || nurbs1.UDegree != cubic)
+                {   // cannot happen with four or more distinct parameters; connect the ends rather than fail
+                    GeoPoint[] ends1 = new GeoPoint[] { Sample(a).first, Sample(b).first }, ends2 = new GeoPoint[] { Sample(a).second, Sample(b).second };
+                    GeoPoint[] bezier1 = new GeoPoint[cubic + 1], bezier2 = new GeoPoint[cubic + 1];
+                    for (int j = 0; j <= cubic; j++)
+                    {
+                        bezier1[j] = ends1[0] + (double)j / cubic * (ends1[1] - ends1[0]);
+                        bezier2[j] = ends2[0] + (double)j / cubic * (ends2[1] - ends2[0]);
+                    }
+                    double[] bezierKnots = new double[] { a, a, a, a, b, b, b, b };
+                    nurbs1 = new Nurbs<GeoPoint, GeoPointPole>(cubic, bezier1, bezierKnots);
+                    nurbs2 = new Nurbs<GeoPoint, GeoPointPole>(cubic, bezier2, bezierKnots);
+                }
+                GeoPoint[] p1 = nurbs1.Poles, p2 = nurbs2.Poles;
+                double[] kn = nurbs1.UKnots; // flat and clamped: a (degree + 1) times, the inner knots, b (degree + 1) times
+                if (i == 0) for (int j = 0; j <= cubic; j++) uKnots.Add(0.0);
+                for (int j = cubic + 1; j < kn.Length - cubic - 1; j++) uKnots.Add(kn[j]);
+                for (int j = 0; j < (i == pieceCount - 1 ? cubic + 1 : cubic); j++) uKnots.Add(b);
+                for (int j = i == 0 ? 0 : 1; j < p1.Length; j++)
+                {
+                    poles1.Add(p1[j]);
+                    poles2.Add(p2[j]);
+                }
+            }
+            GeoPoint[,] poles = new GeoPoint[poles1.Count, 2];
+            for (int i = 0; i < poles1.Count; ++i)
+            {
+                poles[i, 0] = poles1[i];
+                poles[i, 1] = poles2[i];
+            }
+            return new NurbsSurface(poles, null, uKnots.ToArray(), vKnots, cubic, 1, false, false);
+        }
+        /// <summary>
+        /// The parameters (positions between 0 and 1, exclusive) where <paramref name="curve"/> may have a corner or
+        /// another break of its derivative: the joints of the segments of a <see cref="Path"/>, the vertices of a
+        /// <see cref="Polyline"/>, the knots of a <see cref="BSpline"/> with at least the multiplicity of its degree, and
+        /// the same inside the segments of a path. A smooth spline cannot follow the curve across such a parameter. A
+        /// joint is returned also when the curve is tangential there: the derivative by the parameter still changes its
+        /// length with the length of the segments, and a knot too many costs a few poles but no precision.
+        /// </summary>
+        private static List<double> TangentBreaks(ICurve curve)
+        {
+            List<double> res = new List<double>();
+            void Collect(ICurve c, double start, double length)
+            {   // the position p of c is the position start + p * length of curve
+                if (c is Path path)
+                {   // each segment covers the same share of the parameter
+                    int n = path.CurveCount;
+                    for (int i = 0; i < n; i++)
+                    {
+                        if (i > 0) res.Add(start + length * i / n);
+                        Collect(path.Curve(i), start + length * i / n, length / n);
+                    }
+                }
+                else if (c is Polyline polyline)
+                {   // the parameter counts the segments
+                    int n = polyline.Vertices.Length - (polyline.IsClosed ? 0 : 1);
+                    for (int i = 1; i < n; i++) res.Add(start + length * i / n);
+                }
+                else if (c is BSpline bsp)
+                {
+                    double[] knots = bsp.Knots;
+                    int[] multiplicities = bsp.Multiplicities;
+                    if (knots == null || multiplicities == null) return;
+                    for (int i = 0; i < knots.Length; i++)
+                    {
+                        if (multiplicities[i] < bsp.Degree) continue;
+                        double p = c.ParameterToPosition(knots[i]);
+                        if (p > 0.0 && p < 1.0) res.Add(start + length * p);
+                    }
+                }
+            }
+            Collect(curve, 0.0, 1.0);
+            return res;
         }
         #region ISurfaceImpl Overrides
         /// <inheritdoc/>
@@ -343,8 +577,46 @@ namespace CADability
                     }
                 }
             }
-            // allgeimer Fall: eine vermischte Kurve
+            if (BoundaryCurve(v, umin, umax) is ICurve boundary) return boundary;
+            // the general case: a curve blended of both
             return new IntermediateCurve(firstCurve, secondCurve, v, umin, umax);
+        }
+        /// <summary>
+        /// The parameter line at v = 0 or v = 1 is one of the two curves this surface is made of: returns that curve itself
+        /// (a clone), trimmed to the u range and reversed when <paramref name="umin"/> is greater than <paramref name="umax"/>,
+        /// instead of an <see cref="IntermediateCurve"/>, which is a <see cref="GeneralCurve"/> and only approximated by
+        /// everything that needs to know the kind of curve (the STEP export, intersections, the display). Null when v is
+        /// not a boundary, the u range is empty or leaves the curve (0 to 1), or the curve cannot be trimmed to it.
+        /// <para>
+        /// The parameter of the trimmed curve is not necessarily linear in u (a path trimmed within a segment), but
+        /// its start point, end point and direction are those of the parameter line.
+        /// </para>
+        /// </summary>
+        private ICurve BoundaryCurve(double v, double umin, double umax)
+        {
+            const double eps = 1e-12; // in the 0..1 parameter space
+            ICurve source;
+            if (Math.Abs(v) < eps) source = firstCurve;
+            else if (Math.Abs(v - 1.0) < eps) source = secondCurve;
+            else return null;
+            double u0 = Math.Min(umin, umax), u1 = Math.Max(umin, umax);
+            if (u0 < -eps || u1 > 1.0 + eps || u1 - u0 < 1e-9) return null;
+            u0 = Math.Max(u0, 0.0);
+            u1 = Math.Min(u1, 1.0);
+            try
+            {
+                ICurve res = source.Clone();
+                if (u0 > 0.0 || u1 < 1.0) res.Trim(u0, u1);
+                if (umin > umax) res.Reverse();
+                // not every curve trims exactly at the given parameters: only use the result when it is that part of the curve
+                double prec = 1e-6 * ((source.PointAt(u0) | source.PointAt(u1)) + source.Length);
+                if ((res.StartPoint | source.PointAt(umin > umax ? u1 : u0)) > prec || (res.EndPoint | source.PointAt(umin > umax ? u0 : u1)) > prec) return null;
+                return res;
+            }
+            catch (Exception)
+            {
+                return null;
+            }
         }
         /// <inheritdoc/>
         public override ISurface Clone()
@@ -984,7 +1256,7 @@ namespace CADability
 
         int IExportStep.Export(ExportStep export, bool topLevel)
         {
-            NurbsSurface ns = MakeNurbsSurface();
+            NurbsSurface ns = MakeNurbsSurface(export.Precision);
             return (ns as IExportStep).Export(export, topLevel);
         }
         #endregion
@@ -996,7 +1268,7 @@ namespace CADability
 
         public int Export(ExportStep export, bool topLevel)
         {
-            return (MakeNurbsSurface() as IExportStep).Export(export, topLevel);
+            return (MakeNurbsSurface(export.Precision) as IExportStep).Export(export, topLevel);
         }
 #endif
     }

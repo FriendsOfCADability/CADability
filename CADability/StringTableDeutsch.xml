@@ -2391,6 +2391,10 @@
 		<label>Vor</label>
 		<info>Zum nächsten Hilfeeintrag vorgehen</info>
 	</data>
+	<data name="MenuId.Navigate.Index">
+		<label>Index</label>
+		<info>Das Stichwortverzeichnis der Hilfe anzeigen</info>
+	</data>
 	<data name="MenuId.Length.ModifyWithMouse">
 		<label>Mit der Maus</label>
 		<info>Die Länge wird mit der Maus als Entfernung zum Referenzpunkt bestimmt</info>
@@ -5450,6 +5454,14 @@
 	<data name="MenuId.Drive.MovedObjects.Show">
 		<label>Anzeigen</label>
 		<info>Bewegte Objekte anzeigen</info>
+	</data>
+	<data name="MenuId.GeoObjectList.Remove">
+		<label>Entfernen</label>
+		<info>Dieses Objekt aus der Liste entfernen</info>
+	</data>
+	<data name="MenuId.GeoObjectList.Show">
+		<label>Anzeigen</label>
+		<info>Dieses Objekt anzeigen, indem es in der Ansicht markiert wird</info>
 	</data>
 	<data name="Drive.NullPosition">
 		<label>Ausgangsposition</label>

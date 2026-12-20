@@ -4620,23 +4620,39 @@ namespace CADability.GeoObject
             {
                 if (bs1.surface.IsUPeriodic)
                 {
-                    while (bounds1.Right - uv1.x > bs1.surface.UPeriod) uv1.x += bs1.surface.UPeriod;
-                    while (uv1.x - bounds1.Left > bs1.surface.UPeriod) uv1.x -= bs1.surface.UPeriod;
+                    if (!Periodic.IsUnbounded(bounds1.Left, bounds1.Right, bs1.surface.UPeriod))
+                    {   // towards a bound without end there is nothing to adjust, and stepping would never arrive
+                        uv1.x = Periodic.Near(uv1.x, bounds1.Left, bs1.surface.UPeriod);
+                        while (bounds1.Right - uv1.x > bs1.surface.UPeriod) uv1.x += bs1.surface.UPeriod;
+                        while (uv1.x - bounds1.Left > bs1.surface.UPeriod) uv1.x -= bs1.surface.UPeriod;
+                    }
                 }
                 if (bs1.surface.IsVPeriodic)
                 {
-                    while (bounds1.Top - uv1.y > bs1.surface.VPeriod) uv1.y += bs1.surface.VPeriod;
-                    while (uv1.y - bounds1.Bottom > bs1.surface.VPeriod) uv1.y -= bs1.surface.VPeriod;
+                    if (!Periodic.IsUnbounded(bounds1.Bottom, bounds1.Top, bs1.surface.VPeriod))
+                    {   // towards a bound without end there is nothing to adjust, and stepping would never arrive
+                        uv1.y = Periodic.Near(uv1.y, bounds1.Bottom, bs1.surface.VPeriod);
+                        while (bounds1.Top - uv1.y > bs1.surface.VPeriod) uv1.y += bs1.surface.VPeriod;
+                        while (uv1.y - bounds1.Bottom > bs1.surface.VPeriod) uv1.y -= bs1.surface.VPeriod;
+                    }
                 }
                 if (bs2.surface.IsUPeriodic)
                 {
-                    while (bounds2.Right - uv2.x > bs2.surface.UPeriod) uv2.x += bs2.surface.UPeriod;
-                    while (uv2.x - bounds2.Left > bs2.surface.UPeriod) uv2.x -= bs2.surface.UPeriod;
+                    if (!Periodic.IsUnbounded(bounds2.Left, bounds2.Right, bs2.surface.UPeriod))
+                    {   // towards a bound without end there is nothing to adjust, and stepping would never arrive
+                        uv2.x = Periodic.Near(uv2.x, bounds2.Left, bs2.surface.UPeriod);
+                        while (bounds2.Right - uv2.x > bs2.surface.UPeriod) uv2.x += bs2.surface.UPeriod;
+                        while (uv2.x - bounds2.Left > bs2.surface.UPeriod) uv2.x -= bs2.surface.UPeriod;
+                    }
                 }
                 if (bs2.surface.IsVPeriodic)
                 {
-                    while (bounds2.Top - uv2.y > bs2.surface.VPeriod) uv2.y += bs2.surface.VPeriod;
-                    while (uv2.y - bounds2.Bottom > bs2.surface.VPeriod) uv2.y -= bs2.surface.VPeriod;
+                    if (!Periodic.IsUnbounded(bounds2.Bottom, bounds2.Top, bs2.surface.VPeriod))
+                    {   // towards a bound without end there is nothing to adjust, and stepping would never arrive
+                        uv2.y = Periodic.Near(uv2.y, bounds2.Bottom, bs2.surface.VPeriod);
+                        while (bounds2.Top - uv2.y > bs2.surface.VPeriod) uv2.y += bs2.surface.VPeriod;
+                        while (uv2.y - bounds2.Bottom > bs2.surface.VPeriod) uv2.y -= bs2.surface.VPeriod;
+                    }
                 }
             }
         }

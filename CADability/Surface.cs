@@ -6816,11 +6816,13 @@ namespace CADability.GeoObject
         {
             if (uperiod > 0.0)
             {
+                p.x = Periodic.Near(p.x, uperiod, uperiod);
                 while (p.x > uperiod) p.x -= uperiod;
                 while (p.x < 0.0) p.x += uperiod;
             }
             if (vperiod > 0.0)
             {
+                p.y = Periodic.Near(p.y, vperiod, vperiod);
                 while (p.y > vperiod) p.y -= vperiod;
                 while (p.y < 0.0) p.y += vperiod;
             }
@@ -6834,12 +6836,14 @@ namespace CADability.GeoObject
                 if (surface.IsUPeriodic)
                 {
                     double um = (bounds.Left + bounds.Right) / 2;
+                    du = Periodic.OffsetToClosest(mp.x, um, surface.UPeriod);
                     while (Math.Abs(mp.x + du - um) > Math.Abs(mp.x + du - surface.UPeriod - um)) du -= surface.UPeriod;
                     while (Math.Abs(mp.x + du - um) > Math.Abs(mp.x + du + surface.UPeriod - um)) du += surface.UPeriod;
                 }
                 if (surface.IsVPeriodic)
                 {
                     double vm = (bounds.Bottom + bounds.Top) / 2;
+                    dv = Periodic.OffsetToClosest(mp.y, vm, surface.VPeriod);
                     while (Math.Abs(mp.y + dv - vm) > Math.Abs(mp.y + dv - surface.VPeriod - vm)) dv -= surface.VPeriod;
                     while (Math.Abs(mp.y + dv - vm) > Math.Abs(mp.y + dv + surface.VPeriod - vm)) dv += surface.VPeriod;
                 }
@@ -6859,12 +6863,14 @@ namespace CADability.GeoObject
                 if (surface.IsUPeriodic)
                 {
                     double um = (bounds.Left + bounds.Right) / 2;
+                    du = Periodic.OffsetToClosest(mp.x, um, surface.UPeriod);
                     while (Math.Abs(mp.x + du - um) > Math.Abs(mp.x + du - surface.UPeriod - um)) du -= surface.UPeriod;
                     while (Math.Abs(mp.x + du - um) > Math.Abs(mp.x + du + surface.UPeriod - um)) du += surface.UPeriod;
                 }
                 if (surface.IsVPeriodic)
                 {
                     double vm = (bounds.Bottom + bounds.Top) / 2;
+                    dv = Periodic.OffsetToClosest(mp.y, vm, surface.VPeriod);
                     while (Math.Abs(mp.y + dv - vm) > Math.Abs(mp.y + dv - surface.VPeriod - vm)) dv -= surface.VPeriod;
                     while (Math.Abs(mp.y + dv - vm) > Math.Abs(mp.y + dv + surface.VPeriod - vm)) dv += surface.VPeriod;
                 }
@@ -6900,12 +6906,14 @@ namespace CADability.GeoObject
                 if (surface.IsUPeriodic)
                 {
                     double um = (bounds.Left + bounds.Right) / 2;
+                    du = Periodic.OffsetToClosest(mp.x, um, surface.UPeriod);
                     while (Math.Abs(mp.x + du - um) > Math.Abs(mp.x + du - surface.UPeriod - um)) du -= surface.UPeriod;
                     while (Math.Abs(mp.x + du - um) > Math.Abs(mp.x + du + surface.UPeriod - um)) du += surface.UPeriod;
                 }
                 if (surface.IsVPeriodic)
                 {
                     double vm = (bounds.Bottom + bounds.Top) / 2;
+                    dv = Periodic.OffsetToClosest(mp.y, vm, surface.VPeriod);
                     while (Math.Abs(mp.y + dv - vm) > Math.Abs(mp.y + dv - surface.VPeriod - vm)) dv -= surface.VPeriod;
                     while (Math.Abs(mp.y + dv - vm) > Math.Abs(mp.y + dv + surface.VPeriod - vm)) dv += surface.VPeriod;
                 }
@@ -6926,12 +6934,14 @@ namespace CADability.GeoObject
                 if (surface.IsUPeriodic)
                 {
                     double spx = startPoint.x;
+                    du = Periodic.OffsetToClosest(sp.x, spx, surface.UPeriod);
                     while (Math.Abs(sp.x + du - spx) > Math.Abs(sp.x + du - surface.UPeriod - spx)) du -= surface.UPeriod;
                     while (Math.Abs(sp.x + du - spx) > Math.Abs(sp.x + du + surface.UPeriod - spx)) du += surface.UPeriod;
                 }
                 if (surface.IsVPeriodic)
                 {
                     double spy = startPoint.y;
+                    dv = Periodic.OffsetToClosest(sp.y, spy, surface.VPeriod);
                     while (Math.Abs(sp.y + dv - spy) > Math.Abs(sp.y + dv - surface.VPeriod - spy)) dv -= surface.VPeriod;
                     while (Math.Abs(sp.y + dv - spy) > Math.Abs(sp.y + dv + surface.VPeriod - spy)) dv += surface.VPeriod;
                 }
@@ -6949,12 +6959,14 @@ namespace CADability.GeoObject
                 if (surface.IsUPeriodic)
                 {
                     double spx = startPoint.x;
+                    du = Periodic.OffsetToClosest(toAdjust.x, spx, surface.UPeriod);
                     while (Math.Abs(toAdjust.x + du - spx) > Math.Abs(toAdjust.x + du - surface.UPeriod - spx)) du -= surface.UPeriod;
                     while (Math.Abs(toAdjust.x + du - spx) > Math.Abs(toAdjust.x + du + surface.UPeriod - spx)) du += surface.UPeriod;
                 }
                 if (surface.IsVPeriodic)
                 {
                     double spy = startPoint.y;
+                    dv = Periodic.OffsetToClosest(toAdjust.y, spy, surface.VPeriod);
                     while (Math.Abs(toAdjust.y + dv - spy) > Math.Abs(toAdjust.y + dv - surface.VPeriod - spy)) dv -= surface.VPeriod;
                     while (Math.Abs(toAdjust.y + dv - spy) > Math.Abs(toAdjust.y + dv + surface.VPeriod - spy)) dv += surface.VPeriod;
                 }
@@ -7032,12 +7044,14 @@ namespace CADability.GeoObject
                 if (surface.IsUPeriodic)
                 {
                     double um = (bounds.Left + bounds.Right) / 2;
+                    du = Periodic.OffsetToClosest(mp.x, um, surface.UPeriod);
                     while (Math.Abs(mp.x + du - um) > Math.Abs(mp.x + du - surface.UPeriod - um)) du -= surface.UPeriod;
                     while (Math.Abs(mp.x + du - um) > Math.Abs(mp.x + du + surface.UPeriod - um)) du += surface.UPeriod;
                 }
                 if (surface.IsVPeriodic)
                 {
                     double vm = (bounds.Bottom + bounds.Top) / 2;
+                    dv = Periodic.OffsetToClosest(mp.y, vm, surface.VPeriod);
                     while (Math.Abs(mp.y + dv - vm) > Math.Abs(mp.y + dv - surface.VPeriod - vm)) dv -= surface.VPeriod;
                     while (Math.Abs(mp.y + dv - vm) > Math.Abs(mp.y + dv + surface.VPeriod - vm)) dv += surface.VPeriod;
                 }
@@ -7078,12 +7092,14 @@ namespace CADability.GeoObject
                 if (surface.IsUPeriodic)
                 {
                     double um = (bounds.Left + bounds.Right) / 2;
+                    p2d.x = Periodic.Closest(p2d.x, um, surface.UPeriod);
                     while (Math.Abs(p2d.x - um) > Math.Abs(p2d.x - surface.UPeriod - um)) p2d.x -= surface.UPeriod;
                     while (Math.Abs(p2d.x - um) > Math.Abs(p2d.x + surface.UPeriod - um)) p2d.x += surface.UPeriod;
                 }
                 if (surface.IsVPeriodic)
                 {
                     double vm = (bounds.Bottom + bounds.Top) / 2;
+                    p2d.y = Periodic.Closest(p2d.y, vm, surface.VPeriod);
                     while (Math.Abs(p2d.y - vm) > Math.Abs(p2d.y - surface.VPeriod - vm)) p2d.y -= surface.VPeriod;
                     while (Math.Abs(p2d.y - vm) > Math.Abs(p2d.y + surface.VPeriod - vm)) p2d.y += surface.VPeriod;
                 }
@@ -7098,6 +7114,7 @@ namespace CADability.GeoObject
             if (surface.IsUPeriodic)
             {
                 double um = (bounds.Left + bounds.Right) / 2;
+                u = Periodic.Closest(u, um, surface.UPeriod);
                 while (Math.Abs(u - um) > Math.Abs(u - surface.UPeriod - um)) u -= surface.UPeriod;
                 while (Math.Abs(u - um) > Math.Abs(u + surface.UPeriod - um)) u += surface.UPeriod;
             }
@@ -7107,6 +7124,7 @@ namespace CADability.GeoObject
             if (surface.IsUPeriodic)
             {
                 double um = (umin + umax) / 2;
+                u = Periodic.Closest(u, um, surface.UPeriod);
                 while (Math.Abs(u - um) > Math.Abs(u - surface.UPeriod - um)) u -= surface.UPeriod;
                 while (Math.Abs(u - um) > Math.Abs(u + surface.UPeriod - um)) u += surface.UPeriod;
             }

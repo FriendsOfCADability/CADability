@@ -240,6 +240,9 @@ namespace CADability.GeoObject
             double a = Math.Atan2(dirunit.x, -dirunit.y); // senkrecht zur Richtung der Betrachtung
                                                           // jetzt sind die Werte zwischen umin und umax gesucht
                                                           // vorausgesetzt umin<umax, aber das gilt ja wohl, oder?
+            // a u-range without end (±double.MaxValue for a surface without domain) is taken as one period
+            Periodic.LimitInterval(ref umin, ref umax, Math.PI * 2.0, 0.0);
+            a = Periodic.Near(a, umin, Math.PI * 2.0);
             while (a >= umin) a -= Math.PI * 2.0;
             List<ICurve2D> res = new List<ICurve2D>(2);
             a += Math.PI;
@@ -740,6 +743,9 @@ namespace CADability.GeoObject
         /// <inheritdoc/>
         public override IDualSurfaceCurve[] GetPlaneIntersection(PlaneSurface pl, double umin, double umax, double vmin, double vmax, double precision)
         {
+            // A u-range without end (±double.MaxValue for a surface without domain) is taken as one period: the curves
+            // are built from umin to umax, and the positions inside the range are listed one by one.
+            Periodic.LimitInterval(ref umin, ref umax, 2 * Math.PI, 0.0);
             // hier könnte man die oben beschriebene 2D Schnittkure erzeugen
             /*
              * Schnitt Ebene Zyliner ist auf dem Zylinsermantel eine Sinuskurve
@@ -1957,9 +1963,12 @@ namespace CADability.GeoObject
             CheckZMinMax(p, umax, vmax, ref zMin, ref zMax);
             // Maxima und Minima liegen in der Richtung dir
             GeoVector dir = toUnit * p.Direction;
-            for (double a = Math.Atan2(dir.y, dir.x); a < umax; a += Math.PI)
+            // a u-range without end (±double.MaxValue for a surface without domain) is taken as one period
+            double uFrom = umin, uTo = umax;
+            Periodic.LimitInterval(ref uFrom, ref uTo, Math.PI * 2.0, 0.0);
+            for (double a = Periodic.Near(Math.Atan2(dir.y, dir.x), uFrom, Math.PI); a < uTo; a += Math.PI)
             {
-                if (a > umin)
+                if (a > uFrom)
                 {
                     CheckZMinMax(p, a, vmin, ref zMin, ref zMax);
                     CheckZMinMax(p, a, vmax, ref zMin, ref zMax);

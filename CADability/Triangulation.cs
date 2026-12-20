@@ -1006,8 +1006,12 @@ namespace CADability
                 sortededges[d] = edge;
             }
         }
-        static int exchangetotal = 0;
-        static int exchangesuccess = 0;
+        // The number of diagonals this triangulation has checked for an exchange, a limit against exchanges that never
+        // come to an end. It belongs to this triangulation: as a static counter it was shared by all triangulations of
+        // the process (and of all threads), so that a face got no exchanges at all once the faces before it had used
+        // them up, and its triangles depended on what had been triangulated before.
+        int exchangetotal = 0;
+        int exchangesuccess = 0;
         void ExchangeDiagonalRec(Edge edge, int recDeepth)
         {
             if (recDeepth < 10 && exchangetotal < 10000)

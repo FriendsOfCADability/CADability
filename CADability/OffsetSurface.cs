@@ -458,23 +458,39 @@ namespace CADability.GeoObject
         {
             const int maxSegments = 256;
             int nu = 8, nv = 8;
+            double g1 = 0.5 - 0.5 / Math.Sqrt(5.0), g2 = 0.5 + 0.5 / Math.Sqrt(5.0);
+            double[] checkPositions = new double[] { g1, 0.5, g2 };
+            (double, double)[] cellCheckPositions = new (double, double)[] { (g1, g1), (g2, g1), (0.5, 0.5), (g1, g2), (g2, g2) };
             while (true)
             {
                 NurbsSurface res = Interpolate(umin, umax, vmin, vmax, nu, nv);
-                // the deviation half way between the grid points: along u, along v and in the middle of the cells
+                // The deviation between the grid points: along u, along v and inside the cells. It is checked at the
+                // middle and at the inner Gauss-Lobatto points (1 -/+ 1/sqrt(5))/2 of each interval, not at the middle
+                // only: a surface which repeats with a period of the grid is on the approximation at all middles.
                 double du = 0.0, dv = 0.0, dc = 0.0;
-                for (int i = 0; i <= 2 * nu; i++)
+                for (int i = 0; i <= nu; i++)
                 {
-                    double u = umin + i * (umax - umin) / (2 * nu);
-                    for (int j = 0; j <= 2 * nv; j++)
+                    for (int j = 0; j <= nv; j++)
                     {
-                        if (i % 2 == 0 && j % 2 == 0) continue; // a grid point, interpolated exactly
-                        GeoPoint2D uv = new GeoPoint2D(u, vmin + j * (vmax - vmin) / (2 * nv));
-                        double d = res.PointAt(uv) | PointAt(uv);
-                        if (j % 2 == 0) du = Math.Max(du, d);
-                        else if (i % 2 == 0) dv = Math.Max(dv, d);
-                        else dc = Math.Max(dc, d);
+                        double u0 = umin + i * (umax - umin) / nu, v0 = vmin + j * (vmax - vmin) / nv;
+                        if (i < nu)
+                        {
+                            foreach (double q in checkPositions) du = Math.Max(du, Deviation(u0 + q * (umax - umin) / nu, v0));
+                        }
+                        if (j < nv)
+                        {
+                            foreach (double q in checkPositions) dv = Math.Max(dv, Deviation(u0, v0 + q * (vmax - vmin) / nv));
+                        }
+                        if (i < nu && j < nv)
+                        {
+                            foreach ((double qu, double qv) in cellCheckPositions) dc = Math.Max(dc, Deviation(u0 + qu * (umax - umin) / nu, v0 + qv * (vmax - vmin) / nv));
+                        }
                     }
+                }
+                double Deviation(double u, double v)
+                {
+                    GeoPoint2D uv = new GeoPoint2D(u, v);
+                    return res.PointAt(uv) | PointAt(uv);
                 }
                 bool refineU = du > precision || (dc > precision && dv <= precision);
                 bool refineV = dv > precision || (dc > precision && du <= precision);

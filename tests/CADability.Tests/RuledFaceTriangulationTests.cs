@@ -108,7 +108,7 @@ namespace CADability.Tests
         }
 
         /// <summary>The area of the surface over <paramref name="domain"/>, integrated with the midpoint rule.</summary>
-        private static double IntegratedArea(ISurface surface, BoundingRect domain)
+        internal static double IntegratedArea(ISurface surface, BoundingRect domain)
         {
             const int n = 600;
             double sum = 0.0;
@@ -124,7 +124,7 @@ namespace CADability.Tests
             return sum * du * dv;
         }
 
-        private static double TriangulatedArea(GeoPoint[] points, int[] index)
+        internal static double TriangulatedArea(GeoPoint[] points, int[] index)
         {
             double sum = 0.0;
             for (int i = 0; i < index.Length; i += 3)
@@ -135,7 +135,7 @@ namespace CADability.Tests
         }
 
         /// <summary>The area of the triangles in the parameter space; fails when a triangle is degenerate or turned over.</summary>
-        private static double AreaInParameterSpace(GeoPoint2D[] uv, int[] index, string what)
+        internal static double AreaInParameterSpace(GeoPoint2D[] uv, int[] index, string what)
         {
             double sum = 0.0;
             for (int i = 0; i < index.Length; i += 3)
@@ -363,7 +363,7 @@ namespace CADability.Tests
         /// points returns), all points are on the surface, and the triangles are one connected mesh: an edge inside the face
         /// belongs to two triangles, in opposite directions, and an edge of a single triangle lies on a boundary polygon.
         /// </summary>
-        private static void AssertSimpleTriangulationKeepsThePolygons(Face face, double precision, string what)
+        internal static void AssertSimpleTriangulationKeepsThePolygons(Face face, double precision, string what)
         {
             face.GetSimpleTriangulation(precision, true, out GeoPoint[] polygonPoints, out GeoPoint2D[] polygonUv, out _, out int[] polygonLoops);
             face.GetSimpleTriangulation(precision, false, out GeoPoint[] points, out GeoPoint2D[] uv, out int[] index, out int[] loops);

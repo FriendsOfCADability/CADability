@@ -175,17 +175,48 @@ None left: all of them have been fixed.
   printing; goes out with 1.11.2 (`RELEASE-NOTES-1.11.2.md` on
   `release/1.x`), which collects further 1.x fixes before it is released.
 
-- [ ] In the Debug configuration nine tests of `CADability.Tests` fail on a
+- [x] In the Debug configuration nine tests of `CADability.Tests` failed on a
   `Debug.Assert` or `Debug.Fail` of the kernel, which MSTest turns into a
-  failure (found 2026-12-17, the same on a0f4634f before the last 2.0
-  changes): `TinyBoxOnABigBox (10000, 0.0001)`, four cases of
-  `a_small_cube_at_an_imprecise_edge_of_an_imported_part`,
-  `make_hollow_with_a_fillet_at_the_open_face` ("loops.Count should never be
-  0"), `import_step_issue153_succeeds` and `SlowCaseMatchesBaseline`
-  (`DifferenceTest3`, `UniteBug25`). Most stop at
-  `Debug.Assert(shell.CheckConsistency())` in `BooleanOperation.Result`. In
-  Release, which the CI runs, they pass. Either the results are inconsistent
-  and the Release tests do not see it, or the assertions are too strict.
+  failure, while they passed in Release, which the CI runs (found 2026-12-17,
+  solved 2026-12-20). One result was really inconsistent, the other
+  assertions were wrong:
+  - `TinyBoxOnABigBox (10000, 0.0001)`: the pocket and the part on top had a
+    single vertex for all their edges. `Shell.RecalcVertices`, called by
+    `CombineConnectedFaces` for the result of every boolean operation, merged
+    all vertices within 1e-8 of the size of the shell; it now merges only
+    vertices closer than half the shortest edge. The case with 100000 and
+    1e-5 was wrong as well, below the 1e-4 of the check. The test now checks
+    the consistency and the number of vertices in Release.
+  - four cases of `a_small_cube_at_an_imprecise_edge_of_an_imported_part`:
+    the vertex where a face of the cube crosses an edge which is 7e-3 off
+    its surfaces lies on the curve of the edge, the new edges lie on the
+    surfaces and end up to 1.3e-2 from it. That is the imprecision of the
+    file, not of the operation. The assertion in `BooleanOperation.Result`
+    now allows at these vertices (`vertexTolerance`) what the operation
+    accepted when it connected the curves, and 1e-4 everywhere else; the
+    test limits the gap in Release. `Shell.CheckConsistency` with its fixed
+    1e-4 still says no to these results.
+  - `make_hollow_with_a_fillet_at_the_open_face` ("loops.Count should never
+    be 0"): a face of the raw offset whose outline lost an edge to a reverse
+    intersection edge is an open chain of edges and correctly yields no
+    part of the result. The assertion now fails only if the edges contain a
+    closed path which `FindLoops` did not find.
+  - `import_step_issue153_succeeds`: a `Debug.Assert` of the test itself,
+    with a tolerance of 1e-6 on a volume of 5.5e5 from a triangulation; now
+    an `Assert` of the unit the test is about.
+  - `SlowCaseMatchesBaseline` (`DifferenceTest3`, `UniteBug25`): timeouts
+    only, a Debug build takes three to four times as long. The timeouts of
+    `cases.json` count four times in a Debug build.
+  - `MakeHollow` with a wall of exactly half the width of a box threw a
+    `NullReferenceException` in the DEBUG check of the faces
+    (`Face.Area`): when no face of the offset is left, `Result` went on with
+    all faces, also those it had disconnected from their edges. Release
+    returned nothing, as it should, by way of open edges.
+
+  `Face.FindInconsistency` and `Shell.FindInconsistency` (internal) say what
+  `CheckConsistency` found; the assertion shows it. Not done: a complete
+  Debug run of `CADability.Tests` on a free machine to see that nothing else
+  is left.
 - [ ] Boolean operations in near-coincident configurations. The sweep of 267
   configurations made for #168, with 71 wrong results and 2 crashes, was
   never part of the repository; `tests/CADability.BooleanSweep` (#453)
@@ -614,11 +645,128 @@ None left: all of them have been fixed.
       direction. Changing it changes the u/v system of stored surfaces.
     - `torus.ToNurbs(1e-4)` (`SurfaceExtension.ToNurbs`) of a full
       `ToroidalSurface` (radii 10 and 3) did not return within two minutes.
-  - Twisted surfaces of other kinds, where the rulings are not a parameter
-    direction of a `RuledSurface` or of a NURBS surface with a linear
-    direction: a `SurfaceOfRevolution` of a line skew to the axis
-    (hyperboloid), a helicoid as `HelicalSweepSurface`, a NURBS surface
-    with several linear spans.
+  - [x] Twisted surfaces of other kinds: a `SurfaceOfRevolution` of a line
+    skew to the axis (hyperboloid), a helicoid (`HelicalSweepSurface`,
+    `HelicalSurface` of a line), a NURBS surface with several linear spans.
+    Done in `claude/twisted-surfaces-triangulation`. In all of them the
+    rulings are a parameter direction, they were only not recognised:
+    `RuledFaceStrips` now takes every surface with straight parameter lines
+    (also a `SweptCurveSurface` with a line as profile) and cuts it in the
+    same way. Area errors of `GetTriangulation` and `GetSimpleTriangulation`
+    (the same) at 1e-2, 1e-3, 1e-4 of the size, before -> after:
+    - hyperboloid (line 30 from the axis, half a turn): 41.8 %, 9.9 %,
+      6.5 % -> -2.7 %, -0.28 %, -0.03 % (74, 800, 5986 triangles instead
+      of 10, 64, 980); with the line 3 from the axis -1.3 %, 2.7 %, 9.8 %
+      -> -3.8 %, -0.43 %, -0.04 %;
+    - helicoid through the axis (pitch 40, radius 50): 88.4 %, 7.7 %,
+      1.3 % -> -0.14 %, 0.05 %, -0.02 % (84, 900, 7220 instead of 20, 136,
+      1320); from radius 5 to 50: 0.95 %, 0.32 %, 0.16 % -> -0.95 %,
+      0.08 %, -0.02 %; a quarter turn with pitch 400: 4.1 %, 0.87 %,
+      0.15 % -> 1.0 %, 0.28 %, 0.02 %;
+    - NURBS of degree (3, 1) or (1, 3) with two twisted spans (each like
+      the band above): -21.4 %, -6.2 %, 1.7 % -> -5.4 %, -1.0 %, 0.14 %
+      (942, 6254, 47248 instead of 26, 322, 4148); turned forth and back,
+      so that the normals at the ends of a ruling are equal: 9.6 %, -2.0 %,
+      -0.12 % -> -4.7 %, -0.46 %, 0.02 %.
+    A linear NURBS surface with several spans is a ruled surface from knot
+    to knot only: the twist is measured per span, and where the surface has
+    a kink at a knot (the normal jumps by more than half the strip limit),
+    the face is cut exactly along the kink, also without any twist. Two
+    cones in one such surface were 16.5 %, -1.9 %, -0.30 % off and are
+    0.31 %, 0.05 %, -0.004 % off now, with fewer triangles (46, 108, 532
+    instead of 44, 268, 2308). For that the cuts can go through points of
+    the polygons that lie on the kink (`RuledFaceStrips.Cut`).
+    Not affected, measured: a `SweptCurveSurface` of a line along a helix
+    (-1.6 %, -0.44 %, -0.02 %, the error of the coarse boundary; the frame
+    does not turn the line enough to reach the strip limit), offsets of
+    ruled surfaces (their parameter lines are not straight, the deflection
+    sees them), `SurfaceOfLinearExtrusion` (developable). The 3354 faces of
+    the 138 STEP and JSON files of the tests and the primitives triangulate
+    bit by bit as before in both triangulations at 1e-2, 1e-3 and 1e-4
+    (20124 triangulations); none of these files has a surface of the new
+    kinds, the tests make them.
+    Left open: a hole that touches a kink from the side above it with a
+    single point stays a hole of the strip whose boundary it touches (a
+    face that is hardly valid).
+  - [x] A curve that is a polyline or a path of lines was not taken as
+    straight, and the kinks of a NURBS surface that is linear in both
+    directions were followed in one direction only. Done in
+    `claude/twisted-leftovers`. Both cost area, measured against the area
+    of a grid of 600 x 600 points of the surface at 1e-2, 1e-3, 1e-4 of the
+    size, before -> after (`GetTriangulation` and `GetSimpleTriangulation`
+    are the same):
+    - `SurfaceOfRevolution` of a polyline or a path of two lines: two cones
+      -8.7 %, 1.4 %, 0.07 % -> -3.9 %, -0.67 %, -0.04 % (what is left is
+      the error of the half circles of the border); the skew line of the
+      hyperboloid above in two pieces 3.0 %, 9.5 %, 6.6 % -> -2.7 %,
+      -0.28 %, -0.03 %, exactly as for the single line;
+    - `HelicalSweepSurface` of a path through the axis that bends there:
+      6.2 %, 4.2 %, 1.5 % -> -0.13 %, 0.06 %, -0.02 %;
+    - `HelicalSurface` of a path (a thread with a triangular profile):
+      -5.9 %, 3.4 %, 5.2 % -> -1.5 %, -0.37 %, -0.01 %;
+    - `SweptCurveSurface` of a V profile along an arc: -5.5 %, -0.08 %,
+      -0.007 % -> -0.64 %, -0.08 %, -0.006 %, with 28, 68, 260 triangles
+      instead of 14, 136, 1216;
+    - NURBS of degree (1, 1): a roof with its ridge along the direction
+      that was not followed -2.4 %, -1.0 %, 0.50 % -> exact with 10
+      triangles; two cones over a polygon -2.5 % at all three -> exact;
+      three rows of a polygon turned against each other 0.8 %, 3.6 %,
+      4.5 % -> 0.9 %, 0.20 %, 0.02 %; an egg box of 4 x 4 twisted patches
+      1.5 %, 0.61 %, 0.73 % -> 2.9 %, 0.68 %, 0.11 %. A pyramid of four
+      mildly twisted patches stays as it was (1.1 %, 0.39 %, 0.04 % ->
+      1.2 %, 0.47 %, 0.05 %): its error is the twist below the limit of a
+      strip, as for the two skew lines above.
+    The curve: `RuledFaceStrips.StraightPieces` takes a `Line`, a
+    `Polyline` and a `Path` of these (in 2d for `HelicalSurface`) as
+    straight and returns the positions of the corners. They are what the
+    inner knots are for a linear NURBS surface: the twist is measured from
+    corner to corner, and where the normal jumps at a corner, the face is
+    cut exactly along it. For that the normal must be right beside a
+    corner. `Polyline.TryPointDeriv2At` returned false, and
+    `SurfaceOfRevolution` then takes the difference of two points 1e-5 of
+    the curve apart, which mixes the two segments within this distance of
+    a corner: the normals a little below and above the corner were the
+    same, and no kink was seen. It returns the derivative of the segment
+    now (`SurfaceOfLinearExtrusion.Derivative2At` ignored the false and
+    returned the origin and null vectors for a polyline).
+    Both directions: the strips are made as before, along one direction.
+    Then every region is cut along the kinks at the knots of the other
+    direction that lie in it (`CutAcross`, the same `Cut` with the frame
+    turned). So that the regions still share their points, the cuts of the
+    strips get a point exactly on each of these kinks and are sampled from
+    kink to kink, and the tolerance for a point on a kink is that of the
+    whole face.
+    Faces of these kinds without twist and kink are not cut. The 3354
+    faces of the 138 STEP and JSON files of the tests and the primitives
+    triangulate bit by bit as before in both triangulations at 1e-2, 1e-3
+    and 1e-4 (20124 triangulations, one process per file).
+    Found on the way, not part of this:
+    - `Polyline.DirectionAt(1.0)` of an open polyline is the direction from
+      the last to the first vertex (fixed in
+      `claude/path-polyline-directionat`). `HelicalSweepSurface` and
+      `SweptCurveSurface` take their derivatives from `DirectionAt`, so
+      with a polyline as curve the normal at the end of the face is wrong
+      until then: the strips are still right (1.2 %, 0.11 %, 0.007 % for
+      the bent helicoid), but there are five times as many triangles as
+      with a path. With that fix a polyline gives the same triangles as
+      the path.
+    - A face on a `HelicalSurface` of a `Polyline` (a `Polyline2D` inside)
+      is triangulated over half of its parameter area only, before and
+      after: -25 % and -47 % of the area for a line in two pieces. Not
+      looked into; `Polyline2D.DirectionAt` is the vector of the segment,
+      not the derivative by the position, and the positions of a
+      `Polyline2D` go by the length while those of the `Polyline` it was
+      projected from go by the segment. A `Path` of lines works.
+    - `Face.GetTriangulation` does not return for a `HelicalSweepSurface`
+      of a straight polyline whose inner vertex lies on the axis
+      ((-50, 0, 0), (0, 0, 0), (50, 0, 0), pitch 40, half a turn), before
+      and after: `Edge.GetTriangulationBasis` calls
+      `HelicalSweepSurface.PositionOf`, which intersects the polyline with
+      a cylinder of the radius 0. The same as a path of two lines works.
+    - Kinks across the rulings of a surface that is not linear there are
+      not followed: a NURBS surface of degree (3, 1) with a knot of full
+      multiplicity in u, a `RuledSurface` between two paths with corners.
+      `CutAcross` would do it, given the positions of these kinks.
   - Done since: `RuledSurface.MakeNurbsSurface`, the surface a face on a
     `RuledSurface` is written with to a STEP file (its only use), was a
     different surface for most pairs of curves. It interpolated both curves
@@ -661,30 +809,173 @@ None left: all of them have been fixed.
     takes 3 poles (50 corners against a sine wave: 154 poles, 500: 1504), a
     curved piece what the precision needs. Each piece may use 64
     interpolation points and all pieces together 1000 more.
-    Left: an arc is approximated like any other curve, a half circle at a
-    relative precision of 1e-6 takes 40 poles (a path of 50 half circles
-    1301, of 500 very small ones 7501). `ExportStep.ExactBSpline` writes
-    arcs exactly as rational quadratic pieces, but their parameter is not
-    the angle, so the rulings would connect other points unless the other
-    curve is reparametrized with it. Corners of other curves
-    (`IntermediateCurve`, `OffsetCurve`, curves of applications) are not
-    known; such a curve is still rounded off within the 1000 points.
-    Seen with it and left: (1) `RuledSurface.FixedV` returns an
+    Arcs opposite to arcs are exact: where both curves are circular or
+    elliptical arcs with the same sweep angle (two circles, the rounded
+    corners of an outline and of its offset in a loft), the piece is written
+    as rational quadratic Bézier segments of at most 90 degrees
+    (`RuledSurface.NurbsPiece.Arcs`). The weights of an arc depend on its
+    sweep only, so both arcs get the same ones, and the rulings connect the
+    same angles as those of the ruled surface; only the parameter u within
+    a segment is not proportional to the angle (up to 1 % of a segment of
+    90 degrees), which no reader sees, STEP has no uv curves here. The
+    surface has the highest degree of its pieces (lines and arcs: 2, raised
+    to 3 beside an approximated piece): two circles of radius 50 and 30
+    take 9 x 2 poles instead of 133 x 2, the four corner faces of a loft
+    between two rounded rectangles 3 x 2 instead of 25 x 2.
+    Not possible, and so left as it is: an arc opposite to any other curve
+    (a line, a spline, an arc with another sweep angle). The ruled surface
+    pairs the angle of the arc with the parameter of the other curve
+    linearly, and a rational curve cannot have the angle as its parameter
+    (cos and sin of a rational function are not rational): this surface is
+    no NURBS surface at all, whatever the parametrisation. It stays an
+    approximation within the precision of the export, a half circle against
+    a line at a relative precision of 1e-6 with 40 poles (a path of 50 half
+    circles 1301, of 500 very small ones 7501). Exact would only be another
+    surface, with other rulings (the arc by its rational parameter): that
+    changes the model and was not done.
+    Corners of other curves are found as well: a curve of constant v of
+    another ruled surface (`IntermediateCurve`) passes on the breaks of its
+    two curves, and in a curve of any other type (curves of applications,
+    curves on surfaces) a corner is found where the splines do not converge
+    as on a smooth curve: an interval which was refined and still fails is
+    searched for a jump of `ICurve.DirectionAt` by bisection down to 1e-13
+    of the parameter range, and the piece is split there. Over that width
+    the derivative of a smooth curve does not change, however narrow a bend
+    is (a bend of radius 1e-4 in a curve 10 long is no corner), so only
+    real jumps (1e-5 of the length of the derivative, also a jump of the
+    speed alone) are taken. Before, such a corner was rounded off with 165
+    poles, and with twenty of them or with the 50 corners of a polyline
+    behind an `IntermediateCurve` the 1000 points ran out (5e-3 and 0.09
+    off with curves 10 long); now 35 poles for one corner, 3 for a corner
+    between two lines, 154 for the 50 corners.
+    Left: a break of the second derivative only (a spline with a knot of
+    multiplicity degree - 1, tangential joints of an unknown curve) is not
+    a break for `TangentBreaks`; the cubic splines converge there, with
+    more poles nearby.
+    Seen with it: (1) Done: `RuledSurface.FixedV` returned an
     `IntermediateCurve` also for v = 0 and v = 1, so the edges of a face made
-    by `Face.MakeFace(ruled, rect)` on curves with corners are written with
+    by `Face.MakeFace(ruled, rect)` on curves with corners were written with
     `BSpline.Approximate` over the corners (1000 poles, rounded); faces of
-    `Make3D.MakeRuledShell` have the curves themselves as edges. (2)
+    `Make3D.MakeRuledShell` have the curves themselves as edges. Now
+    `FixedV` returns the curve itself there (`BoundaryCurve`: a clone,
+    trimmed to the u range, reversed for umin > umax; the blend as before
+    when u leaves 0..1 or the trimmed curve does not end at the points of
+    the surface). The STEP file of the face between two polylines of 50 and
+    36 corners has 274 points instead of 2184. `FixedU` always was a line.
+    The parameter of a trimmed `Path` or `Polyline` is not linear in u (it
+    counts segments), like the edges of `MakeRuledShell`; nothing relies on
+    it. Found with it and fixed: `Polyline.DirectionAt(1.0)` of an open
+    polyline was the direction from the last to the first vertex, and with
+    it `RuledSurface.UDirection` at u = 1. The blended edge had the same
+    wrong direction, so `Face.CheckConsistency` agreed; with the exact edge
+    it failed and a boolean with such a solid was empty
+    (`RuledSurfaceBoundaryEdgeTests`). Other callers of `Face.MakeFace` with
+    a ruled surface (`ShellExtensions`, chamfers, `Shell` offset) pass 3d
+    curves or projected curves and never came through `FixedV`.
+    Left: (2)
     `NurbsSurface.PositionOf` misses the foot point on a surface with creases
     (0.05 to 0.11 off for points on the strip of a polyline with 50 corners
-    read from STEP). (3) `Path.DirectionAt` is the derivative by the
-    parameter of the segment, not of the path (the factor `CurveCount` is
-    missing), so `RuledSurface.UDirection` is too short on a path.
+    read from STEP). (3) Done in `claude/path-polyline-directionat`:
+    `Path.DirectionAt` was the derivative by the parameter of the segment,
+    not of the path (the factor `CurveCount` was missing, which
+    `Path.TryPointDeriv2At` had), and `Polyline.DirectionAt` was the unit
+    direction of the segment times the length of the whole polyline, the
+    derivative only for segments of equal length (12.7 instead of 4 on the
+    short first segment of a polyline in the tests). `Line`, `Ellipse`,
+    `BSpline` and the general curves return the derivative of `PointAt` by
+    the position, and the Newton iterations take it as that
+    (`Curves.NewtonMinDist` and the other iterations of `Curves`,
+    `GeneralCurve`, the curve/surface intersection in `Surface` and
+    `ParallelepipedHull`, `SweptCircleSurface.PositionOf`), as do the
+    surfaces made from curves (`RuledSurface.UDirection` and `DerivativeAt`,
+    `SurfaceOfLinearExtrusion`, the sweeps); now both curves return it, and
+    `ICurve.DirectionAt` says so. At a joint it is the derivative of the
+    following segment, at position 1 that of the last. No caller relied on
+    the old lengths: all others normalize the vector or use its sign or
+    direction only. `PathPolylineDirectionTests`.
+    Left: `Path2D.DirectionAt` has the same missing factor, and
+    `Polyline2D.DirectionAt` returns the vector of the segment although its
+    position runs by the length; the 2d curves were not changed, their
+    callers (2d intersection, `Border`, the 2d curves of
+    faces) need their own review. `StartDirection` and `EndDirection` of a
+    path and a polyline are still the vectors of the first and last segment
+    without the factor, as documented; of a `Line`, `Ellipse` and `BSpline`
+    they are the derivative. `GeneralSweptCurve.UDirection` builds its frame
+    from the unnormalized direction of the spine, wrong for any spine whose
+    speed is not 1; nothing in the kernel creates this surface any more.
     Seen with it and left: `BSpline.Approximate` starts with 8 intervals
     and checks their quarter points, i.e. the multiples of 1/32: a curve
     which is on its chord at all of them, sixteen full waves over the
     parameter range, comes out as a line (the fixture `sine16` of the tests
     had to avoid that). `ISurfaceImpl.Approximate` checks the middles of
     its 8 intervals in the same way; not tried.
+- [x] `PositionOf` on a NURBS surface with creases (pieces that meet at an
+  angle in knots of the multiplicity of the degree: a strip of degree 1
+  through a polyline, cubic or rational pieces with corners, e.g. the
+  surface a ruled surface between two polylines is written with to STEP)
+  missed the point. Measured on strips 10 long with 5 to 50 pieces: points
+  of the surface were found up to 0.04 away (0.23 on a strip of arcs), most
+  often next to a crease; for points up to 0.3 off the surface the result
+  was up to 2.5 further away than the closest point (10 to 30 % of the
+  points). Found with the STEP test of `RuledSurface.MakeNurbsSurface`.
+  Three causes in `ParallelepipedHull.PositionOf`: (1) of the positions
+  found from the patches near the point, the one with the smallest residual
+  of the Newton iteration was taken (the distance of the point from the
+  normal there), not the closest one. In a concave crease a point has a
+  foot point on both sides, both with a residual of about 0, so a point of
+  one piece next to the crease was answered with its foot point on the
+  other piece. (2) The iteration with the tangent plane steps across a
+  crease, where the tangent plane jumps: it was thrown back and forth and
+  given up. (3) A point beyond a convex crease has no foot point at all,
+  its closest point is on the crease: no patch converged, and the fallback
+  for points outside of the surface answered with a position on the border
+  of the surface.
+  Fixed for surfaces with creases only (`NurbsSurface.GetCreases`: knots of
+  at least the multiplicity of the degree where the tangent really turns,
+  by more than 1e-3; smooth joints of Bezier pieces are none, such surfaces
+  and all others take the old path unchanged): `PositionOfWithCreases`
+  searches the closest point with an iteration on the distance that stays
+  inside the piece between the creases, continues on the other side of a
+  crease only while the distance decreases there and ends on the crease
+  when both sides send it there; the closest of the candidates is the
+  result, and for a point off the surface the other pieces within that
+  distance are tried too. A point beyond the border of the surface is
+  handled as before. Now exact to 1e-8 in all fixtures, at the same or a
+  shorter time per call (on the surface 4 to 7 us instead of 6 to 10, off
+  the surface 30 to 75 us instead of 34 to 150). `NurbsSurfaceCreaseTests`.
+  Left: cause (1) also applies to a smooth surface whose patches near the
+  point hold more than one foot point (a narrow fold, a point near the
+  centre of curvature); `ParallelepipedHull.PositionOf` still takes the
+  smallest residual there. Not changed, because it would move results of
+  every surface; no case seen.
+- [x] `SurfaceExtension.ToNurbs` did not return for a full torus
+  (`torus.ToNurbs(1e-4)`, radii 10 and 3, found by a test that timed out
+  after two minutes). Three defects, none of them an exponential refinement:
+  - A surface without a `Domain` has the empty rectangle
+    (±`double.MaxValue`), and `ToNurbs` sampled it: `FixedV` set
+    `Ellipse.StartParameter = double.MaxValue`, and the setter reduces the
+    value by 2π in a loop, which does not change a value that large: an
+    endless loop (the same for sphere, cylinder and cone; a
+    `SurfaceOfRevolution` threw). `ToNurbs` now uses the natural bounds, one
+    period for a periodic direction without bounds, and returns null when
+    the surface has no bounds; the setter takes the remainder beyond 1000
+    (values up to there are stored bit for bit as before) and throws an
+    `ArgumentOutOfRangeException` for an infinite value.
+  - With a domain, the number of points was the length of the border curves
+    divided by the precision, i.e. the points were one precision apart:
+    6·10^9 points for a patch of 1.3 × 1 in uv of the torus at 1e-4 (out of
+    memory), 12 s and 1679 × 338 poles at 1e-2.
+  - The domain is extended by 1 % of the period on each side, and an arc
+    over more than a full turn is a short arc for `Ellipse`: a domain of a
+    full period got 3 × 3 poles at precision 1 and a deviation of 6.5 (torus),
+    4.7 (cylinder), 7.5 (surface of revolution), and still 6·10^7 points
+    at 1e-4 (no result within a minute).
+  `ToNurbs` now leaves the sampling to `ISurface.Approximate`, which refines
+  until the deviation is below the precision: the full torus takes 50 ms at
+  1e-4 (43 × 33 poles) and 0.3 s at 1e-6 (161 × 87 poles); the result has the
+  uv system of the surface instead of 0..1 (`SurfaceToNurbsTests`). Nothing
+  in the kernel calls `ToNurbs`; ShapeIt has the same method, called from a
+  debug menu entry only.
 - [ ] The DXF writer of ACadSharp needs gigabytes for nested blocks: a
   document with one line in block L7 and 10 INSERTs of the next level in
   each of L1 to L6 (10^6 lines when expanded) took 5.7 GB to write a file
@@ -1129,6 +1420,72 @@ two new limitations are a sphere touching the bottom of a box from inside within
     an overlap of up to 1e-6 is below the precision (about 1e-5) and taken as contact on purpose
     (`DropGrazingIntersections`; at -1e-5 the union is one solid). Nothing to fix in the engine; they would only go
     away with a union that may return several solids, which is a change of the API of `Solid.Unite`.
+- [x] `BSpline.Approximate(Func...)`, `BSpline2D.Approximate(Func...)`,
+  `ISurfaceImpl.Approximate` and `OffsetSurface.Approximate` did not see
+  periodic shapes (branch `claude/approximate-sampling`; found with
+  `RuledSurface.MakeNurbsSurface` on `claude/ruled-make-nurbs-surface`, which
+  got the same scheme there and records this as left open in its own entry).
+  All four interpolate at a grid of parameters that starts with 8 intervals
+  and refine where the deviation between the grid parameters is too large.
+  The deviation was checked at simple fractions of the intervals only: the
+  quarter points for the curves, the middles for the surfaces, so every
+  position looked at in the first round was a multiple of 1/32 (curves) or
+  1/16 (surfaces) of the range. A shape that repeats with such a period is on
+  the first spline at all of them and was returned as precise: a sine curve
+  with 16, 32 or 48 waves, or the square of one, as a line with 9 poles (off
+  by the amplitude), a helix with 32 turns as a line beside its axis, a
+  surface with 8 or 16 waves in u, in v, in both or along the diagonal as a
+  plane with 9 x 9 poles.
+  The default precision (a fraction of the extent of the first grid points)
+  was wrong for them as well. Callers: `ExportStep.ToBSpline` (curves without
+  a STEP entity), `ISurfaceImpl.ExportApproximation` (surfaces without one:
+  `HelicalSurface`, `SweptCircleSurface`, `OffsetSurface`, ...),
+  `OffsetSurface.GetModified` (scaling that is not uniform), `ProjectedCurve`
+  (2d curves of edges, used by the STEP import and the boolean operations),
+  `InterpolatedDualSurfaceCurve`, `ConicalSurface.GetPlaneIntersection`,
+  `PipeContactCurve` and `ShellMetrics`.
+  Now the deviation is checked at the middle and at the inner Gauss-Lobatto
+  points (1 -/+ 1/sqrt(5))/2 of each interval, for the surfaces at these three
+  positions on each edge of a grid cell and at five positions inside it (the
+  middle and the four combinations of the two outer ones), and the default
+  precision takes the extent from these points too. As before the largest
+  deviation counts and a failing interval is split by the h^4 prediction.
+  Two faults of the budgets came out with the new tests and are fixed with it:
+  `ISurfaceImpl.Approximate` returned the grid as it was before the step that
+  would have exceeded 400 intervals in a direction (the surface with 16 waves
+  in u: 113 x 9 poles and 1.3e-3 off, where 401 x 9 poles reach 1.2e-6), and
+  refined the
+  other direction with the deviation inside the cells when one direction could
+  not be refined any more; and all of them gave the intervals with the largest
+  deviation all the parts they asked for until the points were used up, so the
+  rest of the curve was not refined at all (a circle with 32 radial waves at
+  1e-6: 1000 poles and 0.03 off, now 1000 poles and 6e-6). Now the number of
+  parts per interval is reduced until the budget suffices for all failing
+  intervals. `ApproximateSamplingTests`.
+  Measured on ordinary inputs, each call logged before and after with the
+  real deviation at nine (curves) or sixteen (surfaces) further positions per
+  interval, in the STEP export, import and round trip tests, the offset,
+  projection, intersection curve, pipe, helix and ruled surface tests and
+  nine classes of boolean tests (24750 calls for curves, 30 for surfaces):
+  the number of poles is the same within 0.04 % (curves in 2d 652406 ->
+  652373 in total, in 3d 95531 -> 95567), the
+  largest deviation stays at the precision (the 41 of 12955 2d curves of the
+  STEP tests that were up to 8 % over it are now within it), the surfaces get
+  the same or slightly fewer poles (`HelicalSurface` 109 x 9 unchanged,
+  `SweptCircleSurface` 130 x 34 -> 129 x 26, 139 x 30 -> 141 x 28, all within
+  the precision). The price: the new check positions do not become
+  interpolation points when an interval is halved, so a curve is evaluated 11
+  to 15 % more often, and a surface 3.3 times as often (11 instead of 3
+  positions per cell); the approximation of a swept circle surface with
+  130 x 34 poles takes 1.6 times as long.
+  The boolean sweep (2332 cases) is unchanged against `baseline.csv`: 2235 OK,
+  97 LIMITATION, nothing fixed or broken, 20 volumes differ by at most 2e-7 of
+  their value.
+  Left: a shape with a feature narrower than a quarter of an interval between
+  two check positions (a single narrow bump) can still be missed, as by any
+  sampling; nothing in the kernel produces such curves. `Path2D.Approximate`
+  and `GeneralCurve2D.Approximate` (arcs and lines) use other schemes and were
+  not examined.
 - [ ] Minor: an intersection 2d curve moved by a period or trimmed reaches 1.9.2 as a plain projection, a plane
   projection with a non-isometric modification as a BSpline2D; the binary (BinaryFormatter) writer does not
   substitute. `Shell.GetOffset` of ruled solids and solids of revolution returns nothing or takes minutes.
@@ -1140,11 +1497,79 @@ two new limitations are a sphere touching the bottom of a box from inside within
   with the other four was removed: nothing loads it and nothing handles its commands, the context menu of a layer is
   `MenuId.LayerListEntry`. `StringTableResourceTests.EveryMenuIdHasATextInBothLanguages` has no known gaps any more.
 
-- [ ] `MakeHollow` of a sphere (radius 20, wall 2) takes about 8 s in Release (55 s in Debug); the action computes it on the
-  click and the window freezes meanwhile. Box and cylinder take well below a second. In a Debug build,
-  `BooleanOperation.Result` stops at `Debug.Assert(false, "loops.Count should never be 0")` for some hollows, and a wall
-  of exactly half the width of a box throws in the DEBUG consistency check (`Face.Area`); Release gives the correct
-  result or none.
+- [x] `MakeHollow` of a sphere (radius 20, wall 2) "takes about 8 s in Release (55 s in Debug)" (2026-12-20). Measured,
+  it was not `MakeHollow`: that took 0.2 to 0.4 s in Release (2 to 3.5 s in Debug), the action included. The 8 s and 55 s
+  were `Shell.Volume(1e-4)` of the result, the precision the tests of the actions use (4 to 5 s in Release, 47 s in Debug):
+  at that precision each of the four spherical faces is triangulated up to the limit of 100000 triangles. What both
+  have in common is the triangulation of the faces of `Make3D.MakeSphere`: 88 % of `MakeHollow` of a sphere is
+  triangulation too (`Shell.Volume` in `BooleanOperation.Result`, `Face.PreCalcTriangulation` in `SetFaces`), and a
+  face with a pole needed 2.5 times as many triangles as necessary: its outline had one point on the pole, so ear
+  clipping started with strips from one meridian to the other. The outline now gets a point for every eighth of a
+  turn on the 2d curve of a pole (`Face.PoleEdgeSegments`): sphere of radius 20 at the precision 0.007 48684 -> 19216
+  triangles, at 0.001 417324 -> 219936, a cone with apex 4328 -> 1798; `MakeHollow` of the sphere 220 -> 110 ms of CPU
+  time, box, cylinder, cone, torus, filleted boxes and HollowBug1 unchanged (`PoleOutlineTriangulationTests`). Left open:
+  - `Shell.Volume(1e-4)` of the hollow sphere itself still takes seconds (Release: about 4 s before, 3 s after): below
+    a precision of about 0.001 a spherical face of this size stops at 100000 triangles, `Volume` then triangulates all
+    faces again ten times coarser, and the first attempt is wasted. Tests should not ask for 1e-4 on curved faces of
+    this size; an estimate of the number of triangles before triangulating would avoid the wasted attempt.
+  - The sphere without poles (`Make3D.MakeSphereWithoutPoles`) still needs less than half the triangles of the sphere
+    with poles (8056 at 0.007). The refinement only splits the edges it starts with, so the mesh inside a large face
+    depends on the first triangles from the outline; a start mesh with points inside the face would help all faces.
+  - `BooleanOperation.Result` triangulates every result with a precision of 1e-4 of its size only for the sign of
+    its volume (and `SetFaces` all faces in advance). A coarser mesh is no way out: the sign of the shell between two
+    spheres closer than the precision of the operation (boolean sweep, `sphere-sphere/same-centre-radius-5+d` at
+    1e-6) was right only thanks to the too dense meshes and came out wrong with the new ones. `Result` now computes a
+    volume below what the mesh resolves again with a ten times finer mesh (`EnclosesNegativeVolume`). A sign that
+    does not come from a mesh at all (an integral over the faces, as `ShellMetrics.IntegratedVolume` of the sweep
+    computes it) would be exact and cheaper.
+  - The hollow action (`Constr3DMakeHollow`) computes on the UI thread, and twice when it starts with a solid (`Recalc`
+    runs twice with the default thickness in `OnSetAction`). With 0.1 to 0.4 s per computation
+    this is hardly noticeable for a sphere, but HollowBug1 takes 1 to 2 s.
+  - `MakeHollow` of a sphere with a wall as thick as or thicker than the radius, and the volume of the hollow sphere
+    without poles, 6.9e-6 short at every precision: solved, see the next entry.
+  The two failures of a Debug build noted with this entry before, "loops.Count should never be 0" and the throw
+  in `Face.Area` for a wall of half the width of a box, are solved, see "In the Debug configuration nine tests" above.
+
+- [x] Wrong results of `MakeHollow` on spheres (2026-12-20), found while measuring the entry above. `MakeHollow`
+  returns nothing when no cavity is left, as for a box with a wall of half its width:
+  - A wall as thick as the radius or thicker: the sphere with poles returned nothing, `Make3D.MakeSphereWithoutPoles`
+    the whole sphere (wall = radius) or a sphere of the radius wall - radius (wall 25 on radius 20: volume 523.6). Two
+    causes in the offset (`ShellExtensions.GetOffset`, `GetOffsetParts`). When every offset surface vanishes
+    (`GetOffsetSurface` returns null), the offset was a shell without faces, which has no open edges and passed as a
+    closed shell; `MakeHollow` subtracted it and kept the whole solid. `GetOffset` returns nothing now. And a sphere
+    offset beyond its centre is a sphere turned inside out that keeps the direction of its normals (both curvatures
+    change sign, the normal with the same (u,v) belongs to the opposite point), so the test for reversed faces, a
+    flipped normal as for a cylinder, did not see it; it compares `ISphere.OutwardOriented` in addition. The sphere
+    with poles was right only because its offset went through the boolean operation, which drops a shell with a
+    negative volume.
+  - The same for a torus (not reported before): a wall of the radius of the tube threw a `PlaneException`
+    (`ToroidalSurface.GetOffsetSurface` returned a torus with a tube of radius 0, it returns null now like the sphere
+    and the cylinder), a thicker wall returned the whole torus (the shell without faces above). Cylinder, cone,
+    frustum, box and a cylinder cut by a tilted plane already returned nothing.
+  - The hollow sphere without poles was 6.9e-6 short of the exact volume at every precision (9081.2345 instead of
+    9081.2972; now 9081.29708 at 0.001). Not the triangulation: the two faces of the cavity did not have the same
+    outline. The offset face takes over the 2d curves of the face, and for two of the four seams of this sphere that
+    is a `ProjectedCurve` of the seam of radius 20, for which `Make3dCurve` on the offset sphere can only interpolate
+    a spline through a few points: 2.4e-3 off the curve it was made from, and after connecting the faces up to
+    3.4e-3 off the 2d curve (a latitude) of the other face. `GetOffsetParts` now projects the edge scaled about the
+    centre of the sphere (`OffsetAsModification`), so the edges of the offset of a spherical face are exact arcs. A
+    curve of an intersection (`InterpolatedDualSurfaceCurve`) on a sphere, and a `ProjectedCurve` on a cone or torus,
+    whose offset is no modification of space, are still interpolated.
+  Tests: `MakeHollowCurvedSolidsTests`. Left open, needs a decision:
+  - `MakeHollow` of a sphere or torus with an open face returns nothing. `Shell.PushPull`, which moves the open
+    faces out by the wall first, fails: it only handles vertices where exactly three edges and three faces meet and
+    treats a pole as an open edge (sphere with poles: pole edges; without poles: two edges per vertex; torus: four).
+    The same stops a cone with its apex whose conical face is to be open (the frustum gives its two discs). But
+    lifting that restriction does not give a result for the sphere: `PushPull` moves every face with the same
+    surface along with the open face ("the other half of a split cylinder"), for a sphere or torus that is the whole
+    solid, so everything is open and nothing is left, as when both planes and the mantle of a cylinder are opened.
+    Options: (a) keep it and let the action say that the open faces cover the whole solid; (b) open only the
+    selected face: the cavity then needs a step along the seams of the open face (a ring in the plane of the seam
+    for half a sphere, which gives a bowl), built in `MakeHollow` rather than `PushPull`, and it changes what
+    opening one half of a cylinder mantle means (a gutter instead of two discs); (c) independent of that, let
+    `PushPull` move a vertex whose faces are all moved and tangential along the normal and skip poles, which makes
+    pushing a sphere, a torus or the mantle of a cone with apex work.
+
 
 - [x] Regression of 1.10.0 fixed for 1.10.1 (2026-12-13): the 2d chamfer of ShapeIt's `CornerCurvesAction`, which
   replaced `ToolsCutOff` and `ToolsCutOffMultiple` in the menu, had only a symmetric chamfer with the length of the

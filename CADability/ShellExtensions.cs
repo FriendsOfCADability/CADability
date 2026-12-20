@@ -1316,13 +1316,53 @@ namespace CADability.GeoObject
         /// the original face, moved into the (u,v) system of the offset surface. For every surface except the cone
         /// that system is the same one and <paramref name="toOffsetUv"/> is the identity.
         /// </summary>
-        private static ICurve2D OffsetCurve2D(Edge edge, Face face, ModOp2D toOffsetUv)
+        /// <summary>
+        /// The modification which moves every point of <paramref name="surface"/> by the offset along its normal onto
+        /// <paramref name="offsetSurface"/>, when there is one: a sphere is scaled about its centre. Such a modification
+        /// turns an edge of a face into the exact edge of its offset face.
+        /// </summary>
+        private static bool OffsetAsModification(ISurface surface, ISurface offsetSurface, out ModOp toOffset)
+        {
+            toOffset = ModOp.Identity;
+            if (surface is ISphere sphere && offsetSurface is ISphere offsetSphere && Precision.IsEqual(sphere.Center, offsetSphere.Center)
+                && sphere.Radius > Precision.eps)
+            {   // an offset beyond the centre turns the sphere inside out, the point with the same (u,v) is the opposite one
+                double factor = offsetSphere.Radius / sphere.Radius;
+                if (sphere.OutwardOriented != offsetSphere.OutwardOriented) factor = -factor;
+                toOffset = ModOp.Scale(sphere.Center, factor);
+                return true;
+            }
+            return false;
+        }
+        /// <summary>
+        /// The 2d curve of <paramref name="edge"/> on the offset of <paramref name="face"/>. The offset surface has the
+        /// same (u,v) system as the surface of the face (a cone up to <paramref name="toOffsetUv"/>), so the curve is the
+        /// same one. A <see cref="ProjectedCurve"/>, however, is the projection of the 3d curve of the edge, which does
+        /// not lie on the offset surface: <see cref="ISurface.Make3dCurve"/> can only interpolate the offset edge through
+        /// a few points then (the seams of <see cref="Make3D.MakeSphereWithoutPoles(GeoPoint, double)"/>, circles, came
+        /// out as splines 3e-3 off the offset sphere of radius 18, and the two faces along such a seam did not have the
+        /// same outline). Where the offset is a modification of space (<see cref="OffsetAsModification"/>) the curve is
+        /// the projection of the modified 3d curve instead, and the edge of the offset face is exact. A curve of an
+        /// intersection is left as it is: its 3d curve is defined by two surfaces, of which only one is offset.
+        /// </summary>
+        private static ICurve2D OffsetCurve2D(Edge edge, Face face, ModOp2D toOffsetUv, ISurface offsetSurface)
         {
             ICurve2D c2d = edge.Curve2D(face).Clone();
             if (c2d is Path2D)
             {   // sine curve is not maintained (14.6.25) but was converted to Path2D
                 c2d = face.Surface.GetProjectedCurve(edge.Curve3D, 0.0);
                 if (!edge.Forward(face)) c2d.Reverse();
+            }
+            if (c2d is ProjectedCurve && toOffsetUv.IsIdentity && edge.Curve3D != null && !(edge.Curve3D is InterpolatedDualSurfaceCurve)
+                && OffsetAsModification(face.Surface, offsetSurface, out ModOp toOffset))
+            {
+                ICurve offsetCurve = edge.Curve3D.CloneModified(toOffset);
+                ProjectedCurve exact = new ProjectedCurve(offsetCurve, offsetSurface, edge.Forward(face), c2d.GetExtent());
+                // the same curve in the same periods, anything else means that the assumptions above do not hold
+                if ((exact.StartPoint | c2d.StartPoint) < 1e-6 && (exact.EndPoint | c2d.EndPoint) < 1e-6 && (exact.PointAt(0.5) | c2d.PointAt(0.5)) < 1e-6)
+                {
+                    c2d = exact;
+                }
             }
             if (!toOffsetUv.IsIdentity)
             {
@@ -1352,6 +1392,9 @@ namespace CADability.GeoObject
         public static Shell[] GetOffset(this Shell shell, double offset)
         {
             Face[] faces = shell.GetOffsetParts(offset, out bool allEdgesAreConnected);
+            // every face vanished or turned inside out, e.g. a sphere or a torus offset to the inside by its radius or more:
+            // there is no offset (a shell without faces would have no open edges and pass as a closed shell below)
+            if (faces.Length == 0) return [];
             if (allEdgesAreConnected)
             {
                 Shell s = Shell.MakeShell(faces);
@@ -1412,13 +1455,13 @@ namespace CADability.GeoObject
                 if (offsetSurface != null) // 
                 {
                     List<ICurve2D> outline = new List<ICurve2D>();
-                    foreach (Edge edge in face.OutlineEdges) outline.Add(OffsetCurve2D(edge, face, toOffsetUv));
+                    foreach (Edge edge in face.OutlineEdges) outline.Add(OffsetCurve2D(edge, face, toOffsetUv, offsetSurface));
                     Border outlineBorder = new Border(outline.ToArray(), true);
                     List<Border> holes = new List<Border>();
                     for (int i = 0; i < face.HoleCount; i++)
                     {
                         List<ICurve2D> hole = new List<ICurve2D>();
-                        foreach (Edge edge in face.HoleEdges(i)) hole.Add(OffsetCurve2D(edge, face, toOffsetUv));
+                        foreach (Edge edge in face.HoleEdges(i)) hole.Add(OffsetCurve2D(edge, face, toOffsetUv, offsetSurface));
                         Border holeBorder = new Border(hole.ToArray(), true);
                         holes.Add(holeBorder);
                     }
@@ -1447,9 +1490,13 @@ namespace CADability.GeoObject
                         }
                     }
                     faceToOffsetFace[face] = offsetFace;
-                    if (offsetSurface.GetNormal(toOffsetUv * cnt) * face.Surface.GetNormal(cnt) < 0)
+                    if (offsetSurface.GetNormal(toOffsetUv * cnt) * face.Surface.GetNormal(cnt) < 0
+                        || (face.Surface is ISphere sphere && offsetSurface is ISphere offsetSphere && sphere.OutwardOriented != offsetSphere.OutwardOriented))
                     {   // this face is reversed, e.g. a cylinder, which now has negative radius
-                        // we still need to create it, because we need the edges for the fillets, but we do not use it in the result
+                        // we still need to create it, because we need the edges for the fillets, but we do not use it in the result.
+                        // A sphere offset beyond its centre is reversed too, but it keeps its normals: both directions of
+                        // curvature change their sign, and the normal with the same (u,v) belongs to the opposite point. The
+                        // sphere of the radius (offset - radius) with normals pointing to its centre encloses a negative volume.
                         inverseFaces.Add(offsetFace);
                     }
                 }

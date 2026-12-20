@@ -2954,10 +2954,15 @@ namespace CADability.Shapes
                 for (int j = 0; j < selfintpts.Length; ++j)
                 {
                     BreakSegment[i][selfintpts[j] * pathi.SubCurvesCount] = (pathi as ICurve2D).PointAt(selfintpts[j]);
-                    GeoVector2D dir = (1.0 / pathi.Length) * (pathi as ICurve2D).DirectionAt(selfintpts[j]);
-                    GeoVector2D other; // es sind immer zwei aufeinanderfolgende Parameterwerte, die zum selben Schnittpunkt gehören
-                    if ((j & 0x01) == 0) other = (1.0 / pathi.Length) * (pathi as ICurve2D).DirectionAt(selfintpts[j + 1]);
-                    else other = (1.0 / pathi.Length) * (pathi as ICurve2D).DirectionAt(selfintpts[j - 1]);
+                    // The directions are scaled like those of two different borders below: the derivative by the parameter
+                    // of the border (0 to n), divided by its length. Path2D.DirectionAt is the derivative by the position on
+                    // the path (0 to 1), n times as long, hence the division by the number of segments. Split compares the
+                    // orientation with a fixed limit, so the scale matters.
+                    double scale = 1.0 / (pathi.Length * pathi.SubCurvesCount);
+                    GeoVector2D dir = scale * (pathi as ICurve2D).DirectionAt(selfintpts[j]);
+                    GeoVector2D other; // there are always two consecutive parameters that belong to the same intersection point
+                    if ((j & 0x01) == 0) other = scale * (pathi as ICurve2D).DirectionAt(selfintpts[j + 1]);
+                    else other = scale * (pathi as ICurve2D).DirectionAt(selfintpts[j - 1]);
                     intersectionDirection[i][selfintpts[j] * pathi.SubCurvesCount] = GeoVector2D.Orientation(dir, other);
                     // die Parameterzähling läuft im Pfad von 0 bis 1, im BreakSegment von 0 bis n
                     // GetSelfIntersections könnte auch den Schnittpunkt mitliefern

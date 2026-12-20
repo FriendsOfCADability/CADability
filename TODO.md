@@ -972,11 +972,30 @@ None left: all of them have been fixed.
     following segment, at position 1 that of the last. No caller relied on
     the old lengths: all others normalize the vector or use its sign or
     direction only. `PathPolylineDirectionTests`.
-    Left: `Path2D.DirectionAt` has the same missing factor, and
-    `Polyline2D.DirectionAt` returns the vector of the segment although its
-    position runs by the length; the 2d curves were not changed, their
-    callers (2d intersection, `Border`, the 2d curves of
-    faces) need their own review. `StartDirection` and `EndDirection` of a
+    The 2d curves, done in `claude/directionat-2d`: `Path2D.DirectionAt` had
+    the same missing factor, and `Polyline2D.DirectionAt` returned the
+    vector of the segment although its position runs by the length (the
+    derivative is the unit direction of the segment times the length of the
+    polyline). Both return the derivative now, and `ICurve2D.DirectionAt`
+    says so. All callers were reviewed: the Newton iterations of
+    `GeneralCurve2D` (intersection of two curves, foot points), the 3d
+    curves on a surface (`SurfaceCurve`, `ProjectedCurve` in `GeneralCurve`),
+    `HelicalSurface.VDirection` and `Derivative2At`, the transformation of
+    `NonPeriodicCylindricalSurface` and the curvature in `ArcLineFitting`
+    take the vector as the derivative and got wrong lengths from these two
+    curves; all others (`Border`, `BorderOperation`, `ShapeMiddleLine`,
+    `CornerGeometry`, the constructions, `Face`, the tangent polygon of
+    `GeneralCurve2D`) normalize it or use its direction or sign only. One
+    caller depended on the old length: the self-intersections in
+    `Border.GetParallel` scale the directions of a `Path2D` by 1/length and
+    compare their cross product with a fixed limit; it divides by the
+    number of segments now and gets the values it had.
+    `Path2DPolyline2DDirectionTests`. Left: `Path2D.TryPointDeriv2At`
+    returns false with the origin as point and no derivatives (the base
+    class at least returns point and direction); `ArcLineFitting` ignores
+    the return value and computes a curvature from it. `Polyline2D` has no
+    `TryPointDeriv2At` of its own, the base returns the point, the
+    direction and false. `StartDirection` and `EndDirection` of a
     path and a polyline are still the vectors of the first and last segment
     without the factor, as documented; of a `Line`, `Ellipse` and `BSpline`
     they are the derivative. `GeneralSweptCurve.UDirection` builds its frame

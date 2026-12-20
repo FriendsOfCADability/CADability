@@ -44,6 +44,17 @@ namespace CADability.Tests
                 case "two holes":
                     // the contours around the two holes meet each other and the outline: the number of holes changes on the way
                     return new CompoundShape(new SimpleShape(Border.MakeRectangle(0, 120, 0, 60), Border.MakeRectangle(20, 40, 20, 40), Border.MakeCircle(new GeoPoint2D(80, 30), 8)));
+                case "circle with a slot":
+                case "circle with a slot from a line":
+                case "circle with a slot from a line back":
+                    {
+                        // A slot and a square hole in a circle. The same slot three times: its border starts at another point
+                        // or runs the other way round, which decides where its contours start.
+                        GeoPoint2D a = new GeoPoint2D(35, 45), b = new GeoPoint2D(60, 55);
+                        Border slot = name == "circle with a slot" ? Border.MakeLongHole(a, b, 6, 6)
+                            : name == "circle with a slot from a line" ? Border.MakeLongHole(new Line2D(a, b), 6) : Border.MakeLongHole(new Line2D(b, a), 6);
+                        return new CompoundShape(new SimpleShape(Border.MakeCircle(new GeoPoint2D(50, 50), 45), slot, Border.MakeRectangle(60, 70, 25, 35)));
+                    }
                 case "two shapes":
                     return new CompoundShape(new SimpleShape(Border.MakeRectangle(0, 30, 0, 50)), new SimpleShape(Border.MakeCircle(new GeoPoint2D(70, 20), 20)));
                 default: throw new ArgumentException(name);
@@ -94,6 +105,15 @@ namespace CADability.Tests
         /// the same lengths, but each side is a single line instead of the pieces it was made of, and a closed contour
         /// may start at another of its corners; the sum depends on both. The spiral of the L with the holes skipped
         /// and <c>inbound</c> starts at another corner, the one where it starts when the holes are not skipped.</para>
+        /// <para>Six lines were recorded anew when <see cref="Border.GetParallel"/> stopped adding a line of its own where it
+        /// extends a line at a corner (see <c>BorderParallelCornersTests</c>); number and length of the curves are the
+        /// same in all of them. In the four with the hole mode <c>both</c> and <c>inbound</c> (rectangle with a hole, two
+        /// holes) the first contour around the square hole, which is added as it comes from <see cref="SimpleShape.Shrink"/>,
+        /// is a path of 5 lines instead of 12, with the same start; the sum takes a point at 0.3 of the parameter of the
+        /// path, which is another point then. In the two parallel hatches of the rectangle with a hole the four
+        /// innermost contours, rectangles right of the hole, start at their lower left corner like the rectangle they
+        /// are made of instead of the upper left: their four sides are equally long, and which one came first was
+        /// decided by the last bits of their lengths.</para>
         /// </summary>
         [TestMethod]
         [Timeout(Timeout)]
@@ -144,14 +164,14 @@ square;ContourSpiralClosed;skip;False;1|3136.0000|511.200
 square;ContourSpiralClosed;skip;True;1|3136.0000|1440.500
 square;ContourSpiralClosed;both;False;1|3139.0000|519.000
 square;ContourSpiralClosed;both;True;1|3139.0000|1681.000
-rectangle with a hole;Parallel;circumscribe;False;12|1664.0000|60064.000
-rectangle with a hole;Parallel;circumscribe;True;12|1664.0000|90923.200
+rectangle with a hole;Parallel;circumscribe;False;12|1664.0000|56848.000
+rectangle with a hole;Parallel;circumscribe;True;12|1664.0000|79662.400
 rectangle with a hole;ContourSpiral;circumscribe;False;4|1664.0000|8694.800
 rectangle with a hole;ContourSpiral;circumscribe;True;4|1664.0000|12032.200
 rectangle with a hole;ContourSpiral;skip;False;8|1592.0000|37474.600
 rectangle with a hole;ContourSpiral;skip;True;9|1592.0000|48040.500
 rectangle with a hole;ContourSpiral;both;False;4|1664.0000|8694.800
-rectangle with a hole;ContourSpiral;both;True;5|1768.0000|15787.200
+rectangle with a hole;ContourSpiral;both;True;5|1768.0000|15492.200
 rectangle with a hole;RoundSpiral;circumscribe;False;32|1468.4756|551787.103
 rectangle with a hole;RoundSpiral;circumscribe;True;33|1461.6444|597419.109
 rectangle with a hole;ContourSpiralClosed;circumscribe;False;4|1673.0000|8692.100
@@ -159,7 +179,7 @@ rectangle with a hole;ContourSpiralClosed;circumscribe;True;4|1673.0000|11819.50
 rectangle with a hole;ContourSpiralClosed;skip;False;8|1592.0000|37474.600
 rectangle with a hole;ContourSpiralClosed;skip;True;9|1592.0000|48040.500
 rectangle with a hole;ContourSpiralClosed;both;False;4|1673.0000|8692.100
-rectangle with a hole;ContourSpiralClosed;both;True;5|1777.0000|15574.500
+rectangle with a hole;ContourSpiralClosed;both;True;5|1777.0000|15279.500
 circle;Parallel;circumscribe;False;13|1551.9468|137222.691
 circle;Parallel;circumscribe;True;13|1551.9468|134691.799
 circle;ContourSpiral;circumscribe;False;1|1559.0499|1529.387
@@ -215,7 +235,7 @@ two holes;ContourSpiral;circumscribe;True;5|1985.9228|22525.148
 two holes;ContourSpiral;skip;False;11|1831.4916|82782.204
 two holes;ContourSpiral;skip;True;11|1830.4916|82912.514
 two holes;ContourSpiral;both;False;5|1985.9228|17803.920
-two holes;ContourSpiral;both;True;7|2159.0378|36489.609
+two holes;ContourSpiral;both;True;7|2159.0378|36135.609
 two holes;RoundSpiral;circumscribe;False;46|1705.7371|1205657.704
 two holes;RoundSpiral;circumscribe;True;47|1708.9248|1318084.699
 two holes;ContourSpiralClosed;circumscribe;False;5|2000.5228|17564.491
@@ -223,7 +243,7 @@ two holes;ContourSpiralClosed;circumscribe;True;5|2000.5228|21240.504
 two holes;ContourSpiralClosed;skip;False;11|1831.4916|82782.204
 two holes;ContourSpiralClosed;skip;True;11|1830.4916|82912.514
 two holes;ContourSpiralClosed;both;False;5|2000.5228|17564.491
-two holes;ContourSpiralClosed;both;True;7|2173.6379|35204.965
+two holes;ContourSpiralClosed;both;True;7|2173.6379|34850.965
 two shapes;Parallel;circumscribe;False;10|758.1416|42010.642
 two shapes;Parallel;circumscribe;True;10|758.1416|51688.535
 two shapes;ContourSpiral;circumscribe;False;2|764.2029|2545.640
@@ -364,6 +384,116 @@ two shapes;ContourSpiralClosed;both;True;2|767.2029|2824.507
             if (curves > 0) Assert.AreEqual(curves, content.Count, curves < 10 ? 0 : 1, "number of curves");
             else Assert.IsTrue(content.Count > 0, "number of curves");
             Assert.AreEqual(length, TotalLength(content), length * 0.01, "total length");
+        }
+
+        /// <summary>
+        /// The distance of a point in the shape "circle with a slot" to its border: to the circle, to the slot and to the
+        /// square hole, negative for a point outside the circle or in a hole.
+        /// </summary>
+        private static double DistanceToBorderOfCircleWithASlot(GeoPoint2D p)
+        {
+            double circle = 45 - (p | new GeoPoint2D(50, 50));
+            GeoPoint2D a = new GeoPoint2D(35, 45), b = new GeoPoint2D(60, 55);
+            double par = Math.Max(0.0, Math.Min(1.0, ((p - a) * (b - a)) / ((b - a) * (b - a))));
+            double slot = (p | (a + par * (b - a))) - 6;
+            double dx = Math.Max(60 - p.x, p.x - 70), dy = Math.Max(25 - p.y, p.y - 35); // both negative in the square
+            double square = dx > 0 && dy > 0 ? Math.Sqrt(dx * dx + dy * dy) : Math.Max(dx, dy);
+            return Math.Min(circle, Math.Min(slot, square));
+        }
+
+        /// <summary>
+        /// The spiral modes threw an <see cref="IndexOutOfRangeException"/> for a circle with a slot and a square hole
+        /// (<c>Path2D.StartPoint</c> of a path without segments, from <c>MakeSpiral</c>), in 40 of the 504 cases here: with the slot
+        /// made from a line in either direction, when the contours run against the direction of the spiral
+        /// (<c>CounterClock</c> differs from <c>Inbound</c>), with the holes circumscribed. The connection from an inner
+        /// contour met the next contour within 1e-6 of a segment of the point where that contour starts, and
+        /// <c>Path2D.Split</c> returns a path without segments as one of the two parts then.
+        /// <para>The hatch has to be complete as well: no curve leaves the shape or comes closer to its border than the
+        /// first distance, every point of the shape that is at least the first distance away from the border has a curve
+        /// nearby, and the curves are as long as the parallel contours of the same shape together, which the spiral
+        /// connects (longer with <c>both</c>, which adds a contour around each hole).</para>
+        /// </summary>
+        [TestMethod]
+        [Timeout(Timeout)]
+        [DynamicData(nameof(SpiralsAroundASlot))]
+        public void SpiralAroundASlotIsComplete(string shapeName, HatchStyleContour.ESpiralMode mode, HatchStyleContour.EHoleMode holes, bool inbound, bool counterClock, double first, double distance)
+        {
+            CompoundShape shape = Shape(shapeName);
+            HatchStyleContour style = Style(mode, holes, inbound, distance);
+            style.CounterClock = counterClock;
+            style.FirstDistance = first;
+            GeoObjectList content = style.GenerateContent(shape, Plane.XYPlane);
+            HatchStyleContour parallelStyle = Style(HatchStyleContour.ESpiralMode.Parallel, holes, inbound, distance);
+            parallelStyle.CounterClock = counterClock;
+            parallelStyle.FirstDistance = first;
+            double parallel = TotalLength(parallelStyle.GenerateContent(shape, Plane.XYPlane));
+            if (first == 0.0) first = distance; // as the hatch style does
+
+            // points on the curves, closer to each other than a quarter of the distance, in a grid of cells of the distance
+            Dictionary<(int, int), List<GeoPoint2D>> cells = new Dictionary<(int, int), List<GeoPoint2D>>();
+            double closest = double.MaxValue;
+            foreach (IGeoObject go in content)
+            {
+                ICurve curve = (ICurve)go;
+                ICurve[] parts = go is CADability.GeoObject.Path path ? path.Curves : new ICurve[] { curve };
+                foreach (ICurve part in parts)
+                {
+                    int n = Math.Max(4, (int)Math.Ceiling(part.Length / distance * 4));
+                    for (int i = 0; i <= n; i++)
+                    {
+                        GeoPoint2D p = part.PointAt((double)i / n).To2D();
+                        closest = Math.Min(closest, DistanceToBorderOfCircleWithASlot(p));
+                        (int, int) cell = ((int)Math.Floor(p.x / distance), (int)Math.Floor(p.y / distance));
+                        if (!cells.TryGetValue(cell, out List<GeoPoint2D>? list)) cells[cell] = list = new List<GeoPoint2D>();
+                        list.Add(p);
+                    }
+                }
+            }
+            // the points of a grid in the shape that are far enough from the border: how far is the next curve?
+            double step = Math.Max(distance, 0.5), widest = 0.0;
+            const int reach = 4; // cells
+            for (double x = 5 + step / 3; x < 95; x += step)
+                for (double y = 5 + step / 3; y < 95; y += step)
+                {
+                    GeoPoint2D p = new GeoPoint2D(x, y);
+                    if (DistanceToBorderOfCircleWithASlot(p) < first) continue;
+                    int cx = (int)Math.Floor(x / distance), cy = (int)Math.Floor(y / distance);
+                    double next = reach * distance;
+                    for (int i = cx - reach; i <= cx + reach; i++)
+                        for (int j = cy - reach; j <= cy + reach; j++)
+                            if (cells.TryGetValue((i, j), out List<GeoPoint2D>? list))
+                                foreach (GeoPoint2D q in list) next = Math.Min(next, p | q);
+                    widest = Math.Max(widest, next);
+                }
+            double length = TotalLength(content);
+            string what = $"{content.Count} curves, length {length:F2}, {length / parallel:F3} of the parallel contours, closest to the border {closest:F4}, widest gap {widest / distance:F2} distances";
+            Console.WriteLine(what);
+            Assert.IsTrue(content.Count > 0, what);
+            // the circle is hatched as it is, so only the rounding of the contours is to allow for
+            Assert.IsTrue(closest > first - 1e-3, "a curve leaves the shape shrunk by the first distance: " + what);
+            // measured: at most 0.94 distances, where the contours end in a corner or a connection replaces a piece
+            Assert.IsTrue(widest < 1.2 * distance, "a part of the shape is left out: " + what);
+            // measured: 1.005 to 1.055 with the holes circumscribed, up to 1.156 with both (a contour more around each hole),
+            // 0.927 to 0.998 with the holes skipped (the contours are those of the outline alone, cut at the holes)
+            Assert.IsTrue(length > 0.9 * parallel && length < 1.2 * parallel, "length: " + what);
+        }
+
+        public static IEnumerable<object[]> SpiralsAroundASlot
+        {
+            get
+            {
+                foreach (string shape in new[] { "circle with a slot", "circle with a slot from a line", "circle with a slot from a line back" })
+                    foreach (HatchStyleContour.ESpiralMode mode in new[] { HatchStyleContour.ESpiralMode.ContourSpiral, HatchStyleContour.ESpiralMode.ContourSpiralClosed })
+                        foreach (HatchStyleContour.EHoleMode holes in Enum.GetValues(typeof(HatchStyleContour.EHoleMode)))
+                            foreach (bool inbound in new[] { false, true })
+                                foreach (bool counterClock in new[] { false, true })
+                                    foreach (double first in new[] { 0.0, 1.0 })
+                                        foreach (double distance in new[] { 0.2, 0.5, 1.3, 3.0 })
+                                        {
+                                            if (distance < 0.5 && first != 0.0) continue; // the many contours once only
+                                            yield return new object[] { shape, mode, holes, inbound, counterClock, first, distance };
+                                        }
+            }
         }
     }
 }

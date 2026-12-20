@@ -248,10 +248,13 @@ namespace CADability.Attribute
         /// shape itself when there are none. The contours are made from this copy, the shape itself is left as it is.
         /// </summary>
         /// <remarks>
-        /// The parallel at a convex corner, which is every corner of a hole that grows, extends the two parallel segments
-        /// by a line each up to the point where they meet. These lines stay segments of their own, so the next parallel
-        /// was made of three lines for each side and added two more: a hole gained two segments at each corner with every
-        /// contour, and contour number n took as long as a border with n times as many segments takes.
+        /// The parallel at a convex corner, which is every corner of a hole that grows, extended the two parallel segments
+        /// by a line each up to the point where they meet, and these lines stayed segments of their own: a hole gained two
+        /// segments at each corner with every contour. <see cref="Border.GetParallel"/> makes the lines longer instead now,
+        /// so the contours do not grow any more. What is left to join here are the pieces that come from elsewhere: a
+        /// parallel that starts in the middle of a side has that side in two pieces, and so has an outline that
+        /// <see cref="SimpleShape.Shrink"/> has put together from the parallels of the outline and of a hole. Without
+        /// joining them, the contours inside such a contour keep these pieces (six lines for a rectangle instead of four).
         /// <see cref="MakeSpiral(List{Border})"/> joins the segments of every contour with <see cref="Border.Reduce()"/>, which
         /// comes too late for that. Unlike there the first and the last segment are not joined here: the border keeps
         /// the point it starts at, and with it each contour starts where it did, which decides where the spiral begins.
@@ -434,20 +437,14 @@ namespace CADability.Attribute
                     }
                     // das ist nicht die echte Länge, denn der parameter läuft mit unterschiedlicher Geschwindigkeit
                     if (k == 0)
-                    {   // die äußerste Kontur soll praktisch geschlossen sein, d.h. das Stückchen
-                        // welches hinten abgeschnitten wird soll wieder vorne drangehängt werden
-                        ICurve2D[] splitted = next.Split(splitAt);
-                        if (next.SubCurves[0].UserData.ContainsData("CADability.Border.Index"))
+                    {   // the outermost contour is to be closed for practical purposes: the piece that is cut off at
+                        // its end is put in front of it
+                        last = StartAt(next, splitAt);
+                        if (last != null)
                         {
-                            //lastIndex = (int)next.SubCurves[0].UserData.GetData("CADability.Border.Index");
-                        }
-                        if (splitted.Length == 2)
-                        {
-                            last = new Path2D(new ICurve2D[] { splitted[1], splitted[0] });
-                            last.Flatten();
                             if (spiralMode != ESpiralMode.ContourSpiralClosed)
                             {
-                                if (last.SubCurves[0].Length < 2 * lineDistance)
+                                if (last.SubCurvesCount > 1 && last.SubCurves[0].Length < 2 * lineDistance)
                                 {
                                     last.RemoveFirstSegment();
                                     //error -= last.SubCurves[0].Length;
@@ -455,7 +452,7 @@ namespace CADability.Attribute
                             }
                         }
                         else
-                        {   // kann nicht splitten, sollte eigentlich nicht vorkommen
+                        {   // nothing is left of the contour, which should not happen
                             ok = false;
                             break;
                         }
@@ -468,27 +465,22 @@ namespace CADability.Attribute
                                 Math.Abs(lastConnection.MinDistance(connection.StartPoint)));
                             error += 5 * md;
                         }
-                        // einfach an dieser Stelle aufsplitten und ggf. das Ende weglassen, wenn kurz genug
-                        // genauer wäre: wenn der vorletzte Punkt in einem Kreis mit Radius lineDistance liegt
-                        // noch besser: alle Segmente die in diesem Kreis liegen
-                        ICurve2D[] splitted = next.Split(splitAt); // die ganze nächste Umrandung
-                        Path2D splpath;
-                        if (splitted.Length == 2)
-                        {
-                            splpath = new Path2D(new ICurve2D[] { splitted[1], splitted[0] });
-                            splpath.Flatten();
+                        // The whole next contour, starting where the connection meets it. Its end is left out when it
+                        // is short enough, see below.
+                        Path2D splpath = StartAt(next, splitAt);
+                        if (splpath == null)
+                        {   // nothing is left of the contour, which should not happen
+                            ok = false;
+                            break;
                         }
-                        else
-                        {
-                            splpath = splitted[0] as Path2D;
-                        }
-                        // alles was sich in einem "Langloch" un die zusätzlich eingefügte Linie
-                        // am Anfang der nächsten Kurve befindet, kann entfernt werden
+                        // Everything at the beginning of the next contour that lies in a slot around the connection can be
+                        // left out. The last segment stays in any case: a contour that lies in the slot as a whole would
+                        // otherwise be a path without segments, which has no point to connect the next contour to.
                         Border lh = Border.MakeLongHole(connection, lineDistance * 1.0001);
                         double[] cc = lh.Clip(splpath.SubCurves[0], false);
-                        while (cc.Length == 0)
+                        while (cc.Length == 0 && splpath.SubCurvesCount > 1)
                         {
-                            error -= splpath.SubCurves[0].Length; // die erparten Kurven werden vom Fehler abgezogen
+                            error -= splpath.SubCurves[0].Length; // the curves that are saved count in favour of this start
 #if DEBUG
                             dcfunk.Add(splpath.SubCurves[0], System.Drawing.Color.Green, i);
 #endif
@@ -526,6 +518,35 @@ namespace CADability.Attribute
             {   // das Ergebnis ist zu schlecht, zu viel ist abgeschnitten
                 return null;
             }
+        }
+
+        /// <summary>
+        /// Returns the closed path of a contour as a path that starts and ends at the given position: the part behind
+        /// the position followed by the part before it.
+        /// </summary>
+        /// <remarks>
+        /// <see cref="Path2D.Split(double)"/> returns a single path for a position of exactly 0 or 1, but two for a position
+        /// next to it, one of which has no segments when the position is closer than 1e-6 of a segment to the start or to
+        /// the end of the path (<c>Path2D.Trim</c> leaves out such a piece). A path without segments has no start point,
+        /// so combining the two parts threw an <see cref="IndexOutOfRangeException"/>. This happens when the connection to
+        /// the next contour meets it where it starts, for example at the corner of the contour that is closest to the
+        /// start of the inner contour. The contour starts at the position then, and is returned as it is.
+        /// </remarks>
+        /// <returns>The path, or null when nothing is left of it</returns>
+        private static Path2D StartAt(Path2D closed, double position)
+        {
+            ICurve2D[] splitted = closed.Split(position);
+            List<ICurve2D> parts = new List<ICurve2D>(2);
+            for (int i = splitted.Length - 1; i >= 0; --i)
+            {   // the part behind the position first
+                if (splitted[i] is Path2D part && part.SubCurvesCount == 0) continue;
+                if (splitted[i] != null) parts.Add(splitted[i]);
+            }
+            if (parts.Count == 0) return null;
+            if (parts.Count == 1 && parts[0] is Path2D whole) return whole;
+            Path2D res = new Path2D(parts.ToArray());
+            res.Flatten();
+            return res;
         }
 
         private int FindIndexOfParallelSegment(ICurve2D outerSegment, Border innerBorder)

@@ -172,6 +172,9 @@ namespace CADability.GeoObject
                 double a = Math.Atan2(dirunit.x, -dirunit.y); // senkrecht zur Richtung der Betrachtung
                                                               // jetzt sind die Werte zwischen umin und umax gesucht
                                                               // vorausgesetzt umin<umax, aber das gilt ja wohl, oder?
+                // a u-range without end (±double.MaxValue for a surface without domain) is taken as one period
+                Periodic.LimitInterval(ref umin, ref umax, Math.PI * 2.0, 0.0);
+                a = Periodic.Near(a, umin, Math.PI * 2.0);
                 while (a >= umin) a -= Math.PI * 2.0;
                 List<ICurve2D> res = new List<ICurve2D>(2);
                 a += Math.PI;

@@ -15,18 +15,27 @@ namespace CADability.GeoObject
     /// from. Here each such vertex is moved to the point where the surfaces of all of its faces meet, and the 3d and 2d
     /// curves of its edges follow.
     /// </para>
+    /// <para>
+    /// Where two faces meet whose surfaces are the same within the precision, but apart, no point lies on both: one of them
+    /// takes the surface of the other one first. This is done for parallel planes, for cylinders with the same axis and
+    /// radius, and for crossing cylinders of almost the same radius, which the operation intersects like cylinders of the same
+    /// radius.
+    /// </para>
     /// </summary>
     internal static class SeamAlignment
     {
         /// <summary>
         /// Moves the vertices of <paramref name="shell"/> which are off the surface of one of their faces onto the common point
         /// of these surfaces, and recalculates the curves of their edges. A vertex is only moved when a point on all of its
-        /// surfaces exists close to it and when all of its edges can follow (lines, and curves which are a line in the parameter
-        /// space of one of their surfaces, like the circle of a cylinder standing on a plane); otherwise it stays where it is.
+        /// surfaces exists close to it and when all of its edges can follow (lines, curves which are a line in the parameter
+        /// space of one of their surfaces, like the circle of a cylinder standing on a plane, and the ellipses in which a
+        /// cylinder is cut by a plane or by a crossing cylinder of the same radius); otherwise it stays where it is. Curves
+        /// which do not end in their vertices, or which are off a face that got another surface, are made anew as well.
         /// </summary>
         /// <param name="shell">the shell to repair, typically the result of a boolean operation</param>
         /// <param name="precision">the precision of the operation: surfaces up to this distance were taken as coincident</param>
-        /// <param name="coincident">the faces of the operands which were taken as coincident with a face of the other operand.
+        /// <param name="coincident">the faces of the operands which were taken as coincident with a face of the other operand,
+        /// and those on crossing cylinders which were taken as cylinders of the same radius.
         /// Only vertices on these faces are looked at: whatever else is imprecise in the shell (an imported part) was so before</param>
         /// <returns>the number of vertices moved</returns>
         internal static int Align(Shell shell, double precision, IEnumerable<Face> coincident)
@@ -81,8 +90,10 @@ namespace CADability.GeoObject
 
             // 0. A vertex where two faces meet whose planes are the same within the precision, but apart, cannot lie on both: a
             // box standing on a cube and reaching over its edge leaves a part of its bottom beside the top of the cube, and no
-            // step between them. The smaller face is moved into the plane of the bigger one.
+            // step between them. The smaller face is moved into the plane of the bigger one. The same for two cylinders, see
+            // UnifyCylinders.
             HashSet<Face> changedFaces = new HashSet<Face>();
+            HashSet<Face> resurfaced = new HashSet<Face>(); // cylindrical faces which got another cylinder
             foreach (KeyValuePair<Vertex, HashSet<Face>> kv in facesOfVertex)
             {
                 if (!candidates.Contains(kv.Key)) continue;
@@ -97,6 +108,11 @@ namespace CADability.GeoObject
                     {
                         for (int j = i + 1; j < atVertex.Length; j++)
                         {
+                            if (atVertex[i].Surface is CylindricalSurface c1 && atVertex[j].Surface is CylindricalSurface c2)
+                            {
+                                UnifyCylinders(faces, c1, c2, precision, onSurface, changedFaces, resurfaced);
+                                continue;
+                            }
                             if (!(atVertex[i].Surface is PlaneSurface p1) || !(atVertex[j].Surface is PlaneSurface p2)) continue;
                             if ((p1.Normal.Normalized ^ p2.Normal.Normalized).Length > 1e-6) continue;
                             GeoPoint onFirst = p1.PointAt(p1.PositionOf(kv.Key.Position));
@@ -113,6 +129,12 @@ namespace CADability.GeoObject
                     }
                 }
                 catch (Exception e) when (!(e is OutOfMemoryException)) { }
+            }
+
+            // a face which got another surface must be followed by all of its edges, also by those away from the coincident faces
+            foreach (KeyValuePair<Vertex, HashSet<Face>> kv in facesOfVertex)
+            {
+                if (kv.Value.Overlaps(resurfaced)) candidates.Add(kv.Key);
             }
 
             // 1. the vertices which are off one of their surfaces, and where they belong
@@ -140,8 +162,19 @@ namespace CADability.GeoObject
                 foreach (Edge edge in edges)
                 {
                     if (edge.Vertex1 == null || edge.Vertex2 == null) continue;
+                    if (edge.Curve3D == null)
+                    {   // a pole has no curve that could not follow, but its vertex must stay the pole of the surface
+                        if (moved.TryGetValue(edge.Vertex1, out GeoPoint movedPole) && !IsPoleAt(edge, movedPole, onSurface))
+                        {
+                            pinned = true;
+                            moved.Remove(edge.Vertex1);
+                        }
+                        continue;
+                    }
                     bool vertexMoved = moved.ContainsKey(edge.Vertex1) || moved.ContainsKey(edge.Vertex2);
-                    if (!vertexMoved && !(edge.Curve3D is Line && (candidates.Contains(edge.Vertex1) || candidates.Contains(edge.Vertex2)))) continue;
+                    // an edge of a face which got another cylinder may be off it between its vertices, even when they stay
+                    bool onResurfaced = resurfaced.Contains(edge.PrimaryFace) || (edge.SecondaryFace != null && resurfaced.Contains(edge.SecondaryFace));
+                    if (!vertexMoved && !onResurfaced && !candidates.Contains(edge.Vertex1) && !candidates.Contains(edge.Vertex2)) continue;
                     GeoPoint p1 = moved.TryGetValue(edge.Vertex1, out GeoPoint m1) ? m1 : edge.Vertex1.Position;
                     GeoPoint p2 = moved.TryGetValue(edge.Vertex2, out GeoPoint m2) ? m2 : edge.Vertex2.Position;
                     ICurve replacement = null;
@@ -153,9 +186,12 @@ namespace CADability.GeoObject
                             bool reversed = (edge.Curve3D.StartPoint | edge.Vertex1.Position) > (edge.Curve3D.StartPoint | edge.Vertex2.Position);
                             GeoPoint start = reversed ? p2 : p1, end = reversed ? p1 : p2;
                             if (!vertexMoved)
-                            {   // a line which does not end in its vertices: a vertex has been merged with another one
+                            {
+                                // a curve which does not end in its vertices: a vertex has been merged with another one, or the edge comes
+                                // from the other one of two coincident faces (the circles of a cone on a cone with the same axis)
                                 double off = Math.Max(edge.Curve3D.StartPoint | start, edge.Curve3D.EndPoint | end);
                                 needed = off > onSurface && off <= maxMove;
+                                if (!needed && onResurfaced) needed = !IsOnSurfaces(edge, edge.Curve3D, null, onSurface);
                             }
                             if (needed) replacement = NewCurve(edge, start, end, onSurface);
                         }
@@ -213,6 +249,125 @@ namespace CADability.GeoObject
             return new PlaneSurface(newLocation, into.PointAt(into.PositionOf(u)) - newLocation, into.PointAt(into.PositionOf(v)) - newLocation);
         }
 
+        /// <summary>
+        /// Two cylindrical faces meet at a vertex which cannot lie on both of them, because the boolean operation has taken their
+        /// cylinders as the same one (the same axis and radius within <paramref name="precision"/>), or as crossing cylinders of the
+        /// same radius, whose intersection curves are ellipses that meet where the cylinders touch
+        /// (<see cref="CylindricalSurface.CrossingWithSameRadius"/>). The edges of the result are those of one of the two
+        /// cylinders, or lie on neither. Here the cylinders are made what they were taken for: the faces on the cylinder with the
+        /// smaller extent get the cylinder of the other one, or, when the axes cross, its radius. All faces of the shell on that
+        /// cylinder follow, so that they still have a common surface. The parameter system of each face stays as it is.
+        /// </summary>
+        /// <param name="faces">the faces of the shell</param>
+        /// <param name="c1">the cylinder of one face at the vertex</param>
+        /// <param name="c2">the cylinder of another face at the vertex</param>
+        /// <param name="precision">the precision of the operation</param>
+        /// <param name="onSurface">closer than this is the same</param>
+        /// <param name="settled">the faces which must not change any more: those which got another surface, and those which gave theirs</param>
+        /// <param name="resurfaced">the faces which got another cylinder are added here</param>
+        private static void UnifyCylinders(Face[] faces, CylindricalSurface c1, CylindricalSurface c2, double precision, double onSurface,
+            HashSet<Face> settled, HashSet<Face> resurfaced)
+        {
+            if (!c1.IsRealCylinder || !c2.IsRealCylinder) return;
+            if (Math.Abs(c1.RadiusX - c2.RadiusX) >= precision) return;
+            bool sameAxis = Precision.SameDirection(c1.ZAxis, c2.ZAxis, false);
+            if (sameAxis)
+            {
+                double apart = Geometry.DistPL(c2.Location, c1.Location, c1.ZAxis);
+                if (apart >= precision) return;
+                if (apart <= onSurface && Math.Abs(c1.RadiusX - c2.RadiusX) <= onSurface) return; // nothing to do
+            }
+            else if (!AreCrossingCylindersOfAlmostTheSameRadius(c1, c2, precision) || Math.Abs(c1.RadiusX - c2.RadiusX) <= onSurface) return;
+            List<Face> on1 = OnSameCylinder(faces, c1, onSurface), on2 = OnSameCylinder(faces, c2, onSurface);
+            bool settled1 = settled.Overlaps(on1), settled2 = settled.Overlaps(on2);
+            if (settled1 && settled2) return;
+            bool firstFollows = settled2 || (!settled1 && Leads(c2, on2, c1, on1));
+            List<Face> follow = firstFollows ? on1 : on2;
+            CylindricalSurface lead = firstFollows ? c2 : c1;
+            foreach (Face face in follow)
+            {   // an interpolated curve refers to the surfaces it was made of
+                foreach (Edge edge in face.AllEdges) if (edge.Curve3D is InterpolatedDualSurfaceCurve) return;
+            }
+            foreach (Face face in follow)
+            {
+                face.Surface = Adapted((CylindricalSurface)face.Surface, lead, sameAxis);
+                resurfaced.Add(face);
+            }
+            settled.UnionWith(on1);
+            settled.UnionWith(on2);
+        }
+
+        /// <summary>
+        /// Whether the two surfaces are cylinders whose axes cross and whose radii differ, but by less than <paramref name="precision"/>:
+        /// <see cref="CylindricalSurface.CrossingWithSameRadius"/> gives the intersection curves of cylinders of the same radius
+        /// for them, which do not lie on both.
+        /// </summary>
+        internal static bool AreCrossingCylindersOfAlmostTheSameRadius(ISurface surface1, ISurface surface2, double precision)
+        {
+            if (!(surface1 is CylindricalSurface c1) || !(surface2 is CylindricalSurface c2)) return false;
+            if (!c1.IsRealCylinder || !c2.IsRealCylinder) return false;
+            double difference = Math.Abs(c1.RadiusX - c2.RadiusX);
+            if (difference == 0.0 || difference >= Math.Max(precision, Precision.eps)) return false;
+            if (Precision.SameDirection(c1.ZAxis, c2.ZAxis, false)) return false;
+            return Geometry.DistLL(c1.Location, c1.ZAxis, c2.Location, c2.ZAxis, out double _, out double _) < Precision.eps;
+        }
+
+        /// <summary>The faces whose surface is the cylinder <paramref name="cylinder"/>, in whichever parameter system.</summary>
+        private static List<Face> OnSameCylinder(Face[] faces, CylindricalSurface cylinder, double onSurface)
+        {
+            List<Face> res = new List<Face>();
+            foreach (Face face in faces)
+            {
+                if (face.Surface is CylindricalSurface other && other.IsRealCylinder && Math.Abs(other.RadiusX - cylinder.RadiusX) <= onSurface &&
+                    Precision.SameDirection(other.ZAxis, cylinder.ZAxis, false) && Geometry.DistPL(other.Location, cylinder.Location, cylinder.ZAxis) <= onSurface) res.Add(face);
+            }
+            return res;
+        }
+
+        /// <summary>
+        /// Which of two cylinders the other one follows: the one whose faces have the greater extent. Faces of the same extent
+        /// (two halves of a cylinder) must not leave it to the order of the faces, which is arbitrary: the wider cylinder leads
+        /// then, and of two cylinders of the same radius the one whose axis comes first.
+        /// </summary>
+        private static bool Leads(CylindricalSurface first, List<Face> onFirst, CylindricalSurface second, List<Face> onSecond)
+        {
+            double size1 = Extent(onFirst).Size, size2 = Extent(onSecond).Size;
+            if (Math.Abs(size1 - size2) > 1e-6 * (size1 + size2)) return size1 > size2;
+            if (first.RadiusX != second.RadiusX) return first.RadiusX > second.RadiusX;
+            GeoPoint foot1 = Geometry.DropPL(GeoPoint.Origin, first.Location, first.ZAxis), foot2 = Geometry.DropPL(GeoPoint.Origin, second.Location, second.ZAxis);
+            if (foot1.x != foot2.x) return foot1.x < foot2.x;
+            if (foot1.y != foot2.y) return foot1.y < foot2.y;
+            return foot1.z < foot2.z;
+        }
+
+        private static BoundingBox Extent(List<Face> faces)
+        {
+            BoundingBox res = BoundingBox.Empty;
+            foreach (Face face in faces) res.MinMax(face.GetExtent(0.0));
+            return res;
+        }
+
+        /// <summary>
+        /// The cylinder <paramref name="cylinder"/> with the radius of <paramref name="lead"/>, and with <paramref name="sameAxis"/>
+        /// also with its axis, in the parameter system of <paramref name="cylinder"/>, so that the 2d curves of a face on it stay valid.
+        /// </summary>
+        private static CylindricalSurface Adapted(CylindricalSurface cylinder, CylindricalSurface lead, bool sameAxis)
+        {
+            GeoPoint location = cylinder.Location;
+            GeoVector axis = cylinder.ZAxis.Normalized;
+            if (sameAxis)
+            {
+                axis = lead.ZAxis.Normalized;
+                if (axis * cylinder.ZAxis < 0) axis = -axis;
+                location = Geometry.DropPL(cylinder.Location, lead.Location, lead.ZAxis);
+            }
+            GeoVector x = cylinder.XAxis - (cylinder.XAxis * axis) * axis;
+            GeoVector y = cylinder.YAxis - (cylinder.YAxis * axis) * axis;
+            y = y - (y * x.Normalized) * x.Normalized;
+            double radius = lead.RadiusX;
+            return new CylindricalSurface(location, radius * x.Normalized, radius * y.Normalized, cylinder.ZAxis.Length * axis);
+        }
+
         private static double Distance(ISurface surface, GeoPoint p) => surface.PointAt(surface.PositionOf(p)) | p;
 
         private static double MaxDistance(IEnumerable<Face> faces, GeoPoint p)
@@ -244,7 +399,11 @@ namespace CADability.GeoObject
                     GeoVector offset = common - face.Surface.PointAt(uv);
                     maxDistance = Math.Max(maxDistance, offset.Length);
                     GeoVector normal = face.Surface.GetNormal(uv);
-                    if (normal.IsNullVector()) return false; // a pole
+                    if (normal.IsNullVector() || normal.Length < 1e-9 || AtPole(face.Surface, ref uv, uv))
+                    {   // a pole: the surface has a normal there all the same, the direction to the point
+                        if (offset.Length < 1e-3 * onSurface) continue; // the pole itself: no condition
+                        normal = offset;
+                    }
                     normal = normal.Normalized;
                     if (n == 3) continue;
                     // only normals which are independent of those used before: tangential surfaces add no condition
@@ -278,7 +437,8 @@ namespace CADability.GeoObject
         /// <summary>
         /// The curve of <paramref name="edge"/> between the new positions of its vertices: a line stays a line, another curve is
         /// made from a line in the parameter space of one of its surfaces, if it is one there (a circle of a cylinder, a sphere
-        /// or a cone in a plane perpendicular to the axis). Returns null when there is no such curve on both surfaces.
+        /// or a cone in a plane perpendicular to the axis), and an ellipse on a cylinder from the plane it lies in
+        /// (<see cref="PlaneSection"/>). Returns null when there is no such curve on both surfaces.
         /// </summary>
         private static ICurve NewCurve(Edge edge, GeoPoint start, GeoPoint end, double onSurface)
         {
@@ -305,6 +465,10 @@ namespace CADability.GeoObject
                 // c2d runs in the direction of the 3d curve now
                 GeoPoint2D uvStart = Nearest(surface, surface.PositionOf(start), c2d.StartPoint);
                 GeoPoint2D uvEnd = Nearest(surface, surface.PositionOf(end), c2d.EndPoint);
+                // at a pole the other parameter is arbitrary: the one of the other end, or of the old curve
+                bool poleAtStart = AtPole(surface, ref uvStart, c2d.StartPoint), poleAtEnd = AtPole(surface, ref uvEnd, c2d.EndPoint);
+                if (poleAtStart && !poleAtEnd) uvStart = AlongPole(surface, uvStart, uvEnd);
+                if (poleAtEnd && !poleAtStart) uvEnd = AlongPole(surface, uvEnd, uvStart);
                 if ((uvStart | uvEnd) < 1e-12) continue;
                 ICurve curve = surface.Make3dCurve(new Line2D(uvStart, uvEnd));
                 if (curve == null) continue;
@@ -312,10 +476,46 @@ namespace CADability.GeoObject
                 if ((curve.PointAt(0.5) | old.PointAt(0.5)) > (old.PointAt(0.5) | old.StartPoint) * 0.5 + 100 * onSurface) continue; // another curve altogether
                 if (IsOnSurfaces(edge, curve, old, onSurface)) return curve;
             }
+            if (old is Ellipse && edge.SecondaryFace != null && edge.SecondaryFace != edge.PrimaryFace)
+            {   // the ellipse in which a plane cuts a cylinder
+                ICurve curve = PlaneSection(edge.PrimaryFace, edge.SecondaryFace, old, start, end) ?? PlaneSection(edge.SecondaryFace, edge.PrimaryFace, old, start, end);
+                if (curve == null) return null;
+                if ((curve.StartPoint | start) > onSurface || (curve.EndPoint | end) > onSurface) return null;
+                if ((curve.PointAt(0.5) | old.PointAt(0.5)) > (old.PointAt(0.5) | old.StartPoint) * 0.5 + 100 * onSurface) return null; // another curve altogether
+                if (IsOnSurfaces(edge, curve, old, onSurface)) return curve;
+            }
             return null;
         }
 
-        /// <summary>Whether <paramref name="curve"/> lies on the surfaces of both faces of the edge (or at least as close as <paramref name="old"/>).</summary>
+        /// <summary>
+        /// The arc from <paramref name="start"/> to <paramref name="end"/> of the ellipse in which the cylinder of
+        /// <paramref name="onCylinder"/> is cut by the surface of <paramref name="other"/>: a plane, or a cylinder of the same radius
+        /// whose axis crosses the axis of the first one. Two such cylinders meet in the two planes through both points where they
+        /// touch which halve the angles between the axes; the one closer to <paramref name="old"/> is taken. Returns null for
+        /// other surfaces.
+        /// </summary>
+        private static ICurve PlaneSection(Face onCylinder, Face other, ICurve old, GeoPoint start, GeoPoint end)
+        {
+            if (!(onCylinder.Surface is CylindricalSurface cylinder) || !cylinder.IsRealCylinder) return null;
+            GeoPoint middle = old.PointAt(0.5);
+            PlaneSurface plane = other.Surface as PlaneSurface;
+            if (plane == null && other.Surface is CylindricalSurface crossing && crossing.IsRealCylinder)
+            {
+                if (Math.Abs(crossing.RadiusX - cylinder.RadiusX) > 1e-10 * cylinder.RadiusX) return null;
+                if (Precision.SameDirection(cylinder.ZAxis, crossing.ZAxis, false)) return null;
+                if (Geometry.DistLL(cylinder.Location, cylinder.ZAxis, crossing.Location, crossing.ZAxis, out double onAxis, out double _) >= Precision.eps) return null;
+                GeoPoint centre = cylinder.Location + onAxis * cylinder.ZAxis;
+                GeoVector axis1 = cylinder.ZAxis.Normalized, axis2 = crossing.ZAxis.Normalized;
+                GeoVector touching = axis1 ^ axis2; // from the centre to a point where the cylinders touch
+                Plane first = new Plane(centre, touching, axis1 + axis2), second = new Plane(centre, touching, axis1 - axis2);
+                plane = new PlaneSurface(Math.Abs(first.Distance(middle)) < Math.Abs(second.Distance(middle)) ? first : second);
+            }
+            if (plane == null) return null;
+            BoundingRect domain = onCylinder.Domain;
+            return Surfaces.Intersect(plane, BoundingRect.EmptyBoundingRect, cylinder, domain, new List<GeoPoint> { start, middle, end });
+        }
+
+        /// <summary>Whether <paramref name="curve"/> lies on the surfaces of both faces of the edge (or at least as close as <paramref name="old"/>, if given).</summary>
         private static bool IsOnSurfaces(Edge edge, ICurve curve, ICurve old, double onSurface)
         {
             foreach (Face face in new[] { edge.PrimaryFace, edge.SecondaryFace })
@@ -324,10 +524,51 @@ namespace CADability.GeoObject
                 for (int i = 1; i < 4; i++)
                 {
                     double d = Distance(face.Surface, curve.PointAt(i / 4.0));
-                    if (d > onSurface && d > Distance(face.Surface, old.PointAt(i / 4.0))) return false;
+                    if (d > onSurface && (old == null || d > Distance(face.Surface, old.PointAt(i / 4.0)))) return false;
                 }
             }
             return true;
+        }
+
+        /// <summary>
+        /// Whether <paramref name="uv"/> is at a pole of the surface, where the other parameter does not matter: it is taken from
+        /// <paramref name="reference"/> then.
+        /// </summary>
+        private static bool AtPole(ISurface surface, ref GeoPoint2D uv, GeoPoint2D reference)
+        {
+            foreach (double v in surface.GetVSingularities())
+            {
+                if (Math.Abs(uv.y - v) < 1e-9) { uv = new GeoPoint2D(reference.x, v); return true; }
+            }
+            foreach (double u in surface.GetUSingularities())
+            {
+                if (Math.Abs(uv.x - u) < 1e-9) { uv = new GeoPoint2D(u, reference.y); return true; }
+            }
+            return false;
+        }
+
+        /// <summary><paramref name="pole"/> with the free parameter of <paramref name="other"/>, the other end of a curve.</summary>
+        private static GeoPoint2D AlongPole(ISurface surface, GeoPoint2D pole, GeoPoint2D other)
+        {
+            foreach (double v in surface.GetVSingularities())
+            {
+                if (Math.Abs(pole.y - v) < 1e-9) return new GeoPoint2D(other.x, pole.y);
+            }
+            return new GeoPoint2D(pole.x, other.y);
+        }
+
+        /// <summary>Whether the pole which the edge <paramref name="pole"/> stands for is at <paramref name="position"/>.</summary>
+        private static bool IsPoleAt(Edge pole, GeoPoint position, double onSurface)
+        {
+            try
+            {
+                if (pole.PrimaryFace != null && pole.PrimaryCurve2D != null &&
+                    (pole.PrimaryFace.Surface.PointAt(pole.PrimaryCurve2D.StartPoint) | position) > onSurface) return false;
+                if (pole.SecondaryFace != null && pole.SecondaryCurve2D != null &&
+                    (pole.SecondaryFace.Surface.PointAt(pole.SecondaryCurve2D.StartPoint) | position) > onSurface) return false;
+                return true;
+            }
+            catch (Exception e) when (!(e is OutOfMemoryException)) { return false; }
         }
 
         /// <summary><paramref name="uv"/>, moved by multiples of the periods of the surface as close as possible to <paramref name="reference"/>.</summary>

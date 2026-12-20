@@ -330,19 +330,66 @@ None left: all of them have been fixed.
   is 9576000 from any point now (before 9576000.008 from the origin,
   9575999.16 from beside the bar); in the sweep 301 of 792 results had edges
   more than 1e-8 off a face, 123 are left.
-- [ ] Left of the entry above: edges between faces on nearly coincident
-  cylinders stay off one of their faces by the difference (in the sweep
+- [x] Left of the entry above: edges between faces on nearly coincident
+  cylinders stayed off one of their faces by the difference (in the sweep
   `cylinder-cylinder/crossing-radius-5+d` at all small offsets,
   `parallel-axes-apart-by-d` and the unions of `same-axis-radius-5+d`, 1e-7
-  to 1e-5; `cylinder-box/lying-on-the-box` and
-  `fillet-bar-box/covering-the-rounding-tilted-3e-8` in some cases). A vertex
-  there lies on two surfaces which are the same within the precision but not
-  parallel planes, so no point lies on both, and `SeamAlignment` leaves it
-  where it is. One of the two faces would have to take the surface of the
-  other one, as the planes do, or the common face of the boolean operation
-  would have to be the only one left at such a vertex. Curves that are no
-  line in either parameter space (the ellipse of a tilted plane with a
-  cylinder) are not made anew either.
+  to 1e-5). Measured: the edges are off by exactly the difference d of the
+  radii or axes, the meshes of the two faces do not meet there, and the
+  volume of the result depends on the point the tetrahedra are spanned from
+  by up to 8e-3 of 785 (parallel axes, d = 1e-5) and 4e-3 of 452 (crossing).
+  A vertex there lies on two cylinders which are the same within the
+  precision, or which are intersected like crossing cylinders of the same
+  radius (`CylindricalSurface.CrossingWithSameRadius`), so no point lies on
+  both. `SeamAlignment.UnifyCylinders` makes the cylinders what the operation
+  took them for: the faces on the cylinder with the smaller extent get the
+  axis and radius of the other one, with crossing axes its radius, in their
+  own parameter system; all faces of the result on that cylinder follow.
+  `BooleanOperation` hands the faces on such crossing cylinders to
+  `SeamAlignment.Align` like the coincident ones. Curves that are a line in
+  neither parameter space are made anew now where they are the ellipse of a
+  cylinder with a plane or with a crossing cylinder of the same radius
+  (`SeamAlignment.PlaneSection`). Three more things showed up with the 1540
+  newer cases of the sweep: a curve whose ends are off its vertices was only
+  made anew when it was a line (the circles of two cones, the circles of two
+  tori and the meridians of two spheres that are the same within the
+  precision stayed on the other solid); a vertex at a pole was never moved,
+  because the pole has no normal and its edge no curve; and
+  `CylindricalSurface.GetProjectedCurve` calculated the phase of the sine
+  curve of an elliptical arc with an arc cosine, which was 5e-8 off where
+  the arc starts at a zero of the sine (an end of the minor axis). The result of crossing
+  cylinders is that of cylinders of one radius now, so its volume differs
+  from the exact one by up to the area of a cylinder times d (2e-3 of 904 at
+  d = 1e-5, 0.65 of the tolerance of the sweep). In the sweep no status
+  changed; 260 of the 2332 results had an edge more than 1e-8 off a face,
+  176 are left (of the first 792: 123, 71 left).
+- [ ] Left of the two entries above: 176 results of the sweep still have an
+  edge up to 1e-5 off one of its faces. None of them has coincident faces or
+  crossing cylinders of almost the same radius, so `SeamAlignment.Align` does
+  not look at them, or finds no point on all surfaces within its reach:
+  - A face touching another surface in a line or a point within the
+    precision, where the operation makes a vertex on one of the two:
+    `cylinder-box/axis-in-the-face` (24), `tangent-to-the-sides-radius-5+d`
+    (19), `lying-on-the-box` (3), `inside-on-the-bottom` (2),
+    `tangent-to-the-sides-seam-turned` and `hole-tangent-to-a-side` (4 each,
+    5e-8), `cylinder-cylinder/side-by-side` (2),
+    `sphere-sphere/touching` (12) and `inside-touching-in-a-point` (18),
+    `sphere-box/in-a-corner` (8), `sphere-cylinder/sphere-radius-5+d-in-the-cylinder`
+    (6). `Align` would have to look at the vertices the operation made or
+    merged, not only at those on coincident faces (`BooleanOperation` would
+    have to hand them over). Where looked at (`lying-on-the-box`,
+    `tangent-to-the-sides-radius-5+d`) the vertex is on two planes and a
+    point on all of its surfaces exists; the others are not analysed.
+  - `fillet-bar-box/covering-the-rounding` and `starting-on-the-rounding`
+    (11 each) and `covering-the-rounding-tilted-3e-8` (44): the bottom of the
+    box is within the precision of the plane the rounding is tangent to. The
+    edge is made on the tangent line, but the plane of the box d above it
+    cuts the rounding sqrt(2 r d) away from there (2.4e-3 for r = 3 and
+    d = 1e-6), far beyond the precision, so no vertex can be moved onto all
+    surfaces (looked at for `covering-the-rounding` at d = 1e-6 only).
+  - `sphere-sphere/same-centre-radius-5+d`, A − B or B − A where the result
+    is a shell thinner than the precision (8): the result is one shell with
+    the vertices of one sphere and the curves of the other one.
 - [x] CADability had no "floating" layer 0 in blocks. The DXF import
   resolved block contents on layer 0 to the layer of the INSERT (#293), so
   they were displayed and hidden like in AutoCAD, but the information was
@@ -571,10 +618,37 @@ None left: all of them have been fixed.
     direction: a `SurfaceOfRevolution` of a line skew to the axis
     (hyperboloid), a helicoid as `HelicalSweepSurface`, a NURBS surface
     with several linear spans.
-  - `RuledSurface.MakeNurbsSurface` stops at two points per curve when the
-    curves happen to pass the middle of their chords (it compares one point
-    for n = 2), e.g. for a full sine wave: the NURBS surface is then a
-    different one. Seen while measuring, not used by the triangulation.
+  - Done since: `RuledSurface.MakeNurbsSurface`, the surface a face on a
+    `RuledSurface` is written with to a STEP file (its only use), was a
+    different surface for most pairs of curves. It interpolated both curves
+    at 2, 4, 8, ... 128 points and stopped when the splines were close to
+    the curves, with three faults: (1) for two points it compared the middle
+    of the curves only, so curves passing the middle of their chords (a full
+    sine wave, an S curve) became lines and the surface a bilinear patch;
+    for more points the compared position `i/(n-1) + 1/n` moved towards the
+    next interpolation point, where there is nothing to see, and the
+    deviations were averaged. (2) The splines were parametrized by the chord
+    length, not by the parameter of the curve, so the comparison at the same
+    parameter never succeeded for other curves and all 128 points were used.
+    (3) The knots of the first spline were used for the poles of both, which
+    distorted the second curve, and the rulings connected other points than
+    those of the ruled surface (0.3 to 2.3 off in the tests with curves 10
+    long, 1.4e-3 with a line as first curve, 1.7e-5 for an arc and a line).
+    Now both curves are interpolated at the same parameters, their own, with
+    shared knots, so the NURBS surface has the uv system of the ruled
+    surface, and the deviation is checked at three positions of each
+    interval (the middle and the inner Gauss-Lobatto points, deliberately no
+    simple fractions) and refined where it exceeds the precision of the
+    export, as `BSpline.Approximate` and `ISurfaceImpl.Approximate` do. Two
+    lines make a bilinear patch, a sine wave and a line 77 poles at 1e-6,
+    a polyline with corners is rounded off within the precision (439 poles
+    for a Z). `RuledSurfaceNurbsTests`.
+    Seen with it and left: `BSpline.Approximate` starts with 8 intervals
+    and checks their quarter points, i.e. the multiples of 1/32: a curve
+    which is on its chord at all of them, sixteen full waves over the
+    parameter range, comes out as a line (the fixture `sine16` of the tests
+    had to avoid that). `ISurfaceImpl.Approximate` checks the middles of
+    its 8 intervals in the same way; not tried.
 - [ ] The DXF writer of ACadSharp needs gigabytes for nested blocks: a
   document with one line in block L7 and 10 INSERTs of the next level in
   each of L1 to L6 (10^6 lines when expanded) took 5.7 GB to write a file
@@ -587,6 +661,19 @@ None left: all of them have been fixed.
   as a name (#373 left this as it is). A database handle (1005) refers to
   the document the XData came from; ACadSharp writes 0 when no object of the
   exported document has it.
+- [x] `dotnet build tests/CADability.Tests` and `dotnet test
+  tests/CADability.Tests` (the folder, which means `CADability.Tests.slnx`)
+  built Debug, although `Directory.Build.props` there makes Release the
+  default of the tests (found 2026-12-20 with the build of the kernel twice
+  at the same time). A solution build chooses its configuration before any
+  project is evaluated, "Debug" whenever the solution has it, and passes it
+  to the projects as a global property, so the default of
+  `Directory.Build.props` (only when no configuration is set) never applied.
+  `tests/CADability.Tests/Directory.Solution.props` sets the same default
+  for the solution build; `-c Debug` still selects Debug. CI and the
+  documented commands name the project file with `-c Release` and are not
+  affected. Check: `dotnet msbuild tests/CADability.Tests
+  -t:ValidateSolutionConfiguration -v:n` prints the configuration chosen.
 
 ## ShapeIt fork: changes not yet ported
 
@@ -910,11 +997,12 @@ two new limitations are a sphere touching the bottom of a box from inside within
   projection with a non-isometric modification as a BSpline2D; the binary (BinaryFormatter) writer does not
   substitute. `Shell.GetOffset` of ruled solids and solids of revolution returns nothing or takes minutes.
 
-- [ ] Seven menu ids of context menus have no text in the string tables, also in master and 1.9.x, and show
-  "missing string": `MenuId.GeoObjectList.Remove`, `MenuId.GeoObjectList.Show`, `MenuId.LayerEntry.Clone`,
-  `MenuId.LayerEntry.Current`, `MenuId.LayerEntry.Delete`, `MenuId.LayerEntry.Edit`, `MenuId.Navigate.Index`.
-  `StringTableResourceTests.EveryMenuIdHasATextInBothLanguages` lists them as known gaps; remove them there when they
-  get their texts.
+- [x] Seven menu ids of context menus had no text in the string tables, also in 1.9.x, and showed "missing string".
+  `MenuId.GeoObjectList.Remove` and `.Show` (context menu of an object in the list of moved objects of a drive, the
+  only reachable one) and `MenuId.Navigate.Index` (the popup `MenuId.Navigate` of the former help browser, loaded
+  nowhere in the kernel, its other items have texts) got their texts in both languages. The popup `MenuId.LayerEntry`
+  with the other four was removed: nothing loads it and nothing handles its commands, the context menu of a layer is
+  `MenuId.LayerListEntry`. `StringTableResourceTests.EveryMenuIdHasATextInBothLanguages` has no known gaps any more.
 
 - [ ] `MakeHollow` of a sphere (radius 20, wall 2) takes about 8 s in Release (55 s in Debug); the action computes it on the
   click and the window freezes meanwhile. Box and cylinder take well below a second. In a Debug build,

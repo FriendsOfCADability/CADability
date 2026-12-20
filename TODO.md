@@ -524,10 +524,27 @@ None left: all of them have been fixed.
   changed. `Shell.Volume` hardly depends on any of this, it corrects each
   triangle by the distance of the surface.
   Left as it is:
-  - `Face.GetSimpleTriangulation`, the triangulation of the WebGL export:
-    it promises the points of the outline first and unchanged, which a cut
-    through the outline cannot keep. It still has the old errors on twisted
-    faces.
+  - [x] `Face.GetSimpleTriangulation`, the triangulation of the WebGL
+    export, had the old errors on twisted faces. It promises the points of
+    the boundary polygons first and unchanged (`edgeIndizes`), and it can
+    keep that: the points of the polygons stay where they are in the
+    arrays, and what the strips add (the crossings of the cuts with the
+    polygons, the points on the cuts, the inner points) follows them, each
+    point of a cut once for the two strips beside it, so the mesh stays
+    connected. Nobody reads `edgeIndizes`: the WebGL export, the only
+    caller in the kernel, uses points, normals and indices and draws the
+    edges from the curves, and ShapeIt has the same single caller. With
+    `noInnerPoints` the polygons are triangulated as they are, as before.
+    Area errors at 1e-2 and 1e-3 of the size (`RuledSurface`): band 45.8 %,
+    8.7 % -> -2.7 %, -0.24 %; waves 7.9 %, 4.9 % -> 0.94 %, 0.10 %; ellipse
+    10.0 %, 8.5 % -> 0.46 %, 0.02 %; skew lines 7.8 %, 5.1 % -> 1.1 %,
+    0.25 %. Compared before and after, bit by bit, on the 3329 faces of 138
+    STEP, BRep and JSON files of the tests and the primitives (9987
+    triangulations): only the 8 twisted ruled faces of
+    `RuledSurface1.cdb.json` and `ruled-solid-minus-box.cdb.json` changed.
+    Not kept, and not kept before either: when the boundary polygons
+    intersect, the face is triangulated region by region and
+    `edgeIndizes` does not describe the points.
   - Twisted surfaces of other kinds, where the rulings are not a parameter
     direction of a `RuledSurface` or of a NURBS surface with a linear
     direction: a `SurfaceOfRevolution` of a line skew to the axis
@@ -872,11 +889,12 @@ two new limitations are a sphere touching the bottom of a box from inside within
   projection with a non-isometric modification as a BSpline2D; the binary (BinaryFormatter) writer does not
   substitute. `Shell.GetOffset` of ruled solids and solids of revolution returns nothing or takes minutes.
 
-- [ ] Seven menu ids of context menus have no text in the string tables, also in master and 1.9.x, and show
-  "missing string": `MenuId.GeoObjectList.Remove`, `MenuId.GeoObjectList.Show`, `MenuId.LayerEntry.Clone`,
-  `MenuId.LayerEntry.Current`, `MenuId.LayerEntry.Delete`, `MenuId.LayerEntry.Edit`, `MenuId.Navigate.Index`.
-  `StringTableResourceTests.EveryMenuIdHasATextInBothLanguages` lists them as known gaps; remove them there when they
-  get their texts.
+- [x] Seven menu ids of context menus had no text in the string tables, also in 1.9.x, and showed "missing string".
+  `MenuId.GeoObjectList.Remove` and `.Show` (context menu of an object in the list of moved objects of a drive, the
+  only reachable one) and `MenuId.Navigate.Index` (the popup `MenuId.Navigate` of the former help browser, loaded
+  nowhere in the kernel, its other items have texts) got their texts in both languages. The popup `MenuId.LayerEntry`
+  with the other four was removed: nothing loads it and nothing handles its commands, the context menu of a layer is
+  `MenuId.LayerListEntry`. `StringTableResourceTests.EveryMenuIdHasATextInBothLanguages` has no known gaps any more.
 
 - [ ] `MakeHollow` of a sphere (radius 20, wall 2) takes about 8 s in Release (55 s in Debug); the action computes it on the
   click and the window freezes meanwhile. Box and cylinder take well below a second. In a Debug build,

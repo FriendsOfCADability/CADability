@@ -5601,33 +5601,44 @@ namespace CADability.GeoObject
                                 notSameSurface.Add(edge);
                                 continue;
                             }
-                            if (edge.PrimaryFace.Surface.IsUPeriodic || edge.PrimaryFace.Surface.IsVPeriodic)
+                            // The combined face is the secondary face of the edge, the primary one is removed. Which of the two faces
+                            // is the primary one is arbitrary, and it does not matter as long as both have the same surface. But they
+                            // may have the same surface within the precision only (the bottom of a box that reaches 1e-5 into the top
+                            // of a cube, left in the top face by a boolean operation): then the bigger face keeps its surface. With the
+                            // surface of the small one a face of a bar 3000 long moved by 1e-5 because of a box of 80 beside it.
+                            Face combinedFace = edge.SecondaryFace;
+                            Face faceToRemove = edge.PrimaryFace;
+                            if (SurfacesDiffer(faceToRemove, combinedFace, precision * 1e-6) && faceToRemove.GetExtent(0.0).Size > combinedFace.GetExtent(0.0).Size &&
+                                faceToRemove.Surface.SameGeometry(faceToRemove.GetUVBounds(), combinedFace.Surface, combinedFace.GetUVBounds(), precision, out ModOp2D swapped) && swapped.Determinant > 0)
+                            {
+                                (combinedFace, faceToRemove) = (faceToRemove, combinedFace);
+                                firstToSecond = swapped;
+                            }
+                            if (faceToRemove.Surface.IsUPeriodic || faceToRemove.Surface.IsVPeriodic)
                             {   // do not combine two faces, which are periodic and in the combination fill the whole period
                                 // these faces are explicitly kept separate
-                                Border outline = edge.PrimaryFace.Area.Outline;
+                                Border outline = faceToRemove.Area.Outline;
                                 ModOp2D inverse = firstToSecond.GetInverse();
                                 Border firstoutline = outline.GetModified(inverse);
-                                Border secondoutline = edge.SecondaryFace.Area.Outline.Clone();
+                                Border secondoutline = combinedFace.Area.Outline.Clone();
                                 BoundingRect ext = firstoutline.Extent;
                                 double w = ext.Width;
-                                (double du, double dv) = SurfaceHelper.AdjustPeriodic(edge.SecondaryFace.Surface, ext, secondoutline);
+                                (double du, double dv) = SurfaceHelper.AdjustPeriodic(combinedFace.Surface, ext, secondoutline);
                                 firstToSecond *= ModOp2D.Translate(du, dv);
                                 ext.MinMax(secondoutline.Extent);
                                 // trimmed to half period because of ConesCommonInsphereAtSeam.json
-                                if (edge.SecondaryFace.Surface.IsUPeriodic && ext.Width >= edge.SecondaryFace.Surface.UPeriod * 0.5) continue;
+                                if (combinedFace.Surface.IsUPeriodic && ext.Width >= combinedFace.Surface.UPeriod * 0.5) continue;
                                 //{   // special case for cylinder etc.
                                 //    if (ext.Width >= edge.SecondaryFace.Surface.UPeriod * 0.75)
                                 //    {
                                 //        if (ext.Width > w * 1.1 || ext.Width > edge.SecondaryFace.Surface.UPeriod * 0.95) continue;
                                 //    }
                                 //}
-                                if (edge.SecondaryFace.Surface.IsVPeriodic && ext.Height >= edge.SecondaryFace.Surface.VPeriod * 0.5) continue;
+                                if (combinedFace.Surface.IsVPeriodic && ext.Height >= combinedFace.Surface.VPeriod * 0.5) continue;
                             }
-                            if (edge.PrimaryFace.Surface is SurfaceOfRevolution) continue; // this must be fixed (e.g. in "1_Assembly_Light.stp")
-                            toRemove = edge.SecondaryFace.CombineWith(edge.PrimaryFace, firstToSecond);
+                            if (faceToRemove.Surface is SurfaceOfRevolution) continue; // this must be fixed (e.g. in "1_Assembly_Light.stp")
+                            toRemove = combinedFace.CombineWith(faceToRemove, firstToSecond);
                             // isolate the face, which will no longer be used:
-                            Face faceToRemove = edge.PrimaryFace;
-                            Face combinedFace = edge.SecondaryFace;
                             foreach (Edge edg in toRemove)
                             {
                                 edg.DisconnectFromFace(edg.SecondaryFace);
@@ -5694,6 +5705,29 @@ namespace CADability.GeoObject
                 State |= ShellFlags.FacesCombined;
                 return res;
             }
+        }
+        /// <summary>
+        /// Whether the surfaces of two faces, which are the same geometry within a precision, are apart by more than
+        /// <paramref name="tolerance"/> at a vertex of one of the faces (up to three vertices of each face are checked).
+        /// </summary>
+        private static bool SurfacesDiffer(Face face1, Face face2, double tolerance)
+        {
+            if (face1.Surface == face2.Surface) return false;
+            try
+            {
+                foreach ((Face of, Face on) in new[] { (face1, face2), (face2, face1) })
+                {
+                    Vertex[] vertices = of.Vertices;
+                    for (int i = 0; i < Math.Min(3, vertices.Length); i++)
+                    {
+                        // a vertex may be off its own surface, so compare the two surfaces at this point
+                        GeoPoint p = of.Surface.PointAt(of.Surface.PositionOf(vertices[i].Position));
+                        if ((on.Surface.PointAt(on.Surface.PositionOf(p)) | p) > tolerance) return true;
+                    }
+                }
+            }
+            catch (Exception e) when (!(e is OutOfMemoryException)) { }
+            return false;
         }
         /// <summary>
         /// Returns true, if this shell and the other shell describe the same form. The two shells may be at different positions in 3d space, but may not be rotated,

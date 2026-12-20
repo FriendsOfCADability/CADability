@@ -2617,6 +2617,7 @@ namespace CADability.GeoObject
         {
             if (IsUPeriodic && UPeriod > 0)
             {
+                u = Periodic.Near(u, uKnots[0], UPeriod);
                 while (u < uKnots[0]) u += UPeriod;
                 while (u > uKnots[uKnots.Length - 1]) u -= UPeriod; // u >= in u> geändert, sonst Fehler bei Trimm 0 bis UPeriod wird 0 bis 0
             }
@@ -2625,6 +2626,7 @@ namespace CADability.GeoObject
         {
             if (IsVPeriodic && VPeriod > 0)
             {
+                v = Periodic.Near(v, vKnots[0], VPeriod);
                 while (v < vKnots[0]) v += VPeriod;
                 while (v > vKnots[vKnots.Length - 1]) v -= VPeriod; // >= in > umgewandelt s.o.
             }
@@ -3574,11 +3576,13 @@ namespace CADability.GeoObject
             //if (uv.y > vKnots[vKnots.Length - 1]) uv.y = vKnots[vKnots.Length - 1];
             if (IsUPeriodic && UPeriod > 0)
             {
+                uv.x = Periodic.Near(uv.x, uKnots[0], UPeriod);
                 while (uv.x < uKnots[0]) uv.x += UPeriod;
                 while (uv.x >= uKnots[uKnots.Length - 1]) uv.x -= UPeriod;
             }
             if (IsVPeriodic && VPeriod > 0)
             {
+                uv.y = Periodic.Near(uv.y, vKnots[0], VPeriod);
                 while (uv.y < vKnots[0]) uv.y += VPeriod;
                 while (uv.y >= vKnots[vKnots.Length - 1]) uv.y -= VPeriod;
             }
@@ -3597,11 +3601,13 @@ namespace CADability.GeoObject
             if (nubs == null && nurbs == null) Init(); // sometimes necessary
             if (IsUPeriodic && UPeriod > 0)
             {
+                uv.x = Periodic.Near(uv.x, uKnots[0], UPeriod);
                 while (uv.x < uKnots[0]) uv.x += UPeriod;
                 while (uv.x >= uKnots[uKnots.Length - 1]) uv.x -= UPeriod;
             }
             if (IsVPeriodic && VPeriod > 0)
             {
+                uv.y = Periodic.Near(uv.y, vKnots[0], VPeriod);
                 while (uv.y < vKnots[0]) uv.y += VPeriod;
                 while (uv.y >= vKnots[vKnots.Length - 1]) uv.y -= VPeriod;
             }
@@ -3647,29 +3653,95 @@ namespace CADability.GeoObject
         /// </summary>
         internal void UVDirections(GeoPoint2D uv, out GeoVector du, out GeoVector dv)
         {
+            PointAndDirections(uv, out _, out du, out dv);
+        }
+        /// <summary>
+        /// <see cref="PointAt"/> and <see cref="UVDirections"/> from the same single evaluation, i.e. what
+        /// <see cref="DerivativeAt"/> returns, without the arrays it allocates.
+        /// </summary>
+        internal void PointAndDirections(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv)
+        {
             if (nubs == null && nurbs == null) Init();
             if (IsUPeriodic && UPeriod > 0)
             {
+                uv.x = Periodic.Near(uv.x, uKnots[0], UPeriod);
                 while (uv.x < uKnots[0]) uv.x += UPeriod;
                 while (uv.x >= uKnots[uKnots.Length - 1]) uv.x -= UPeriod;
             }
             if (IsVPeriodic && VPeriod > 0)
             {
+                uv.y = Periodic.Near(uv.y, vKnots[0], VPeriod);
                 while (uv.y < vKnots[0]) uv.y += VPeriod;
                 while (uv.y >= vKnots[vKnots.Length - 1]) uv.y -= VPeriod;
             }
             if (nubs != null)
             {
                 nubs.SurfaceDeriv1(uv.x, uv.y, out GeoPoint pnt, out GeoPoint derivu, out GeoPoint derivv);
+                location = pnt;
                 du = derivu.ToVector();
                 dv = derivv.ToVector();
             }
             else
             {
                 nurbs.SurfaceDeriv1(uv.x, uv.y, out GeoPointH pnt, out GeoPointH derivu, out GeoPointH derivv);
+                location = (GeoPoint)pnt;
                 du = (GeoVector)derivu;
                 dv = (GeoVector)derivv;
             }
+        }
+        /// <summary>
+        /// The creases of the surface: the inner knots in u and in v, where the surface has a kink, i.e. the tangent across the knot
+        /// changes its direction. Only a knot with at least the multiplicity of the degree can be one (a C0 joint), and it is one
+        /// only where the pieces really meet at an angle: surfaces made of Bezier pieces which join smoothly have such knots as
+        /// well. A Newton iteration must not cross a crease, see ParallelepipedHull.PositionOfWithCreases.
+        /// </summary>
+        /// <param name="uCreases">Receives the u values of the creases along v, ascending, inside the natural bounds.</param>
+        /// <param name="vCreases">Receives the v values of the creases along u, ascending, inside the natural bounds.</param>
+        internal void GetCreases(out double[] uCreases, out double[] vCreases)
+        {
+            GetNaturalBounds(out double umin, out double umax, out double vmin, out double vmax);
+            uCreases = FindCreases(uKnots, uMults, uDegree, umin, umax, vKnots, vmin, vmax, true);
+            vCreases = FindCreases(vKnots, vMults, vDegree, vmin, vmax, uKnots, umin, umax, false);
+        }
+        private double[] FindCreases(double[] knots, int[] mults, int degree, double min, double max, double[] otherKnots, double otherMin, double otherMax, bool inU)
+        {
+            List<double> res = null;
+            double prec = (max - min) * 1e-6;
+            for (int i = 1; i < knots.Length - 1; i++)
+            {
+                if (mults[i] < degree || knots[i] <= min + prec || knots[i] >= max - prec) continue;
+                // The tangents on both sides of the knot, in the middle of each span of the other direction: a kink that exists
+                // somewhere in a span exists in all of it but at single points.
+                double before = knots[i] - (knots[i] - knots[i - 1]) * 1e-10;
+                double after = knots[i] + (knots[i + 1] - knots[i]) * 1e-10;
+                bool isCrease = false;
+                for (int j = 0; j < otherKnots.Length - 1 && !isCrease; j++)
+                {
+                    double other = (Math.Max(otherKnots[j], otherMin) + Math.Min(otherKnots[j + 1], otherMax)) / 2.0;
+                    if (other <= otherMin || other >= otherMax) continue;
+                    GeoVector dirBefore, dirAfter;
+                    if (inU)
+                    {
+                        UVDirections(new GeoPoint2D(before, other), out dirBefore, out _);
+                        UVDirections(new GeoPoint2D(after, other), out dirAfter, out _);
+                    }
+                    else
+                    {
+                        UVDirections(new GeoPoint2D(other, before), out _, out dirBefore);
+                        UVDirections(new GeoPoint2D(other, after), out _, out dirAfter);
+                    }
+                    double l = dirBefore.Length * dirAfter.Length;
+                    if (l == 0.0) continue; // a singularity
+                    // an angle of 1e-3 and less is no obstacle for the Newton iteration
+                    isCrease = (dirBefore ^ dirAfter).Length > 1e-3 * l || dirBefore * dirAfter < 0.0;
+                }
+                if (isCrease)
+                {
+                    if (res == null) res = new List<double>();
+                    res.Add(knots[i]);
+                }
+            }
+            return res == null ? Array.Empty<double>() : res.ToArray();
         }
         /// <inheritdoc/>
         public override GeoVector UDirection(GeoPoint2D uv)
@@ -3682,11 +3754,13 @@ namespace CADability.GeoObject
             //if (uv.y > vKnots[vKnots.Length - 1]) uv.y = vKnots[vKnots.Length - 1];
             if (IsUPeriodic && UPeriod > 0)
             {
+                uv.x = Periodic.Near(uv.x, uKnots[0], UPeriod);
                 while (uv.x < uKnots[0]) uv.x += UPeriod;
                 while (uv.x >= uKnots[uKnots.Length - 1]) uv.x -= UPeriod;
             }
             if (IsVPeriodic && VPeriod > 0)
             {
+                uv.y = Periodic.Near(uv.y, vKnots[0], VPeriod);
                 while (uv.y < vKnots[0]) uv.y += VPeriod;
                 while (uv.y >= vKnots[vKnots.Length - 1]) uv.y -= VPeriod;
             }
@@ -3714,11 +3788,13 @@ namespace CADability.GeoObject
             //if (uv.y > vKnots[vKnots.Length - 1]) uv.y = vKnots[vKnots.Length - 1];
             if (IsUPeriodic && UPeriod > 0)
             {
+                uv.x = Periodic.Near(uv.x, uKnots[0], UPeriod);
                 while (uv.x < uKnots[0]) uv.x += UPeriod;
                 while (uv.x >= uKnots[uKnots.Length - 1]) uv.x -= UPeriod;
             }
             if (IsVPeriodic && VPeriod > 0)
             {
+                uv.y = Periodic.Near(uv.y, vKnots[0], VPeriod);
                 while (uv.y < vKnots[0]) uv.y += VPeriod;
                 while (uv.y >= vKnots[vKnots.Length - 1]) uv.y -= VPeriod;
             }
@@ -3741,11 +3817,13 @@ namespace CADability.GeoObject
             if (nubs == null && nurbs == null) Init(); // should always be initialized here, but who knows
             if (IsUPeriodic && UPeriod > 0)
             {
+                uv.x = Periodic.Near(uv.x, uKnots[0], UPeriod);
                 while (uv.x < uKnots[0]) uv.x += UPeriod;
                 while (uv.x >= uKnots[uKnots.Length - 1]) uv.x -= UPeriod; // >= added because exact last knot returns 0
             }
             if (IsVPeriodic && VPeriod > 0)
             {
+                uv.y = Periodic.Near(uv.y, vKnots[0], VPeriod);
                 while (uv.y < vKnots[0]) uv.y += VPeriod;
                 while (uv.y >= vKnots[vKnots.Length - 1]) uv.y -= VPeriod;
             }
@@ -3897,6 +3975,7 @@ namespace CADability.GeoObject
                     double xx = l2d.StartPoint.x;
                     if (IsUPeriodic)
                     {
+                        xx = Periodic.Near(xx, uKnots[uKnots.Length - 1], this.UPeriod);
                         while (xx >= uKnots[uKnots.Length - 1]) xx -= this.UPeriod;
                         while (xx < uKnots[0]) xx += this.UPeriod;
                     }
@@ -3919,6 +3998,8 @@ namespace CADability.GeoObject
                     double y1 = l2d.EndPoint.y;
                     if (this.IsVPeriodic)
                     {
+                        y0 = Periodic.Near(y0, vKnots[vKnots.Length - 1], this.VPeriod);
+                        y1 = Periodic.Near(y1, vKnots[vKnots.Length - 1], this.VPeriod);
                         while (y0 > vKnots[vKnots.Length - 1]) y0 -= this.VPeriod;
                         while (y1 > vKnots[vKnots.Length - 1]) y1 -= this.VPeriod;
                         while (y0 < vKnots[0]) y0 += this.VPeriod;
@@ -3935,6 +4016,7 @@ namespace CADability.GeoObject
                             for (int i = 0; i < npoles; i++)
                             {
                                 double y = y0 + i * d;
+                                y = Periodic.Near(y, vKnots[vKnots.Length - 1], this.VPeriod);
                                 while (y >= vKnots[vKnots.Length - 1]) y -= this.VPeriod;
                                 while (y < vKnots[0]) y += this.VPeriod;
                                 tp[i] = this.PointAt(new GeoPoint2D(l2d.StartPoint.x, y));
@@ -3945,6 +4027,7 @@ namespace CADability.GeoObject
                         else
                         {   // force inside the valid area
                             double ym = (l2d.StartPoint.y + l2d.EndPoint.y) / 2.0;
+                            ym = Periodic.Near(ym, vKnots[vKnots.Length - 1], this.VPeriod);
                             while (ym >= vKnots[vKnots.Length - 1]) ym -= this.VPeriod;
                             while (ym < vKnots[0]) ym += this.VPeriod;
                             double dy = ym - (l2d.StartPoint.y + l2d.EndPoint.y) / 2.0;
@@ -3983,6 +4066,7 @@ namespace CADability.GeoObject
                     double yy = l2d.StartPoint.y;
                     if (IsVPeriodic)
                     {
+                        yy = Periodic.Near(yy, vKnots[vKnots.Length - 1], this.VPeriod);
                         while (yy > vKnots[vKnots.Length - 1]) yy -= this.VPeriod;
                         while (yy < vKnots[0]) yy += this.VPeriod;
                     }
@@ -4011,6 +4095,8 @@ namespace CADability.GeoObject
                         double x1 = l2d.EndPoint.x;
                         if (this.IsUPeriodic)
                         {
+                            x0 = Periodic.Near(x0, uKnots[uKnots.Length - 1], this.UPeriod);
+                            x1 = Periodic.Near(x1, uKnots[uKnots.Length - 1], this.UPeriod);
                             while (x0 > uKnots[uKnots.Length - 1]) x0 -= this.UPeriod;
                             while (x1 > uKnots[uKnots.Length - 1]) x1 -= this.UPeriod;
                             while (x0 < uKnots[0]) x0 += this.UPeriod;
@@ -4027,6 +4113,7 @@ namespace CADability.GeoObject
                                 for (int i = 0; i < npoles; i++)
                                 {
                                     double x = x0 + i * d;
+                                    x = Periodic.Near(x, uKnots[uKnots.Length - 1], this.UPeriod);
                                     while (x > uKnots[uKnots.Length - 1]) x -= this.UPeriod;
                                     while (x < uKnots[0]) x += this.UPeriod;
                                     tp[i] = this.PointAt(new GeoPoint2D(x, l2d.StartPoint.y));
@@ -4037,6 +4124,7 @@ namespace CADability.GeoObject
                             else
                             {   // force inside the valid area
                                 double xm = (l2d.StartPoint.x + l2d.EndPoint.x) / 2.0;
+                                xm = Periodic.Near(xm, uKnots[uKnots.Length - 1], this.UPeriod);
                                 while (xm > uKnots[uKnots.Length - 1]) xm -= this.UPeriod;
                                 while (xm > uKnots[uKnots.Length - 1]) xm -= this.UPeriod;
                                 double dx = xm - (l2d.StartPoint.x + l2d.EndPoint.x) / 2.0;
@@ -5156,6 +5244,7 @@ namespace CADability.GeoObject
                         double sx = vtx[0].x;
                         for (int i = 1; i < vtx.Length; i++)
                         {
+                            vtx[i].x = Periodic.Near(vtx[i].x, vtx[i - 1].x, UPeriod);
                             while (Math.Abs(vtx[i].x - vtx[i - 1].x) > UPeriod / 2)
                             {
                                 if (vtx[i].x > vtx[i - 1].x) vtx[i].x -= UPeriod;
@@ -5178,6 +5267,7 @@ namespace CADability.GeoObject
                         double sy = vtx[0].y;
                         for (int i = 1; i < vtx.Length; i++)
                         {
+                            vtx[i].y = Periodic.Near(vtx[i].y, vtx[i - 1].y, VPeriod);
                             while (Math.Abs(vtx[i].y - vtx[i - 1].y) > VPeriod / 2)
                             {
                                 if (vtx[i].y > vtx[i - 1].y) vtx[i].y -= VPeriod;

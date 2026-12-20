@@ -305,9 +305,9 @@ namespace CADability.Tests
             {
                 foreach (double u in new double[] { corner - 1e-7, corner + 1e-7 })
                 {
-                    // only the direction: Path.DirectionAt is not scaled to the parameter of the path
-                    GeoVector expected = ruled.UDirection(new GeoPoint2D(u, 0)).Normalized, actual = nurbs.UDirection(new GeoPoint2D(u, 0)).Normalized;
-                    Assert.IsTrue((expected - actual).Length < 1e-3, $"direction {actual} instead of {expected} at u = {u}");
+                    // the derivatives themselves, not only their directions: both surfaces have the same uv system
+                    GeoVector expected = ruled.UDirection(new GeoPoint2D(u, 0)), actual = nurbs.UDirection(new GeoPoint2D(u, 0));
+                    Assert.IsTrue((expected - actual).Length < 1e-3 * expected.Length, $"direction {actual} instead of {expected} at u = {u}");
                 }
             }
         }

@@ -3527,7 +3527,11 @@ namespace CADability
                 }
                 if (loops.Count == 0 && !commonOverlappingFaces.Contains(faceToSplit) && !faceToOverlappingFaces.ContainsKey(faceToSplit))
                 {
-                    System.Diagnostics.Debug.Assert(false, "loops.Count should never be 0");
+                    // No loop is correct where the edges cannot be closed: an intersection edge reverse to an edge of the outline
+                    // removes that edge (see above), and what is left of the outline may be an open chain, e.g. the strip
+                    // around the open face of a hollow, whose offset lies back to back on its neighbour. A face like that is not
+                    // part of the result. But if the edges still contain a closed path, FindLoops must have found it.
+                    System.Diagnostics.Debug.Assert(!ContainsClosedPath(faceToSplit, intersectionEdges.Union(originalEdges)), "no loops found, although the edges contain a closed path");
                 }
 #endif
                 if (loops.Count == 0) continue;
@@ -3930,8 +3934,9 @@ namespace CADability
 
             if (allFaces.Count == 0 && multipleFaces != null)
             {
-                // simply connect all faces, there were no intersections
-                allFaces.UnionWith(multipleFaces);
+                // simply connect all faces, there were no intersections. Or the faces did intersect and nothing is left of them, like
+                // the offset of a box by half its width: the discarded faces are disconnected from their edges, they are no part of a result
+                allFaces.UnionWith(multipleFaces.Except(discardedFaces));
             }
             if (allFaces.Count == 0 && allowOpenEdges)
             {
@@ -4006,7 +4011,13 @@ namespace CADability
                     if (!dontCombineConnectedFaces) shell.CombineConnectedFaces(false, false); // two connected faces which have the same surface are merged into one face
                                                                                    // reversing the orientation moved to the end, ater the shells and the holes are combined
 #if DEBUG
-                    System.Diagnostics.Debug.Assert(shell.CheckConsistency());
+                    // The curves of an edge end at its vertices. A vertex on an edge which is not on the surfaces of its faces (see
+                    // vertexTolerance) is an exception: the intersection curves on these faces, which lie on the surfaces, end as far
+                    // from it as AddFaceFaceIntersection accepted when it looked for the vertices of these curves.
+                    Dictionary<Vertex, double> accepted = new Dictionary<Vertex, double>();
+                    foreach (KeyValuePair<Vertex, double> tolerance in vertexTolerance) accepted[tolerance.Key] = MaxToleranceFactor * tolerance.Value;
+                    string inconsistency = shell.FindInconsistency(accepted);
+                    System.Diagnostics.Debug.Assert(inconsistency == null, inconsistency);
                     HashSet<Edge> allEdges1 = shell.Edges.ToHashSet();
                     foreach (Vertex vtx in shell.Vertices)
                     {
@@ -4158,9 +4169,24 @@ namespace CADability
             }
             for (int i = res.Count - 1; i >= 0; --i)
             {
-                if (res[i].Volume(triangulationPrecision) < 0) res.RemoveAt(i);
+                if (EnclosesNegativeVolume(res[i])) res.RemoveAt(i);
             }
             return res.ToArray();
+        }
+
+        /// <summary>
+        /// The sign of the volume of a shell of the result, from its triangulation with <see cref="triangulationPrecision"/>.
+        /// The mesh of a curved face is off the surface by up to this precision (inside the face by a multiple of it), so a
+        /// volume smaller than the area of the shell times the precision is below what the mesh resolves: two spheres on
+        /// the same centre with radii of 5 and 5 - 1e-6 leave a shell of 1.6e-4, and the meshes of its two faces, which are
+        /// not the same, differ by as much. Such a volume is computed again with a ten times finer mesh.
+        /// </summary>
+        private bool EnclosesNegativeVolume(Shell shell)
+        {
+            double volume = shell.Volume(triangulationPrecision);
+            double size = shell.GetExtent(0.0).Size;
+            if (Math.Abs(volume) < size * size * triangulationPrecision) volume = shell.Volume(triangulationPrecision / 10.0);
+            return volume < 0;
         }
 
         /// <summary>
@@ -4437,6 +4463,28 @@ namespace CADability
             return res;
         }
 
+#if DEBUG
+        /// <summary>
+        /// Whether <paramref name="edges"/>, taken in their direction on <paramref name="onThisFace"/>, contain a closed path. Edges
+        /// which end in a vertex where no edge starts, or start in a vertex where no edge ends, are removed until none is left or
+        /// every vertex has both: then following the edges never ends, so it runs into a cycle. Only for the assertion in
+        /// <see cref="Result"/>.
+        /// </summary>
+        private static bool ContainsClosedPath(Face onThisFace, IEnumerable<Edge> edges)
+        {
+            // an edge without a curve is a pole: it starts and ends in the same vertex and closes nothing
+            List<Edge> remaining = edges.Where(e => e.Curve3D != null).ToList();
+            while (remaining.Count > 0)
+            {
+                HashSet<Vertex> starts = remaining.Select(e => e.StartVertex(onThisFace)).ToHashSet();
+                HashSet<Vertex> ends = remaining.Select(e => e.EndVertex(onThisFace)).ToHashSet();
+                int before = remaining.Count;
+                remaining.RemoveAll(e => !starts.Contains(e.EndVertex(onThisFace)) || !ends.Contains(e.StartVertex(onThisFace)));
+                if (remaining.Count == before) return true;
+            }
+            return false;
+        }
+#endif
         /// <summary>
         /// Find the loops of the provided edges (<paramref name="intersectionEdges"/> and <paramref name="originalEdges"/>) on the face <paramref name="onThisFace"/>.
         /// the edges are connected by their vertices. <paramref name="onThisFace"/> specifies the 2d surface space on which to find the loops.

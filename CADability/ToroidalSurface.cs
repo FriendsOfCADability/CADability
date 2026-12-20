@@ -224,6 +224,10 @@ namespace CADability.GeoObject
                 double u = unitDir.To2D().Angle;
                 double u0 = u - Math.PI / 2.0;
                 double u1 = u + Math.PI / 2.0;
+                // a u-range without end (±double.MaxValue for a surface without domain) is taken as one period
+                Periodic.LimitInterval(ref umin, ref umax, Math.PI * 2, 0.0);
+                u0 = Periodic.Near(u0, umin, Math.PI * 2);
+                u1 = Periodic.Near(u1, umin, Math.PI * 2);
                 while (u0 < umin) u0 += Math.PI * 2;
                 while (u0 > umax) u0 -= Math.PI * 2;
                 while (u1 < umin) u1 += Math.PI * 2;
@@ -2519,6 +2523,8 @@ namespace CADability.GeoObject
             // from the domain; without a domain the outer part (v == 0) is assumed.
             double v = HasDomain ? domain.GetCenter().y : 0.0;
             if (minorRadius * (1 + minorRadius * Math.Cos(v)) < 0.0) unitoffset = -unitoffset;
+            // the tube shrinks to its circular axis: there is no surface left, as for a sphere or a cylinder offset by its radius
+            if (Math.Abs(minorRadius + unitoffset) < Precision.eps * Math.Abs(f)) return null;
             return new ToroidalSurface(toTorus, minorRadius + unitoffset);
         }
         /// <inheritdoc/>
@@ -2529,6 +2535,7 @@ namespace CADability.GeoObject
             for (int i = 0; i < vs.Length; i++)
             {
                 double vm = (bounds.Bottom + bounds.Top) / 2;
+                vs[i] = Periodic.Closest(vs[i], vm, Math.PI * 2.0);
                 while (Math.Abs(vs[i] - vm) > Math.Abs(vs[i] - Math.PI * 2.0 - vm)) vs[i] -= Math.PI * 2.0;
                 while (Math.Abs(vs[i] - vm) > Math.Abs(vs[i] + Math.PI * 2.0 - vm)) vs[i] += Math.PI * 2.0;
                 if (vs[i] >= bounds.Bottom && vs[i] <= bounds.Top)

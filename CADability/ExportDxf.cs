@@ -1499,6 +1499,12 @@ namespace CADability.DXF
                     endParam = startParam + Math.Abs(elli.SweepParameter);
                     startParam += paramOffset;
                     endParam += paramOffset;
+                    double nearStart = Periodic.Near(startParam, 0.0, 2.0 * Math.PI);
+                    if (nearStart != startParam && !double.IsNaN(nearStart))
+                    {   // a parameter far out (e.g. from a file): the loops below would take forever
+                        endParam += nearStart - startParam;
+                        startParam = nearStart;
+                    }
                     while (startParam < 0.0) { startParam += 2.0 * Math.PI; endParam += 2.0 * Math.PI; }
                     while (startParam >= 2.0 * Math.PI) { startParam -= 2.0 * Math.PI; endParam -= 2.0 * Math.PI; }
                 }

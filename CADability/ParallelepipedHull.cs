@@ -481,6 +481,10 @@ namespace CADability.GeoObject
         double[] uSingularities;
         double[] vSingularities;
         GeoPoint2D[] extrema;
+        // The bounds of the pieces between the creases of a NURBS surface in u and in v (NurbsSurface.GetCreases), the natural
+        // bounds first and last. Null for a surface without creases, which is every other surface and almost every NURBS surface.
+        double[] uPieces;
+        double[] vPieces;
         // the extents the two trees were created with, kept for the copy, see ParallelepipedHull(ParallelepipedHull, ISurface)
         BoundingRect quadtreeExtent;
         BoundingBox octtreeExtent;
@@ -494,6 +498,7 @@ namespace CADability.GeoObject
             this.surface = surface;
             uSingularities = surface.GetUSingularities();
             vSingularities = surface.GetVSingularities();
+            FindPieces();
             double[] usteps, vsteps;
             surface.GetSafeParameterSteps(extent.Left, extent.Right, extent.Bottom, extent.Top, out usteps, out vsteps);
             // make at least 4 ParEpis
@@ -674,6 +679,8 @@ namespace CADability.GeoObject
                 uSingularities = toCopy.uSingularities;
                 vSingularities = toCopy.vSingularities;
                 extrema = toCopy.extrema;
+                uPieces = toCopy.uPieces;
+                vPieces = toCopy.vPieces;
                 uvbounds = toCopy.uvbounds;
                 quadtreeExtent = toCopy.quadtreeExtent;
                 octtreeExtent = toCopy.octtreeExtent;
@@ -1580,8 +1587,295 @@ namespace CADability.GeoObject
             }
             return res;
         }
+        /// <summary>
+        /// Sets <see cref="uPieces"/> and <see cref="vPieces"/> when the surface is a NURBS surface with creases.
+        /// </summary>
+        private void FindPieces()
+        {
+            if (!(surface is NurbsSurface ns)) return;
+            ns.GetCreases(out double[] uCreases, out double[] vCreases);
+            if (uCreases.Length == 0 && vCreases.Length == 0) return;
+            ns.GetNaturalBounds(out double umin, out double umax, out double vmin, out double vmax);
+            uPieces = new double[uCreases.Length + 2];
+            uPieces[0] = umin;
+            uCreases.CopyTo(uPieces, 1);
+            uPieces[uPieces.Length - 1] = umax;
+            vPieces = new double[vCreases.Length + 2];
+            vPieces[0] = vmin;
+            vCreases.CopyTo(vPieces, 1);
+            vPieces[vPieces.Length - 1] = vmax;
+        }
+        /// <summary>
+        /// The index of the piece in <paramref name="pieces"/> (<see cref="uPieces"/> or <see cref="vPieces"/>) that contains
+        /// <paramref name="par"/>.
+        /// </summary>
+        private static int PieceOf(double[] pieces, double par)
+        {
+            int ind = Array.BinarySearch(pieces, par);
+            if (ind < 0) ind = ~ind - 1;
+            return Math.Max(0, Math.Min(pieces.Length - 2, ind));
+        }
+        /// <summary>
+        /// <see cref="PositionOf(GeoPoint, out GeoPoint2D)"/> for a NURBS surface with creases. The Newton iteration with the
+        /// tangent plane, which is used otherwise, expects a smooth surface: at a crease the tangent plane jumps, so an iteration
+        /// that steps across one is thrown back and forth and ends anywhere or nowhere, a point beyond a convex crease has no
+        /// perpendicular foot point at all (its closest point is on the crease), and in a concave crease a point has a foot point
+        /// on both sides. Here the closest point is searched instead: within a piece between the creases, where the surface is
+        /// smooth, by a Gauss-Newton iteration that is kept inside the piece, and across a crease only when the distance still
+        /// decreases on the other side (see <see cref="ClosestPointAcrossCreases"/>). Of the positions found from the patches
+        /// close to <paramref name="p3d"/> the closest one is the result, and other pieces within that distance are tried as well.
+        /// </summary>
+        private bool PositionOfWithCreases(GeoPoint p3d, out GeoPoint2D res)
+        {
+            ParEpi[] cubes = octtree.GetObjectsFromPoint(p3d);
+            List<ParEpi> containingPoint = new List<ParEpi>();
+            for (int i = 0; i < cubes.Length; i++)
+            {
+                if (cubes[i].Contains(p3d)) containingPoint.Add(cubes[i]);
+            }
+            if (containingPoint.Count > 0) cubes = containingPoint.ToArray();
+            if (cubes.Length == 0)
+            {   // as in PositionOf
+                double size = octtree.Extend.Size / 10000;
+                if (!(size > 0.0)) size = Precision.eps;
+                double maxSize = Math.Max((octtree.Extend.GetCenter() | p3d) + octtree.Extend.Size, size) * 4.0;
+                while (cubes.Length == 0 && size < maxSize)
+                {
+                    cubes = octtree.GetObjectsFromBox(new BoundingBox(p3d, size));
+                    size *= 2.0;
+                }
+            }
+            res = GeoPoint2D.Origin;
+            double minDist = double.MaxValue;
+            bool outside = false;
+            for (int i = 0; i < cubes.Length; i++)
+            {
+                GeoPoint2D start = cubes[i].PositionOf(p3d, surface);
+                if (!start.IsValid) start = cubes[i].uvPatch.GetCenter();
+                ClosestPointAcrossCreases(p3d, start, cubes[i].uvPatch, out GeoPoint2D uv, out double d, out bool isOutside);
+                if (d < minDist)
+                {
+                    minDist = d;
+                    res = uv;
+                    outside = isOutside;
+                }
+            }
+            if (minDist == double.MaxValue) return false;
+            if (minDist > Precision.eps)
+            {
+                // The point is off the surface: another piece may be closer than the position found, e.g. the other side of a
+                // concave crease, without the point being in one of its patches. Of each such piece the patch closest to the
+                // point is tried.
+                ParEpi[] close = octtree.GetObjectsFromBox(new BoundingBox(p3d, minDist));
+                if (close.Length > cubes.Length)
+                {
+                    HashSet<ParEpi> tried = new HashSet<ParEpi>(cubes);
+                    Dictionary<(int, int), (ParEpi cube, double dist)> closestOfPiece = new Dictionary<(int, int), (ParEpi, double)>();
+                    for (int i = 0; i < close.Length; i++)
+                    {
+                        if (tried.Contains(close[i])) continue;
+                        GeoPoint2D cnt = close[i].uvPatch.GetCenter();
+                        (int, int) piece = (PieceOf(uPieces, cnt.x), PieceOf(vPieces, cnt.y));
+                        double d = new GeoPoint(close[i].pll, close[i].plr, close[i].pul, close[i].pur) | p3d;
+                        if (!closestOfPiece.TryGetValue(piece, out (ParEpi cube, double dist) known) || d < known.dist) closestOfPiece[piece] = (close[i], d);
+                    }
+                    foreach ((ParEpi cube, double dist) item in closestOfPiece.Values)
+                    {
+                        GeoPoint2D start = item.cube.PositionOf(p3d, surface);
+                        if (!start.IsValid) start = item.cube.uvPatch.GetCenter();
+                        ClosestPointAcrossCreases(p3d, start, item.cube.uvPatch, out GeoPoint2D uv, out double d, out bool isOutside);
+                        // strictly closer: the result does not depend on the order of the dictionary
+                        if (d < minDist - Precision.eps * 1e-3)
+                        {
+                            minDist = d;
+                            res = uv;
+                            outside = isOutside;
+                        }
+                    }
+                }
+            }
+            // The closest point is on the border of the surface and the point beyond it: as for a surface without creases this
+            // is no result, ISurfaceImpl.PositionOf then continues the surface with the tangent plane at the border.
+            return !outside;
+        }
+        /// <summary>
+        /// Searches the position of the point of the surface closest to <paramref name="p3d"/>, starting in
+        /// <paramref name="patch"/> at <paramref name="start"/>. A Gauss-Newton iteration on the distance runs inside the piece
+        /// between the creases that contains the patch. When it arrives at a crease and would go on, it continues in the piece
+        /// on the other side with the derivatives of that side; when that piece sends it back, the closest point is on the
+        /// crease. The derivatives are taken a very small step (1e-10 of the piece) inside the piece, where they are those of
+        /// its side; a result on a crease is the crease exactly.
+        /// </summary>
+        /// <param name="p3d">The point to project onto the surface.</param>
+        /// <param name="start">The uv position to start at, it is moved into <paramref name="patch"/> when outside.</param>
+        /// <param name="patch">The uv patch to start in, a part of a single piece.</param>
+        /// <param name="res">Receives the uv position of the closest point found.</param>
+        /// <param name="dist">Receives its distance from <paramref name="p3d"/>.</param>
+        /// <param name="outside">Receives true, when the iteration ended at a natural bound of a direction that is not
+        /// periodic and <paramref name="p3d"/> is beyond it by more than <see cref="Precision.eps"/>.</param>
+        private void ClosestPointAcrossCreases(GeoPoint p3d, GeoPoint2D start, BoundingRect patch, out GeoPoint2D res, out double dist, out bool outside)
+        {
+            GeoPoint2D cnt = patch.GetCenter();
+            int iu = PieceOf(uPieces, cnt.x);
+            int iv = PieceOf(vPieces, cnt.y);
+            NurbsSurface nurbs = surface as NurbsSurface; // only a NURBS surface has pieces
+            double tolerance = Precision.eps * 1e-2;
+            int crossings = 0;
+            int maxCrossings = 2 * (uPieces.Length + vPieces.Length);
+            int cameAcross = 0; // the crease the iteration has just come across (1: in u, 2: in v), 0 when it has moved since
+            double eu = (uPieces[iu + 1] - uPieces[iu]) * 1e-10;
+            double ev = (vPieces[iv + 1] - vPieces[iv]) * 1e-10;
+            double umin = uPieces[iu] + eu, umax = uPieces[iu + 1] - eu, vmin = vPieces[iv] + ev, vmax = vPieces[iv + 1] - ev;
+            GeoPoint2D pos = new GeoPoint2D(Math.Max(patch.Left, Math.Min(patch.Right, start.x)), Math.Max(patch.Bottom, Math.Min(patch.Top, start.y)));
+            pos.x = Math.Max(umin, Math.Min(umax, pos.x));
+            pos.y = Math.Max(vmin, Math.Min(vmax, pos.y));
+            nurbs.PointAndDirections(pos, out GeoPoint loc, out GeoVector du, out GeoVector dv);
+            GeoVector r = p3d - loc;
+            double f = r * r;
+            bool fixU = false, fixV = false;
+            double a = 0.0, c = 0.0, e = 0.0, g = 0.0;
+            // The part of the second derivative of the squared distance which the first derivatives do not show (the curvature
+            // of the surface times the distance), estimated from the change of the gradient along the steps made (a symmetric
+            // rank one update). Without it a point off a curved surface is approached slowly or, when its distance exceeds the
+            // radius of curvature, not at all.
+            double cuu = 0.0, cuv = 0.0, cvv = 0.0;
+            for (int iteration = 0; iteration < 200; iteration++)
+            {
+                a = du * du;
+                double b = du * dv;
+                c = dv * dv;
+                e = du * r;
+                g = dv * r;
+                bool atUmin = pos.x <= umin, atUmax = pos.x >= umax, atVmin = pos.y <= vmin, atVmax = pos.y >= vmax;
+                // held at a bound of the piece, when the distance decreases beyond it
+                fixU = (atUmin && e < 0.0) || (atUmax && e > 0.0);
+                fixV = (atVmin && g < 0.0) || (atVmax && g > 0.0);
+                double su = 0.0, sv = 0.0;
+                if (!fixU && !fixV)
+                {
+                    double huu = a + cuu, huv = b + cuv, hvv = c + cvv;
+                    double det = huu * hvv - huv * huv;
+                    if (!(huu > 0.1 * a && det > 0.01 * (a * c - b * b)))
+                    {   // not usable (no minimum there): the first derivatives alone
+                        huu = a;
+                        huv = b;
+                        hvv = c;
+                        det = a * c - b * b;
+                    }
+                    if (det > 1e-12 * a * c)
+                    {
+                        su = (e * hvv - g * huv) / det;
+                        sv = (huu * g - huv * e) / det;
+                    }
+                    else if (a + c > 0.0)
+                    {   // the derivatives are parallel or one is null: a step of the gradient
+                        su = e / (a + c);
+                        sv = g / (a + c);
+                    }
+                }
+                else if (fixU && !fixV)
+                {
+                    if (c + cvv > 0.1 * c) sv = g / (c + cvv);
+                    else if (c > 0.0) sv = g / c;
+                }
+                else if (fixV && !fixU)
+                {
+                    if (a + cuu > 0.1 * a) su = e / (a + cuu);
+                    else if (a > 0.0) su = e / a;
+                }
+                GeoPoint2D next = new GeoPoint2D(Math.Max(umin, Math.Min(umax, pos.x + su)), Math.Max(vmin, Math.Min(vmax, pos.y + sv)));
+                double moved = ((next.x - pos.x) * du + (next.y - pos.y) * dv).Length;
+                if (!(moved > tolerance))
+                {
+                    // Nothing to gain in this piece. When the position is held at a crease, the search goes on at the other
+                    // side, unless it has just come from there: then both sides send it to the crease.
+                    bool crossU = fixU && ((atUmin && iu > 0) || (atUmax && iu < uPieces.Length - 2));
+                    bool crossV = fixV && ((atVmin && iv > 0) || (atVmax && iv < vPieces.Length - 2));
+                    if (crossU && cameAcross != 1 && crossings < maxCrossings)
+                    {
+                        iu += atUmin ? -1 : 1;
+                        eu = (uPieces[iu + 1] - uPieces[iu]) * 1e-10;
+                        umin = uPieces[iu] + eu;
+                        umax = uPieces[iu + 1] - eu;
+                        next.x = atUmin ? umax : umin;
+                        cameAcross = 1;
+                        cuu = cuv = cvv = 0.0;
+                    }
+                    else if (crossV && cameAcross != 2 && crossings < maxCrossings)
+                    {
+                        iv += atVmin ? -1 : 1;
+                        ev = (vPieces[iv + 1] - vPieces[iv]) * 1e-10;
+                        vmin = vPieces[iv] + ev;
+                        vmax = vPieces[iv + 1] - ev;
+                        next.y = atVmin ? vmax : vmin;
+                        cameAcross = 2;
+                        cuu = cuv = cvv = 0.0;
+                    }
+                    else
+                    {
+                        pos = next; // the rest of the step, the distance is as good as the same
+                        break;
+                    }
+                    ++crossings;
+                    pos = next;
+                    nurbs.PointAndDirections(pos, out loc, out du, out dv);
+                    r = p3d - loc;
+                    f = r * r;
+                    continue;
+                }
+                // a shorter step, when the full one leads away
+                bool closer = false;
+                for (int k = 0; k < 8; k++)
+                {
+                    nurbs.PointAndDirections(next, out GeoPoint nloc, out GeoVector ndu, out GeoVector ndv);
+                    GeoVector rn = p3d - nloc;
+                    double fn = rn * rn;
+                    if (fn <= f)
+                    {
+                        closer = true;
+                        loc = nloc;
+                        du = ndu;
+                        dv = ndv;
+                        r = rn;
+                        f = fn;
+                        break;
+                    }
+                    next = new GeoPoint2D((next.x + pos.x) / 2.0, (next.y + pos.y) / 2.0);
+                }
+                if (!closer) break;
+                {
+                    // the change of the gradient along the step, compared with what the first derivatives at the new position
+                    // and the estimate so far tell
+                    double stepU = next.x - pos.x, stepV = next.y - pos.y;
+                    double na = du * du, nb = du * dv, nc = dv * dv;
+                    double wu = (e - du * r) - ((na + cuu) * stepU + (nb + cuv) * stepV);
+                    double wv = (g - dv * r) - ((nb + cuv) * stepU + (nc + cvv) * stepV);
+                    double ws = wu * stepU + wv * stepV;
+                    if (Math.Abs(ws) > 1e-8 * Math.Sqrt((wu * wu + wv * wv) * (stepU * stepU + stepV * stepV)))
+                    {
+                        cuu += wu * wu / ws;
+                        cuv += wu * wv / ws;
+                        cvv += wv * wv / ws;
+                    }
+                }
+                pos = next;
+                cameAcross = 0;
+            }
+            dist = Math.Sqrt(f);
+            bool endsAtUmin = pos.x <= umin, endsAtUmax = pos.x >= umax, endsAtVmin = pos.y <= vmin, endsAtVmax = pos.y >= vmax;
+            // beyond the border of the surface, measured along the surface
+            outside = false;
+            if (fixU && !surface.IsUPeriodic && ((endsAtUmin && iu == 0) || (endsAtUmax && iu == uPieces.Length - 2)) && Math.Abs(e) > Precision.eps * Math.Sqrt(a)) outside = true;
+            if (fixV && !surface.IsVPeriodic && ((endsAtVmin && iv == 0) || (endsAtVmax && iv == vPieces.Length - 2)) && Math.Abs(g) > Precision.eps * Math.Sqrt(c)) outside = true;
+            if (endsAtUmin) pos.x = uPieces[iu];
+            else if (endsAtUmax) pos.x = uPieces[iu + 1];
+            if (endsAtVmin) pos.y = vPieces[iv];
+            else if (endsAtVmax) pos.y = vPieces[iv + 1];
+            res = pos;
+        }
         public bool PositionOf(GeoPoint p3d, out GeoPoint2D res)
         {
+            if (uPieces != null) return PositionOfWithCreases(p3d, out res);
             ParEpi[] cubes = octtree.GetObjectsFromPoint(p3d);
             List<ParEpi> containingPoint = new List<ParEpi>();
             for (int i = 0; i < cubes.Length; i++)
@@ -4243,23 +4537,39 @@ namespace CADability.GeoObject
             {
                 if (bs1.surface.IsUPeriodic)
                 {
-                    while (bounds1.Right - uv1.x > bs1.surface.UPeriod) uv1.x += bs1.surface.UPeriod;
-                    while (uv1.x - bounds1.Left > bs1.surface.UPeriod) uv1.x -= bs1.surface.UPeriod;
+                    if (!Periodic.IsUnbounded(bounds1.Left, bounds1.Right, bs1.surface.UPeriod))
+                    {   // towards a bound without end there is nothing to adjust, and stepping would never arrive
+                        uv1.x = Periodic.Near(uv1.x, bounds1.Left, bs1.surface.UPeriod);
+                        while (bounds1.Right - uv1.x > bs1.surface.UPeriod) uv1.x += bs1.surface.UPeriod;
+                        while (uv1.x - bounds1.Left > bs1.surface.UPeriod) uv1.x -= bs1.surface.UPeriod;
+                    }
                 }
                 if (bs1.surface.IsVPeriodic)
                 {
-                    while (bounds1.Top - uv1.y > bs1.surface.VPeriod) uv1.y += bs1.surface.VPeriod;
-                    while (uv1.y - bounds1.Bottom > bs1.surface.VPeriod) uv1.y -= bs1.surface.VPeriod;
+                    if (!Periodic.IsUnbounded(bounds1.Bottom, bounds1.Top, bs1.surface.VPeriod))
+                    {   // towards a bound without end there is nothing to adjust, and stepping would never arrive
+                        uv1.y = Periodic.Near(uv1.y, bounds1.Bottom, bs1.surface.VPeriod);
+                        while (bounds1.Top - uv1.y > bs1.surface.VPeriod) uv1.y += bs1.surface.VPeriod;
+                        while (uv1.y - bounds1.Bottom > bs1.surface.VPeriod) uv1.y -= bs1.surface.VPeriod;
+                    }
                 }
                 if (bs2.surface.IsUPeriodic)
                 {
-                    while (bounds2.Right - uv2.x > bs2.surface.UPeriod) uv2.x += bs2.surface.UPeriod;
-                    while (uv2.x - bounds2.Left > bs2.surface.UPeriod) uv2.x -= bs2.surface.UPeriod;
+                    if (!Periodic.IsUnbounded(bounds2.Left, bounds2.Right, bs2.surface.UPeriod))
+                    {   // towards a bound without end there is nothing to adjust, and stepping would never arrive
+                        uv2.x = Periodic.Near(uv2.x, bounds2.Left, bs2.surface.UPeriod);
+                        while (bounds2.Right - uv2.x > bs2.surface.UPeriod) uv2.x += bs2.surface.UPeriod;
+                        while (uv2.x - bounds2.Left > bs2.surface.UPeriod) uv2.x -= bs2.surface.UPeriod;
+                    }
                 }
                 if (bs2.surface.IsVPeriodic)
                 {
-                    while (bounds2.Top - uv2.y > bs2.surface.VPeriod) uv2.y += bs2.surface.VPeriod;
-                    while (uv2.y - bounds2.Bottom > bs2.surface.VPeriod) uv2.y -= bs2.surface.VPeriod;
+                    if (!Periodic.IsUnbounded(bounds2.Bottom, bounds2.Top, bs2.surface.VPeriod))
+                    {   // towards a bound without end there is nothing to adjust, and stepping would never arrive
+                        uv2.y = Periodic.Near(uv2.y, bounds2.Bottom, bs2.surface.VPeriod);
+                        while (bounds2.Top - uv2.y > bs2.surface.VPeriod) uv2.y += bs2.surface.VPeriod;
+                        while (uv2.y - bounds2.Bottom > bs2.surface.VPeriod) uv2.y -= bs2.surface.VPeriod;
+                    }
                 }
             }
         }

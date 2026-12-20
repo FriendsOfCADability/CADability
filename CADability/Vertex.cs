@@ -559,6 +559,8 @@ namespace CADability
 
         int IExportStep.Export(ExportStep export, bool topLevel)
         {
+            Vertex writtenAs = export.WrittenAs(this); // the two vertices at the ends of a seam are one in the file
+            if (writtenAs != this) return (writtenAs as IExportStep).Export(export, topLevel);
             if (!export.VertexToDefInd.TryGetValue(this, out int vn))
             {
                 // #43=CARTESIAN_POINT('Vertex',(25.,25.,50.));

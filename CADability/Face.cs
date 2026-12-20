@@ -353,6 +353,51 @@ namespace CADability.GeoObject
             return res;
         }
         /// <summary>
+        /// The faces of a STEP face whose loops consist of nothing but <paramref name="seams"/>, edges which the loop uses
+        /// in both directions: such a face covers its whole surface, if the seams are those of a closed surface. That is
+        /// the meridian from pole to pole of a surface which is periodic in one direction and has a pole at both ends of
+        /// the other one (a sphere), or two closed curves on a surface which is periodic in both directions (a torus).
+        /// As CADability has no faces with seams, the surface is returned in two or four faces. Returns null for any
+        /// other surface or seam, e.g. an edge which merely runs forth and back on the surface.
+        /// </summary>
+        private static Face[] FacesOfSurfaceBoundedBySeams(ISurface surface, List<StepEdgeDescriptor> seams, double precision)
+        {
+            if (seams.Count == 0 || seams.Exists(seam => seam.curve == null)) return null;
+            double[] us = surface.GetUSingularities(), vs = surface.GetVSingularities();
+            if (us.Length == 0 && vs.Length == 0)
+            {
+                if (!surface.IsUPeriodic || !surface.IsVPeriodic) return null;
+                if (seams.Count != 2 || !seams.TrueForAll(seam => seam.vertex1 == seam.vertex2 && (seam.curve.StartPoint | seam.curve.EndPoint) < precision)) return null;
+                return FacesOfClosedSurface(surface);
+            }
+            // periodic in one direction, and a pole at both ends of the other one (a sphere tells that it is periodic in both)
+            bool uPeriodic;
+            if (surface.IsUPeriodic && vs.Length == 2 && us.Length == 0) uPeriodic = true;
+            else if (surface.IsVPeriodic && us.Length == 2 && vs.Length == 0) uPeriodic = false;
+            else return null;
+            if (seams.Count != 1) return null;
+            surface.GetNaturalBounds(out double umin, out _, out double vmin, out _);
+            double[] poles = uPeriodic ? vs : us;
+            double first = Math.Min(poles[0], poles[1]), last = Math.Max(poles[0], poles[1]);
+            double start = uPeriodic ? umin : vmin; // not every surface has natural bounds in its periodic direction
+            if (double.IsInfinity(start) || double.IsNaN(start) || Math.Abs(start) > 1e100) start = 0.0;
+            GeoPoint firstPole = surface.PointAt(uPeriodic ? new GeoPoint2D(start, first) : new GeoPoint2D(first, start));
+            GeoPoint lastPole = surface.PointAt(uPeriodic ? new GeoPoint2D(start, last) : new GeoPoint2D(last, start));
+            GeoPoint sp = seams[0].curve.StartPoint, ep = seams[0].curve.EndPoint;
+            bool fromPoleToPole = ((sp | firstPole) < precision && (ep | lastPole) < precision) || ((sp | lastPole) < precision && (ep | firstPole) < precision);
+            if (!fromPoleToPole) return null;
+            double half = (uPeriodic ? surface.UPeriod : surface.VPeriod) / 2.0;
+            Face[] res = new Face[2];
+            for (int i = 0; i < 2; i++)
+            {
+                BoundingRect rect = uPeriodic ? new BoundingRect(start + i * half, first, start + (i + 1) * half, last) : new BoundingRect(first, start + i * half, last, start + (i + 1) * half);
+                // each face needs its own surface: reversing the orientation of a face reverses its surface
+                res[i] = Face.MakeFace(i == 0 ? surface : surface.Clone(), rect);
+                if (res[i] == null) return null;
+            }
+            return res;
+        }
+        /// <summary>
         /// Make a face (or maybe multiple faces in case of periodic surfaces) from the definition in a step file
         /// </summary>
         /// <param name="surface">the surface as defined in the step file</param>
@@ -417,6 +462,10 @@ namespace CADability.GeoObject
                 }
                 // a face bounded only by vertex loops covers its whole surface, if the surface is closed (issue #593)
                 bool onlyVertexLoops = loops.TrueForAll(loop => loop.TrueForAll(sed => sed.curve == null));
+                // The edges which the loops use in both directions (the same EDGE_CURVE, not two edges on the same curve):
+                // real seams. A face with nothing else in its loops covers its whole surface, if the surface is closed.
+                List<StepEdgeDescriptor> seamsOfOneEdge = new List<StepEdgeDescriptor>();
+                bool otherEdgesRemoved = false;
                 BoundingBox loopExtend = BoundingBox.Empty;
                 for (int i = loops.Count - 1; i >= 0; --i)
                 {
@@ -432,6 +481,9 @@ namespace CADability.GeoObject
                         if (loops[i][next].vertex1 == loops[i][j].vertex1 && loops[i][next].vertex2 == loops[i][j].vertex2 && loops[i][j].forward != loops[i][next].forward
                             && loops[i][j].curve.SameGeometry(loops[i][next].curve, precision))
                         {   // two adjacent edges are exactly opposite curves: makes no sense, remove both (e.g. "171_Sch-AufsORIG.stp")
+                            // unless it is one edge used in both directions and the only bound of a closed surface, see below
+                            if (ReferenceEquals(loops[i][j].locker, loops[i][next].locker)) seamsOfOneEdge.Add(loops[i][j]);
+                            else otherEdgesRemoved = true;
                             if (j == 0)
                             {
                                 loops[i].RemoveAt(next);
@@ -461,6 +513,11 @@ namespace CADability.GeoObject
                                 if ((loops[i][k].vertex1 == loops[i][j].vertex1 && loops[i][k].vertex2 == loops[i][j].vertex2) ||
                                     (loops[i][k].vertex1 == loops[i][j].vertex2 && loops[i][k].vertex2 == loops[i][j].vertex1))
                                 {
+                                    if (ReferenceEquals(loops[i][j].locker, loops[i][k].locker) && loops[i][j].forward != loops[i][k].forward)
+                                    {
+                                        if (!loops[i][j].isSeam) seamsOfOneEdge.Add(loops[i][j]);
+                                    }
+                                    else otherEdgesRemoved = true;
                                     loops[i][j].isSeam = loops[i][k].isSeam = true;
                                     seamFound = true;
                                 }
@@ -470,6 +527,7 @@ namespace CADability.GeoObject
                                     {
                                         loops[i][k].vertex1.MergeWith(loops[i][j].vertex1);
                                         loops[i][k].vertex2.MergeWith(loops[i][j].vertex2);
+                                        otherEdgesRemoved = true;
                                         loops[i][j].isSeam = loops[i][k].isSeam = true;
                                         seamFound = true;
                                     }
@@ -477,6 +535,7 @@ namespace CADability.GeoObject
                                     {
                                         loops[i][k].vertex1.MergeWith(loops[i][j].vertex2);
                                         loops[i][k].vertex2.MergeWith(loops[i][j].vertex1);
+                                        otherEdgesRemoved = true;
                                         loops[i][j].isSeam = loops[i][k].isSeam = true;
                                         seamFound = true;
                                     }
@@ -536,6 +595,11 @@ namespace CADability.GeoObject
                 if (loops.Count == 0)
                 {
                     if (onlyVertexLoops) return FacesOfClosedSurface(surface);
+                    if (!otherEdgesRemoved)
+                    {   // nothing but seams: the whole sphere or torus as a single face
+                        Face[] whole = FacesOfSurfaceBoundedBySeams(surface, seamsOfOneEdge, Math.Max(precision, Precision.eps));
+                        if (whole != null) return whole;
+                    }
                     return null; // there is only a seam (in some cases a very narrow face, which is smaller than precision)
                 }
                 // simply remove loop edges which are too short

@@ -5,57 +5,6 @@ using System.Threading.Tasks;
 
 namespace CADability
 {
-#if DEBUG
-    internal class PerfTimer : IDisposable
-    {
-        static Dictionary<string, int> Timers = new Dictionary<string, int>();
-        string name;
-        int starttime;
-        public PerfTimer(string name)
-        {
-            this.name = name;
-            starttime = Environment.TickCount;
-        }
-    #region IDisposable Members
-
-        void IDisposable.Dispose()
-        {
-            int dt = Environment.TickCount - starttime;
-            int current;
-            lock (Timers)
-            {
-                if (Timers.ContainsKey(name))
-                {
-                    current = Timers[name];
-                }
-                else
-                {
-                    current = 0;
-                }
-                current += dt;
-                Timers[name] = current;
-            }
-        }
-
-        public static void doubleTest()
-        {
-            double d = 1.0;
-            for (int i = 0; i < 100; i++)
-            {
-                d = d / 2;
-            }
-            for (int i = -32; i < 32; i++)
-            {
-                if (i < 0) d = 1.0 / (((Int64)1) << (-i));
-                else d = ((Int64)1) << (i);
-
-                System.Diagnostics.Trace.WriteLine(d.ToString(), BitConverter.DoubleToInt64Bits(d).ToString("X"));
-            }
-        }
-    #endregion
-    }
-#endif
-
     /// <summary>
     /// Implemented by objects which can be stored in an <see cref="OctTree{T}"/>: the tree asks the object for its extent and
     /// whether it is hit by a cube when it sorts the object into its nodes, and whether it is hit by a projected rectangle or a

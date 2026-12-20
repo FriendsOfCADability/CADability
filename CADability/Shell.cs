@@ -4368,48 +4368,6 @@ namespace CADability.GeoObject
                 }
             }
         }
-#if DEBUG
-        // the faces being oriented, to look at in the debugger; per thread, shells are oriented on several threads at once
-        [ThreadStatic] static public Stack<Face> orienting;
-#endif
-        private void OrientFace(HashSet<Face> correctFaces, Face face, Edge correctEdge)
-        {
-            if (face == null) return;
-#if DEBUG
-            if (orienting == null) orienting = new Stack<Face>();
-            orienting.Push(face);
-#endif
-            correctFaces.Add(face);
-            if (!correctEdge.IsOrientedConnection)
-            {
-                face.MakeInverseOrientation();
-                foreach (Edge e in face.AllEdges)
-                {
-                    e.Orient();
-                }
-            }
-            List<Edge> edgesByLength = new List<Edge>();
-            for (int i = 0; i < face.AllEdges.Length; i++)
-            {
-                if (face.AllEdges[i].Curve3D != null) edgesByLength.Add(face.AllEdges[i]);
-            }
-            edgesByLength.Sort(delegate (Edge e1, Edge e2)
-            {
-                return e2.Curve3D.Length.CompareTo(e1.Curve3D.Length);
-            });
-            // start with the longest edges, these are more stable concerning the orientation
-            foreach (Edge e in edgesByLength)
-            {
-                Face other = e.OtherFace(face);
-                if (!correctFaces.Contains(other))
-                {
-                    OrientFace(correctFaces, other, e);
-                }
-            }
-#if DEBUG
-            orienting.Pop();
-#endif
-        }
         #region IGetSubShapes Members
         IGeoObject IGetSubShapes.GetEdge(int[] id, int index)
         {

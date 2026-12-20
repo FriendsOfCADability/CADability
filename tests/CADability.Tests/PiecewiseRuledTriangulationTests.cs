@@ -172,6 +172,13 @@ namespace CADability.Tests
         [DataRow("threadPath", 1e-2, 3.0, -5.9)] // -1.5 %
         [DataRow("threadPath", 1e-3, 1.0, 3.4)] // -0.37 %
         [DataRow("threadPath", 1e-4, 0.1, 5.2)] // -0.01 %
+        // as a polyline (a Polyline2D inside): PositionOf failed while Polyline2D.DirectionAt was not the derivative, and half of the face was missing
+        [DataRow("threadPolyline", 1e-2, 3.0, -4.1)] // -1.5 %
+        [DataRow("threadPolyline", 1e-3, 1.0, -6.6)] // -0.39 %
+        [DataRow("threadPolyline", 1e-4, 0.1, -22.5)] // -0.03 %
+        [DataRow("helicalSteepPolyline", 1e-2, 3.0, -43.0)] // 1.0 %
+        [DataRow("helicalSteepPolyline", 1e-3, 0.5, -46.2)] // 0.28 %
+        [DataRow("helicalSteepPolyline", 1e-4, 0.1, -47.3)] // 0.02 %
         [DataRow("helicalSteepPath", 1e-2, 3.0, 4.1)] // 1.0 %, as for a single line
         [DataRow("helicalSteepPath", 1e-3, 0.5, 0.90)] // 0.28 %
         [DataRow("helicalSteepPath", 1e-4, 0.1, 0.18)] // 0.02 %
@@ -324,6 +331,7 @@ namespace CADability.Tests
         [DataRow("revolvedCylinderPolyline")]
         [DataRow("revolvedCylinderPath")]
         [DataRow("helicalCylinderPath")]
+        [DataRow("helicalCylinderPolyline")]
         [DataRow("plane")]
         public void AFaceWithoutTwistAndKinkIsNotCut(string name)
         {

@@ -918,7 +918,7 @@ None left: all of them have been fixed.
       axis. The cylinder now gets the part that can meet the curve as
       domain: all the way round and as far along the axis as the curve
       reaches. The polyline gives the same 1558 triangles as the path.
-    - A face on a `HelicalSurface` of a `Polyline` (a `Polyline2D` inside)
+    - [x] A face on a `HelicalSurface` of a `Polyline` (a `Polyline2D` inside)
       is triangulated over half of its parameter area only: -4 %, -7 %,
       -22 % of the area for a thread with a triangular profile and -43 %,
       -46 %, -47 % for a line in two pieces at 1e-2, 1e-3, 1e-4. Cause
@@ -939,9 +939,9 @@ None left: all of them have been fixed.
       area in the parameter space in the tests; a path of three lines
       missed 1.5 % of it at 1e-3). Making the corners of the curve steps of
       `HelicalSurface.GetSafeParameterSteps` was tried and changes nothing.
-      Open until that branch is merged: the rows `threadPolyline`,
+      Tested since that branch was merged: the rows `threadPolyline`,
       `helicalSteepPolyline` and `helicalCylinderPolyline` of
-      `PiecewiseRuledTriangulationTests` (they pass with it).
+      `PiecewiseRuledTriangulationTests`.
     - The edge of a face on a `HelicalSurface` of a polyline that follows
       the curve (`HelicalSurface.FixedU`) is a `Polyline` in 3d, whose
       position runs by the segment, while its 2d curve is a line along v,

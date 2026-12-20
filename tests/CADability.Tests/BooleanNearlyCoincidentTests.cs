@@ -312,6 +312,116 @@ namespace CADability.Tests
         }
 
         /// <summary>
+        /// A sphere is the same geometry as itself with the orientation reversed, turned about its axis or turned upside down,
+        /// and <c>firstToSecond</c> must map the parameters of a point to the parameters of the same point on the other one.
+        /// For a sphere with parallel axes it was the identity, whatever the directions of the axes were:
+        /// <see cref="Precision.SameDirection(GeoVector, GeoVector, bool)"/> is also true for opposite vectors, and
+        /// <see cref="SphericalSurface.ReverseOrientation"/> reverses the y-axis. The boolean operations take the orientation
+        /// of two coincident faces from the determinant, so a - b of two spheres with the same axes saw the faces of a and the
+        /// reversed faces of b as faces with the same orientation.
+        /// </summary>
+        [TestMethod]
+        [DataRow(false, 0.0, false, DisplayName = "the same sphere")]
+        [DataRow(true, 0.0, false, DisplayName = "reversed")]
+        [DataRow(false, 90.0, false, DisplayName = "turned about the axis by 90°")]
+        [DataRow(true, 180.0, false, DisplayName = "turned about the axis by 180° and reversed")]
+        [DataRow(false, 0.0, true, DisplayName = "upside down")]
+        [DataRow(true, 70.0, true, DisplayName = "upside down, turned by 70° and reversed")]
+        public void firstToSecond_of_spheres_with_parallel_axes_maps_to_the_same_points(bool reversed, double degrees, bool upsideDown)
+        {
+            SphericalSurface a = new SphericalSurface(new GeoPoint(1, 2, 3), 5 * GeoVector.XAxis, 5 * GeoVector.YAxis, 5 * GeoVector.ZAxis);
+            SphericalSurface b = (SphericalSurface)a.Clone();
+            if (degrees != 0.0) b.Modify(ModOp.Rotate(a.Location, GeoVector.ZAxis, SweepAngle.Deg(degrees)));
+            if (upsideDown) b.Modify(ModOp.Rotate(a.Location, GeoVector.XAxis, SweepAngle.Deg(180)));
+            if (reversed) b.ReverseOrientation();
+            BoundingRect bounds = new BoundingRect(0, -Math.PI / 2, Math.PI, Math.PI / 2);
+            Assert.IsTrue(a.SameGeometry(bounds, b, bounds, 1e-5, out ModOp2D firstToSecond));
+            Assert.IsFalse(firstToSecond.IsNull, "the poles are the same, so there is a linear mapping");
+            foreach (GeoPoint2D uv in new[] { new GeoPoint2D(0.3, 0.2), new GeoPoint2D(2.0, -1.0), new GeoPoint2D(3.0, 1.2) })
+            {
+                Assert.IsTrue((a.PointAt(uv) | b.PointAt(firstToSecond * uv)) < 1e-9, $"the point at {uv} is {a.PointAt(uv) | b.PointAt(firstToSecond * uv)} away");
+            }
+            GeoPoint2D at = new GeoPoint2D(1.0, 0.5);
+            bool sameNormal = a.GetNormal(at) * b.GetNormal(firstToSecond * at) > 0;
+            Assert.AreEqual(sameNormal, firstToSecond.Determinant > 0, "the sign of the determinant tells whether the normals agree");
+        }
+
+        /// <summary>
+        /// Two spheres of radius 5 and 5 + <paramref name="dr"/> with the same centre and the same axes are the same sphere for
+        /// an operation with a precision of 2e-5: the differences are empty, union and intersection are one sphere, for every
+        /// <paramref name="dr"/> below the precision including 0. The differences were a closed shell without volume instead,
+        /// made of one half of a and the same half of b reversed: with the wrong <c>firstToSecond</c> (see
+        /// <see cref="firstToSecond_of_spheres_with_parallel_axes_maps_to_the_same_points"/>) the halves of a and the reversed
+        /// halves of b counted as overlapping faces with the same orientation. Whether such a shell was returned or dropped
+        /// depended on the sign of the volume of its mesh, which is noise for <paramref name="dr"/> == 0. With
+        /// <paramref name="degrees"/> the second sphere is turned about the common axis, which leaves the axes parallel.
+        /// <para>
+        /// <paramref name="tilted"/>: the second sphere is turned about another axis, so each half of one sphere overlaps both
+        /// halves of the other, and the seams cross. With radii 1e-6 to 5e-6 apart the intersection was empty and the union
+        /// consisted of both spheres (twice the volume): the crossing points of the seams were looked for with
+        /// <see cref="Precision.eps"/> (1e-6) instead of the precision of the operation, so the halves were not split. With radii
+        /// 1e-5 and more apart, the ray test for parts without intersection found the smaller sphere inside the bigger one, which
+        /// gave the right volume by accident, and with the halves split gave the smaller sphere twice.
+        /// </para>
+        /// </summary>
+        [TestMethod]
+        [DataRow(0.0, 0.0, false)]
+        [DataRow(1e-7, 0.0, false)]
+        [DataRow(-1e-7, 0.0, false)]
+        [DataRow(3e-7, 0.0, false)]
+        [DataRow(-3e-7, 0.0, false)]
+        [DataRow(1e-6, 0.0, false)]
+        [DataRow(-1e-6, 0.0, false)]
+        [DataRow(1e-5, 0.0, false)]
+        [DataRow(-1e-5, 0.0, false)]
+        [DataRow(0.0, 180.0, false)]
+        [DataRow(1e-6, 180.0, false)]
+        [DataRow(-1e-6, 180.0, false)]
+        [DataRow(0.0, 17.0, true)]
+        [DataRow(1e-7, 17.0, true)]
+        [DataRow(1e-6, 17.0, true)]
+        [DataRow(-2e-6, 17.0, true)]
+        [DataRow(5e-6, 17.0, true)]
+        [DataRow(1e-5, 17.0, true)]
+        [DataRow(-1e-5, 17.0, true)]
+        [DataRow(2e-5, 17.0, true)]
+        public void concentric_spheres_within_the_precision_are_one_sphere(double dr, double degrees, bool tilted)
+        {
+            Solid A() => Make3D.MakeSphere(GeoPoint.Origin, 5);
+            Solid B()
+            {
+                Solid b = Make3D.MakeSphere(GeoPoint.Origin, 5 + dr);
+                if (degrees != 0.0) b.Modify(ModOp.Rotate(GeoPoint.Origin, tilted ? new GeoVector(1, 2, 3) : GeoVector.ZAxis, SweepAngle.Deg(degrees)));
+                return b;
+            }
+            Solid[] aMinusB = Solid.Subtract(A(), B());
+            Assert.AreEqual(0, aMinusB?.Length ?? 0, "a - b: the spheres coincide, nothing is left");
+            Solid[] bMinusA = Solid.Subtract(B(), A());
+            Assert.AreEqual(0, bMinusA?.Length ?? 0, "b - a: the spheres coincide, nothing is left");
+            void IsOneSphere(Solid[] result, double radius, string what)
+            {
+                Assert.IsNotNull(result, what);
+                Assert.AreEqual(1, result.Length, what + ": number of solids");
+                Assert.AreEqual(1, result[0].Shells.Length, what + ": number of shells");
+                Shell shell = result[0].Shells[0];
+                Assert.AreEqual(0, shell.OpenEdgesExceptPoles.Length, what + ": open edges");
+                foreach (Face face in shell.Faces)
+                {
+                    Assert.IsInstanceOfType(face.Surface, typeof(SphericalSurface), what);
+                    Assert.AreEqual(radius, ((SphericalSurface)face.Surface).RadiusX, 1e-11, what + ": all faces on the same sphere");
+                    GeoPoint2D uv = face.Area.GetSomeInnerPoint();
+                    Assert.IsTrue(face.Surface.GetNormal(uv) * (face.Surface.PointAt(uv) - GeoPoint.Origin) > 0, what + ": the normals point outwards");
+                }
+                double volume = 4.0 / 3.0 * Math.PI * Math.Pow(radius, 3);
+                Assert.AreEqual(volume, ShellMetrics.IntegratedVolume(shell), volume * 1e-6, what + ": volume");
+            }
+            // the common face lies on the surface behind the other one: the smaller sphere for the intersection, the bigger for the union
+            IsOneSphere(Solid.Intersect(A(), B()), 5 + Math.Min(dr, 0.0), "a * b");
+            Solid union = Solid.Unite(A(), B());
+            IsOneSphere(union == null ? null : new[] { union }, 5 + Math.Max(dr, 0.0), "a + b");
+        }
+
+        /// <summary>
         /// A cylinder of radius 5 + <paramref name="d"/> standing in the middle of a cube of 10 and reaching through its top and
         /// bottom: it reaches through the four sides by d, in strips sqrt(2 * 5 * d) wide on both sides of the lines where a
         /// cylinder of radius 5 touches them. At d == 1e-5 (the precision is 2.6e-5) the strips are 2e-2 wide and a real

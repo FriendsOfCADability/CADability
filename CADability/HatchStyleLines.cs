@@ -67,20 +67,35 @@ namespace CADability.Attribute
                 shape.Approximate(false, Settings.GlobalSettings.GetDoubleValue("Approximate.Precision", 0.01));
                 shape = shape.Shrink(marginOffset);
             }
+            // Without a positive line distance there are no lines to draw: a distance of 0 (also while "0.5" is being
+            // typed) gave nothing before, a negative one never left the loop below.
+            if (!(lineDistance > 0.0)) return res;
+            // A line distance that is tiny compared to the shape would produce lines until the memory is used up, and
+            // one that is lost in the coordinates would not advance at all: such a hatch is not drawn. Counted are
+            // the lines of all directions together, before any of them is made.
+            BoundingRect shapeExtent = shape.GetExtent();
+            double lines = 0.0;
+            for (int i = 0; i < Math.Max(1, number); ++i)
+            {
+                BoundingRect ext = shapeExtent;
+                ext.Modify(ModOp2D.Rotate(new SweepAngle(-(lineAngle.Radian + i * (double)offset))));
+                lines += Math.Max(1.0, (ext.Top - ext.Bottom) / lineDistance);
+                if (lines > MaxLines) return res;
+            }
             for (int i = 0; i < Math.Max(1, number); ++i)
             {
                 double a = lineAngle.Radian + i * (double)offset;
                 ModOp2D m = ModOp2D.Rotate(new SweepAngle(-a));
                 BoundingRect ext = shape.GetExtent();
-                ext.Modify(m); // ext ist jetzt waagrecht, u.U. zu groß, was aber egal ist
-                m = ModOp2D.Rotate(new SweepAngle(a)); // die umgekehrte ModOp
+                ext.Modify(m); // ext is horizontal now, maybe too large, which does not matter
+                m = ModOp2D.Rotate(new SweepAngle(a)); // the inverse ModOp
                 int alt = 0;
-                // eine Linie soll durch die Mitte gehen
+                // one line is to pass through the center
                 double c = (ext.Bottom + ext.Top) / 2.0;
                 double num = Math.Ceiling((c - ext.Bottom) / lineDistance);
-                ext.Bottom = c - num * lineDistance; // das untere Ende sowei nach unten verschoben, dass eine Linie durch die mitte geht
-                // das ist wichtig, weil sonst manche Schraffuren nicht zu picken sind, da keine Linie darin erscheint
-                // da eine Schraffur meist nur aus einem SimpleShape besteht, gibt es immer eine Linie durch die Mitte
+                ext.Bottom = c - num * lineDistance; // the lower end is moved down so far that a line passes through the center
+                // this matters, because otherwise some hatches cannot be picked, as no line appears in them:
+                // a hatch mostly consists of a single SimpleShape, so there is always a line through the center
                 for (double y = ext.Bottom; y < ext.Top; y += lineDistance)
                 {
                     GeoPoint2D startPoint = m * new GeoPoint2D(ext.Left, y);

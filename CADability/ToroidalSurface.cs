@@ -2523,6 +2523,8 @@ namespace CADability.GeoObject
             // from the domain; without a domain the outer part (v == 0) is assumed.
             double v = HasDomain ? domain.GetCenter().y : 0.0;
             if (minorRadius * (1 + minorRadius * Math.Cos(v)) < 0.0) unitoffset = -unitoffset;
+            // the tube shrinks to its circular axis: there is no surface left, as for a sphere or a cylinder offset by its radius
+            if (Math.Abs(minorRadius + unitoffset) < Precision.eps * Math.Abs(f)) return null;
             return new ToroidalSurface(toTorus, minorRadius + unitoffset);
         }
         /// <inheritdoc/>

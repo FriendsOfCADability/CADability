@@ -491,8 +491,17 @@ None left: all of them have been fixed.
     the cylinder calculated from the equation of the plane (the fit to the
     major axis used for other planes is not stable for an almost circular
     ellipse: 2.6e-8 off at 3e-8, 8e-5 at 1e-11).
-- [ ] Left of the entry above: 36 results of the sweep with an edge more
-  than 1e-8 off one of its faces. No point lies on all surfaces of the
+- [x] Left of the entry above: 36 results of the sweep with an edge more
+  than 1e-8 off one of its faces. Decided 2026-12-20: option (a), they are
+  documented limitations. 28 are left (the 8 of the spheres are fixed, see
+  below); the column `seam` of the sweep enters the status now, an edge
+  more than 1e-8 off one of its faces is `SEAM` unless the variant
+  tolerates it up to |d| (`Variant.ToleratedSeam`), and these 28 are
+  `LIMITATION`. Option (b) changes surfaces the user made and covers only
+  the tangent cylinders, and only symmetric cases of them; option (c) is
+  the honest model, but a rework of everything that reads an edge, which
+  only a major version could take on if CADability is to handle data with
+  tolerances from other kernels. No point lies on all surfaces of the
   vertex in any of them, so nothing can be moved:
   - A cylinder tangent to a plane within the precision, taken as touching
     it in a line: `cylinder-box/tangent-to-the-sides-radius-5+d` (14, up to

@@ -2142,22 +2142,6 @@ namespace CADability
                 // throw new ApplicationException("Cannot serialize value" + value.ToString());
             }
         }
-#if DEBUG
-        public static void DebugRead()
-        {
-            Stream stream = File.Open(@"C:\Temp\json.json", FileMode.Open);
-            JsonSerialize js = new JsonSerialize();
-            js.FromStream(stream);
-            stream.Close();
-        }
-        public static void DebugWrite(Project pr)
-        {
-            Stream stream = File.Open(@"C:\Temp\json.json", FileMode.Create);
-            JsonSerialize js = new JsonSerialize();
-            js.ToStream(stream, pr);
-            stream.Close();
-        }
-#endif
         public static string ToString(object ser)
         {
             using (MemoryStream ms = new MemoryStream())

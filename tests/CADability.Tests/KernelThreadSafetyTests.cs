@@ -155,7 +155,6 @@ namespace CADability.Tests
             // user interface, used on its thread only
             ["StringTable.allLanguages"] = "user interface texts",
             ["StringTable.allStrings"] = "user interface texts",
-            ["StringTable.notifiedMissingString"] = "user interface texts",
             ["Text.fontFamilyNames"] = "LazyInitializer, read only afterwards",
             ["ConstructAction.lastStyle"] = "user interface",
         };

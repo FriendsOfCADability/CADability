@@ -1606,14 +1606,21 @@ namespace CADability.GeoObject
                 return subCurves[subCurves.Length - 1].EndDirection;
             }
         }
-        /// <inheritdoc/>
+        /// <summary>
+        /// The derivative of <see cref="PointAt"/> by the position on the path. Each of the n segments covers 1/n of the
+        /// position, so this is n times the direction of the segment at its local position (as
+        /// <see cref="TryPointDeriv2At"/> returns it). At a joint between two segments the direction of the following
+        /// segment is returned, at the end of the path (position 1.0) that of the last segment.
+        /// </summary>
+        /// <param name="Position">Position on the path, 0.0 is the start point, 1.0 the end point</param>
+        /// <returns>The derivative by the position, not normalized</returns>
         public GeoVector DirectionAt(double Position)
         {
             double pos = Position * subCurves.Length;
             int ind = (int)Math.Floor(pos);
             if (ind < 0) ind = 0;
             if (ind >= subCurves.Length) ind = subCurves.Length - 1;
-            return Curve(ind).DirectionAt(pos - ind);
+            return subCurves.Length * Curve(ind).DirectionAt(pos - ind);
         }
         public IReadOnlyList<GeoVector> PointAndDerivativesAt(double position, int grad)
         {

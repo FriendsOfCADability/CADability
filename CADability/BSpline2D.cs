@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Linq;
 using System.Runtime.Serialization;
 using System.Threading;
 
@@ -882,8 +883,9 @@ namespace CADability.Curve2D
 
         /// <summary>
         /// Approximates the provided <paramref name="curve"/> by a cubic BSpline which interpolates the curve at
-        /// adaptively chosen parameters. The deviation is checked at the quarter points of each interval between two
-        /// interpolation parameters, and an interval that deviates more than <paramref name="precision"/> is split
+        /// adaptively chosen parameters. The deviation is checked at three positions of each interval between two
+        /// interpolation parameters (the middle and the inner Gauss-Lobatto points, no simple fractions of the interval),
+        /// and an interval that deviates more than <paramref name="precision"/> is split
         /// into as many parts as the error order of cubic interpolation (h^4) predicts to be necessary. This is repeated
         /// until the deviation is less than <paramref name="precision"/> everywhere or <paramref name="maxCount"/>
         /// points are used, where the intervals with the largest deviation are refined first. Every curve point is
@@ -906,13 +908,16 @@ namespace CADability.Curve2D
             // This is the same algorithm as in BSpline.Approximate, see there for a more detailed explanation.
             if (curve == null || !(maxPar > minPar)) return null; // an empty range would not terminate below
             double range = maxPar - minPar;
-            // Internally all positions are normalized to 0...1. The curve points are cached by position: when an interval
-            // is split into an even number of parts, its check positions (quarter points) become nodes or check positions
-            // of the new intervals, and the curve is not evaluated there again.
+            // Internally all positions are normalized to 0...1. The curve points are cached by position: all intervals
+            // are checked again in every round, and the curve is not evaluated again in those which were not split.
             const int initialIntervals = 8;
             const double minInterval = 1.0 / (1L << 40); // don't split intervals any further (e.g. at a kink of the curve)
             const int maxSplit = 16; // the h^4 prediction is not reliable at kinks or with very large deviations
-            double[] checkPositions = new double[] { 0.25, 0.5, 0.75 };
+            // Where the deviation is checked within an interval: the middle and the inner Gauss-Lobatto points
+            // (1 -/+ 1/sqrt(5))/2. They are deliberately no simple fractions: with the quarter points, all positions
+            // ever looked at in the first round were multiples of 1/32 of the range, and a curve which repeats with
+            // such a period (sixteen full waves) is on the first spline at all of them: a line was found to be precise.
+            double[] checkPositions = new double[] { 0.5 - 0.5 / Math.Sqrt(5.0), 0.5, 0.5 + 0.5 / Math.Sqrt(5.0) };
             double Par(double s) => s == 1.0 ? maxPar : minPar + s * range;
             Dictionary<double, GeoPoint2D> samples = new Dictionary<double, GeoPoint2D>();
             GeoPoint2D Sample(double s)
@@ -927,6 +932,11 @@ namespace CADability.Curve2D
             {
                 BoundingRect ext = BoundingRect.EmptyBoundingRect;
                 foreach (double s in nodes) ext.MinMax(Sample(s));
+                // the check positions as well (they are needed anyway): the nodes of a periodic curve may be on a line
+                for (int i = 0; i < nodes.Count - 1; i++)
+                {
+                    foreach (double q in checkPositions) ext.MinMax(Sample(nodes[i] + (nodes[i + 1] - nodes[i]) * q));
+                }
                 precision = ext.Size * 1e-6;
                 if (precision <= 0.0) precision = Precision.eps; // all points coincide
             }
@@ -1014,11 +1024,15 @@ namespace CADability.Curve2D
                 // split each failing interval into as many parts as the h^4 error order predicts, the intervals with
                 // the largest error first, in case the budget doesn't suffice for all
                 failed.Sort((a, b) => b.error.CompareTo(a.error));
+                // When the budget doesn't suffice for the predicted number of parts, the largest number of parts is reduced:
+                // many intervals split into a few parts each are better than a few intervals split into many.
+                int Parts(double error, int cap) => Math.Max(2, Math.Min(cap, (int)Math.Ceiling(Math.Pow(error / precision, 0.25))));
+                int maxParts = maxSplit;
+                while (maxParts > 2 && failed.Sum(f => Parts(f.error, maxParts) - 1) > budget) maxParts--;
                 Dictionary<int, int> splitInto = new Dictionary<int, int>();
                 foreach ((int index, double error) in failed)
                 {
-                    double needed = Math.Pow(error / precision, 0.25);
-                    int k = Math.Max(2, Math.Min(maxSplit, (int)Math.Ceiling(needed)));
+                    int k = Parts(error, maxParts);
                     k = Math.Min(k, budget + 1);
                     if (k < 2) break; // budget exhausted
                     splitInto[index] = k;

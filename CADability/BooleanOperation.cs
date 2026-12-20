@@ -129,6 +129,7 @@ namespace CADability
         HashSet<Face> totalyCoveredByOppositeFace = new HashSet<Face>(); // faces which are totally covered by an opposite oriented face
         Dictionary<(Face, Face), ModOp2D> sameGeometry; // the pairs of faces of CreateFaceIntersections with the same surface, see there
         Dictionary<Face, HashSet<Face>> coincidentFaces; // for each face the faces of the other shell with the same surface, either orientation
+        HashSet<Face> crossingCylinders; // the faces on cylinders which are taken as crossing cylinders of the same radius, see SeamAlignment
         // grazing intersection points of an edge with a face, which are taken as a contact and not used, with their position on the edge,
         // see DropGrazingIntersections
         Dictionary<(Edge edge, Face face), List<double>> droppedGrazingIntersections;
@@ -175,8 +176,14 @@ namespace CADability
             // the edges are intersected with the faces, see SnapTangentialIntersection
             sameGeometry = new Dictionary<(Face, Face), ModOp2D>();
             coincidentFaces = new Dictionary<Face, HashSet<Face>>();
+            crossingCylinders = new HashSet<Face>();
             foreach (var (f1, f2) in allPairs)
             {
+                if (SeamAlignment.AreCrossingCylindersOfAlmostTheSameRadius(f1.Surface, f2.Surface, this.precision))
+                {
+                    crossingCylinders.Add(f1);
+                    crossingCylinders.Add(f2);
+                }
                 if (f1.Surface.SameGeometry(f1.Domain, f2.Surface, f2.Domain, this.precision, out ModOp2D firstToSecond))
                 {
                     sameGeometry[(f1, f2)] = firstToSecond;
@@ -3520,7 +3527,11 @@ namespace CADability
                 }
                 if (loops.Count == 0 && !commonOverlappingFaces.Contains(faceToSplit) && !faceToOverlappingFaces.ContainsKey(faceToSplit))
                 {
-                    System.Diagnostics.Debug.Assert(false, "loops.Count should never be 0");
+                    // No loop is correct where the edges cannot be closed: an intersection edge reverse to an edge of the outline
+                    // removes that edge (see above), and what is left of the outline may be an open chain, e.g. the strip
+                    // around the open face of a hollow, whose offset lies back to back on its neighbour. A face like that is not
+                    // part of the result. But if the edges still contain a closed path, FindLoops must have found it.
+                    System.Diagnostics.Debug.Assert(!ContainsClosedPath(faceToSplit, intersectionEdges.Union(originalEdges)), "no loops found, although the edges contain a closed path");
                 }
 #endif
                 if (loops.Count == 0) continue;
@@ -3923,8 +3934,9 @@ namespace CADability
 
             if (allFaces.Count == 0 && multipleFaces != null)
             {
-                // simply connect all faces, there were no intersections
-                allFaces.UnionWith(multipleFaces);
+                // simply connect all faces, there were no intersections. Or the faces did intersect and nothing is left of them, like
+                // the offset of a box by half its width: the discarded faces are disconnected from their edges, they are no part of a result
+                allFaces.UnionWith(multipleFaces.Except(discardedFaces));
             }
             if (allFaces.Count == 0 && allowOpenEdges)
             {
@@ -3999,7 +4011,13 @@ namespace CADability
                     if (!dontCombineConnectedFaces) shell.CombineConnectedFaces(false, false); // two connected faces which have the same surface are merged into one face
                                                                                    // reversing the orientation moved to the end, ater the shells and the holes are combined
 #if DEBUG
-                    System.Diagnostics.Debug.Assert(shell.CheckConsistency());
+                    // The curves of an edge end at its vertices. A vertex on an edge which is not on the surfaces of its faces (see
+                    // vertexTolerance) is an exception: the intersection curves on these faces, which lie on the surfaces, end as far
+                    // from it as AddFaceFaceIntersection accepted when it looked for the vertices of these curves.
+                    Dictionary<Vertex, double> accepted = new Dictionary<Vertex, double>();
+                    foreach (KeyValuePair<Vertex, double> tolerance in vertexTolerance) accepted[tolerance.Key] = MaxToleranceFactor * tolerance.Value;
+                    string inconsistency = shell.FindInconsistency(accepted);
+                    System.Diagnostics.Debug.Assert(inconsistency == null, inconsistency);
                     HashSet<Edge> allEdges1 = shell.Edges.ToHashSet();
                     foreach (Vertex vtx in shell.Vertices)
                     {
@@ -4098,9 +4116,9 @@ namespace CADability
                 }
             }
 
-            if (coincidentFaces != null && coincidentFaces.Count > 0)
+            if (coincidentFaces != null && (coincidentFaces.Count > 0 || crossingCylinders.Count > 0))
             {   // faces taken as coincident lie up to the precision apart: the edges taken over from one of them are off the other one
-                foreach (Shell sh in res) SeamAlignment.Align(sh, precision, coincidentFaces.Keys);
+                foreach (Shell sh in res) SeamAlignment.Align(sh, precision, coincidentFaces.Keys.Concat(crossingCylinders));
             }
             for (int i = 0; i < res.Count; i++)
             {
@@ -4445,6 +4463,28 @@ namespace CADability
             return res;
         }
 
+#if DEBUG
+        /// <summary>
+        /// Whether <paramref name="edges"/>, taken in their direction on <paramref name="onThisFace"/>, contain a closed path. Edges
+        /// which end in a vertex where no edge starts, or start in a vertex where no edge ends, are removed until none is left or
+        /// every vertex has both: then following the edges never ends, so it runs into a cycle. Only for the assertion in
+        /// <see cref="Result"/>.
+        /// </summary>
+        private static bool ContainsClosedPath(Face onThisFace, IEnumerable<Edge> edges)
+        {
+            // an edge without a curve is a pole: it starts and ends in the same vertex and closes nothing
+            List<Edge> remaining = edges.Where(e => e.Curve3D != null).ToList();
+            while (remaining.Count > 0)
+            {
+                HashSet<Vertex> starts = remaining.Select(e => e.StartVertex(onThisFace)).ToHashSet();
+                HashSet<Vertex> ends = remaining.Select(e => e.EndVertex(onThisFace)).ToHashSet();
+                int before = remaining.Count;
+                remaining.RemoveAll(e => !starts.Contains(e.EndVertex(onThisFace)) || !ends.Contains(e.StartVertex(onThisFace)));
+                if (remaining.Count == before) return true;
+            }
+            return false;
+        }
+#endif
         /// <summary>
         /// Find the loops of the provided edges (<paramref name="intersectionEdges"/> and <paramref name="originalEdges"/>) on the face <paramref name="onThisFace"/>.
         /// the edges are connected by their vertices. <paramref name="onThisFace"/> specifies the 2d surface space on which to find the loops.

@@ -556,13 +556,6 @@
   <Popup MenuId="MenuId.Settings.StyleList">
     <MenuItem MenuId="MenuId.StyleList.New" />
   </Popup>
-  <Popup MenuId="MenuId.LayerEntry">
-    <MenuItem MenuId="MenuId.LayerEntry.Delete" />
-    <MenuItem MenuId="MenuId.LayerEntry.Edit" />
-    <MenuItem MenuId="MenuId.LayerEntry.Current" />
-    <MenuItem MenuId="SEPARATOR" />
-    <MenuItem MenuId="MenuId.LayerEntry.Clone" />
-  </Popup>
   <Popup MenuId="MenuId.LineWidthList">
     <MenuItem MenuId="MenuId.LineWidthList.New" />
     <MenuItem MenuId="SEPARATOR" />

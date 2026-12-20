@@ -1223,6 +1223,72 @@ two new limitations are a sphere touching the bottom of a box from inside within
     an overlap of up to 1e-6 is below the precision (about 1e-5) and taken as contact on purpose
     (`DropGrazingIntersections`; at -1e-5 the union is one solid). Nothing to fix in the engine; they would only go
     away with a union that may return several solids, which is a change of the API of `Solid.Unite`.
+- [x] `BSpline.Approximate(Func...)`, `BSpline2D.Approximate(Func...)`,
+  `ISurfaceImpl.Approximate` and `OffsetSurface.Approximate` did not see
+  periodic shapes (branch `claude/approximate-sampling`; found with
+  `RuledSurface.MakeNurbsSurface` on `claude/ruled-make-nurbs-surface`, which
+  got the same scheme there and records this as left open in its own entry).
+  All four interpolate at a grid of parameters that starts with 8 intervals
+  and refine where the deviation between the grid parameters is too large.
+  The deviation was checked at simple fractions of the intervals only: the
+  quarter points for the curves, the middles for the surfaces, so every
+  position looked at in the first round was a multiple of 1/32 (curves) or
+  1/16 (surfaces) of the range. A shape that repeats with such a period is on
+  the first spline at all of them and was returned as precise: a sine curve
+  with 16, 32 or 48 waves, or the square of one, as a line with 9 poles (off
+  by the amplitude), a helix with 32 turns as a line beside its axis, a
+  surface with 8 or 16 waves in u, in v, in both or along the diagonal as a
+  plane with 9 x 9 poles.
+  The default precision (a fraction of the extent of the first grid points)
+  was wrong for them as well. Callers: `ExportStep.ToBSpline` (curves without
+  a STEP entity), `ISurfaceImpl.ExportApproximation` (surfaces without one:
+  `HelicalSurface`, `SweptCircleSurface`, `OffsetSurface`, ...),
+  `OffsetSurface.GetModified` (scaling that is not uniform), `ProjectedCurve`
+  (2d curves of edges, used by the STEP import and the boolean operations),
+  `InterpolatedDualSurfaceCurve`, `ConicalSurface.GetPlaneIntersection`,
+  `PipeContactCurve` and `ShellMetrics`.
+  Now the deviation is checked at the middle and at the inner Gauss-Lobatto
+  points (1 -/+ 1/sqrt(5))/2 of each interval, for the surfaces at these three
+  positions on each edge of a grid cell and at five positions inside it (the
+  middle and the four combinations of the two outer ones), and the default
+  precision takes the extent from these points too. As before the largest
+  deviation counts and a failing interval is split by the h^4 prediction.
+  Two faults of the budgets came out with the new tests and are fixed with it:
+  `ISurfaceImpl.Approximate` returned the grid as it was before the step that
+  would have exceeded 400 intervals in a direction (the surface with 16 waves
+  in u: 113 x 9 poles and 1.3e-3 off, where 401 x 9 poles reach 1.2e-6), and
+  refined the
+  other direction with the deviation inside the cells when one direction could
+  not be refined any more; and all of them gave the intervals with the largest
+  deviation all the parts they asked for until the points were used up, so the
+  rest of the curve was not refined at all (a circle with 32 radial waves at
+  1e-6: 1000 poles and 0.03 off, now 1000 poles and 6e-6). Now the number of
+  parts per interval is reduced until the budget suffices for all failing
+  intervals. `ApproximateSamplingTests`.
+  Measured on ordinary inputs, each call logged before and after with the
+  real deviation at nine (curves) or sixteen (surfaces) further positions per
+  interval, in the STEP export, import and round trip tests, the offset,
+  projection, intersection curve, pipe, helix and ruled surface tests and
+  nine classes of boolean tests (24750 calls for curves, 30 for surfaces):
+  the number of poles is the same within 0.04 % (curves in 2d 652406 ->
+  652373 in total, in 3d 95531 -> 95567), the
+  largest deviation stays at the precision (the 41 of 12955 2d curves of the
+  STEP tests that were up to 8 % over it are now within it), the surfaces get
+  the same or slightly fewer poles (`HelicalSurface` 109 x 9 unchanged,
+  `SweptCircleSurface` 130 x 34 -> 129 x 26, 139 x 30 -> 141 x 28, all within
+  the precision). The price: the new check positions do not become
+  interpolation points when an interval is halved, so a curve is evaluated 11
+  to 15 % more often, and a surface 3.3 times as often (11 instead of 3
+  positions per cell); the approximation of a swept circle surface with
+  130 x 34 poles takes 1.6 times as long.
+  The boolean sweep (2332 cases) is unchanged against `baseline.csv`: 2235 OK,
+  97 LIMITATION, nothing fixed or broken, 20 volumes differ by at most 2e-7 of
+  their value.
+  Left: a shape with a feature narrower than a quarter of an interval between
+  two check positions (a single narrow bump) can still be missed, as by any
+  sampling; nothing in the kernel produces such curves. `Path2D.Approximate`
+  and `GeneralCurve2D.Approximate` (arcs and lines) use other schemes and were
+  not examined.
 - [ ] Minor: an intersection 2d curve moved by a period or trimmed reaches 1.9.2 as a plain projection, a plane
   projection with a non-isometric modification as a BSpline2D; the binary (BinaryFormatter) writer does not
   substitute. `Shell.GetOffset` of ruled solids and solids of revolution returns nothing or takes minutes.

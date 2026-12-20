@@ -582,10 +582,37 @@ None left: all of them have been fixed.
     direction: a `SurfaceOfRevolution` of a line skew to the axis
     (hyperboloid), a helicoid as `HelicalSweepSurface`, a NURBS surface
     with several linear spans.
-  - `RuledSurface.MakeNurbsSurface` stops at two points per curve when the
-    curves happen to pass the middle of their chords (it compares one point
-    for n = 2), e.g. for a full sine wave: the NURBS surface is then a
-    different one. Seen while measuring, not used by the triangulation.
+  - Done since: `RuledSurface.MakeNurbsSurface`, the surface a face on a
+    `RuledSurface` is written with to a STEP file (its only use), was a
+    different surface for most pairs of curves. It interpolated both curves
+    at 2, 4, 8, ... 128 points and stopped when the splines were close to
+    the curves, with three faults: (1) for two points it compared the middle
+    of the curves only, so curves passing the middle of their chords (a full
+    sine wave, an S curve) became lines and the surface a bilinear patch;
+    for more points the compared position `i/(n-1) + 1/n` moved towards the
+    next interpolation point, where there is nothing to see, and the
+    deviations were averaged. (2) The splines were parametrized by the chord
+    length, not by the parameter of the curve, so the comparison at the same
+    parameter never succeeded for other curves and all 128 points were used.
+    (3) The knots of the first spline were used for the poles of both, which
+    distorted the second curve, and the rulings connected other points than
+    those of the ruled surface (0.3 to 2.3 off in the tests with curves 10
+    long, 1.4e-3 with a line as first curve, 1.7e-5 for an arc and a line).
+    Now both curves are interpolated at the same parameters, their own, with
+    shared knots, so the NURBS surface has the uv system of the ruled
+    surface, and the deviation is checked at three positions of each
+    interval (the middle and the inner Gauss-Lobatto points, deliberately no
+    simple fractions) and refined where it exceeds the precision of the
+    export, as `BSpline.Approximate` and `ISurfaceImpl.Approximate` do. Two
+    lines make a bilinear patch, a sine wave and a line 77 poles at 1e-6,
+    a polyline with corners is rounded off within the precision (439 poles
+    for a Z). `RuledSurfaceNurbsTests`.
+    Seen with it and left: `BSpline.Approximate` starts with 8 intervals
+    and checks their quarter points, i.e. the multiples of 1/32: a curve
+    which is on its chord at all of them, sixteen full waves over the
+    parameter range, comes out as a line (the fixture `sine16` of the tests
+    had to avoid that). `ISurfaceImpl.Approximate` checks the middles of
+    its 8 intervals in the same way; not tried.
 - [ ] The DXF writer of ACadSharp needs gigabytes for nested blocks: a
   document with one line in block L7 and 10 INSERTs of the next level in
   each of L1 to L6 (10^6 lines when expanded) took 5.7 GB to write a file

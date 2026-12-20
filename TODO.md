@@ -515,10 +515,35 @@ None left: all of them have been fixed.
     1e-5 high at the end of the cut is no face of the result; its chord and
     its arc are one edge, a line, which is 1e-5 off the cylinder. Only (c)
     above would describe this.
-  - `sphere-sphere/same-centre-radius-5+d`, A − B or B − A where the result
-    is a shell thinner than the precision (8): the result is one shell with
-    the vertices of one sphere and the curves of the other one, and half the
-    volume of the exact shell. Such a result should rather be empty.
+  - [x] `sphere-sphere/same-centre-radius-5+d`, A − B or B − A where the result
+    is a shell thinner than the precision (8): the result was one shell made
+    of one half of A and the same half of B reversed, half the volume of the
+    shell between the spheres, also for two identical spheres (volume 0,
+    returned or dropped by the sign of the noise of its mesh). Three causes
+    (`BooleanNearlyCoincidentTests.concentric_spheres_within_the_precision_are_one_sphere`):
+    - `SphericalSurface.SameGeometry` returned the identity as `firstToSecond`
+      for every sphere with parallel axes. `Precision.SameDirection` is true for
+      opposite vectors too, and `ReverseOrientation` reverses the y-axis: in
+      A − B the halves of A and the reversed halves of B counted as overlapping
+      faces with the same orientation. It returns the real mapping now (turned
+      about the axis, mirrored, upside down), its determinant has the sign.
+    - With the second sphere turned about another axis and radii 1e-6 to 5e-6
+      apart, the intersection was empty and the union both spheres (twice the
+      volume): the points where the seams cross were found only within
+      `Precision.eps`, not within the precision of the operation, and the
+      halves were not split (`IntersectEdgesOfCoincidentFaces`).
+    - A closed part of a shell whose faces all lie on overlapping faces of the
+      other shell is no "untouched part inside the other shell": the ray test
+      found the smaller sphere inside the bigger one from 1e-5 on, which gave
+      the right volume by accident and the sphere twice once the halves were
+      split (`LiesOnOverlappingFaces`).
+    Now, below the precision (3e-5 for radius 5, between 2e-5 and 4e-5
+    measured), both differences are empty, the intersection is the smaller
+    sphere and the union the bigger one, with the seams in any position
+    (72 combinations of d and rotation probed). Not looked at: cones and tori
+    that coincide within the precision with reversed orientation
+    (`ToroidalSurface.SameGeometry` fits the mapping from points and is not
+    affected by the first cause; `ConicalSurface` not checked).
 - [x] CADability had no "floating" layer 0 in blocks. The DXF import
   resolved block contents on layer 0 to the layer of the INSERT (#293), so
   they were displayed and hidden like in AutoCAD, but the information was

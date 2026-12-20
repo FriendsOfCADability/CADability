@@ -1417,20 +1417,59 @@ None left: all of them have been fixed.
   seam edge used twice, `u_closed` = `.F.`). Arcs that are not closed and
   `Make3D.MakeRuledShell` (two half cones, written as conical surfaces)
   were not affected.
-- [ ] Left from the item above: `Face.MakeFace(ISurface, SimpleShape)` (and
+- [x] Left from the item above: `Face.MakeFace(ISurface, SimpleShape)` (and
   so `MakeFace(ISurface, BoundingRect)`) on a periodic surface over the
   whole period makes four independent edges with four vertices: the start
   and the end of each closed boundary curve are two vertices at the same
   point, and the seam is two edges on the same line instead of one edge
-  used twice (no `PrimaryFace == SecondaryFace`). The STEP export writes it
+  used twice (no `PrimaryFace == SecondaryFace`). The STEP export wrote it
   like that (two `VERTEX_POINT`s 1e-14 apart, two `EDGE_CURVE`s on the same
-  line). CADability's import merges them by position; other readers may
-  not. Either `MakeFace` should build a real seam there, or the export
-  should merge coincident vertices and edges of a face. Also seen: on the
-  two half faces read from such a file, `NurbsSurface.PositionOf` of the
-  half that does not contain a point near the seam (u = 0.009 of the
-  original) returned a position 0.03 to 0.07 off the point (circles of
-  radius 50 and 30); the half that contains the point is exact.
+  line). Solved in `claude/makeface-seam` in the export, not in `MakeFace`:
+  a real seam edge was tried in `MakeFace` and is not safe. `Face.Area`
+  takes `Curve2D(this)` of each outline edge, which is the same curve for
+  both uses of a seam (area 0; its comment says seam edges "don't exist any
+  more"), and the clone of such a face is not consistent; the kernel's rule
+  is faces without seams, split at half the period (`Make3D`, the STEP
+  import, `Shell.OrientAndSplit`). So the face stays as it is, and
+  `ExportStep.FindSeams` (called by the shell for all its faces before the
+  first vertex is written) finds the pairs of outline edges with only this
+  face whose 2d curves are exactly one period apart and reversed and whose
+  points coincide in space; `Edge` and `Vertex` write the second edge as the
+  `EDGE_CURVE` of the first one in the opposite direction and the vertices
+  at its ends as one `VERTEX_POINT`. A shell whose only open edges are such
+  pairs is a `CLOSED_SHELL` (the whole sphere or torus as one face). Found
+  on the way: the import did not read a face bounded by nothing but its
+  seams, the whole sphere (the meridian used twice) or the whole torus (two circles used twice):
+  "face not imported", before and after the change of the export. The loop
+  is empty once the seams are removed, and that was taken for a sliver. Now
+  `Face.FacesOfSurfaceBoundedBySeams` returns the surface in two (sphere)
+  or four (torus) faces, if the removed edges were one `EDGE_CURVE` used in
+  both directions (not two edges on the same curve), the seam of the
+  sphere runs from pole to pole and those of the torus are closed. Tests:
+  `MakeFaceSeamTests`. The other observation, `NurbsSurface.PositionOf` on
+  the half that does not contain the point being 0.03 to 0.07 off: not a
+  bug of the half faces, but what `PositionOf` does for a point outside the
+  `Domain` of a surface. `ISurfaceImpl.HullExtent` builds the hull of a
+  `NurbsSurface` for its domain only, so on the other half either nothing
+  converges and the fallback of `ISurfaceImpl.PositionOf` extrapolates with
+  the tangential plane from the nearest bound of the surface (the seam:
+  50 * (2 * pi * 0.009)^2 / 2 = 0.08, the 0.03 to 0.07 seen; up to 0.3 on
+  the hyperboloid), or the hull finds a foot point inside its own half (19
+  away across the waist of the hyperboloid between the rotated circles,
+  and that position is inside the face). The half which contains the point
+  is exact, also at the seam. Documented at `ISurface.PositionOf`;
+  `a_point_is_found_on_the_half_which_contains_it_and_only_there` pins that
+  exactly one half has the point when the distance is checked. Left open,
+  as a design decision and not started: an exact answer outside the domain
+  would need a second hull over the natural bounds (built when the first
+  one fails, which costs time and memory for every surface that is asked
+  for a point off its face), or callers which never ask outside the domain.
+  Also left: `Make3D.SewFacesAndShells` does connect the two edges on the
+  seam of such a face into one seam edge (`PrimaryFace == SecondaryFace`),
+  the kind of edge `Face.Area` and `Face.Clone` do not support; and with a
+  disc of `Border.MakeCircle` (two arcs) against the full circle of the
+  face it leaves one of the arcs open. `Solid.Subtract` of a solid made
+  from that shell threw an `EllipseException` in `Shell.RecalcEdges`.
 - [x] The loops with a step that can be negative, zero or lost in the value
   (left open by the entry above) and what else of that kind was found on
   2026-12-20. `HatchStyleLines.GenerateContent` never returned with a

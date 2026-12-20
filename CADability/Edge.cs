@@ -3591,6 +3591,9 @@ namespace CADability
             // a closed edge with a single vertex is either a pole (a curve of length 0) or a closed curve like a full circle,
             // which is a valid EDGE_CURVE with the same start and end vertex. Only the pole must be omitted.
             if (Vertex1 == Vertex2 && curve3d.Length < Precision.eps) return -1;
+            // the second edge on a seam is written as the first one, see ExportStep.FindSeams
+            Edge writtenAs = export.WrittenAs(this, out bool reversed);
+            if (writtenAs != this) return (writtenAs as IExportStep).Export(export, topLevel != reversed);
             if (!export.EdgeToDefInd.TryGetValue(this, out int ec))
             {
                 // #64=EDGE_CURVE('',#44,#58,#63,.F.) ;

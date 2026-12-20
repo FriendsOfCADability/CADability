@@ -319,7 +319,8 @@ namespace CADability.GeoObject
         /// point plus offset*Normal at this point
         /// </summary>
         /// <param name="offset">Offset to this surface</param>
-        /// <returns>The offset surface</returns>
+        /// <returns>The offset surface, or null when nothing is left of it: a sphere or a cylinder offset to the inside by its
+        /// radius, a torus by the radius of its tube</returns>
         ISurface GetOffsetSurface(double offset);
         /// <summary>
         /// Returns the natural bounds of the surface. The returned values may be infinite

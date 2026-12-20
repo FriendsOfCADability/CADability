@@ -1968,9 +1968,19 @@ two new limitations are a sphere touching the bottom of a box from inside within
     volume below what the mesh resolves again with a ten times finer mesh (`EnclosesNegativeVolume`). A sign that
     does not come from a mesh at all (an integral over the faces, as `ShellMetrics.IntegratedVolume` of the sweep
     computes it) would be exact and cheaper.
-  - The hollow action (`Constr3DMakeHollow`) computes on the UI thread, and twice when it starts with a solid (`Recalc`
-    runs twice with the default thickness in `OnSetAction`). With 0.1 to 0.4 s per computation
-    this is hardly noticeable for a sphere, but HollowBug1 takes 1 to 2 s.
+  - Solved 2026-12-20: the hollow action (`Constr3DMakeHollow`) computed on the UI thread, and twice when it started
+    with a solid (the default thickness of the input and the end of `OnSetAction` each ran `Recalc`; 0.1 to 0.4 s per
+    computation for a sphere, 1 to 2 s for HollowBug1). Now it computes once for each state of the input (nothing
+    before the action is set, and not again for an input set to the value it has, as when the mouse leaves the view or
+    the action is finished), and in a background task of `ConstructAction` (`StartBackgroundTask`): the shell and its
+    cavities are copied on the thread of the action, the copy is hollowed out in the task, and the preview follows with
+    the posted callback; `OnDone` waits for the result. Without a `SynchronizationContext` (tests, no user interface)
+    it computes on the calling thread. A superseded computation cannot be stopped (no `Thread.Abort`); the next one
+    waits for it, and one that is superseded while waiting is skipped. Tests: `ModifyShellActionTests`
+    (`the_hollow_action_computes_once_at_start`, `the_hollow_action_computes_in_the_background`). Left: the kernel has
+    static state that is not made for two threads in a Debug build (`BooleanOperation.collectConnected`,
+    `Shell.orienting`); the action never runs two computations at once, but a boolean operation started on the UI thread
+    by something else while the task runs would share them.
   - `MakeHollow` of a sphere with a wall as thick as or thicker than the radius, and the volume of the hollow sphere
     without poles, 6.9e-6 short at every precision: solved, see the next entry.
   The two failures of a Debug build noted with this entry before, "loops.Count should never be 0" and the throw
@@ -2021,8 +2031,13 @@ two new limitations are a sphere touching the bottom of a box from inside within
     `MakeHollow` with an open face of a sphere or a torus still returns nothing, and now says so before computing
     anything: every face in the same surface is open as well, which is the whole solid, as when all faces of a
     cylinder are opened. Tests: `ShellPushPullTangentVerticesTests`.
-    Left: (1) the hollow action (`Constr3DMakeHollow`) has no message for any reason why there is no result (wall
-    too thick, everything open, `PushPull` failed); it only marks the input as invalid. (2) Option (b), opening only
+    Left: (1) solved 2026-12-20: the hollow action (`Constr3DMakeHollow`) says why there is no result. An internal
+    overload `ShellExtensions.MakeHollow(..., out MakeHollowFailure)` tells the reason (everything open, `PushPull`
+    of the openings failed, no cavity left, nothing left); the action adds "not closed" and "failed" (an exception).
+    The reason is shown in a line below the inputs (`ConstructAction.MessageInput`, internal: the label of the string
+    `Constr.MakeHollow.Error.<reason>` in the highlight colour, its info text as tooltip) and in a message box when
+    the action is finished without a result. An empty inward offset is always reported as "the wall is too thick",
+    although `GetOffset` may also return nothing because it failed. Tests: `ModifyShellActionTests`. (2) Option (b), opening only
     the selected half of a sphere (a bowl), is not implemented. (3) `PushPull` still rejects a pole whose faces are
     not all moved, and a vertex with other than three faces where only some are moved or which meet at an angle.
     (4) `PushPull` computes the offset of a tangential edge at a three-face vertex with the unshifted 2d curve also

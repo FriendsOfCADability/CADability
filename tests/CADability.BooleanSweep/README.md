@@ -104,8 +104,9 @@ shows a broken result, where some faces of it cannot be integrated and fall back
 
 ## baseline.csv
 
-The latest result: 2207 OK, 125 LIMITATION, no failures, exceptions, timeouts or crashes. The first 792 cases are 766 OK and
-26 LIMITATION. 28 of the limitations are results with an edge off one of its faces (see the table of the statuses): the
+The latest result: 3163 OK, 137 LIMITATION, no failures, exceptions, timeouts or crashes. The first 792 cases are 766 OK and
+26 LIMITATION, the 968 cases of the coincident surfaces of revolution 956 OK and 12 LIMITATION (the unions at d = -2.5e-3,
+where the plug, the pin or the ring is thinner than its hole and does not touch it); the paragraph below is about the 2332 cases before them. 28 of the limitations are results with an edge off one of its faces (see the table of the statuses): the
 cylinder tangent to the four sides of the box and the hole tangent to a side within the precision, and the cylinder lying
 on the box, lying inside it on its bottom and the two cylinders side by side at d = -1e-5. The other 97 are unions which
 are not one solid: the unions of solids which are apart (2.5e-3, and the cylinder
@@ -168,6 +169,16 @@ History:
   tolerates it. The 28 results left with such an edge (the 8 of the spheres of the same centre were fixed in the meantime)
   are `LIMITATION` now: 2207 OK, 125 LIMITATION. The baseline was renewed with it, so it has the volumes of the current
   `master` as well.
+
+- 22 variants of coincident surfaces of revolution added (`Cases.CoincidentRevolvedVariants`, 968 cases, 2026-12-20).
+  Before the fix 56 of them had an edge more than 1e-8 off one of its faces (the cones and frustums on the same cone, the
+  conical plug, the ring in the groove), and booleans of reversed cones and tori lost or duplicated faces. Cones and tori
+  which are the same within the precision are now made the same surface in the result (`SeamAlignment`), as cylinders
+  were before, and the vertices of a circle between two faces of one cone are moved to one height: 956 OK, 12 LIMITATION,
+  no SEAM. None of the 2332 cases before changed its status; 27 volumes changed in the last digits, and
+  `cylinder-box/standing-flush-with-the-edges/-1E-05/BMinusA` is exact now (7.85e-4 off before, within the tolerance). This
+  baseline was made on Linux; a run on Windows differs from it in the last digits of about 800 volumes, without any
+  status changing.
 
 Replace it with the `sweep.csv` of a newer run when a change fixes cases, so the next comparison starts from there.
 

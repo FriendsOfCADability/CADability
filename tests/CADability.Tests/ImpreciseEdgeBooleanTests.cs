@@ -63,6 +63,33 @@ namespace CADability.Tests
         }
 
         /// <summary>
+        /// The curves of an edge end at its vertices. Not exactly where a face of the cube crosses an imprecise edge of the part: the
+        /// vertex is on the curve of the edge, which is up to 7e-3 away from the cylinder and the NURBS face, and the new edges on
+        /// these two faces lie on the surfaces. They end as far from the vertex as the edge is off the surfaces, a little more where
+        /// the surfaces meet at a flat angle (1.3e-2 at most in these cases), so <see cref="Shell.CheckConsistency"/> with its
+        /// fixed 1e-4 says no to these results. The gap must not be larger than the imprecision of the file explains.
+        /// </summary>
+        private static void AssertCurvesEndNearTheirVertices(Solid[] solids, double scale, string what)
+        {
+            foreach (Solid solid in solids)
+            {
+                foreach (Edge edge in solid.Shells[0].Edges)
+                {
+                    if (edge.Curve3D == null) continue;
+                    double gap = Math.Max(edge.Curve3D.StartPoint | edge.Vertex1.Position, edge.Curve3D.EndPoint | edge.Vertex2.Position);
+                    foreach (Face face in new[] { edge.PrimaryFace, edge.SecondaryFace })
+                    {
+                        if (face == null) continue;
+                        ICurve2D c2d = edge.Curve2D(face);
+                        gap = Math.Max(gap, face.Surface.PointAt(c2d.StartPoint) | edge.StartVertex(face).Position);
+                        gap = Math.Max(gap, face.Surface.PointAt(c2d.EndPoint) | edge.EndVertex(face).Position);
+                    }
+                    Assert.IsTrue(gap < 2e-2 * scale, $"{what}: an edge ends {gap} away from its vertex");
+                }
+            }
+        }
+
+        /// <summary>
         /// part - cube must be one solid; part * cube and cube - part must be the two parts of the cube. Their volumes are compared,
         /// because the volume of the part is too large to see the cube in it.
         /// </summary>
@@ -86,6 +113,9 @@ namespace CADability.Tests
             Solid[] outside = Solid.Subtract(cube, part);
             AssertClosed(inside, "part * cube");
             AssertClosed(outside, "cube - part");
+            AssertCurvesEndNearTheirVertices(difference, scale, "part - cube");
+            AssertCurvesEndNearTheirVertices(inside, scale, "part * cube");
+            AssertCurvesEndNearTheirVertices(outside, scale, "cube - part");
             double vInside = Volume(inside), vOutside = Volume(outside), vCube = size * size * size;
             Assert.IsTrue(vInside > 0.01 * vCube && vOutside > 0.01 * vCube, "the edge runs through the cube");
             Assert.AreEqual(vCube, vInside + vOutside, 1e-3 * vCube, "part * cube and cube - part make up the cube");

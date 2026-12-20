@@ -5131,12 +5131,21 @@ namespace CADability.GeoObject
         }
         public bool CheckConsistency()
         {
+            return FindInconsistency() == null;
+        }
+        /// <summary>
+        /// The first violation <see cref="CheckConsistency"/> finds in one of the faces, as a text for a debugger or the message
+        /// of an assertion, or null if all faces are consistent.
+        /// </summary>
+        /// <param name="vertexTolerance">see <see cref="Face.FindInconsistency"/></param>
+        internal string FindInconsistency(IReadOnlyDictionary<Vertex, double> vertexTolerance = null)
+        {
             for (int i = 0; i < Faces.Length; i++)
             {
-                if (!Faces[i].CheckConsistency()) return false;
-
+                string found = Faces[i].FindInconsistency(1e-4, vertexTolerance);
+                if (found != null) return "face " + i + " (" + Faces[i].Surface.GetType().Name + "): " + found;
             }
-            return true;
+            return null;
         }
         /// <summary>
         /// Removes the provided <paramref name="face"/> from the shell. Connecting edges are seperated
@@ -5438,15 +5447,26 @@ namespace CADability.GeoObject
             }
         }
         /// <summary>
-        /// Merges vertices of this shell that have (almost) the same position (within 1e-8 of the size of the shell) into a
-        /// single vertex and repairs the connections of the faces afterwards. Needed after operations that may have created
-        /// duplicate vertices, e.g. when edges have been recomputed.
+        /// Merges vertices of this shell that have (almost) the same position (within 1e-8 of the size of the shell, but less than
+        /// half the length of its shortest edge) into a single vertex and repairs the connections of the faces afterwards. Needed
+        /// after operations that may have created duplicate vertices, e.g. when edges have been recomputed.
         /// </summary>
         public void RecalcVertices()
         {
             BoundingBox ext = GetExtent(0.0);
             ext.Expand(ext.Size * 1e-3);
             double prec = ext.Size * 1e-8;
+            // Duplicates are vertices at the same position, not the vertices of a small feature: a pocket of 1e-4 in a box of 10000
+            // has eight vertices within 1e-8 of the size of the box, and merging them left all its edges with a single vertex. Two
+            // vertices which are as far apart as the ends of an edge of the shell are different vertices. Edges which are shorter
+            // than the coordinates resolve are degenerate and say nothing about the size of the features.
+            double degenerate = ext.Size * 1e-12;
+            foreach (Edge edge in Edges)
+            {
+                if (edge.Vertex1 == null || edge.Vertex2 == null || edge.Vertex1 == edge.Vertex2) continue;
+                double length = edge.Vertex1.Position | edge.Vertex2.Position;
+                if (length > degenerate && length * 0.5 < prec) prec = length * 0.5;
+            }
             OctTree<Vertex> vertexOctTree = new OctTree<Vertex>(ext, prec);
             Vertex[] allVertices = this.Vertices;
             for (int i = 0; i < allVertices.Length; i++)

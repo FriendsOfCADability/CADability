@@ -528,14 +528,49 @@ None left: all of them have been fixed.
     takes 3 poles (50 corners against a sine wave: 154 poles, 500: 1504), a
     curved piece what the precision needs. Each piece may use 64
     interpolation points and all pieces together 1000 more.
-    Left: an arc is approximated like any other curve, a half circle at a
-    relative precision of 1e-6 takes 40 poles (a path of 50 half circles
-    1301, of 500 very small ones 7501). `ExportStep.ExactBSpline` writes
-    arcs exactly as rational quadratic pieces, but their parameter is not
-    the angle, so the rulings would connect other points unless the other
-    curve is reparametrized with it. Corners of other curves
-    (`IntermediateCurve`, `OffsetCurve`, curves of applications) are not
-    known; such a curve is still rounded off within the 1000 points.
+    Arcs opposite to arcs are exact: where both curves are circular or
+    elliptical arcs with the same sweep angle (two circles, the rounded
+    corners of an outline and of its offset in a loft), the piece is written
+    as rational quadratic Bézier segments of at most 90 degrees
+    (`RuledSurface.NurbsPiece.Arcs`). The weights of an arc depend on its
+    sweep only, so both arcs get the same ones, and the rulings connect the
+    same angles as those of the ruled surface; only the parameter u within
+    a segment is not proportional to the angle (up to 1 % of a segment of
+    90 degrees), which no reader sees, STEP has no uv curves here. The
+    surface has the highest degree of its pieces (lines and arcs: 2, raised
+    to 3 beside an approximated piece): two circles of radius 50 and 30
+    take 9 x 2 poles instead of 133 x 2, the four corner faces of a loft
+    between two rounded rectangles 3 x 2 instead of 25 x 2.
+    Not possible, and so left as it is: an arc opposite to any other curve
+    (a line, a spline, an arc with another sweep angle). The ruled surface
+    pairs the angle of the arc with the parameter of the other curve
+    linearly, and a rational curve cannot have the angle as its parameter
+    (cos and sin of a rational function are not rational): this surface is
+    no NURBS surface at all, whatever the parametrisation. It stays an
+    approximation within the precision of the export, a half circle against
+    a line at a relative precision of 1e-6 with 40 poles (a path of 50 half
+    circles 1301, of 500 very small ones 7501). Exact would only be another
+    surface, with other rulings (the arc by its rational parameter): that
+    changes the model and was not done.
+    Corners of other curves are found as well: a curve of constant v of
+    another ruled surface (`IntermediateCurve`) passes on the breaks of its
+    two curves, and in a curve of any other type (curves of applications,
+    curves on surfaces) a corner is found where the splines do not converge
+    as on a smooth curve: an interval which was refined and still fails is
+    searched for a jump of `ICurve.DirectionAt` by bisection down to 1e-13
+    of the parameter range, and the piece is split there. Over that width
+    the derivative of a smooth curve does not change, however narrow a bend
+    is (a bend of radius 1e-4 in a curve 10 long is no corner), so only
+    real jumps (1e-5 of the length of the derivative, also a jump of the
+    speed alone) are taken. Before, such a corner was rounded off with 165
+    poles, and with twenty of them or with the 50 corners of a polyline
+    behind an `IntermediateCurve` the 1000 points ran out (5e-3 and 0.09
+    off with curves 10 long); now 35 poles for one corner, 3 for a corner
+    between two lines, 154 for the 50 corners.
+    Left: a break of the second derivative only (a spline with a knot of
+    multiplicity degree - 1, tangential joints of an unknown curve) is not
+    a break for `TangentBreaks`; the cubic splines converge there, with
+    more poles nearby.
     Seen with it and left: (1) `RuledSurface.FixedV` returns an
     `IntermediateCurve` also for v = 0 and v = 1, so the edges of a face made
     by `Face.MakeFace(ruled, rect)` on curves with corners are written with

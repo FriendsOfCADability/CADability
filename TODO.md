@@ -850,8 +850,12 @@ two new limitations are a sphere touching the bottom of a box from inside within
     with poles (8056 at 0.007). The refinement only splits the edges it starts with, so the mesh inside a large face
     depends on the first triangles from the outline; a start mesh with points inside the face would help all faces.
   - `BooleanOperation.Result` triangulates every result with a precision of 1e-4 of its size only for the sign of
-    its volume (and `SetFaces` all faces in advance). A coarser mesh or `Shell.IsOutwardOriented` would do; not
-    changed here, because the result keeps this mesh in its cache for the display.
+    its volume (and `SetFaces` all faces in advance). A coarser mesh is no way out: the sign of the shell between two
+    spheres closer than the precision of the operation (boolean sweep, `sphere-sphere/same-centre-radius-5+d` at
+    1e-6) was right only thanks to the too dense meshes and came out wrong with the new ones. `Result` now computes a
+    volume below what the mesh resolves again with a ten times finer mesh (`EnclosesNegativeVolume`). A sign that
+    does not come from a mesh at all (an integral over the faces, as `ShellMetrics.IntegratedVolume` of the sweep
+    computes it) would be exact and cheaper.
   - The hollow action (`Constr3DMakeHollow`) computes on the UI thread, and twice when it starts with a solid (`Recalc`
     runs twice with the default thickness in `OnSetAction`). With 0.1 to 0.4 s per computation
     this is hardly noticeable for a sphere, but HollowBug1 takes 1 to 2 s.

@@ -129,6 +129,7 @@ namespace CADability
         HashSet<Face> totalyCoveredByOppositeFace = new HashSet<Face>(); // faces which are totally covered by an opposite oriented face
         Dictionary<(Face, Face), ModOp2D> sameGeometry; // the pairs of faces of CreateFaceIntersections with the same surface, see there
         Dictionary<Face, HashSet<Face>> coincidentFaces; // for each face the faces of the other shell with the same surface, either orientation
+        HashSet<Face> crossingCylinders; // the faces on cylinders which are taken as crossing cylinders of the same radius, see SeamAlignment
         // grazing intersection points of an edge with a face, which are taken as a contact and not used, with their position on the edge,
         // see DropGrazingIntersections
         Dictionary<(Edge edge, Face face), List<double>> droppedGrazingIntersections;
@@ -175,8 +176,14 @@ namespace CADability
             // the edges are intersected with the faces, see SnapTangentialIntersection
             sameGeometry = new Dictionary<(Face, Face), ModOp2D>();
             coincidentFaces = new Dictionary<Face, HashSet<Face>>();
+            crossingCylinders = new HashSet<Face>();
             foreach (var (f1, f2) in allPairs)
             {
+                if (SeamAlignment.AreCrossingCylindersOfAlmostTheSameRadius(f1.Surface, f2.Surface, this.precision))
+                {
+                    crossingCylinders.Add(f1);
+                    crossingCylinders.Add(f2);
+                }
                 if (f1.Surface.SameGeometry(f1.Domain, f2.Surface, f2.Domain, this.precision, out ModOp2D firstToSecond))
                 {
                     sameGeometry[(f1, f2)] = firstToSecond;
@@ -4109,9 +4116,9 @@ namespace CADability
                 }
             }
 
-            if (coincidentFaces != null && coincidentFaces.Count > 0)
+            if (coincidentFaces != null && (coincidentFaces.Count > 0 || crossingCylinders.Count > 0))
             {   // faces taken as coincident lie up to the precision apart: the edges taken over from one of them are off the other one
-                foreach (Shell sh in res) SeamAlignment.Align(sh, precision, coincidentFaces.Keys);
+                foreach (Shell sh in res) SeamAlignment.Align(sh, precision, coincidentFaces.Keys.Concat(crossingCylinders));
             }
             for (int i = 0; i < res.Count; i++)
             {

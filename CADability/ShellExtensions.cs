@@ -126,6 +126,25 @@ namespace CADability.GeoObject
         }
     }
     /// <summary>
+    /// Why <see cref="ShellExtensions.MakeHollow(Shell, IEnumerable{Face}, double, out MakeHollowFailure)"/> or the hollow
+    /// action (<see cref="CADability.Actions.Constr3DMakeHollow"/>) has no result.
+    /// </summary>
+    internal enum MakeHollowFailure
+    {
+        /// <summary>There is a result.</summary>
+        None,
+        /// <summary>The open faces, with the faces in the same surfaces, are the whole shell: no wall is left.</summary>
+        EverythingOpen,
+        /// <summary>The open faces could not be moved outwards to cut the openings (<c>PushPull</c> failed).</summary>
+        OpeningsFailed,
+        /// <summary>The inward offset of the shell is empty: the wall is so thick that no cavity is left.</summary>
+        NoCavity,
+        /// <summary>The result is not a closed solid.</summary>
+        NotClosed,
+        /// <summary>Any other reason: nothing is left of the solid, or the computation threw an exception.</summary>
+        Failed
+    }
+    /// <summary>
     /// Extension methods for the analysis of shells, faces and edges.
     /// </summary>
     public static class ShellExtensions
@@ -3585,16 +3604,38 @@ namespace CADability.GeoObject
         }
         public static Shell[] MakeHollow(this Shell shell, IEnumerable<Face> openFaces, double innerOffset)
         {
+            return MakeHollow(shell, openFaces, innerOffset, out _);
+        }
+        /// <summary>
+        /// <see cref="MakeHollow(Shell, IEnumerable{Face}, double)"/>, which also tells in <paramref name="failure"/> why
+        /// there is no result (<see cref="MakeHollowFailure.None"/> when there is one), so that the hollow action can tell
+        /// the user.
+        /// </summary>
+        internal static Shell[] MakeHollow(this Shell shell, IEnumerable<Face> openFaces, double innerOffset, out MakeHollowFailure failure)
+        {
+            failure = MakeHollowFailure.None;
             Dictionary<Face, Face> clonedFaces = [];
             Shell pushedShell = shell.Clone(null, null, clonedFaces);
             // An open face opens every face in the same surface with it. When that is the whole shell (any face of a sphere
             // or a torus, or all faces of some other solid), no wall is left.
-            if (WithFacesOnSameSurface(openFaces.Select(f => clonedFaces[f])).Count == pushedShell.Faces.Length) return [];
-            if (!pushedShell.PushPull(openFaces.Select(f => clonedFaces[f]), innerOffset)) return [];
+            if (WithFacesOnSameSurface(openFaces.Select(f => clonedFaces[f])).Count == pushedShell.Faces.Length)
+            {
+                failure = MakeHollowFailure.EverythingOpen;
+                return [];
+            }
+            if (!pushedShell.PushPull(openFaces.Select(f => clonedFaces[f]), innerOffset))
+            {
+                failure = MakeHollowFailure.OpeningsFailed;
+                return [];
+            }
             // The inward offset may consist of several parts, e.g. when a section of the solid thinner than twice the wall
             // thickness vanishes: each part is a cavity (or, through the open faces, a pocket) of its own.
             Shell[] innerShells = ShellExtensions.GetOffset(pushedShell, -innerOffset);
-            if (innerShells.Length == 0) return [];
+            if (innerShells.Length == 0)
+            {
+                failure = MakeHollowFailure.NoCavity;
+                return [];
+            }
             List<Shell> result = [shell];
             foreach (Shell inner in innerShells)
             {
@@ -3613,6 +3654,7 @@ namespace CADability.GeoObject
                 }
                 result = next;
             }
+            if (result.Count == 0) failure = MakeHollowFailure.Failed;
             return [.. result];
         }
 

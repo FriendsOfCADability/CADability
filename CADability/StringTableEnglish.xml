@@ -4957,6 +4957,26 @@
 		<label>Wall thickness</label>
 		<info>Thickness of the walls, measured inwards from the faces of the solid</info>
 	</data>
+	<data name="Constr.MakeHollow.Error.EverythingOpen">
+		<label>No wall is left: every face is an opening</label>
+		<info>The openings include all faces on the same geometric surface (the same plane, sphere, cylinder or torus) as a selected face. For this solid these are all its faces, so nothing would be left. Select fewer openings.</info>
+	</data>
+	<data name="Constr.MakeHollow.Error.OpeningsFailed">
+		<label>The openings cannot be made</label>
+		<info>The selected faces could not be opened. Select other faces as openings or change the wall thickness.</info>
+	</data>
+	<data name="Constr.MakeHollow.Error.NoCavity">
+		<label>The wall is too thick: no cavity is left</label>
+		<info>With this wall thickness the walls fill the whole solid. Enter a smaller wall thickness.</info>
+	</data>
+	<data name="Constr.MakeHollow.Error.NotClosed">
+		<label>The result is not a closed solid</label>
+		<info>The inner walls could not be joined to a closed solid. Change the wall thickness or the openings.</info>
+	</data>
+	<data name="Constr.MakeHollow.Error.Failed">
+		<label>The solid cannot be hollowed out with these values</label>
+		<info>The hollow solid could not be computed. Change the wall thickness or the openings.</info>
+	</data>
 	<data name="Error.FileNotFound">
 		<label>File "{0}" not found</label>
 	</data>

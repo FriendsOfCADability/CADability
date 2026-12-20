@@ -158,7 +158,7 @@ namespace CADability.Actions
         /// <summary>
         /// Makes a solid of the closed <paramref name="shell"/>. When the shell consists of several connected parts, an outer hull
         /// and parts inside it with their faces pointing into the enclosed space (see <see cref="Shell.GetHullAndHoles"/>), as the
-        /// boolean operations and <see cref="ShellExtensions.MakeHollow"/> return a cavity, the parts inside become cavities of the
+        /// boolean operations and <see cref="ShellExtensions.MakeHollow(Shell, IEnumerable{Face}, double)"/> return a cavity, the parts inside become cavities of the
         /// solid (<see cref="Solid.Shells"/> 1 and following), as <see cref="Solid.Subtract"/> makes them.
         /// </summary>
         internal static Solid MakeSolidWithCavities(Shell shell)

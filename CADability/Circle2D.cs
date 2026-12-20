@@ -186,7 +186,7 @@ namespace CADability.Curve2D
         {
             get
             {
-                return GeoVector2D.YAxis;
+                return StartDirection; // a full circle ends as it starts (was the y axis also for a clockwise circle)
             }
         }
         /// <inheritdoc/>

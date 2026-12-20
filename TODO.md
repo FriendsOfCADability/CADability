@@ -2039,14 +2039,35 @@ two new limitations are a sphere touching the bottom of a box from inside within
     was none (apex down, an offset by nearly the radius of the inscribed sphere) and repairs a frustum whose small top
     vanishes in the offset. Away from the axis the pole becomes a circle and left a hole, so that `GetOffset` returned
     nothing: the hole is closed by a cap of the sphere around the apex, one piece with its own pole for each half of
-    the mantle (also for a conical cavity, with a left-handed sphere). Left open:
-    (1) the cap is only made where the pole arcs form a full circle; a cone cut through its apex (half a cone, a
-    cone with a groove to the apex) would need the cap connected to the fillets of the other edges ending there.
-    (2) The offset of a conical cavity (the cone turned inside out) which makes the cavity smaller (`GetOffset(+2)`)
-    returns nothing, before and after this change; not analysed.
-    (3) `Shell.ConnectFaces` merges the two pole edges of the halves of an offset mantle or cap into one edge with two
-    faces (as it does for the offset of a sphere with poles), while `Make3D` leaves each half its own open pole edge.
-    Volume and `CheckConsistency` do not mind, but `PushPull` recognises a pole only without a second face.
+    the mantle (also for a conical cavity, with a left-handed sphere). Three things were left open and are done
+    (2026-12-20, `ConeApexOffsetTests`, `ShellPushPullTangentVerticesTests`):
+    (1) A cone cut through its apex (half a cone, a quarter, a cut by a plane through the apex and a chord of the base)
+    had no offset to the outside. Three causes, all from the cone having no normal in its apex: `Adjacency` decides at
+    the start vertex of the edge, and an edge which starts in the apex came out concave (the normal is the null vector
+    there), `SampleConvexity` sampled the apex with whatever u `PositionOf` finds and called the edge mixed, so one of
+    the two edges to the apex got no fillet (and a fillet for an offset to the inside); the cylinder and the end arc of
+    the fillet of such an edge were laid out with the normal in the apex (`MakeOffsetFillet`, `EndArc`); and no face
+    was made at the apex. Now both decide in the middle of such an edge or skip the sample in the pole
+    (`IsPoleOfFacesOf`), and the pole arc of the mantle is a side of the spherical face at the apex like the arcs of the
+    fillets (a small circle between great circles). The arcs are sorted to a loop, and the sphere is laid out by them
+    (`SphereForPatch`): the normals at an apex spread too widely for their sum to be the middle. Volumes agree with the
+    Steiner formula to 2e-8 (half 2954.16829 for 2954.16835).
+    Left: an apex in which a concave edge ends as well (three quarters of a cone, a cone with a groove to its apex) still
+    has no offset to the outside. The face at the apex would be bounded by the pole arc and by great circles through
+    the normal of the plane spanned by the two rulings at the sides of the groove, which belong to no fillet, and the
+    fillets of the convex edges would have to be trimmed against it.
+    (2) The offset which makes a cavity smaller returned nothing, for every cavity, not only the cone: no edge gets a
+    fillet then, the faces are trimmed by the boolean operation, and `BooleanOperation.Execute` drops every shell of a
+    negative volume at its end (for the offset of a solid these are the overhanging parts). The offset which makes a
+    cavity larger only worked because all its edges get fillets and no boolean operation is needed. `GetOffset` of a
+    closed shell with a negative volume is now the offset of the solid which fills it by the opposite distance,
+    turned inside out again.
+    (3) `Shell.ConnectFaces` (and `CloseEdgeLoop`) merge the pole edges of two faces at the same pole into one edge
+    with two faces, `Make3D` leaves each face its own open pole edge. `PushPull` and `GetOffsetParts` took only the
+    open one as a pole: `PushPull` of an offset cone or sphere returned false, the offset to the outside of an offset
+    cone found no cap. `IsPoleEdge` accepts both forms now, and the 2d curve of the pole is set on both faces. Not
+    changed: `ConnectFaces` merges any two pole edges in the same vertex, whichever faces they belong to; two cones
+    which touch in their apexes would get their poles paired at random.
 
 - [x] Interpolated edges of offset faces (2026-12-20), left open by the entry above. Measured with `Shell.GetOffset`
   (2 and -2) and `MakeHollow` (wall 2) of a sphere (radius 20, with and without poles), a frustum and a torus (50/20),

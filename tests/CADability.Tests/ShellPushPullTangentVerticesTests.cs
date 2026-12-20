@@ -145,6 +145,61 @@ namespace CADability.Tests
             Assert.AreEqual(expected, shell.Volume(0.001), expected * 1e-4);
         }
 
+        /// <summary>
+        /// The same on the offset of a cone or a sphere. There the halves share their pole edge: <see cref="Shell.ConnectFaces"/>
+        /// merges the pole edges of two faces at the same pole into one edge with both faces, while <see cref="Make3D"/>
+        /// leaves each half its own open pole edge. PushPull took only the open one as a pole and returned false.
+        /// </summary>
+        [TestMethod]
+        [DataRow(1.0)]
+        [DataRow(-1.0)]
+        public void pushing_the_mantle_of_an_offset_cone_moves_its_apex(double distance)
+        {
+            Shell[] offset = ConeWithApex().GetOffset(-2.0);
+            Assert.AreEqual(1, offset.Length);
+            Shell original = offset[0];
+            Assert.AreEqual(1, original.Edges.Count(e => e.Curve3D == null && e.SecondaryFace != null), "one pole edge with both halves of the mantle: this test has lost its subject");
+            Shell shell = Clone(original);
+            Assert.IsTrue(shell.PushPull(shell.Faces.Where(f => f.Surface is ConicalSurface).Take(1), distance));
+            AssertClosedAndConsistent(shell, original);
+            // the offset is the similar cone on the plane z = 2, smaller by the radius of the inscribed sphere
+            double inRadius = 10 * 20 / (10 + Math.Sqrt(500));
+            double height = 20 * (1 - 2 / inRadius) + distance * Math.Sqrt(500) / 10;
+            Vertex apex = shell.Vertices.Single(v => v.Edges.Any(e => e.Curve3D == null));
+            Assert.IsTrue((apex.Position | new GeoPoint(0, 0, 2 + height)) < 1e-9, "the apex");
+            foreach (Edge pole in shell.Edges.Where(e => e.Curve3D == null))
+            {
+                foreach (Face face in new[] { pole.PrimaryFace, pole.SecondaryFace })
+                {   // the pole of each of its faces is at the apex, from end to end
+                    var c2d = pole.Curve2D(face);
+                    for (int i = 0; i <= 2; i++) Assert.IsTrue((face.Surface.PointAt(c2d.PointAt(i / 2.0)) | apex.Position) < 1e-9, "a pole is not at the apex");
+                    Assert.IsTrue(Math.Abs(c2d.EndPoint.x - c2d.StartPoint.x) > 3, "a pole does not span its face");
+                }
+            }
+            double baseRadius = height / 2;
+            double expected = Math.PI * baseRadius * baseRadius * height / 3;
+            Assert.AreEqual(expected, shell.Volume(0.001), expected * 1e-4);
+        }
+
+        [TestMethod]
+        [DataRow(3.0)]
+        [DataRow(-3.0)]
+        public void pushing_an_offset_sphere_changes_its_radius(double distance)
+        {
+            Shell[] offset = Make3D.MakeSphere(GeoPoint.Origin, radius).Shells[0].GetOffset(-2.0);
+            Assert.AreEqual(1, offset.Length);
+            Shell original = offset[0];
+            Assert.IsTrue(original.Edges.Any(e => e.Curve3D == null && e.SecondaryFace != null), "a pole edge with two faces: this test has lost its subject");
+            Shell shell = Clone(original);
+            Assert.IsTrue(shell.PushPull([shell.Faces[0]], distance));
+            AssertClosedAndConsistent(shell, original);
+            double r = radius - 2.0 + distance;
+            foreach (Face face in shell.Faces) Assert.AreEqual(r, (face.Surface as SphericalSurface).RadiusX, 1e-9);
+            foreach (Vertex vtx in shell.Vertices) Assert.AreEqual(r, vtx.Position | GeoPoint.Origin, 1e-9, "a vertex is not on the sphere");
+            double expected = 4.0 / 3.0 * Math.PI * r * r * r;
+            Assert.AreEqual(expected, shell.Volume(0.001), expected * 1e-4);
+        }
+
         /// <summary>The base of the cone: the apex is not touched, the cone gets longer at its base.</summary>
         [TestMethod]
         public void pulling_the_base_of_a_cone_with_apex()

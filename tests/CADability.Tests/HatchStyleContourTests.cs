@@ -3,6 +3,7 @@ using CADability.Curve2D;
 using CADability.GeoObject;
 using CADability.Shapes;
 using System.Globalization;
+using System.Reflection;
 using System.Threading;
 
 namespace CADability.Tests
@@ -87,6 +88,12 @@ namespace CADability.Tests
         /// CADability 2.0.1 (commit c0e57665): the loop that replaced it has to return the same curves in the same order.
         /// The dumbbell and the shape with two holes change the number of outlines or holes on the way inwards, which is
         /// where the order of the lists is decided.
+        /// <para>Ten lines were recorded anew with the change that joins the segments of a contour before the next one is made
+        /// from it (see <see cref="ContoursAroundAHoleDoNotGainSegments"/>). The eight of the parallel contours of
+        /// the rectangle with a hole, the L, the dumbbell and the two holes are the same contours in the same order with
+        /// the same lengths, but each side is a single line instead of the pieces it was made of, and a closed contour
+        /// may start at another of its corners; the sum depends on both. The spiral of the L with the holes skipped
+        /// and <c>inbound</c> starts at another corner, the one where it starts when the holes are not skipped.</para>
         /// </summary>
         [TestMethod]
         [Timeout(Timeout)]
@@ -137,8 +144,8 @@ square;ContourSpiralClosed;skip;False;1|3136.0000|511.200
 square;ContourSpiralClosed;skip;True;1|3136.0000|1440.500
 square;ContourSpiralClosed;both;False;1|3139.0000|519.000
 square;ContourSpiralClosed;both;True;1|3139.0000|1681.000
-rectangle with a hole;Parallel;circumscribe;False;12|1664.0000|57081.200
-rectangle with a hole;Parallel;circumscribe;True;12|1664.0000|79021.000
+rectangle with a hole;Parallel;circumscribe;False;12|1664.0000|60064.000
+rectangle with a hole;Parallel;circumscribe;True;12|1664.0000|90923.200
 rectangle with a hole;ContourSpiral;circumscribe;False;4|1664.0000|8694.800
 rectangle with a hole;ContourSpiral;circumscribe;True;4|1664.0000|12032.200
 rectangle with a hole;ContourSpiral;skip;False;8|1592.0000|37474.600
@@ -169,12 +176,12 @@ circle;ContourSpiralClosed;skip;False;1|1544.0599|1710.793
 circle;ContourSpiralClosed;skip;True;1|1544.0599|1247.354
 circle;ContourSpiralClosed;both;False;1|1559.0499|1529.387
 circle;ContourSpiralClosed;both;True;1|1559.0499|1221.189
-L;Parallel;circumscribe;False;6|1416.0000|9651.000
-L;Parallel;circumscribe;True;6|1416.0000|11464.500
+L;Parallel;circumscribe;False;6|1416.0000|12758.400
+L;Parallel;circumscribe;True;6|1416.0000|14159.400
 L;ContourSpiral;circumscribe;False;1|1416.0000|1444.000
 L;ContourSpiral;circumscribe;True;1|1416.0000|1109.000
 L;ContourSpiral;skip;False;1|1416.0000|1444.000
-L;ContourSpiral;skip;True;1|1416.0000|726.000
+L;ContourSpiral;skip;True;1|1416.0000|1109.000
 L;ContourSpiral;both;False;1|1416.0000|1444.000
 L;ContourSpiral;both;True;1|1416.0000|1109.000
 L;RoundSpiral;circumscribe;False;30|1315.2919|451806.481
@@ -182,11 +189,11 @@ L;RoundSpiral;circumscribe;True;30|1322.4813|528750.731
 L;ContourSpiralClosed;circumscribe;False;1|1419.0000|1465.000
 L;ContourSpiralClosed;circumscribe;True;1|1419.0000|1230.400
 L;ContourSpiralClosed;skip;False;1|1416.0000|1444.000
-L;ContourSpiralClosed;skip;True;1|1416.0000|726.000
+L;ContourSpiralClosed;skip;True;1|1416.0000|1109.000
 L;ContourSpiralClosed;both;False;1|1419.0000|1465.000
 L;ContourSpiralClosed;both;True;1|1419.0000|1230.400
-dumbbell;Parallel;circumscribe;False;11|956.0000|52986.000
-dumbbell;Parallel;circumscribe;True;11|956.0000|60450.000
+dumbbell;Parallel;circumscribe;False;11|956.0000|52530.600
+dumbbell;Parallel;circumscribe;True;11|956.0000|60639.000
 dumbbell;ContourSpiral;circumscribe;False;3|956.0000|5168.800
 dumbbell;ContourSpiral;circumscribe;True;3|956.0000|5237.000
 dumbbell;ContourSpiral;skip;False;3|956.0000|5111.000
@@ -201,8 +208,8 @@ dumbbell;ContourSpiralClosed;skip;False;3|962.0000|5123.000
 dumbbell;ContourSpiralClosed;skip;True;3|962.0000|5532.200
 dumbbell;ContourSpiralClosed;both;False;3|962.0000|5156.800
 dumbbell;ContourSpiralClosed;both;True;3|962.0000|5277.000
-two holes;Parallel;circumscribe;False;13|1978.2230|83514.917
-two holes;Parallel;circumscribe;True;13|1978.2230|103774.898
+two holes;Parallel;circumscribe;False;13|1978.2230|82824.509
+two holes;Parallel;circumscribe;True;13|1978.2230|103781.164
 two holes;ContourSpiral;circumscribe;False;5|1985.9228|17803.920
 two holes;ContourSpiral;circumscribe;True;5|1985.9228|22525.148
 two holes;ContourSpiral;skip;False;11|1831.4916|82782.204
@@ -250,6 +257,76 @@ two shapes;ContourSpiralClosed;both;True;2|767.2029|2824.507
                             GeoObjectList content = Style(mode, holes, inbound, 3.0).GenerateContent(Shape(shape), Plane.XYPlane);
                             Console.WriteLine($"{shape};{mode};{holes};{inbound};{Fingerprint(content)}");
                         }
+        }
+
+        /// <summary>
+        /// The contours around a hole were slow, and slower with each contour: the rectangle with a hole took 6 s with a
+        /// distance of 0.05 and 60 s with 0.02. The parallel of a hole extends its sides at each corner by a line up to
+        /// the point where they meet, and these lines stayed segments of their own, so the hole gained eight segments
+        /// with every contour and the 200th contour was the parallel of a border with 1600 segments. The time is not
+        /// measured here, but what it came from: no contour has more segments than the parallel of a rectangle (twelve,
+        /// and one more where the border starts in the middle of a side). Before, the widest contour around the hole
+        /// at this distance had 316 segments. <c>GenerateBorderLists</c> returns the contours as they are made, before
+        /// the spiral joins their segments.
+        /// </summary>
+        [TestMethod]
+        [Timeout(Timeout)]
+        public void ContoursAroundAHoleDoNotGainSegments()
+        {
+            const double distance = 0.25;
+            HatchStyleContour style = Style(HatchStyleContour.ESpiralMode.ContourSpiral, HatchStyleContour.EHoleMode.circumscribe, true, distance);
+            SimpleShape shape = Shape("rectangle with a hole").SimpleShapes[0].Shrink(distance).SimpleShapes[0];
+            MethodInfo? generateBorderLists = typeof(HatchStyleContour).GetMethod("GenerateBorderLists", BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.IsNotNull(generateBorderLists, "HatchStyleContour.GenerateBorderLists");
+            List<List<Border>> lists = (List<List<Border>>)generateBorderLists.Invoke(style, new object[] { shape })!;
+            int contours = 0, most = 0;
+            foreach (List<Border> list in lists)
+            {
+                contours += list.Count;
+                foreach (Border border in list) most = Math.Max(most, border.Count);
+            }
+            Console.WriteLine($"{lists.Count} lists, {contours} contours, at most {most} segments");
+            Assert.IsTrue(contours > 150, $"{contours} contours");
+            Assert.IsTrue(most <= 16, $"a contour with {most} segments");
+        }
+
+        /// <summary>
+        /// The same for the parallel contours, which are drawn as they are made: around the hole of the rectangle the
+        /// contour number n was a path of 4 + 8 n lines, 58842 lines for the 398 contours of a distance of 0.1 (1.3 s,
+        /// and 5.4 s for a distance of 0.05). Each side of a contour is one line now, two where the contour starts.
+        /// </summary>
+        [TestMethod]
+        [Timeout(Timeout)]
+        public void ParallelContoursAroundAHoleDoNotGainSegments()
+        {
+            GeoObjectList content = Style(HatchStyleContour.ESpiralMode.Parallel, HatchStyleContour.EHoleMode.circumscribe, true, 0.25).GenerateContent(Shape("rectangle with a hole"), Plane.XYPlane);
+            int most = 0;
+            foreach (IGeoObject go in content) most = Math.Max(most, go is CADability.GeoObject.Path path ? path.CurveCount : go is Polyline polyline ? polyline.Vertices.Length : 1);
+            Console.WriteLine($"{content.Count} contours, at most {most} segments, length {TotalLength(content)}");
+            Assert.AreEqual(158, content.Count, "number of contours");
+            Assert.AreEqual(22080.0, TotalLength(content), 0.01, "total length");
+            Assert.IsTrue(most <= 8, $"a contour with {most} segments");
+        }
+
+        /// <summary>
+        /// With the segments of each contour joined the shape with two holes also keeps its innermost contours, which were
+        /// lost before: from 16 inwards (the contours left and right of the round hole, where the contours of the outline
+        /// and of the square hole have met) contours were missing or too short. The expected lengths were checked
+        /// against the length of the lines of equal distance to the border, counted on a grid of 0.01 with the corners
+        /// of the square hole extended to a point as the hatch does: 133.8 at a distance of 16 from the border, where
+        /// it was 100.4 before, 33.8 instead of 25.4 at 17. The totals before were 2918.16, 6224.84 and 12794.37.
+        /// </summary>
+        [TestMethod]
+        [Timeout(Timeout)]
+        [DataRow(2.0, 20, 2951.61)]
+        [DataRow(1.0, 45, 6266.75)]
+        [DataRow(0.5, 95, 12854.52)]
+        public void InnermostContoursAreNotLost(double distance, int contours, double length)
+        {
+            GeoObjectList content = Style(HatchStyleContour.ESpiralMode.Parallel, HatchStyleContour.EHoleMode.circumscribe, true, distance).GenerateContent(Shape("two holes"), Plane.XYPlane);
+            Console.WriteLine($"{content.Count} contours, length {TotalLength(content)}");
+            Assert.AreEqual(contours, content.Count, "number of contours");
+            Assert.AreEqual(length, TotalLength(content), 0.05, "total length");
         }
 
         /// <summary>

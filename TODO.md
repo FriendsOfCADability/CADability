@@ -1223,10 +1223,41 @@ two new limitations are a sphere touching the bottom of a box from inside within
   with the other four was removed: nothing loads it and nothing handles its commands, the context menu of a layer is
   `MenuId.LayerListEntry`. `StringTableResourceTests.EveryMenuIdHasATextInBothLanguages` has no known gaps any more.
 
-- [ ] `MakeHollow` of a sphere (radius 20, wall 2) takes about 8 s in Release (55 s in Debug); the action computes it on the
-  click and the window freezes meanwhile. Box and cylinder take well below a second. (The two failures of a Debug build
-  noted here, "loops.Count should never be 0" and the throw in `Face.Area` for a wall of half the width of a box, are
-  solved, see "In the Debug configuration nine tests" above.)
+- [x] `MakeHollow` of a sphere (radius 20, wall 2) "takes about 8 s in Release (55 s in Debug)" (2026-12-20). Measured,
+  it was not `MakeHollow`: that took 0.2 to 0.4 s in Release (2 to 3.5 s in Debug), the action included. The 8 s and 55 s
+  were `Shell.Volume(1e-4)` of the result, the precision the tests of the actions use (4 to 5 s in Release, 47 s in Debug):
+  at that precision each of the four spherical faces is triangulated up to the limit of 100000 triangles. What both
+  have in common is the triangulation of the faces of `Make3D.MakeSphere`: 88 % of `MakeHollow` of a sphere is
+  triangulation too (`Shell.Volume` in `BooleanOperation.Result`, `Face.PreCalcTriangulation` in `SetFaces`), and a
+  face with a pole needed 2.5 times as many triangles as necessary: its outline had one point on the pole, so ear
+  clipping started with strips from one meridian to the other. The outline now gets a point for every eighth of a
+  turn on the 2d curve of a pole (`Face.PoleEdgeSegments`): sphere of radius 20 at the precision 0.007 48684 -> 19216
+  triangles, at 0.001 417324 -> 219936, a cone with apex 4328 -> 1798; `MakeHollow` of the sphere 220 -> 110 ms of CPU
+  time, box, cylinder, cone, torus, filleted boxes and HollowBug1 unchanged (`PoleOutlineTriangulationTests`). Left open:
+  - `Shell.Volume(1e-4)` of the hollow sphere itself still takes seconds (Release: about 4 s before, 3 s after): below
+    a precision of about 0.001 a spherical face of this size stops at 100000 triangles, `Volume` then triangulates all
+    faces again ten times coarser, and the first attempt is wasted. Tests should not ask for 1e-4 on curved faces of
+    this size; an estimate of the number of triangles before triangulating would avoid the wasted attempt.
+  - The sphere without poles (`Make3D.MakeSphereWithoutPoles`) still needs less than half the triangles of the sphere
+    with poles (8056 at 0.007). The refinement only splits the edges it starts with, so the mesh inside a large face
+    depends on the first triangles from the outline; a start mesh with points inside the face would help all faces.
+  - `BooleanOperation.Result` triangulates every result with a precision of 1e-4 of its size only for the sign of
+    its volume (and `SetFaces` all faces in advance). A coarser mesh is no way out: the sign of the shell between two
+    spheres closer than the precision of the operation (boolean sweep, `sphere-sphere/same-centre-radius-5+d` at
+    1e-6) was right only thanks to the too dense meshes and came out wrong with the new ones. `Result` now computes a
+    volume below what the mesh resolves again with a ten times finer mesh (`EnclosesNegativeVolume`). A sign that
+    does not come from a mesh at all (an integral over the faces, as `ShellMetrics.IntegratedVolume` of the sweep
+    computes it) would be exact and cheaper.
+  - The hollow action (`Constr3DMakeHollow`) computes on the UI thread, and twice when it starts with a solid (`Recalc`
+    runs twice with the default thickness in `OnSetAction`). With 0.1 to 0.4 s per computation
+    this is hardly noticeable for a sphere, but HollowBug1 takes 1 to 2 s.
+  - `MakeHollow` of a sphere with a wall as thick as or thicker than the radius: the sphere with poles returns
+    nothing, the one without poles returns the full sphere (wall = radius) or a sphere of the radius wall - radius
+    (wall 25: volume 523.6). The hollow sphere without poles is 6.9e-6 short of the exact volume at every precision
+    (9081.2345 instead of 9081.2972; with poles 1e-8).
+  The two failures of a Debug build noted with this entry before, "loops.Count should never be 0" and the throw
+  in `Face.Area` for a wall of half the width of a box, are solved, see "In the Debug configuration nine tests" above.
+
 
 - [x] Regression of 1.10.0 fixed for 1.10.1 (2026-12-13): the 2d chamfer of ShapeIt's `CornerCurvesAction`, which
   replaced `ToolsCutOff` and `ToolsCutOffMultiple` in the menu, had only a symmetric chamfer with the length of the

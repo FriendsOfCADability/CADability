@@ -224,6 +224,10 @@ namespace CADability.GeoObject
                 double u = unitDir.To2D().Angle;
                 double u0 = u - Math.PI / 2.0;
                 double u1 = u + Math.PI / 2.0;
+                // a u-range without end (±double.MaxValue for a surface without domain) is taken as one period
+                Periodic.LimitInterval(ref umin, ref umax, Math.PI * 2, 0.0);
+                u0 = Periodic.Near(u0, umin, Math.PI * 2);
+                u1 = Periodic.Near(u1, umin, Math.PI * 2);
                 while (u0 < umin) u0 += Math.PI * 2;
                 while (u0 > umax) u0 -= Math.PI * 2;
                 while (u1 < umin) u1 += Math.PI * 2;
@@ -2529,6 +2533,7 @@ namespace CADability.GeoObject
             for (int i = 0; i < vs.Length; i++)
             {
                 double vm = (bounds.Bottom + bounds.Top) / 2;
+                vs[i] = Periodic.Closest(vs[i], vm, Math.PI * 2.0);
                 while (Math.Abs(vs[i] - vm) > Math.Abs(vs[i] - Math.PI * 2.0 - vm)) vs[i] -= Math.PI * 2.0;
                 while (Math.Abs(vs[i] - vm) > Math.Abs(vs[i] + Math.PI * 2.0 - vm)) vs[i] += Math.PI * 2.0;
                 if (vs[i] >= bounds.Bottom && vs[i] <= bounds.Top)

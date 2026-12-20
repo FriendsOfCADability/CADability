@@ -1999,11 +1999,25 @@ two new limitations are a sphere touching the bottom of a box from inside within
     (4) `PushPull` computes the offset of a tangential edge at a three-face vertex with the unshifted 2d curve also
     on a cone, whose offset surface has a shifted v (`GetOffsetSurface(offset, out mod)`); that is harmless for the
     seams of a cone (lines through the apex, trimmed afterwards) but wrong for any other curve on a cone.
-  - Found on the way, not fixed: the offset of a cone with its apex (`GetOffset`, and so the cavity of `MakeHollow`)
-    has no pole edges: each half of the mantle has three edges and its outline is open at the apex in 2d. The shape
-    is right (apex and rim where they belong, no open edges), but `Shell.Volume` of it is 5.2 % short at every
-    precision (929.506 instead of 980.20 for the cone of radius 10 and height 20 offset by -2 with its base at
-    z = 0), so the hollow cone reports 50.7 too much volume.
+  - Found on the way, fixed 2026-12-20 (`ConeApexOffsetTests`): the offset of a cone with its apex (`GetOffset`, and so
+    the cavity of `MakeHollow`) had no pole edges: each half of the mantle had three edges and its outline was open at
+    the apex in 2d, and `Shell.Volume` of it was 5.2 % short at every precision (the mesh of a face whose outline is
+    open in 2d; with the pole edge the same shape gives 648.1214 for the exact 648.1213). Root cause: the offset of a
+    conical surface is the cone with its apex moved along the axis, and towards the axis the outline of the mantle,
+    which ends in the old apex, is moved beyond the new one. `GetOffsetParts` built the face across the apex, on both
+    nappes, and left it to the boolean operation to remove the part on the other nappe, which cannot make a pole. Now
+    `ClipAtApex` cuts the 2d outline at v = 0 and closes it with the pole edge. This also gives a result where there
+    was none (apex down, an offset by nearly the radius of the inscribed sphere) and repairs a frustum whose small top
+    vanishes in the offset. Away from the axis the pole becomes a circle and left a hole, so that `GetOffset` returned
+    nothing: the hole is closed by a cap of the sphere around the apex, one piece with its own pole for each half of
+    the mantle (also for a conical cavity, with a left-handed sphere). Left open:
+    (1) the cap is only made where the pole arcs form a full circle; a cone cut through its apex (half a cone, a
+    cone with a groove to the apex) would need the cap connected to the fillets of the other edges ending there.
+    (2) The offset of a conical cavity (the cone turned inside out) which makes the cavity smaller (`GetOffset(+2)`)
+    returns nothing, before and after this change; not analysed.
+    (3) `Shell.ConnectFaces` merges the two pole edges of the halves of an offset mantle or cap into one edge with two
+    faces (as it does for the offset of a sphere with poles), while `Make3D` leaves each half its own open pole edge.
+    Volume and `CheckConsistency` do not mind, but `PushPull` recognises a pole only without a second face.
 
 - [x] Interpolated edges of offset faces (2026-12-20), left open by the entry above. Measured with `Shell.GetOffset`
   (2 and -2) and `MakeHollow` (wall 2) of a sphere (radius 20, with and without poles), a frustum and a torus (50/20),

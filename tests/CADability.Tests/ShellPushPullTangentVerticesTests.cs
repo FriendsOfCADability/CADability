@@ -201,8 +201,8 @@ namespace CADability.Tests
         /// <summary>
         /// The base of the cone open: a funnel closed at its apex. The cavity is the similar cone whose mantle is 2 further
         /// in, with its apex at 20 - 2 * sqrt(5) and the radius of half its height at the base. This did not depend on the
-        /// apex in <c>PushPull</c> (only the base is pulled) and is kept as it was. The volume is not checked: the offset of
-        /// a cone with its apex comes without pole edges, and <c>Volume</c> of such faces is 5 % short (see TODO.md).
+        /// apex in <c>PushPull</c> (only the base is pulled) and is kept as it was. The volume was 50.7 too large as long as
+        /// the offset of a cone with its apex came without pole edges (see <see cref="ConeApexOffsetTests"/>).
         /// </summary>
         [TestMethod]
         public void make_hollow_of_a_cone_with_apex_with_an_open_base()
@@ -216,6 +216,8 @@ namespace CADability.Tests
             Assert.AreEqual(1, hollow[0].Vertices.Count(v => (v.Position | new GeoPoint(0, 0, 20)) < 1e-6), "the apex of the cone");
             Assert.AreEqual(2, hollow[0].Vertices.Count(v => Math.Abs(v.Position.z) < 1e-6 && Math.Abs((v.Position | GeoPoint.Origin) - innerHeight / 2) < 1e-6), "the rim of the cavity");
             Assert.AreEqual(2, hollow[0].Vertices.Count(v => Math.Abs(v.Position.z) < 1e-6 && Math.Abs((v.Position | GeoPoint.Origin) - 10) < 1e-6), "the rim of the cone");
+            double expected = Math.PI * 100 * 20 / 3 - Math.PI * innerHeight * innerHeight * innerHeight / 12;
+            Assert.AreEqual(expected, hollow[0].Volume(0.001), expected * 1e-4);
         }
 
         /// <summary>

@@ -1391,6 +1391,85 @@ namespace CADability.GeoObject
             return c2d;
         }
         /// <summary>
+        /// Clips a closed loop of 2d curves on the offset of a cone at the apex of that cone (v = 0): the offset of a cone
+        /// is the cone with its apex moved along the axis, so an offset towards the axis moves the outline of a face which
+        /// reaches the old apex, or comes close to it, beyond the new one. That part would lie on the other nappe, where
+        /// the surface is turned inside out and crosses the face itself. It is cut off and replaced by a line along v = 0,
+        /// which becomes the pole edge of the offset face: the face ends in the apex as the original face does.
+        /// The curves keep their "CADability.CurveToEdge" reference; the pole gets the one of a curve it replaces, with
+        /// preference for the pole of the original face.
+        /// </summary>
+        /// <param name="loop">the curves of the loop in their order, on the offset surface</param>
+        /// <param name="onNegativeNappe">true to keep the part with negative v, false for the part with positive v</param>
+        /// <returns>the clipped loop, <paramref name="loop"/> itself when it does not cross the apex, null when
+        /// nothing of it is left</returns>
+        private static List<ICurve2D> ClipAtApex(List<ICurve2D> loop, bool onNegativeNappe)
+        {
+            const double vPrecision = 1e-9;
+            double sign = onNegativeNappe ? -1.0 : 1.0;
+            BoundingRect ext = BoundingRect.EmptyBoundingRect;
+            foreach (ICurve2D c2d in loop) ext.MinMax(c2d.GetExtent());
+            if ((onNegativeNappe ? ext.Top : -ext.Bottom) <= vPrecision) return loop; // all of it on the right nappe
+            GeoPoint2D sp = new GeoPoint2D(ext.Left - 1.0, 0.0), ep = new GeoPoint2D(ext.Right + 1.0, 0.0);
+            // the parts which are kept, and for each whether something was cut away right before it
+            List<ICurve2D> kept = new List<ICurve2D>();
+            List<object> removedBefore = new List<object>(); // the original edge of a removed curve, false for none
+            object removed = false;
+            bool anyRemoved = false;
+            foreach (ICurve2D c2d in loop)
+            {
+                object original = c2d.UserData.GetData("CADability.CurveToEdge");
+                List<double> positions = new List<double> { 0.0, 1.0 };
+                foreach (GeoPoint2DWithParameter ip in c2d.Intersect(sp, ep))
+                {
+                    if (ip.par1 > 1e-9 && ip.par1 < 1.0 - 1e-9) positions.Add(ip.par1);
+                }
+                positions.Sort();
+                for (int i = 0; i < positions.Count - 1; i++)
+                {
+                    if (positions[i + 1] - positions[i] < 1e-9) continue;
+                    double v = sign * c2d.PointAt((positions[i] + positions[i + 1]) / 2.0).y;
+                    if (v < -vPrecision)
+                    {   // beyond the apex
+                        if (!(removed is Edge removedEdge) || removedEdge.Curve3D != null) removed = original ?? true;
+                        anyRemoved = true;
+                        continue;
+                    }
+                    ICurve2D part = c2d;
+                    if (positions.Count > 2)
+                    {
+                        part = c2d.Trim(positions[i], positions[i + 1]);
+                        if (i > 0) part.StartPoint = new GeoPoint2D(part.StartPoint.x, 0.0);
+                        if (i < positions.Count - 2) part.EndPoint = new GeoPoint2D(part.EndPoint.x, 0.0);
+                        if (original != null) part.UserData["CADability.CurveToEdge"] = original;
+                    }
+                    kept.Add(part);
+                    removedBefore.Add(removed);
+                    removed = false;
+                }
+            }
+            if (!anyRemoved) return loop;
+            if (kept.Count == 0) return null;
+            if (!(removed is bool)) removedBefore[0] = removed; // the loop is closed: cut away at its end is before its start
+            List<ICurve2D> res = new List<ICurve2D>();
+            for (int i = 0; i < kept.Count; i++)
+            {
+                if (!(removedBefore[i] is bool))
+                {   // the pole: along v = 0 from the end of the part before to the start of this one
+                    GeoPoint2D from = kept[(i + kept.Count - 1) % kept.Count].EndPoint, to = kept[i].StartPoint;
+                    from.y = to.y = 0.0;
+                    if (Math.Abs(from.x - to.x) > 1e-9)
+                    {
+                        Line2D pole = new Line2D(from, to);
+                        if (removedBefore[i] is Edge edge) pole.UserData["CADability.CurveToEdge"] = edge;
+                        res.Add(pole);
+                    }
+                }
+                res.Add(kept[i]);
+            }
+            return res;
+        }
+        /// <summary>
         /// Replaces the 3d curve of an edge of an offset face by one which follows its 2d curve on the offset surface
         /// within a tenth of the precision. The offset face takes over the 2d curves of the original face, and the edge of
         /// the offset is the curve at the distance of the offset along the normals from the original edge: the same 2d
@@ -1483,14 +1562,33 @@ namespace CADability.GeoObject
                 // if the orentation is reversed (e.g. a cylinder will have a negativ radius) or the surface disappears, don't use it
                 if (offsetSurface != null) // 
                 {
+                    // A cone ends at its apex: the part of the outline which the offset moves beyond the apex of the offset
+                    // cone would lie on its other nappe, where the surface is turned inside out.
+                    bool clipAtApex = false, onNegativeNappe = false;
+                    if (face.Surface is ConicalSurface cone && offsetSurface is ConicalSurface)
+                    {
+                        clipAtApex = true;
+                        onNegativeNappe = (cone.PointAt(cnt) - cone.Location) * cone.ZAxis < 0.0;
+                    }
                     List<ICurve2D> outline = new List<ICurve2D>();
                     foreach (Edge edge in face.OutlineEdges) outline.Add(OffsetCurve2D(edge, face, toOffsetUv, offsetSurface));
+                    if (clipAtApex)
+                    {
+                        List<ICurve2D> clipped = ClipAtApex(outline, onNegativeNappe);
+                        if (clipped == null) clipAtApex = false; // nothing is left: the face is turned inside out as a whole
+                        else outline = clipped;
+                    }
                     Border outlineBorder = new Border(outline.ToArray(), true);
                     List<Border> holes = new List<Border>();
                     for (int i = 0; i < face.HoleCount; i++)
                     {
                         List<ICurve2D> hole = new List<ICurve2D>();
                         foreach (Edge edge in face.HoleEdges(i)) hole.Add(OffsetCurve2D(edge, face, toOffsetUv, offsetSurface));
+                        if (clipAtApex)
+                        {
+                            hole = ClipAtApex(hole, onNegativeNappe);
+                            if (hole == null) continue; // the hole is beyond the apex
+                        }
                         Border holeBorder = new Border(hole.ToArray(), true);
                         holes.Add(holeBorder);
                     }
@@ -1520,7 +1618,8 @@ namespace CADability.GeoObject
                         }
                     }
                     faceToOffsetFace[face] = offsetFace;
-                    if (offsetSurface.GetNormal(toOffsetUv * cnt) * face.Surface.GetNormal(cnt) < 0
+                    // what is left of a face clipped at the apex is on the nappe of the original face, whatever its centre says
+                    if ((!clipAtApex && offsetSurface.GetNormal(toOffsetUv * cnt) * face.Surface.GetNormal(cnt) < 0)
                         || (face.Surface is ISphere sphere && offsetSurface is ISphere offsetSphere && sphere.OutwardOriented != offsetSphere.OutwardOriented))
                     {   // this face is reversed, e.g. a cylinder, which now has negative radius
                         // we still need to create it, because we need the edges for the fillets, but we do not use it in the result.
@@ -1537,6 +1636,7 @@ namespace CADability.GeoObject
             Dictionary<Edge, (Edge forward, Edge backward)> filletEdges = new Dictionary<Edge, (Edge, Edge)>();
             foreach (Edge sedge in shell.Edges)
             {
+                if (IsPoleEdge(sedge)) continue; // connects nothing; the apex of a cone gets its cap below
                 AdjacencyType toCheckFor = offset > 0 ? AdjacencyType.Convex : AdjacencyType.Concave;
                 // decided along the edge: at a vertex where the faces are tangential the sign is only noise
                 AdjacencyType adjacency = sedge.AdjacencyAlongEdge();
@@ -1657,6 +1757,55 @@ namespace CADability.GeoObject
                         }
                     }
                 }
+            }
+            // The apex of a cone whose mantle moves away from the axis: the offset of the pole is a circle on the offset
+            // cone, and the gap it leaves is closed by a cap of the sphere around the apex. One piece of the cap for each
+            // face which has its pole there, with its own pole in the direction of the axis.
+            foreach (Vertex vtx in shell.Vertices)
+            {
+                List<(Face face, Edge arc)> poleArcs = new List<(Face, Edge)>();
+                foreach (Edge pole in vtx.Edges)
+                {
+                    if (!IsPoleEdge(pole) || !(pole.PrimaryFace.Surface is ConicalSurface)) continue;
+                    if (!faceEdgeToParallelEdge.TryGetValue((pole.PrimaryFace, pole), out Edge arc)) continue;
+                    if (arc.Curve3D == null || inverseFaces.Contains(arc.PrimaryFace)) continue; // still a pole, or nothing to connect to
+                    poleArcs.Add((pole.PrimaryFace, arc));
+                }
+                if (poleArcs.Count == 0) continue;
+                // only the full cone: the arcs must form a closed circle. Where other faces reach the apex as well, the
+                // cap would have to be connected to their fillets, which is not implemented.
+                bool closed = true;
+                foreach ((Face _, Edge arc) in poleArcs)
+                {
+                    closed &= poleArcs.Count(pa => pa.arc.Vertex1 == arc.Vertex2 || (pa.arc.Vertex1.Position | arc.Vertex2.Position) < connectPrecision) == 1
+                        && poleArcs.Count(pa => pa.arc.Vertex2 == arc.Vertex1 || (pa.arc.Vertex2.Position | arc.Vertex1.Position) < connectPrecision) == 1;
+                }
+                if (!closed) continue;
+                List<Face> cap = new List<Face>();
+                foreach ((Face face, Edge arc) in poleArcs)
+                {
+                    ConicalSurface cone = face.Surface as ConicalSurface;
+                    // from the inside of the face to its apex
+                    GeoVector toApex = cone.ZAxis.Normalized;
+                    if ((cone.Location - cone.PointAt(face.Domain.GetCenter())) * toApex < 0.0) toApex = -toApex;
+                    toApex.ArbitraryNormals(out GeoVector dirx, out GeoVector diry);
+                    // a negative offset is the cap of a conical cavity: its normal points to the apex, which is what
+                    // a left-handed sphere does
+                    double radius = Math.Abs(offset);
+                    if (offset < 0) diry = -diry;
+                    SphericalSurface sphericalSurface = new SphericalSurface(vtx.Position, radius * dirx, radius * diry, radius * toApex);
+                    if (!(sphericalSurface.GetProjectedCurve(arc.Curve3D, Precision.eps) is Line2D onSphere) || Math.Abs(onSphere.StartPoint.y - onSphere.EndPoint.y) > 1e-9) { cap = null; break; }
+                    BoundingRect domain = new BoundingRect(Math.Min(onSphere.StartPoint.x, onSphere.EndPoint.x), onSphere.StartPoint.y, Math.Max(onSphere.StartPoint.x, onSphere.EndPoint.x), Math.PI / 2.0);
+                    Face sphere = Face.MakeFace(sphericalSurface, domain);
+                    if (!sphere.UseEdge(arc)) { cap = null; break; }
+                    sphere.UserData.Add("ShapeIt.OriginalFace", new FaceReference(sphere));
+                    foreach (Edge edg in sphere.AllEdges)
+                    {
+                        if (edg.Curve3D is IGeoObject go && !go.UserData.ContainsData("ShapeIt.OriginalEdge")) go.UserData.Add("ShapeIt.OriginalEdge", new EdgeReference(edg));
+                    }
+                    cap.Add(sphere);
+                }
+                if (cap != null) sphercalWegdes.AddRange(cap);
             }
             HashSet<Face> faces = new HashSet<Face>(faceToOffsetFace.Values); // the raw offset faces
             faces.ExceptWith(inverseFaces); // these faces will not appear in the result

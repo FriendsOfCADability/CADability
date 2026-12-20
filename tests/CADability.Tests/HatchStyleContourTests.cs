@@ -1,0 +1,290 @@
+using CADability.Attribute;
+using CADability.Curve2D;
+using CADability.GeoObject;
+using CADability.Shapes;
+using System.Globalization;
+using System.Threading;
+
+namespace CADability.Tests
+{
+    /// <summary>
+    /// <see cref="HatchStyleContour"/> collected the contours of the spiral modes with a method that called itself once
+    /// for each contour. A hatch with some thousand contours overflowed the stack, which ends the process and cannot
+    /// be caught. The contours are collected in a loop now; the tests here show that a hatch with many contours is
+    /// generated on a thread with a small stack and that ordinary hatches come out as they did with the recursion.
+    /// </summary>
+    [TestClass]
+    public class HatchStyleContourTests
+    {
+        private const int Timeout = 120000;
+        /// <summary>
+        /// A quarter of the stack of a main thread on Windows. With the recursion this stack was enough for the 500
+        /// contours of a square of 100 with a distance of 0.1 and overflowed with the 1000 contours of a distance of 0.05
+        /// (Linux x64, Release, .NET 10).
+        /// </summary>
+        private const int SmallStack = 256 * 1024;
+
+        private static CompoundShape Shape(string name)
+        {
+            switch (name)
+            {
+                case "square": return new CompoundShape(new SimpleShape(Border.MakeRectangle(0, 100, 0, 100)));
+                case "rectangle with a hole":
+                    return new CompoundShape(new SimpleShape(Border.MakeRectangle(0, 100, 0, 60), Border.MakeRectangle(30, 50, 20, 40)));
+                case "circle": return new CompoundShape(new SimpleShape(Border.MakeCircle(new GeoPoint2D(50, 50), 40)));
+                case "L":
+                    return new CompoundShape(new SimpleShape(new Border(new GeoPoint2D[] {
+                        new GeoPoint2D(0, 0), new GeoPoint2D(100, 0), new GeoPoint2D(100, 30), new GeoPoint2D(40, 30), new GeoPoint2D(40, 80), new GeoPoint2D(0, 80), new GeoPoint2D(0, 0) })));
+                case "dumbbell":
+                    // two squares joined by a narrow bridge: the contours split into two families after a few steps
+                    return new CompoundShape(new SimpleShape(new Border(new GeoPoint2D[] {
+                        new GeoPoint2D(0, 0), new GeoPoint2D(40, 0), new GeoPoint2D(40, 15), new GeoPoint2D(60, 15), new GeoPoint2D(60, 0), new GeoPoint2D(100, 0),
+                        new GeoPoint2D(100, 40), new GeoPoint2D(60, 40), new GeoPoint2D(60, 25), new GeoPoint2D(40, 25), new GeoPoint2D(40, 40), new GeoPoint2D(0, 40), new GeoPoint2D(0, 0) })));
+                case "two holes":
+                    // the contours around the two holes meet each other and the outline: the number of holes changes on the way
+                    return new CompoundShape(new SimpleShape(Border.MakeRectangle(0, 120, 0, 60), Border.MakeRectangle(20, 40, 20, 40), Border.MakeCircle(new GeoPoint2D(80, 30), 8)));
+                case "two shapes":
+                    return new CompoundShape(new SimpleShape(Border.MakeRectangle(0, 30, 0, 50)), new SimpleShape(Border.MakeCircle(new GeoPoint2D(70, 20), 20)));
+                default: throw new ArgumentException(name);
+            }
+        }
+
+        private static HatchStyleContour Style(HatchStyleContour.ESpiralMode mode, HatchStyleContour.EHoleMode holes, bool inbound, double distance)
+        {
+            HatchStyleContour style = new HatchStyleContour();
+            style.SpiralMode = mode;
+            style.HoleMode = holes;
+            style.Inbound = inbound;
+            style.LineDistance = distance;
+            return style;
+        }
+
+        private static double TotalLength(GeoObjectList content)
+        {
+            double length = 0.0;
+            foreach (IGeoObject go in content) length += ((ICurve)go).Length;
+            return length;
+        }
+
+        /// <summary>
+        /// Number of curves, their total length and a sum that depends on the order of the curves and on where each one
+        /// starts, passes and ends.
+        /// </summary>
+        private static string Fingerprint(GeoObjectList content)
+        {
+            double sum = 0.0;
+            for (int i = 0; i < content.Count; i++)
+            {
+                ICurve curve = (ICurve)content[i];
+                GeoPoint s = curve.StartPoint, m = curve.PointAt(0.3), e = curve.EndPoint;
+                sum += (i + 1) * (s.x + 2 * s.y + 3 * m.x + 5 * m.y + 7 * e.x + 11 * e.y);
+            }
+            return string.Format(CultureInfo.InvariantCulture, "{0}|{1:F4}|{2:F3}", content.Count, TotalLength(content), sum);
+        }
+
+        /// <summary>
+        /// The content of ordinary hatches, recorded on 2026-12-20 with the recursive <c>GenerateBorderLists</c> of
+        /// CADability 2.0.1 (commit c0e57665): the loop that replaced it has to return the same curves in the same order.
+        /// The dumbbell and the shape with two holes change the number of outlines or holes on the way inwards, which is
+        /// where the order of the lists is decided.
+        /// </summary>
+        [TestMethod]
+        [Timeout(Timeout)]
+        [DynamicData(nameof(OrdinaryHatches))]
+        public void OrdinaryHatchIsGeneratedAsBefore(string shape, HatchStyleContour.ESpiralMode mode, HatchStyleContour.EHoleMode holes, bool inbound, string expected)
+        {
+            GeoObjectList content = Style(mode, holes, inbound, 3.0).GenerateContent(Shape(shape), Plane.XYPlane);
+            string what = $"{shape}, {mode}, {holes}, inbound {inbound}: {Fingerprint(content)} instead of {expected}";
+            string[] now = Fingerprint(content).Split('|'), before = expected.Split('|');
+            Assert.AreEqual(before[0], now[0], what);
+            // the numbers are compared with a tolerance, so that a last digit that differs between platforms does not matter
+            for (int i = 1; i < 3; i++)
+            {
+                double b = double.Parse(before[i], CultureInfo.InvariantCulture), n = double.Parse(now[i], CultureInfo.InvariantCulture);
+                Assert.AreEqual(b, n, 0.002 + 1e-9 * Math.Abs(b), what);
+            }
+        }
+
+        public static IEnumerable<object[]> OrdinaryHatches
+        {
+            get
+            {
+                string[] recorded = Recorded.Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries);
+                foreach (string line in recorded)
+                {
+                    string[] parts = line.Trim().Split(';');
+                    yield return new object[] { parts[0], Enum.Parse(typeof(HatchStyleContour.ESpiralMode), parts[1]), Enum.Parse(typeof(HatchStyleContour.EHoleMode), parts[2]), bool.Parse(parts[3]), parts[4] };
+                }
+            }
+        }
+
+        private const string Recorded = @"
+square;Parallel;circumscribe;False;16|3136.0000|119734.400
+square;Parallel;circumscribe;True;16|3136.0000|156046.400
+square;ContourSpiral;circumscribe;False;1|3136.0000|511.200
+square;ContourSpiral;circumscribe;True;1|3136.0000|1440.500
+square;ContourSpiral;skip;False;1|3136.0000|511.200
+square;ContourSpiral;skip;True;1|3136.0000|1440.500
+square;ContourSpiral;both;False;1|3136.0000|511.200
+square;ContourSpiral;both;True;1|3136.0000|1440.500
+square;RoundSpiral;circumscribe;False;27|2946.9090|533858.574
+square;RoundSpiral;circumscribe;True;27|2946.9090|555183.214
+square;ContourSpiralClosed;circumscribe;False;1|3139.0000|519.000
+square;ContourSpiralClosed;circumscribe;True;1|3139.0000|1681.000
+square;ContourSpiralClosed;skip;False;1|3136.0000|511.200
+square;ContourSpiralClosed;skip;True;1|3136.0000|1440.500
+square;ContourSpiralClosed;both;False;1|3139.0000|519.000
+square;ContourSpiralClosed;both;True;1|3139.0000|1681.000
+rectangle with a hole;Parallel;circumscribe;False;12|1664.0000|57081.200
+rectangle with a hole;Parallel;circumscribe;True;12|1664.0000|79021.000
+rectangle with a hole;ContourSpiral;circumscribe;False;4|1664.0000|8694.800
+rectangle with a hole;ContourSpiral;circumscribe;True;4|1664.0000|12032.200
+rectangle with a hole;ContourSpiral;skip;False;8|1592.0000|37474.600
+rectangle with a hole;ContourSpiral;skip;True;9|1592.0000|48040.500
+rectangle with a hole;ContourSpiral;both;False;4|1664.0000|8694.800
+rectangle with a hole;ContourSpiral;both;True;5|1768.0000|15787.200
+rectangle with a hole;RoundSpiral;circumscribe;False;32|1468.4756|551787.103
+rectangle with a hole;RoundSpiral;circumscribe;True;33|1461.6444|597419.109
+rectangle with a hole;ContourSpiralClosed;circumscribe;False;4|1673.0000|8692.100
+rectangle with a hole;ContourSpiralClosed;circumscribe;True;4|1673.0000|11819.500
+rectangle with a hole;ContourSpiralClosed;skip;False;8|1592.0000|37474.600
+rectangle with a hole;ContourSpiralClosed;skip;True;9|1592.0000|48040.500
+rectangle with a hole;ContourSpiralClosed;both;False;4|1673.0000|8692.100
+rectangle with a hole;ContourSpiralClosed;both;True;5|1777.0000|15574.500
+circle;Parallel;circumscribe;False;13|1551.9468|137222.691
+circle;Parallel;circumscribe;True;13|1551.9468|134691.799
+circle;ContourSpiral;circumscribe;False;1|1559.0499|1529.387
+circle;ContourSpiral;circumscribe;True;1|1559.0499|1221.189
+circle;ContourSpiral;skip;False;1|1544.0599|1710.793
+circle;ContourSpiral;skip;True;1|1544.0599|1247.354
+circle;ContourSpiral;both;False;1|1559.0499|1529.387
+circle;ContourSpiral;both;True;1|1559.0499|1221.189
+circle;RoundSpiral;circumscribe;False;1|1436.0969|1829.395
+circle;RoundSpiral;circumscribe;True;1|1436.0969|1587.914
+circle;ContourSpiralClosed;circumscribe;False;1|1559.0499|1529.387
+circle;ContourSpiralClosed;circumscribe;True;1|1559.0499|1221.189
+circle;ContourSpiralClosed;skip;False;1|1544.0599|1710.793
+circle;ContourSpiralClosed;skip;True;1|1544.0599|1247.354
+circle;ContourSpiralClosed;both;False;1|1559.0499|1529.387
+circle;ContourSpiralClosed;both;True;1|1559.0499|1221.189
+L;Parallel;circumscribe;False;6|1416.0000|9651.000
+L;Parallel;circumscribe;True;6|1416.0000|11464.500
+L;ContourSpiral;circumscribe;False;1|1416.0000|1444.000
+L;ContourSpiral;circumscribe;True;1|1416.0000|1109.000
+L;ContourSpiral;skip;False;1|1416.0000|1444.000
+L;ContourSpiral;skip;True;1|1416.0000|726.000
+L;ContourSpiral;both;False;1|1416.0000|1444.000
+L;ContourSpiral;both;True;1|1416.0000|1109.000
+L;RoundSpiral;circumscribe;False;30|1315.2919|451806.481
+L;RoundSpiral;circumscribe;True;30|1322.4813|528750.731
+L;ContourSpiralClosed;circumscribe;False;1|1419.0000|1465.000
+L;ContourSpiralClosed;circumscribe;True;1|1419.0000|1230.400
+L;ContourSpiralClosed;skip;False;1|1416.0000|1444.000
+L;ContourSpiralClosed;skip;True;1|1416.0000|726.000
+L;ContourSpiralClosed;both;False;1|1419.0000|1465.000
+L;ContourSpiralClosed;both;True;1|1419.0000|1230.400
+dumbbell;Parallel;circumscribe;False;11|956.0000|52986.000
+dumbbell;Parallel;circumscribe;True;11|956.0000|60450.000
+dumbbell;ContourSpiral;circumscribe;False;3|956.0000|5168.800
+dumbbell;ContourSpiral;circumscribe;True;3|956.0000|5237.000
+dumbbell;ContourSpiral;skip;False;3|956.0000|5111.000
+dumbbell;ContourSpiral;skip;True;3|956.0000|5492.200
+dumbbell;ContourSpiral;both;False;3|956.0000|5168.800
+dumbbell;ContourSpiral;both;True;3|956.0000|5237.000
+dumbbell;RoundSpiral;circumscribe;False;35|807.1340|583163.751
+dumbbell;RoundSpiral;circumscribe;True;35|807.1340|573670.793
+dumbbell;ContourSpiralClosed;circumscribe;False;3|962.0000|5156.800
+dumbbell;ContourSpiralClosed;circumscribe;True;3|962.0000|5277.000
+dumbbell;ContourSpiralClosed;skip;False;3|962.0000|5123.000
+dumbbell;ContourSpiralClosed;skip;True;3|962.0000|5532.200
+dumbbell;ContourSpiralClosed;both;False;3|962.0000|5156.800
+dumbbell;ContourSpiralClosed;both;True;3|962.0000|5277.000
+two holes;Parallel;circumscribe;False;13|1978.2230|83514.917
+two holes;Parallel;circumscribe;True;13|1978.2230|103774.898
+two holes;ContourSpiral;circumscribe;False;5|1985.9228|17803.920
+two holes;ContourSpiral;circumscribe;True;5|1985.9228|22525.148
+two holes;ContourSpiral;skip;False;11|1831.4916|82782.204
+two holes;ContourSpiral;skip;True;11|1830.4916|82912.514
+two holes;ContourSpiral;both;False;5|1985.9228|17803.920
+two holes;ContourSpiral;both;True;7|2159.0378|36489.609
+two holes;RoundSpiral;circumscribe;False;46|1705.7371|1205657.704
+two holes;RoundSpiral;circumscribe;True;47|1708.9248|1318084.699
+two holes;ContourSpiralClosed;circumscribe;False;5|2000.5228|17564.491
+two holes;ContourSpiralClosed;circumscribe;True;5|2000.5228|21240.504
+two holes;ContourSpiralClosed;skip;False;11|1831.4916|82782.204
+two holes;ContourSpiralClosed;skip;True;11|1830.4916|82912.514
+two holes;ContourSpiralClosed;both;False;5|2000.5228|17564.491
+two holes;ContourSpiralClosed;both;True;7|2173.6379|35204.965
+two shapes;Parallel;circumscribe;False;10|758.1416|42010.642
+two shapes;Parallel;circumscribe;True;10|758.1416|51688.535
+two shapes;ContourSpiral;circumscribe;False;2|764.2029|2545.640
+two shapes;ContourSpiral;circumscribe;True;2|764.2029|2780.707
+two shapes;ContourSpiral;skip;False;2|753.9569|2291.661
+two shapes;ContourSpiral;skip;True;2|753.9569|2748.166
+two shapes;ContourSpiral;both;False;2|764.2029|2545.640
+two shapes;ContourSpiral;both;True;2|764.2029|2780.707
+two shapes;RoundSpiral;circumscribe;False;23|656.7484|225059.764
+two shapes;RoundSpiral;circumscribe;True;24|657.9317|274954.980
+two shapes;ContourSpiralClosed;circumscribe;False;2|767.2029|2622.140
+two shapes;ContourSpiralClosed;circumscribe;True;2|767.2029|2824.507
+two shapes;ContourSpiralClosed;skip;False;2|753.9569|2291.661
+two shapes;ContourSpiralClosed;skip;True;2|753.9569|2748.166
+two shapes;ContourSpiralClosed;both;False;2|767.2029|2622.140
+two shapes;ContourSpiralClosed;both;True;2|767.2029|2824.507
+";
+
+        /// <summary>Prints the lines of <see cref="Recorded"/>; run by hand to record them anew after an intended change.</summary>
+        [TestMethod]
+        [Ignore("Tool to record the expected values of OrdinaryHatchIsGeneratedAsBefore")]
+        public void RecordOrdinaryHatches()
+        {
+            foreach (string shape in new[] { "square", "rectangle with a hole", "circle", "L", "dumbbell", "two holes", "two shapes" })
+                foreach (HatchStyleContour.ESpiralMode mode in Enum.GetValues(typeof(HatchStyleContour.ESpiralMode)))
+                    foreach (HatchStyleContour.EHoleMode holes in Enum.GetValues(typeof(HatchStyleContour.EHoleMode)))
+                        foreach (bool inbound in new[] { false, true })
+                        {
+                            // the hole mode makes no difference to the parallel contours and to the round spiral
+                            if (holes != HatchStyleContour.EHoleMode.circumscribe && (mode == HatchStyleContour.ESpiralMode.Parallel || mode == HatchStyleContour.ESpiralMode.RoundSpiral)) continue;
+                            GeoObjectList content = Style(mode, holes, inbound, 3.0).GenerateContent(Shape(shape), Plane.XYPlane);
+                            Console.WriteLine($"{shape};{mode};{holes};{inbound};{Fingerprint(content)}");
+                        }
+        }
+
+        /// <summary>
+        /// Some thousand contours on a thread with a small stack. With the recursion the three hatches of the square in
+        /// the modes <c>ContourSpiral</c> and <c>ContourSpiralClosed</c> overflowed this stack, which ended the process with
+        /// "Stack overflow". <c>Parallel</c> and <c>RoundSpiral</c> never recursed and are here to stay that way. The
+        /// rectangle with a hole takes much longer for each contour, hence the larger distance: its 250 contours did not
+        /// overflow the stack, they are here for the lists of the holes, 100 steps long before hole and outline meet.
+        /// The square has 50 / distance contours; the spiral through them and the round spiral are about as long as the
+        /// area divided by the distance, the parallel contours exactly so.
+        /// </summary>
+        [TestMethod]
+        [Timeout(Timeout)]
+        [DataRow(HatchStyleContour.ESpiralMode.ContourSpiral, HatchStyleContour.EHoleMode.circumscribe, "square", 0.01, 1, 1e6)]
+        [DataRow(HatchStyleContour.ESpiralMode.ContourSpiralClosed, HatchStyleContour.EHoleMode.circumscribe, "square", 0.01, 1, 1e6)]
+        [DataRow(HatchStyleContour.ESpiralMode.ContourSpiral, HatchStyleContour.EHoleMode.skip, "square", 0.01, 1, 1e6)]
+        [DataRow(HatchStyleContour.ESpiralMode.Parallel, HatchStyleContour.EHoleMode.circumscribe, "square", 0.01, 5000, 1e6)]
+        [DataRow(HatchStyleContour.ESpiralMode.ContourSpiral, HatchStyleContour.EHoleMode.circumscribe, "rectangle with a hole", 0.1, 4, 5.6e4)]
+        [DataRow(HatchStyleContour.ESpiralMode.ContourSpiral, HatchStyleContour.EHoleMode.both, "rectangle with a hole", 0.1, 5, 5.6e4)]
+        [DataRow(HatchStyleContour.ESpiralMode.RoundSpiral, HatchStyleContour.EHoleMode.circumscribe, "square", 0.05, 0, 2e5)]
+        public void ManyContoursNeedNoDeepStack(HatchStyleContour.ESpiralMode mode, HatchStyleContour.EHoleMode holes, string shape, double distance, int curves, double length)
+        {
+            GeoObjectList? content = null;
+            Exception? failed = null;
+            Thread thread = new Thread(() =>
+            {
+                try { content = Style(mode, holes, true, distance).GenerateContent(Shape(shape), Plane.XYPlane); }
+                catch (Exception ex) { failed = ex; }
+            }, SmallStack);
+            thread.Start();
+            thread.Join();
+            Assert.IsNull(failed, failed?.ToString());
+            Assert.IsNotNull(content);
+            Console.WriteLine($"{content.Count} curves, length {TotalLength(content)}");
+            if (curves > 0) Assert.AreEqual(curves, content.Count, curves < 10 ? 0 : 1, "number of curves");
+            else Assert.IsTrue(content.Count > 0, "number of curves");
+            Assert.AreEqual(length, TotalLength(content), length * 0.01, "total length");
+        }
+    }
+}

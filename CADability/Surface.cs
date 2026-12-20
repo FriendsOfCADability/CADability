@@ -2771,7 +2771,7 @@ namespace CADability.GeoObject
         protected ISurfaceImpl(BoundingRect? domain = null)
         {
 #if DEBUG
-            uniqueid = idcounter++;
+            uniqueid = System.Threading.Interlocked.Increment(ref idcounter) - 1;
 #endif
             if (domain.HasValue) this.domain = domain.Value;
         }

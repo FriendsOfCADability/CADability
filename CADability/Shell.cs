@@ -4369,12 +4369,14 @@ namespace CADability.GeoObject
             }
         }
 #if DEBUG
-        static public Stack<Face> orienting = new Stack<Face>();
+        // the faces being oriented, to look at in the debugger; per thread, shells are oriented on several threads at once
+        [ThreadStatic] static public Stack<Face> orienting;
 #endif
         private void OrientFace(HashSet<Face> correctFaces, Face face, Edge correctEdge)
         {
             if (face == null) return;
 #if DEBUG
+            if (orienting == null) orienting = new Stack<Face>();
             orienting.Push(face);
 #endif
             correctFaces.Add(face);

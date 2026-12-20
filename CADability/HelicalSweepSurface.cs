@@ -25,6 +25,8 @@ namespace CADability.GeoObject
             this.axis = axis.Normalized;
         }
         protected HelicalSweepSurface() { } // for IJsonSerialize
+        /// <summary>The curve that is swept; u runs along it.</summary>
+        internal ICurve Curve => curve;
         private double K => pitch / (2.0 * Math.PI);  // per radiant
         private static GeoVector RotateVectorAroundUnitAxis(GeoVector x, GeoVector aUnit, double cos, double sin)
         {

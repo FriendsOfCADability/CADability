@@ -181,13 +181,23 @@ namespace CADability.Curve2D
             return ustart + pos * udiff;
         }
 
+        /// <summary>
+        /// The inflection points and the points for the triangulation are listed one by one, a quarter or half
+        /// period apart. A curve over an interval without end (an u-range of ±double.MaxValue or infinity) has more
+        /// of them than fit into memory; listing them ended only when the memory was used up.
+        /// </summary>
+        private void CheckCountable()
+        {
+            if (Math.Abs(udiff) > 1e7 * Math.PI) throw new InvalidOperationException("SineCurve2D: the parameter range " + udiff.ToString(System.Globalization.CultureInfo.InvariantCulture) + " is too long to list the points of the curve");
+        }
         /// <inheritdoc/>
         public override double[] GetInflectionPoints()
         {
             List<double> infl = new List<double>();
+            CheckCountable();
             if (udiff < 0)
             {
-                double u = 0.0;
+                double u = Periodic.Near(0.0, ustart, Math.PI);
                 while (u < ustart) u += Math.PI;
                 while (u > ustart) u -= Math.PI;
                 while (u > ustart + udiff)
@@ -198,7 +208,7 @@ namespace CADability.Curve2D
             }
             else
             {
-                double u = 0.0;
+                double u = Periodic.Near(0.0, ustart, Math.PI);
                 while (u > ustart) u -= Math.PI;
                 while (u < ustart) u += Math.PI;
                 while (u < ustart + udiff)
@@ -271,9 +281,10 @@ namespace CADability.Curve2D
         {
             List<double> uvalues = new List<double>();
             uvalues.Add(ustart);
+            CheckCountable();
             if (udiff < 0)
             {
-                double u = 0.0;
+                double u = Periodic.Near(0.0, ustart, Math.PI / 2);
                 while (u < ustart) u += Math.PI / 2;
                 while (u > ustart) u -= Math.PI / 2;
                 while (u > ustart + udiff+1e-4)
@@ -284,7 +295,7 @@ namespace CADability.Curve2D
             }
             else
             {
-                double u = 0.0;
+                double u = Periodic.Near(0.0, ustart, Math.PI / 2);
                 while (u > ustart) u -= Math.PI / 2;
                 while (u < ustart) u += Math.PI / 2;
                 while (u < ustart + udiff -1e-4)

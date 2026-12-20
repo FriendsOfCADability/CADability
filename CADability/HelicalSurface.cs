@@ -147,6 +147,13 @@ namespace CADability.GeoObject
                 return toSurface * GeoVector.XAxis;
             }
         }
+        /// <summary>The curve that is rotated to form this surface, in the plane through the axis; v runs along it.</summary>
+        internal ICurve2D BasisCurve2D => basisCurve2D;
+        /// <summary>The parameter v of the <paramref name="position"/> on <see cref="BasisCurve2D"/>.</summary>
+        internal double ToParameter(double position)
+        {
+            return curveStartParameter + position * (curveEndParameter - curveStartParameter);
+        }
         /// <summary>
         /// Returns the curve that is rotated to form this surface
         /// </summary>

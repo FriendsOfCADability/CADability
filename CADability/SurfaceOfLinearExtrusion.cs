@@ -139,6 +139,7 @@ namespace CADability.GeoObject
         {
             if (IsUPeriodic)
             {
+                uv.x = Periodic.Near(uv.x, curveEndParameter, UPeriod);
                 while (uv.x > curveEndParameter) uv.x -= UPeriod;
                 while (uv.x < curveStartParameter) uv.x += UPeriod;
             }
@@ -209,6 +210,7 @@ namespace CADability.GeoObject
         {
             if (IsUPeriodic)
             {
+                uv.x = Periodic.Near(uv.x, curveEndParameter, UPeriod);
                 while (uv.x > curveEndParameter) uv.x -= UPeriod;
                 while (uv.x < curveStartParameter) uv.x += UPeriod;
             }

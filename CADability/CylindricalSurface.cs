@@ -240,6 +240,9 @@ namespace CADability.GeoObject
             double a = Math.Atan2(dirunit.x, -dirunit.y); // senkrecht zur Richtung der Betrachtung
                                                           // jetzt sind die Werte zwischen umin und umax gesucht
                                                           // vorausgesetzt umin<umax, aber das gilt ja wohl, oder?
+            // a u-range without end (±double.MaxValue for a surface without domain) is taken as one period
+            Periodic.LimitInterval(ref umin, ref umax, Math.PI * 2.0, 0.0);
+            a = Periodic.Near(a, umin, Math.PI * 2.0);
             while (a >= umin) a -= Math.PI * 2.0;
             List<ICurve2D> res = new List<ICurve2D>(2);
             a += Math.PI;
@@ -740,6 +743,9 @@ namespace CADability.GeoObject
         /// <inheritdoc/>
         public override IDualSurfaceCurve[] GetPlaneIntersection(PlaneSurface pl, double umin, double umax, double vmin, double vmax, double precision)
         {
+            // A u-range without end (±double.MaxValue for a surface without domain) is taken as one period: the curves
+            // are built from umin to umax, and the positions inside the range are listed one by one.
+            Periodic.LimitInterval(ref umin, ref umax, 2 * Math.PI, 0.0);
             // hier könnte man die oben beschriebene 2D Schnittkure erzeugen
             /*
              * Schnitt Ebene Zyliner ist auf dem Zylinsermantel eine Sinuskurve
@@ -2001,9 +2007,12 @@ namespace CADability.GeoObject
             CheckZMinMax(p, umax, vmax, ref zMin, ref zMax);
             // Maxima und Minima liegen in der Richtung dir
             GeoVector dir = toUnit * p.Direction;
-            for (double a = Math.Atan2(dir.y, dir.x); a < umax; a += Math.PI)
+            // a u-range without end (±double.MaxValue for a surface without domain) is taken as one period
+            double uFrom = umin, uTo = umax;
+            Periodic.LimitInterval(ref uFrom, ref uTo, Math.PI * 2.0, 0.0);
+            for (double a = Periodic.Near(Math.Atan2(dir.y, dir.x), uFrom, Math.PI); a < uTo; a += Math.PI)
             {
-                if (a > umin)
+                if (a > uFrom)
                 {
                     CheckZMinMax(p, a, vmin, ref zMin, ref zMax);
                     CheckZMinMax(p, a, vmax, ref zMin, ref zMax);
@@ -2076,6 +2085,19 @@ namespace CADability.GeoObject
             double cos2b = cosb * cosb;
             double sin2a = sina * sina;
             double sin2b = sinb * sinb;
+            {   // The curve is v == ty + fy * sin(u + x - pse.x). Through the three points: c == fy * (sin(u + a) - sin(u)) and
+                // d == fy * (sin(u + b) - sin(u)), hence sin(u) * (c * (cosb - 1) - d * (cosa - 1)) + cos(u) * (c * sinb - d * sina) == 0.
+                // The arc cosine below loses half of the digits where the arc starts close to a zero of the sine (at an end of the
+                // minor axis of the ellipse): the 2d curve of a quarter of an ellipse was 5e-8 off its 3d curve. u and u + pi describe the same curve.
+                double u = Math.Atan2(-(c * sinb - d * sina), c * (cosb - 1) - d * (cosa - 1));
+                double fy = d / (Math.Sin(u + b) - Math.Sin(u));
+                if (!double.IsNaN(fy) && !double.IsInfinity(fy))
+                {
+                    SineCurve2D exact = new SineCurve2D(u, b, ModOp2D.Translate(pse.x - u, pse.y - fy * Math.Sin(u)) * ModOp2D.Scale(1, fy));
+                    GeoPoint testPoint = PointAt(exact.PointAt(0.5));
+                    if ((curve.PointAt(curve.PositionOf(testPoint)) | testPoint) < (RadiusX + RadiusY) * 1e-10) return exact;
+                }
+            }
             double s = -cd2 * sina * sinb - cd2 * cosa * cosb + cd2 * cosa + d2 * sin2a + d2 * cos2a - 2 * d2 * cosa + c2 * sin2b + c2 * cos2b - 2 * c2 * cosb + cd2 * cosb + c2 - cd2 + d2;
             // can s ever be negative?
             if (s >= 0)

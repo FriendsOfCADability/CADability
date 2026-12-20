@@ -2713,25 +2713,15 @@ namespace CADability.GeoObject
         /// stays where it is: the moved face is connected to it by a new face, the ruled surface between the edge and its offset
         /// (the edge swept along the common normal). At the ends of such an edge the faces are extended by the straight line
         /// from the old to the new vertex, which must lie in the third face (e.g. a side face perpendicular to the moved face).</para>
+        /// <para>Vertices: a vertex of a moved face must be the corner of exactly three faces with three edges, or all its faces
+        /// are moved and are tangential there or have their pole there. Such a vertex moves along the common normal, a pole stays
+        /// a pole (the apex of a cone moves along the axis). This is how a sphere, a torus or the mantle of a cone with its apex
+        /// is pushed or pulled.</para>
         /// </summary>
         public static bool PushPull(this Shell shell, IEnumerable<Face> facesToMove, double distance)
         {
             if (distance == 0.0) return true;
-            HashSet<Face> moved = [.. facesToMove];
-            Queue<Face> sameSurfaceCandidates = new Queue<Face>(moved);
-            while (sameSurfaceCandidates.Count > 0)
-            {
-                Face face = sameSurfaceCandidates.Dequeue();
-                foreach (Edge edge in face.AllEdges)
-                {
-                    Face other = edge.OtherFace(face);
-                    if (other != null && !moved.Contains(other) && edge.Adjacency() == AdjacencyType.SameSurface)
-                    {
-                        moved.Add(other);
-                        sameSurfaceCandidates.Enqueue(other);
-                    }
-                }
-            }
+            HashSet<Face> moved = WithFacesOnSameSurface(facesToMove);
             Dictionary<Face, ISurface> parallelSurfaces = [];
             foreach (Face face in moved)
             {
@@ -2763,7 +2753,11 @@ namespace CADability.GeoObject
             Dictionary<Edge, ICurve> stripEdges = []; // the tangential edges between a moved and a not moved face and their offset
             foreach (Edge edge in edgesAtMoved)
             {
-                if (edge.SecondaryFace == null) return false; // an open edge, nothing to intersect with
+                if (edge.SecondaryFace == null)
+                {
+                    if (IsPoleEdge(edge)) continue; // a pole moves with its face, see OffsetOfVertex
+                    return false; // an open edge, nothing to intersect with
+                }
                 bool primaryMoved = moved.Contains(edge.PrimaryFace);
                 if (!edge.IsTangentialEdge()) continue; // also true for a seam between two faces with the same surface
                 if (primaryMoved != moved.Contains(edge.SecondaryFace))
@@ -2795,6 +2789,7 @@ namespace CADability.GeoObject
             foreach (Vertex vtx in stripEdges.Keys.SelectMany(e => new[] { e.Vertex1, e.Vertex2 }).Distinct())
             {
                 Edge[] edges = EdgesAt(vtx);
+                if (edges.Any(IsPoleEdge)) return false; // a pole cannot be split
                 HashSet<Face> faces = [.. edges.SelectMany(e => new[] { e.PrimaryFace, e.SecondaryFace })];
                 if (edges.Length != 3 || faces.Count != 3) return false;
                 Face[] movedFaces = [.. faces.Where(moved.Contains)];
@@ -2814,12 +2809,32 @@ namespace CADability.GeoObject
                 splitPositions[vtx] = newPosition;
             }
 
+            // The (u,v) system of the offset surface: the same as the one of the surface, for a cone shifted in v
+            Dictionary<Face, ModOp2D> offsetUv = [];
+            ModOp2D ToOffsetUv(Face face)
+            {
+                if (!offsetUv.TryGetValue(face, out ModOp2D toOffsetUv))
+                {
+                    if (!(face.Surface is ISurfaceImpl impl) || impl.GetOffsetSurface(distance, out toOffsetUv) == null) toOffsetUv = ModOp2D.Identity;
+                    offsetUv[face] = toOffsetUv;
+                }
+                return toOffsetUv;
+            }
             Dictionary<Vertex, GeoPoint> newPositions = [];
+            HashSet<Vertex> offsetVertices = []; // the vertices which are moved along the common normal of their faces
             foreach (Vertex vtx in verticesOfMoved.Where(v => !splitPositions.ContainsKey(v)))
             {
                 Edge[] edges = EdgesAt(vtx);
+                if (edges.Any(IsPoleEdge) || edges.Length != 3 || edges.SelectMany(e => new[] { e.PrimaryFace, e.SecondaryFace }).Distinct().Count() != 3)
+                {   // Not the corner of three faces, where the topology would have to change when the faces meet at an angle.
+                    // But when all faces are moved and are tangential here, or the vertex is their pole, it is simply the
+                    // offset of the vertex: a sphere, a torus, the apex of a cone, the corner of a box with rounded edges.
+                    if (!OffsetOfVertex(vtx, edges, moved, parallelSurfaces, ToOffsetUv, distance, out GeoPoint offset)) return false;
+                    newPositions[vtx] = offset;
+                    offsetVertices.Add(vtx);
+                    continue;
+                }
                 HashSet<Face> faces = [.. edges.SelectMany(e => new[] { e.PrimaryFace, e.SecondaryFace })];
-                if (edges.Length != 3 || faces.Count != 3) return false; // those cases are difficult, because the topology would change
                 bool found = false;
                 bool hasKnownCurve = false;
                 foreach (Edge edge in edges)
@@ -2856,6 +2871,7 @@ namespace CADability.GeoObject
             Dictionary<Edge, (ICurve curve3d, ICurve2D primary2d, ICurve2D secondary2d)> newCurves = [];
             foreach (Edge edge in edgesAtMoved)
             {
+                if (IsPoleEdge(edge)) continue; // has no 3d curve, its 2d curve follows the adjacent edges, see below
                 if (stripEdges.ContainsKey(edge)) continue; // stays unchanged on the face which is not moved
                 bool changed = moved.Contains(edge.PrimaryFace) || moved.Contains(edge.SecondaryFace)
                     || newPositions.ContainsKey(edge.Vertex1) || newPositions.ContainsKey(edge.Vertex2);
@@ -2865,10 +2881,36 @@ namespace CADability.GeoObject
                 ISurface primarySurface = NewSurface(edge.PrimaryFace);
                 ISurface secondarySurface = NewSurface(edge.SecondaryFace);
                 (ICurve curve3d, ICurve2D primary2d, ICurve2D secondary2d) curves;
+                if (setDirectly.Contains(edge) && offsetVertices.Contains(edge.Vertex1) && offsetVertices.Contains(edge.Vertex2)
+                    && moved.Contains(edge.PrimaryFace) && moved.Contains(edge.SecondaryFace)
+                    && OffsetOfEdge(edge, primarySurface, secondarySurface, ToOffsetUv, p1, p2, out curves))
+                {   // the offset of a tangential edge between the offsets of its vertices: the edge keeps its 2d curves
+                    newCurves[edge] = curves;
+                    continue;
+                }
                 bool ok = setDirectly.Contains(edge) ? edge.ComputeCurvesOnCurve(knownCurves[edge], primarySurface, secondarySurface, p1, p2, out curves)
                     : edge.ComputeCurves(primarySurface, secondarySurface, p1, p2, edge.Adjacency() == AdjacencyType.SameSurface, out curves);
                 if (!ok) return false;
                 newCurves[edge] = curves;
+            }
+
+            // A pole stays a pole of the offset surface: an edge without a 3d curve, which connects the two edges of its face
+            // that end in the pole
+            Dictionary<Edge, ICurve2D> poleCurves = [];
+            foreach (Edge pole in edgesAtMoved.Where(IsPoleEdge))
+            {
+                Face face = pole.PrimaryFace;
+                ICurve2D NewCurve2D(Edge edge) => newCurves.TryGetValue(edge, out var curves) ? (edge.PrimaryFace == face ? curves.primary2d : curves.secondary2d) : edge.Curve2D(face);
+                Edge previous = face.AllEdges.FirstOrDefault(e => face.GetNextEdge(e) == pole), next = face.GetNextEdge(pole);
+                if (previous == null || next == null || IsPoleEdge(previous) || IsPoleEdge(next)) return false;
+                GeoPoint2D sp = NewCurve2D(previous).EndPoint, ep = NewCurve2D(next).StartPoint;
+                ISurface surface = NewSurface(face);
+                GeoPoint position = newPositions[pole.Vertex1];
+                foreach (GeoPoint2D uv in new[] { sp, new GeoPoint2D(sp, ep), ep })
+                {
+                    if ((surface.PointAt(uv) | position) > Precision.eps * 100) return false; // no pole of the offset surface
+                }
+                poleCurves[pole] = new Line2D(sp, ep);
             }
 
             List<StripPlan> strips = [];
@@ -2892,6 +2934,7 @@ namespace CADability.GeoObject
                 }
             }
             foreach (KeyValuePair<Edge, (ICurve curve3d, ICurve2D primary2d, ICurve2D secondary2d)> kv in newCurves) kv.Key.SetCurves(kv.Value);
+            foreach (KeyValuePair<Edge, ICurve2D> kv in poleCurves) kv.Key.PrimaryCurve2D = kv.Value;
             foreach (StripPlan strip in strips) strip.Face = Face.Construct();
             foreach (KeyValuePair<Vertex, RulingPlan> kv in rulings)
             {
@@ -2914,9 +2957,122 @@ namespace CADability.GeoObject
                 strip.Face.CopyAttributes(m);
                 shell.AddIntegratedFace(strip.Face, false);
             }
-            HashSet<Face> touchedFaces = [.. edgesAtMoved.SelectMany(e => new[] { e.PrimaryFace, e.SecondaryFace })];
+            HashSet<Face> touchedFaces = [.. edgesAtMoved.SelectMany(e => new[] { e.PrimaryFace, e.SecondaryFace }).Where(f => f != null)];
             touchedFaces.UnionWith(strips.Select(s => s.Face));
             foreach (Face face in touchedFaces) face.InvalidateSecondaryData();
+            return true;
+        }
+        /// <summary>
+        /// The faces and all faces which continue them in the same surface (e.g. the other half of a split cylinder, the
+        /// other faces of a sphere or a torus): <see cref="PushPull"/> moves them together.
+        /// </summary>
+        private static HashSet<Face> WithFacesOnSameSurface(IEnumerable<Face> faces)
+        {
+            HashSet<Face> moved = [.. faces];
+            Queue<Face> sameSurfaceCandidates = new Queue<Face>(moved);
+            while (sameSurfaceCandidates.Count > 0)
+            {
+                Face face = sameSurfaceCandidates.Dequeue();
+                foreach (Edge edge in face.AllEdges)
+                {
+                    Face other = edge.OtherFace(face);
+                    if (other != null && !moved.Contains(other) && edge.Adjacency() == AdjacencyType.SameSurface)
+                    {
+                        moved.Add(other);
+                        sameSurfaceCandidates.Enqueue(other);
+                    }
+                }
+            }
+            return moved;
+        }
+        /// <summary>
+        /// A pole of a face, e.g. of a sphere or the apex of a cone: an edge without a 3d curve and without a second face,
+        /// which starts and ends in the same vertex.
+        /// </summary>
+        private static bool IsPoleEdge(Edge edge) => edge.Curve3D == null && edge.SecondaryFace == null && edge.Vertex1 == edge.Vertex2;
+        /// <summary>
+        /// The new position of a vertex of <see cref="PushPull"/> where not exactly three faces meet in three edges. There is
+        /// one, when all faces at the vertex are moved and their offsets still meet in a single point: the faces are
+        /// tangential there, and the vertex moves by <paramref name="distance"/> along their common normal (the vertices of a
+        /// sphere without poles or of a torus, the corner of a box with rounded edges), or the vertex is a pole of the faces
+        /// and stays one (the poles of a sphere, the apex of a cone, which moves along the axis). Faces which meet at an angle
+        /// have offsets that pass the vertex at different points; false is returned then, also when a face at the vertex is
+        /// not moved or when the offset turns a face inside out (a sphere pushed in by more than its radius).
+        /// </summary>
+        private static bool OffsetOfVertex(Vertex vtx, Edge[] edges, HashSet<Face> moved, Dictionary<Face, ISurface> parallelSurfaces,
+            Func<Face, ModOp2D> toOffsetUv, double distance, out GeoPoint offset)
+        {
+            offset = GeoPoint.Invalid;
+            Face[] faces = [.. edges.SelectMany(e => new[] { e.PrimaryFace, e.SecondaryFace }).Where(f => f != null).Distinct()];
+            if (faces.Length == 0 || !faces.All(moved.Contains)) return false;
+            double tolerance = Precision.eps * 100;
+            bool first = true;
+            foreach (Face face in faces)
+            {
+                ISurface surface = face.Surface, parallel = parallelSurfaces[face];
+                ModOp2D mod = toOffsetUv(face);
+                // the offset must be the surface moved along its normal in the same (u,v) system, not turned inside out
+                GeoPoint2D centre = face.Domain.GetCenter();
+                GeoVector normal = surface.GetNormal(centre);
+                if (normal.Length < 1e-12) return false;
+                GeoPoint expected = surface.PointAt(centre) + distance * normal.Normalized;
+                if ((parallel.PointAt(mod * centre) | expected) > tolerance) return false;
+                if (parallel.GetNormal(mod * centre) * normal <= 0.0) return false;
+                // beyond a centre of curvature the offset has the same normal, but runs the other way: a sphere pushed in by
+                // more than its radius is the sphere of the remaining radius turned inside out
+                if (parallel.UDirection(mod * centre) * surface.UDirection(centre) < 0.0) return false;
+                if (parallel.VDirection(mod * centre) * surface.VDirection(centre) < 0.0) return false;
+                List<GeoPoint2D> uvs = [];
+                foreach (Edge pole in edges.Where(e => IsPoleEdge(e) && e.PrimaryFace == face))
+                {   // The pole of the offset surface. For a sphere it has the same (u,v), but the apex of a cone has not: the
+                    // points at the distance of the offset from the old apex are a circle on the offset cone.
+                    ICurve2D c2d = pole.Curve2D(face);
+                    foreach (GeoPoint2D uv in new[] { c2d.StartPoint, c2d.EndPoint })
+                    {
+                        GeoPoint2D onOffset = mod * uv;
+                        bool alongU = Math.Abs(c2d.EndPoint.y - c2d.StartPoint.y) < Math.Abs(c2d.EndPoint.x - c2d.StartPoint.x);
+                        double[] singularities = alongU ? parallel.GetVSingularities() : parallel.GetUSingularities();
+                        if (singularities == null || singularities.Length == 0) return false;
+                        double closest = singularities.MinBy(sv => Math.Abs(sv - (alongU ? onOffset.y : onOffset.x)));
+                        uvs.Add(alongU ? new GeoPoint2D(onOffset.x, closest) : new GeoPoint2D(closest, onOffset.y));
+                    }
+                }
+                if (uvs.Count == 0) uvs.Add(mod * surface.PositionOf(vtx.Position));
+                foreach (GeoPoint2D uv in uvs)
+                {
+                    GeoPoint p = parallel.PointAt(uv);
+                    if (first) offset = p;
+                    else if ((p | offset) > tolerance) return false;
+                    first = false;
+                }
+            }
+            return true;
+        }
+        /// <summary>
+        /// The curves of a tangential edge between two moved faces of <see cref="PushPull"/>, whose vertices both move along
+        /// the normal (<see cref="OffsetOfVertex"/>): the offset of the edge. Its 2d curves stay the same in the (u,v) system
+        /// of the offset surfaces, see <see cref="OffsetCurve2D"/>, and the 3d curve is the one they describe. Returns false
+        /// when this curve does not connect the new positions of the vertices.
+        /// </summary>
+        private static bool OffsetOfEdge(Edge edge, ISurface primarySurface, ISurface secondarySurface, Func<Face, ModOp2D> toOffsetUv, GeoPoint p1, GeoPoint p2,
+            out (ICurve curve3d, ICurve2D primary2d, ICurve2D secondary2d) curves)
+        {
+            curves = default;
+            ICurve2D primary2d = OffsetCurve2D(edge, edge.PrimaryFace, toOffsetUv(edge.PrimaryFace), primarySurface);
+            ICurve2D secondary2d = OffsetCurve2D(edge, edge.SecondaryFace, toOffsetUv(edge.SecondaryFace), secondarySurface);
+            primary2d.UserData.Remove("CADability.CurveToEdge");
+            secondary2d.UserData.Remove("CADability.CurveToEdge");
+            ICurve curve3d;
+            if (OffsetAsModification(edge.PrimaryFace.Surface, primarySurface, out ModOp toOffset)) curve3d = edge.Curve3D.CloneModified(toOffset);
+            else
+            {   // a ProjectedCurve is the projection of the 3d curve, from which the surface can only interpolate
+                bool onPrimary = !(primary2d is ProjectedCurve) || secondary2d is ProjectedCurve;
+                curve3d = onPrimary ? primarySurface.Make3dCurve(primary2d) : secondarySurface.Make3dCurve(secondary2d);
+                if (curve3d == null) return false;
+                if (!edge.Forward(onPrimary ? edge.PrimaryFace : edge.SecondaryFace)) curve3d.Reverse();
+            }
+            if ((curve3d.StartPoint | p1) > Precision.eps * 100 || (curve3d.EndPoint | p2) > Precision.eps * 100) return false;
+            curves = (curve3d, primary2d, secondary2d);
             return true;
         }
         /// <summary>
@@ -3084,6 +3240,9 @@ namespace CADability.GeoObject
         {
             Dictionary<Face, Face> clonedFaces = [];
             Shell pushedShell = shell.Clone(null, null, clonedFaces);
+            // An open face opens every face in the same surface with it. When that is the whole shell (any face of a sphere
+            // or a torus, or all faces of some other solid), no wall is left.
+            if (WithFacesOnSameSurface(openFaces.Select(f => clonedFaces[f])).Count == pushedShell.Faces.Length) return [];
             if (!pushedShell.PushPull(openFaces.Select(f => clonedFaces[f]), innerOffset)) return [];
             // The inward offset may consist of several parts, e.g. when a section of the solid thinner than twice the wall
             // thickness vanishes: each part is a cavity (or, through the open faces, a pocket) of its own.

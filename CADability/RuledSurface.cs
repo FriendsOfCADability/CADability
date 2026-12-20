@@ -3,6 +3,7 @@ using CADability.GeoObject;
 using CADability.UserInterface;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.Serialization;
 
 namespace CADability
@@ -230,6 +231,11 @@ namespace CADability
         /// and <see cref="ISurfaceImpl.Approximate"/>).
         /// </para>
         /// <para>
+        /// The number of interpolation points is limited: 64 for each piece (see below) and 1000 more for all pieces
+        /// together. Where that does not suffice the precision is not reached, and the points are spread: within a piece
+        /// over all intervals which need more, and over the pieces which need more than their share.
+        /// </para>
+        /// <para>
         /// A curve with corners (a path, a polyline, a spline with multiple knots) cannot be met by a single smooth spline.
         /// The parameter range is split at the corners of both curves (<see cref="TangentBreaks"/>; a corner of one curve
         /// is a knot of the surface and so of both), each piece is approximated on its own, and the pieces are joined with
@@ -375,6 +381,7 @@ namespace CADability
                 return double.NaN; // also when the derivative is not a number
             }
             List<(double lo, double hi)> smooth = new List<(double lo, double hi)>(); // where FindBreak found nothing
+            bool outOfPoints = false; // Approximate could not refine all intervals that fail: maxNodes did not suffice
             // Sets nurbs1 and nurbs2 to cubic splines which are the curves between a and b within the precision, as far
             // as maxNodes interpolation points allow, and returns NaN. When the splines do not converge in an interval
             // because a curve has a corner there, nothing is set and the parameter of the corner is returned: the caller
@@ -420,17 +427,31 @@ namespace CADability
                         }
                     }
                     int budget = maxNodes - nodes.Count;
-                    if (budget <= 0) break;
+                    if (budget <= 0)
+                    {
+                        outOfPoints = true;
+                        break;
+                    }
                     // The error of cubic interpolation decreases with h^4, so splitting an interval with the error e into
                     // k parts leaves about e/k^4. An interval that still fails is split again in the next round. The
                     // intervals with the largest error are served first, in case the budget doesn't suffice for all.
                     failed.Sort((x, y) => y.error.CompareTo(x.error));
+                    // When the budget doesn't suffice for the predicted number of parts, the largest number of parts is
+                    // reduced: many intervals split into a few parts each are better than a few intervals split into
+                    // many, which would leave the rest of the piece as coarse as it is (as BSpline.Approximate does it).
+                    int Parts(double error, int cap) => Math.Max(2, Math.Min(cap, (int)Math.Ceiling(Math.Pow(error / precision, 0.25))));
+                    int maxParts = maxSplit;
+                    while (maxParts > 2 && failed.Sum(f => Parts(f.error, maxParts) - 1) > budget) maxParts--;
                     Dictionary<int, int> splitInto = new Dictionary<int, int>();
                     foreach ((int index, double error) in failed)
                     {
-                        int k = Math.Max(2, Math.Min(maxSplit, (int)Math.Ceiling(Math.Pow(error / precision, 0.25))));
+                        int k = Parts(error, maxParts);
                         k = Math.Min(k, budget + 1);
-                        if (k < 2) break; // budget exhausted
+                        if (k < 2)
+                        {   // budget exhausted
+                            outOfPoints = true;
+                            break;
+                        }
                         splitInto[index] = k;
                         budget -= k - 1;
                     }
@@ -456,6 +477,9 @@ namespace CADability
             // are arcs with the same sweep angle, exact; cubic splines within the precision otherwise.
             List<NurbsPiece> pieces = new List<NurbsPiece>();
             int pool = maxCount; // interpolation points beyond the guaranteed ones, for all pieces together
+            int share = maxCount; // of the pool, the most a single piece may take
+            // The points each approximated piece took from the pool, int.MaxValue when they did not suffice for it
+            List<int> taken = new List<int>();
             void AddPieces(double a, double b)
             {
                 if (IsLinear(a, b))
@@ -470,7 +494,8 @@ namespace CADability
                     return;
                 }
                 nurbs1 = nurbs2 = null;
-                double corner = Approximate(a, b, guaranteedCount + pool);
+                outOfPoints = false;
+                double corner = Approximate(a, b, guaranteedCount + Math.Min(pool, share));
                 if (!double.IsNaN(corner))
                 {   // a corner the curve did not tell: two pieces
                     AddPieces(a, corner);
@@ -478,7 +503,10 @@ namespace CADability
                 }
                 else if (nurbs1 != null && nurbs1.UDegree == cubic)
                 {
-                    pool -= Math.Max(0, nurbs1.Poles.Length - guaranteedCount);
+                    int fromPool = Math.Max(0, nurbs1.Poles.Length - guaranteedCount);
+                    pool -= fromPool;
+                    if (outOfPoints) taken.Add(int.MaxValue);
+                    else if (fromPool > 0) taken.Add(fromPool);
                     double[] kn = nurbs1.UKnots; // flat and clamped: a (degree + 1) times, the inner knots, b (degree + 1) times
                     double[] inner = new double[kn.Length - 2 * (cubic + 1)];
                     Array.Copy(kn, cubic + 1, inner, 0, inner.Length);
@@ -490,6 +518,27 @@ namespace CADability
                 }
             }
             for (int i = 0; i < bounds.Count - 1; i++) AddPieces(bounds[i], bounds[i + 1]);
+            if (taken.Count > 1 && taken.Contains(int.MaxValue))
+            {
+                // The pool did not suffice, and the pieces took from it in their order: the first ones all they asked
+                // for, those behind them nothing. The pieces are made once more with the pool spread over them: a piece
+                // which needs less than its share gets it, what it leaves is shared by the others. (The points of the
+                // curves are cached, the second pass evaluates the curves only where it places other points.)
+                taken.Sort();
+                int remaining = maxCount;
+                for (int i = 0; i < taken.Count; i++)
+                {
+                    share = remaining / (taken.Count - i);
+                    if (taken[i] > share) break; // this one and all behind it get the same share
+                    remaining -= taken[i];
+                }
+                pieces.Clear();
+                taken.Clear();
+                smooth.Clear();
+                pool = maxCount;
+                breaksFound = 0;
+                for (int i = 0; i < bounds.Count - 1; i++) AddPieces(bounds[i], bounds[i + 1]);
+            }
 
             // Concatenate the pieces with the highest of their degrees: a bilinear patch or a strip of them for lines, of
             // degree 2 for lines and arcs, cubic with an approximated piece. The last pole of a piece and the first pole

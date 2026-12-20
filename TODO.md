@@ -1427,7 +1427,36 @@ None left: all of them have been fixed.
   `TrueTypeFont` (the position always advances). Still open: the recursion
   of `HatchStyleContour.GenerateBorderLists` is as deep as there are
   contours, so `ContourSpiral` with some thousand contours can still
-  overflow the stack.
+  overflow the stack. (Done, see the next entry.)
+- [x] The recursion of `HatchStyleContour.GenerateBorderLists` (left open by
+  the entry above). The modes `ContourSpiral` and `ContourSpiralClosed`
+  collected their contours with a method that called itself for every
+  contour; a stack overflow ends the process and cannot be caught. A thread
+  with a stack of 256 KB survived the 500 contours of a square of 100 with a
+  distance of 0.1 and not the 1000 of a distance of 0.05, so the 1 MB of a
+  main thread on Windows is good for 2000 to 4000 contours, far below
+  `MaxContours` (1e5). It is a loop with a stack of the parts still to do
+  now, and returns the same lists in the same order: the outline and each
+  hole continue their list as long as shrinking leaves one shape with the
+  same number of holes, and the parts a shape falls apart into follow in the
+  order of `Shrink`. The loop also ends after `MaxContours` steps, should a
+  shape ever fail to get smaller. `Parallel` and `RoundSpiral` never
+  recursed. Removed with it: `GenerateTree`, `TreeToLists`,
+  `MakeSpiral(BorderTree)` and the class `BorderTree`, which nothing called
+  and which recursed the same way, and a container for the debugger in
+  `MakeSpiral` that copied all curves collected so far for each contour (a
+  Debug build took 105 s for 1250 contours, now 18 s for 5000). Tests: `HatchStyleContourTests`
+  (`ManyContoursNeedNoDeepStack` on a thread with 256 KB: 5000 contours of a
+  square in the spiral modes ended the test host before;
+  `OrdinaryHatchIsGeneratedAsBefore`: number, length and order of the curves
+  of 112 hatches of seven shapes in all modes as recorded with the
+  recursion).
+- [ ] A contour spiral around a hole is slow: the rectangle 100 x 60 with a
+  hole of 20 x 20 takes 6 s with a distance of 0.05 (500 contours) and 60 s
+  with 0.02 (1250 contours), more than quadratic, while a square without a
+  hole takes 3 s for 5000 contours. Measured on 2026-12-20, the same before
+  and after the change above; not looked into (`SimpleShape.Shrink` with
+  holes or `HatchStyleContour.MakeSpiral`).
 
 - [x] `PositionOf` of a spline was only as precise as `Precision.eps`: a point
   on a `BSpline` through a sine wave (10 long) came back up to 1e-6 away

@@ -68,43 +68,6 @@ namespace CADability.Attribute
         private ColorDef colorDef;
         // für IPropertyEntry:
         private IPropertyEntry[] subItems;
-        // für GenerateContent
-        class BorderTree
-        {   // von außen nach innen gehender Baum der Äquidistanten, oft nur eine einfache Kette
-            // machmal in zwei oder mehrere Konturen aufgeteilt
-            public BorderTree(Border bdr)
-            {
-                border = bdr;
-                next = new List<BorderTree>();
-            }
-            public Border border;
-            public List<BorderTree> next;
-#if DEBUG
-            void getAll(List<Border> list)
-            {
-                list.Add(border);
-                for (int i = 0; i < next.Count; ++i)
-                {
-                    next[i].getAll(list);
-                }
-            }
-            DebuggerContainer Debug
-            {
-                get
-                {
-                    DebuggerContainer res = new DebuggerContainer();
-                    BorderTree t = this;
-                    List<Border> list = new List<Border>();
-                    getAll(list);
-                    for (int i = 0; i < list.Count; ++i)
-                    {
-                        res.Add(list[i], System.Drawing.Color.Red, i);
-                    }
-                    return res;
-                }
-            }
-#endif
-        }
         internal override void Init(Project pr)
         {
             lineDistance = 1.0;
@@ -226,74 +189,59 @@ namespace CADability.Attribute
                 colorDef = value;
             }
         }
-        private BorderTree GenerateTree(Border bdr)
-        {   // erzeugt eine baumartige Struktur, die die einzelnen Borders von außen nach innen darstellt
-            // oft ist dies nur eine einfache Liste, bei Einschnürungen spaltet sich eine Border jedoch in 
-            // zwei oder mehrere unabhängige Borders auf. Löcher werden hierbei ignoriert.
-            BorderTree res = new BorderTree(bdr);
-            BorderTree current = res;
-            Border[] next = bdr.GetParallel(-lineDistance, false, 0.0, 0.0);
-            for (int i = 0; i < next.Length; ++i)
-            {
-                res.next.Add(GenerateTree(next[i]));
-            }
-            return res;
-        }
+        /// <summary>
+        /// Collects the contours of a shape that has already been shrunk by the first distance: the shape itself, the shape
+        /// shrunk by <see cref="LineDistance"/> and so on until nothing is left. Each list of the result is a family of
+        /// contours that <see cref="MakeSpiral(List{Border})"/> connects to a single spiral, the widest contour first: as long as
+        /// shrinking leaves a single shape with the same number of holes, its outline continues the list of the outline
+        /// and each of its holes the list of that hole. When the shape falls apart or the number of holes changes, new
+        /// lists begin for each part. The lists of a part come before those of the parts it falls apart into, and these
+        /// in the order in which <see cref="SimpleShape.Shrink"/> returns them.
+        /// </summary>
+        /// <remarks>
+        /// This was a method that called itself for each contour, so a hatch with some thousand contours overflowed the
+        /// stack. It is a loop with a stack of the parts that are still to do now; the result is the same.
+        /// </remarks>
         private List<List<Border>> GenerateBorderLists(SimpleShape ss)
         {
             List<List<Border>> res = new List<List<Border>>();
-            // 1. das Simple shape schonmal zufügen, die outline und die Löcher sind jeweils der Anfang einer Liste
-            res.Add(new List<Border>());
-            res[0].Add(ss.Outline);
-            for (int i = 0; i < ss.NumHoles; ++i)
+            Stack<SimpleShape> todo = new Stack<SimpleShape>();
+            todo.Push(ss);
+            // GenerateContent has checked that the shape has room for no more than MaxContours contours. Should a shape
+            // ever fail to get smaller when it is shrunk, this count ends the loop (it used to end the process).
+            int steps = 0;
+            while (todo.Count > 0)
             {
-                res.Add(new List<Border>());
-                res[i + 1].Add(ss.Hole(i));
-            }
-            CompoundShape shrunk = ss.Shrink(lineDistance);
-            if (shrunk.SimpleShapes.Length == 1 && shrunk.SimpleShapes[0].NumHoles == ss.NumHoles)
-            {   // gleiche Struktur, d.h. Umrandung und Löcher passen zusammen.
-                List<List<Border>> sub = GenerateBorderLists(shrunk.SimpleShapes[0]);
-                for (int i = 0; i < res.Count; ++i)
-                {   // in der Hoffnung, dass "Shrink" bei unveränderter Topologie (Anzahl der Löcher) die Reihenfolge der Löcher nicht verändert
-                    // werden die so entstandenen Listen drangehängt
-                    // 0 ist immer die outline, >0 sind die Löcher. Die Löcher werden davor eingefügt, damit am Ende das größte am Anfang ist
-                    if (i == 0) res[i].AddRange(sub[i]);
-                    else res[i].InsertRange(0, sub[i]);
-                }
-                for (int i = res.Count; i < sub.Count; ++i)
-                {   // was darüberhinaus entstanden ist wird als neue Liste auf oberster Ebene eingetragen
-                    res.Add(sub[i]);
-                }
-            }
-            else if (shrunk.SimpleShapes.Length >= 1)
-            {   // andere Struktur, wir fangen einfach neue Listen an
-                for (int i = 0; i < shrunk.SimpleShapes.Length; ++i)
+                SimpleShape current = todo.Pop();
+                // the outline and each hole of this part begin a list
+                List<Border> outlines = new List<Border>();
+                List<Border>[] holes = new List<Border>[current.NumHoles];
+                for (int i = 0; i < holes.Length; ++i) holes[i] = new List<Border>();
+                CompoundShape shrunk;
+                while (true)
                 {
-                    List<List<Border>> sub = GenerateBorderLists(shrunk.SimpleShapes[i]);
-                    res.AddRange(sub);
+                    outlines.Add(current.Outline);
+                    for (int i = 0; i < holes.Length; ++i) holes[i].Add(current.Hole(i));
+                    if (++steps > MaxContours) return res;
+                    shrunk = current.Shrink(lineDistance);
+                    // Same structure: outline and holes belong to those before, in the hope that "Shrink" keeps the order
+                    // of the holes when their number does not change.
+                    if (shrunk.SimpleShapes.Length != 1 || shrunk.SimpleShapes[0].NumHoles != holes.Length) break;
+                    current = shrunk.SimpleShapes[0];
                 }
+                res.Add(outlines);
+                for (int i = 0; i < holes.Length; ++i)
+                {   // the holes grow from step to step: the widest contour, which is the last one, comes first
+                    holes[i].Reverse();
+                    res.Add(holes[i]);
+                }
+                // A different structure: each part begins lists of its own. Pushed in reverse order, so that the first part
+                // and everything it falls apart into is done before the second part.
+                for (int i = shrunk.SimpleShapes.Length - 1; i >= 0; --i) todo.Push(shrunk.SimpleShapes[i]);
             }
             return res;
         }
 
-        List<List<Border>> TreeToLists(BorderTree borderTree)
-        {
-            List<List<Border>> res = new List<List<Border>>();
-            List<Border> main = new List<Border>();
-            res.Add(main);
-            main.Add(borderTree.border);
-            while (borderTree.next.Count > 0)
-            {
-                main.Add(borderTree.next[0].border);
-                for (int i = 1; i < borderTree.next.Count; ++i)
-                {
-                    res.AddRange(TreeToLists(borderTree.next[i]));
-                }
-                borderTree = borderTree.next[0];
-            }
-            return res;
-        }
         private Path2D MakeSpiral(List<Border> borders)
         {
             // die Ausdehnung von Löchern liefert oft Linien, die aus mehreren Teilstücken
@@ -335,10 +283,6 @@ namespace CADability.Attribute
                     ICurve2D startcurve = last.SubCurves[0]; // das ist der Eintritt in die innere Kurve
                     GeoPoint2D m = startcurve.PointAt(0.5); // Mittelpunkt der inneren für Parallelensuche
                     Path2D next = null; // der nächst äußere mit dem richtigen Anfang
-#if DEBUG
-                    DebuggerContainer dc1 = new DebuggerContainer();
-                    dc1.Add(curves.ToArray());
-#endif
                     next = borders[k].CloneAsPath(0, reverse); // gefunden
                     curves.InsertRange(0, last.SubCurves); // innere Kurve schon mal zufügen (vor alles andere)
 #if DEBUG
@@ -540,65 +484,6 @@ namespace CADability.Attribute
             }
             return -1;
         }
-        private ICurve2D[] MakeSpiral(BorderTree borderTree)
-        {
-            // erzeugt aus dem gegebenen Baum Spiralen
-            List<List<Border>> lists = TreeToLists(borderTree);
-            List<ICurve2D> res = new List<ICurve2D>();
-            for (int i = 0; i < lists.Count; ++i)
-            {
-                Path2D p2d = MakeSpiral(lists[i]);
-                if (p2d != null)
-                {
-                    if (p2d.Length > lineDistance)
-                    {
-                        p2d = p2d.Trim(0.0, p2d.PositionAtLength(p2d.Length - lineDistance)) as Path2D;
-                    }
-                    if (!inbound) p2d.Reverse();
-                    res.Add(p2d);
-                }
-                else
-                {   // das ist die Notlösung, wenns keine Spirale gibt
-                    // oft ist die innerste Spur extrem und deshalb gibts keine Spirale.
-                    // Versuch: innerste Spur rausnehmen und nochmal versuchen
-                    List<Border> sublist = new List<Border>(lists[i]);
-                    sublist.RemoveAt(sublist.Count - 1);
-                    p2d = MakeSpiral(sublist);
-                    if (p2d != null)
-                    {
-                        if (!inbound) res.Add(lists[i][lists[i].Count - 1].CloneAsPath(0, true));
-                        if (p2d.Length > lineDistance)
-                        {
-                            p2d = p2d.Trim(0.0, p2d.PositionAtLength(p2d.Length - lineDistance)) as Path2D;
-                        }
-                        if (!inbound) p2d.Reverse();
-                        res.Add(p2d);
-                        if (inbound) res.Add(lists[i][lists[i].Count - 1].CloneAsPath(0, false));
-                    }
-                    else
-                    {   // geht auch nach Entfernen der innersten Kurve nicht
-                        // Richtung und so noch nicht überprüft
-                        if (inbound)
-                        {
-                            for (int j = 0; j < lists[i].Count; ++j)
-                            {
-                                p2d = lists[i][j].CloneAsPath(0, false);
-                                res.Add(p2d);
-                            }
-                        }
-                        else
-                        {
-                            for (int j = lists[i].Count - 1; j >= 0; --j)
-                            {
-                                p2d = lists[i][j].CloneAsPath(0, true);
-                                res.Add(p2d);
-                            }
-                        }
-                    }
-                }
-            }
-            return res.ToArray();
-        }
         /// <summary>
         /// This method is used by a <see cref="Hatch"/> object to calculate its contents. It generates a
         /// set of contours parallel to the border of the shape according to <see cref="LineDistance"/>,
@@ -626,18 +511,6 @@ namespace CADability.Attribute
             shrunk.IndexSegments();
             if (this.spiralMode == ESpiralMode.ContourSpiral || spiralMode == ESpiralMode.ContourSpiralClosed)
             {
-                //bool hasHoles = false;
-                //List<BorderTree> trees = new List<BorderTree>();
-                //for (int i = 0; i < shrunk.SimpleShapes.Length; ++i)
-                //{
-                //    Border[] bdrs = shrunk.SimpleShapes[i].Outline.GetParallel(-firstDistance, false, 0.0, 0.0);
-                //    if (shrunk.SimpleShapes[i].NumHoles > 0) hasHoles = true;
-                //    for (int j = 0; j < bdrs.Length; ++j)
-                //    {
-                //        trees.Add(GenerateTree(bdrs[j]));
-                //    }
-                //}
-
                 List<List<Border>> borderlists = new List<List<Border>>();
                 if (holeMode != EHoleMode.skip)
                 {   // Löcher umfahren

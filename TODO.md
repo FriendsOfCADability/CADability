@@ -217,6 +217,57 @@ None left: all of them have been fixed.
   `CheckConsistency` found; the assertion shows it. Not done: a complete
   Debug run of `CADability.Tests` on a free machine to see that nothing else
   is left.
+- [x] Vertices merged by a distance which depends only on the size of the
+  whole collapse tiny features: after `Shell.RecalcVertices` (entry above)
+  the other places which merge vertices by distance were examined with a box
+  of 10000 with a pocket of 0.0001 (found and solved 2026-12-20,
+  `TinyFeatureVertexTests`). All of them now take
+  `Edge.VertexMergeDistance` (internal): the given precision, but less than
+  half the distance between the ends of the shortest edge; edges shorter
+  than 1e-12 of the size are degenerate and do not count.
+  - `Make3D.SewFaces` (1e-6 of the extent of all faces): the sewn pocket
+    came back in three shells with one vertex each, a tiny box sewn in one
+    call with a big one fell into pieces, and `Make3D.MakeFillet` on a long
+    edge of the box returned the pocket with one vertex.
+  - `BooleanOperation` (precision 1e-6 of the size of both shells, or of the
+    smaller one if they differ by more than a factor of ten): a second
+    operation on the box with the pocket merged the vertices of the pocket
+    (`combineVertices`, `AddToVertexOctTree`), or lost the pocket where it
+    belongs to the result (intersection with a block around it,
+    `SplitByPlane`). The precision of the operation as a whole is now
+    limited by the shortest edge of the operands (`FeaturePrecision`), not
+    only the merging of the vertices: the pocket was also lost without any
+    vertex being merged.
+  - `Shell.ConnectFaces` merges within the precision of the caller, which is
+    1e-5 of the size in `SplitPeriodicFaces`/`ReplaceFace`.
+  - `Edge.RecalcVertices` (1e-8 of the extent), used by `Make3D.Rotate`: the
+    revolution of a square with a tiny notch returned null (a quarter turn)
+    or a solid without the notch vertices (a full turn).
+  - Fine as they are: `Face.MakeFacesFromStepAdvancedFace` (already limits
+    its tolerance by a tenth of the shortest curve; the STEP round trip of
+    the box with the pocket keeps its 16 vertices), the JSON round trip,
+    `Shell.Clone`, `Modify`, `Make3D.MakePrism` (uses
+    `Shell.RecalcVertices`), `Shell.FromFaces`, and the octrees of
+    `MakeHollow`, which only look vertices up.
+  - Consequence for ordinary models: none while the shortest edge is longer
+    than 2e-6 of the size (boolean sweep and BRep cases unchanged). A solid
+    with a shorter edge, e.g. a sliver edge of an imported part, used to get
+    the two ends of that edge merged by a boolean operation and now gets a
+    smaller precision instead. If such a part turns up which worked before
+    and fails now, that is the place to look.
+  - Left open, found on the way, none of them a matter of merged vertices:
+    `Shell.GetOffset(10)` and `MakeHollow` of the box with the tiny pocket
+    throw a `NullReferenceException` (`Face.UseEdge` in `GetOffsetParts`),
+    with a pocket of 1000 they work. `Shell.MakeThick(0, 10)` throws a
+    `KeyNotFoundException` in `GetRawOffset` also for the pocket of 1000.
+    `Make3D.MakeRevolution` of a face with a hole ignores the hole (full
+    turn) or returns null (quarter turn), whatever the size of the hole.
+    `Make3D.SewFaces` with the faces of a cloned shell, which still share
+    their edges, returns an inconsistent shell ("the two faces of an edge
+    use it in the same direction"); with independent clones of the faces it
+    is right. A box smaller than `Precision.eps` (5e-7) has a single vertex
+    from `Make3D.MakeBox` on: below the global precision the kernel does not
+    tell points apart, which is by design.
 - [ ] Boolean operations in near-coincident configurations. The sweep of 267
   configurations made for #168, with 71 wrong results and 2 crashes, was
   never part of the repository; `tests/CADability.BooleanSweep` (#453)

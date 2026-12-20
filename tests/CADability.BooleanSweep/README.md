@@ -27,6 +27,7 @@ Options:
 | `--timeout <s>` | seconds after which a case is stopped and reported as `TIMEOUT` (default 120) |
 
 `list` prints the ids of all cases, `run <id>` runs one case in the current process, which is the way to debug it.
+`seams <id>` does the same and lists the edges of the result which are more than 1e-8 off one of their faces.
 
 ## The cases
 
@@ -82,6 +83,9 @@ face, and the tolerance grows by F · |d| (`Variant.NearCoincidentArea`).
 The tolerance is 1e-7 of the larger operand plus 1e-6 of the result. For offsets up to 1e-5 the result at d = 0 is accepted as
 well, i.e. solids that are that close may be taken as touching.
 
+The column `seam` of the CSV is the greatest distance of a vertex or of a point of the 3d curve of an edge of the result from
+the surfaces of the faces of the edge. It does not enter the status.
+
 The volume is that of a fine triangulation, `Solid.Volume(1e-4)`. `ShellMetrics.IntegratedVolume` is written to the CSV too
 (column `integrated`) for comparison. On faces bounded by intersection curves it was up to 1e-4 relative off until #459;
 on the correct results of the crossing cylinders both now agree to about 1e-9. A large difference between the two columns
@@ -130,6 +134,13 @@ History:
   and 183 further away; mean |volume - expected| / tolerance 0.0394 instead of 0.0448). Solids less than the precision apart come out as touching now, e.g. bar − box at 1e-5 as
   9576000 instead of 9576000.008, and the volume no longer depends on the point the tetrahedra are spanned from. 301 of the 792 results
   had an edge more than 1e-8 off one of its faces, 123 are left, all with almost coincident cylinders or a tilted box.
+- Cylinders which are the same within the precision, and crossing cylinders of almost the same radius, made the same cylinder
+  or given the same radius in the result (`SeamAlignment.UnifyCylinders`); curves which do not end in their vertices made anew
+  also when they are no lines, vertices at poles moved, and the sine curve of an elliptical arc on a cylinder calculated without
+  an arc cosine: no status changed. 66 volumes changed within the tolerance: the 32 results of the crossing cylinders are those
+  of cylinders of one radius now, up to 0.65 of the tolerance from the exact volume (before 0.08), the cones on the same axis
+  are closer to it. The column `seam` was added: 260 of the 2332 results had an edge more than 1e-8 off one of its faces (123
+  of the first 792), 176 are left (71). They are listed in `TODO.md`.
 
 Replace it with the `sweep.csv` of a newer run when a change fixes cases, so the next comparison starts from there.
 

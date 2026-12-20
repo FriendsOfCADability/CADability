@@ -41,7 +41,7 @@ namespace CADability
             public Node(double[] min, double[] max)
             {
 #if DEBUG
-                id = ++idCounter;
+                id = System.Threading.Interlocked.Increment(ref idCounter);
 #endif
                 minExtent = min;
                 maxExtent = max;

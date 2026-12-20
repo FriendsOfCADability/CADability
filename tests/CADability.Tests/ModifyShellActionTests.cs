@@ -32,22 +32,72 @@ namespace CADability.Tests
                 if (targetMethod.Name == "get_Project") return Project;
                 if (targetMethod.Name == "get_AllViews") return new IView[0];
                 if (targetMethod.Name == "SetAction") StartedAction = args[0] as CADability.Actions.Action;
-                if (targetMethod.Name == "ShowMessageBox") MessageBoxes.Add((string)args[0]);
+                if (targetMethod.Name == "ShowMessageBox") lock (MessageBoxes) MessageBoxes.Add((string)args[0]);
                 Type ret = targetMethod.ReturnType;
                 if (ret == typeof(void)) return null;
                 if (args != null && args.Length == 2 && args[1] != null && ret.IsInstanceOfType(args[1])) return args[1];
                 if (ret.IsInterface)
                 {
-                    if (!fakes.TryGetValue(targetMethod.Name, out object fake))
+                    // The frame of one test can be called from the thread of another test running in parallel: an input with a
+                    // static default value (ConstructAction.DefaultLength, as the wall thickness of the hollow action) keeps the
+                    // action that used it last and asks the frame of that action for its view to compute its start value.
+                    lock (fakes)
                     {
-                        fake = create.MakeGenericMethod(ret, typeof(FakeFrame)).Invoke(null, null);
-                        ((FakeFrame)fake).Project = Project;
-                        ((FakeFrame)fake).MessageBoxes = MessageBoxes;
-                        fakes[targetMethod.Name] = fake;
+                        if (!fakes.TryGetValue(targetMethod.Name, out object fake))
+                        {
+                            fake = create.MakeGenericMethod(ret, typeof(FakeFrame)).Invoke(null, null);
+                            ((FakeFrame)fake).Project = Project;
+                            ((FakeFrame)fake).MessageBoxes = MessageBoxes;
+                            fakes[targetMethod.Name] = fake;
+                        }
+                        return fake;
                     }
-                    return fake;
                 }
                 return ret.IsValueType ? Activator.CreateInstance(ret) : null;
+            }
+        }
+
+        /// <summary>
+        /// A fake frame can be called from several threads at once, as it happens when tests run in parallel: the static
+        /// default value of an input (the wall thickness of the hollow action, the distance of push/pull) asks the frame of
+        /// the action that used it last, which may belong to another test, for its view. The fakes of the interfaces a frame
+        /// returns were kept in a dictionary without a lock, and a test failed now and then with a NullReferenceException
+        /// from <c>Dictionary.set_Item</c>.
+        /// </summary>
+        [TestMethod]
+        public void the_fake_frame_can_be_called_from_several_threads()
+        {
+            MethodInfo[] getters = typeof(IFrame).GetProperties().Select(p => p.GetGetMethod()).Where(m => m != null && m.ReturnType.IsInterface).ToArray()!;
+            Assert.IsTrue(getters.Length >= 3, "IFrame has properties that return interfaces");
+            for (int round = 0; round < 200; round++)
+            {
+                IFrame frame = DispatchProxy.Create<IFrame, FakeFrame>();
+                object?[][] seen = new object?[8][];
+                using (Barrier barrier = new Barrier(seen.Length))
+                {
+                    Thread[] threads = new Thread[seen.Length];
+                    Exception? failed = null;
+                    for (int t = 0; t < threads.Length; t++)
+                    {
+                        int index = t;
+                        threads[t] = new Thread(() =>
+                        {
+                            try
+                            {
+                                barrier.SignalAndWait();
+                                seen[index] = getters.Select(g => g.Invoke(frame, null)).ToArray();
+                            }
+                            catch (Exception e) { failed = e; }
+                        });
+                        threads[t].Start();
+                    }
+                    foreach (Thread thread in threads) thread.Join();
+                    Assert.IsNull(failed, failed?.ToString());
+                }
+                for (int t = 1; t < seen.Length; t++)
+                {
+                    for (int i = 0; i < getters.Length; i++) Assert.AreSame(seen[0][i], seen[t][i], getters[i].Name + ": every thread gets the same fake");
+                }
             }
         }
 

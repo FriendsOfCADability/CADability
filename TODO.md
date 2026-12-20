@@ -2347,7 +2347,36 @@ two new limitations are a sphere touching the bottom of a box from inside within
     open one as a pole: `PushPull` of an offset cone or sphere returned false, the offset to the outside of an offset
     cone found no cap. `IsPoleEdge` accepts both forms now, and the 2d curve of the pole is set on both faces. Not
     changed: `ConnectFaces` merges any two pole edges in the same vertex, whichever faces they belong to; two cones
-    which touch in their apexes would get their poles paired at random.
+    which touch in their apexes would get their poles paired at random (solved, see the next entry).
+
+- [x] Pole edges of bodies which touch in a pole (2026-12-20), left open by the entry above. Constructed: two cones apex
+  to apex, the apex of a cone on the pole of a sphere, two spheres pole to pole, three cones with a common apex, and
+  three faces around one apex; each as independent faces through `Shell.ConnectFaces`, `Shell.FromFaces(faces, true)`,
+  `Make3D.SewFaces`, `Solid.Unite`/`Subtract`/`Intersect`, `GetOffset` and `PushPull`. Who pairs poles: only
+  `Shell.ConnectFaces` (for the vertices it merges), `Shell.CloseEdgeLoop` (through `CloseOpenEdges`) and the
+  reconnecting loop of `Shell.ReplaceFace`. `Make3D.SewFaces` and the boolean operations
+  (`BooleanOperation.ConnectOpenEdges`) never connect poles, each face keeps its own; the STEP import makes a pole edge
+  for each face (`VERTEX_LOOP`) and its vertices are shared from the start, so `ConnectFaces` does not get to them
+  (`StepEdgeCollection`, which would pair them, is not used). These were fine: sewing gives one shell for each body, the
+  boolean operations of the touching bodies give the expected results (no union, the first body, no intersection).
+  What was wrong was worse than a random pairing: `ConnectFaces` took the first open pole edge in the vertex and gave it
+  every other open pole edge there. Two bodies have four pole edges in the common point (two halves each), so the first
+  edge got a third face, which `Face.ReplaceEdge` cannot set: the third and fourth face were left with an edge which
+  did not know them, and `ConnectFaces` ended in a `NullReferenceException` (`Face.Area` of such a face). The same with
+  three faces around a single apex. With exactly two pole edges of different bodies in a point they would have been
+  connected. Now the poles are connected after all other edges of the merged vertices, and only two pole edges which are
+  the same pole (`Shell.SamePole`): their two faces surround the pole alone, i.e. the edges before and after the pole
+  in one face are the edges after and before it in the other (the two seams between the halves of a mantle). All other
+  pole edges stay open, each with its face, which is the form `Make3D` makes and everything accepts (`IsPoleEdge`,
+  `OpenEdgesExceptPoles`). `CloseEdgeLoop` and `ReplaceFace` use the same test; `ReplaceFace` also dereferenced the
+  missing curve of a pole when only one of two edges was a pole. Tests: `PolePairingTests`.
+  Left as it is: (1) a shell of bodies which touch in a point is no manifold. `PushPull` of the mantle of one of two
+  cones with a common apex returns false (the apex is a vertex of faces which are not moved; moving the base works),
+  and `GetOffset` of such a shell is only right where the offsets of the bodies do not meet: to the inside of cones the
+  result is a cone for each, to the outside the offsets overlap around the common point and are not united, and the
+  offset by -1 of a cone on a sphere returned the cone only. Offset the shells of `Make3D.SewFaces` one by one instead.
+  (2) Three or more faces around one pole keep their own pole edges; nothing connects them into one edge, an edge has
+  two faces.
 
 - [x] Interpolated edges of offset faces (2026-12-20), left open by the entry above. Measured with `Shell.GetOffset`
   (2 and -2) and `MakeHollow` (wall 2) of a sphere (radius 20, with and without poles), a frustum and a torus (50/20),

@@ -207,6 +207,11 @@ namespace CADability.GeoObject
                 if (edge.IsTangentialEdge()) return AdjacencyType.Tangent;
                 // there should be a test for "mixed"
                 Vertex v1 = edge.StartVertex(edge.PrimaryFace);
+                if (IsPoleOfFacesOf(edge, v1))
+                {   // a face has no normal in its pole (the apex of a cone): decided in the middle of the edge
+                    double inTheMiddle = ConvexityAt(edge, 0.5);
+                    if (!double.IsNaN(inTheMiddle)) return inTheMiddle > 0 ? AdjacencyType.Convex : AdjacencyType.Concave;
+                }
                 GeoPoint2D uvp = v1.GetPositionOnFace(edge.PrimaryFace);
                 GeoPoint2D uvs = v1.GetPositionOnFace(edge.SecondaryFace);
                 GeoVector curveDir;
@@ -264,6 +269,9 @@ namespace CADability.GeoObject
         /// </summary>
         private static double ConvexityAt(Edge edge, double t)
         {
+            // in a pole the normal has no direction: what GetNormal returns there, if anything, depends on the u which
+            // PositionOf happens to find
+            if ((t <= 0.0 && IsPoleOfFacesOf(edge, edge.Vertex1)) || (t >= 1.0 && IsPoleOfFacesOf(edge, edge.Vertex2))) return double.NaN;
             GeoPoint p = edge.Curve3D.PointAt(t);
             GeoVector dir = edge.Curve3D.DirectionAt(t);
             if (!edge.Forward(edge.PrimaryFace)) dir = -dir;
@@ -271,6 +279,84 @@ namespace CADability.GeoObject
             GeoVector n2 = edge.SecondaryFace.Surface.GetNormal(edge.SecondaryFace.Surface.PositionOf(p));
             if (dir.IsNullVector() || n1.IsNullVector() || n2.IsNullVector()) return double.NaN;
             return dir.Normalized * (n1.Normalized ^ n2.Normalized);
+        }
+
+        /// <summary>
+        /// Sorts edges, whose curves form a closed loop, in the order of that loop. Returns null, when they form none.
+        /// </summary>
+        private static List<Edge> SortedToLoop(List<Edge> edges, double precision)
+        {
+            List<Edge> remaining = new List<Edge>(edges);
+            List<Edge> res = new List<Edge> { remaining[0] };
+            remaining.RemoveAt(0);
+            GeoPoint start = res[0].Curve3D.StartPoint, end = res[0].Curve3D.EndPoint;
+            while (remaining.Count > 0)
+            {
+                int next = remaining.FindIndex(e => (e.Curve3D.StartPoint | end) < precision || (e.Curve3D.EndPoint | end) < precision);
+                if (next < 0) return null;
+                ICurve curve = remaining[next].Curve3D;
+                end = (curve.StartPoint | end) < precision ? curve.EndPoint : curve.StartPoint;
+                res.Add(remaining[next]);
+                remaining.RemoveAt(next);
+            }
+            return (start | end) < precision ? res : null;
+        }
+        /// <summary>
+        /// A sphere around <paramref name="center"/> for the face between <paramref name="arcs"/>, which are arcs on it:
+        /// its x-axis in the middle of the arcs, its poles as far from them as possible. With a negative
+        /// <paramref name="offset"/> the sphere is left-handed, its normal points to the centre (the vertex of a cavity).
+        /// </summary>
+        private static SphericalSurface SphereForPatch(GeoPoint center, List<Edge> arcs, double offset)
+        {
+            List<GeoVector> directions = new List<GeoVector>();
+            GeoVector middle = GeoVector.NullVector;
+            foreach (Edge arc in arcs)
+            {
+                for (int i = 0; i < 8; i++)
+                {
+                    GeoVector direction = arc.Curve3D.PointAt(i / 8.0) - center;
+                    if (direction.IsNullVector()) return null;
+                    directions.Add(direction.Normalized);
+                    middle += direction.Normalized;
+                }
+            }
+            if (middle.Length < 1e-6) return null;
+            GeoVector dirx = middle.Normalized;
+            dirx.ArbitraryNormals(out GeoVector a, out GeoVector b);
+            a = a.Normalized;
+            b = b.Normalized;
+            GeoVector dirz = a;
+            double closest = double.MaxValue;
+            for (int i = 0; i < 36; i++)
+            {
+                double angle = i * Math.PI / 36.0;
+                GeoVector candidate = Math.Cos(angle) * a + Math.Sin(angle) * b;
+                double toPole = directions.Max(d => Math.Abs(d * candidate)); // the cosine of the angle to the closer pole
+                if (toPole < closest)
+                {
+                    closest = toPole;
+                    dirz = candidate;
+                }
+            }
+            if (closest > 1.0 - 1e-6) return null;
+            GeoVector diry = dirz ^ dirx;
+            if (offset < 0) diry = -diry;
+            double radius = Math.Abs(offset);
+            return new SphericalSurface(center, radius * dirx, radius * diry, radius * dirz);
+        }
+        /// <summary>
+        /// Whether <paramref name="vtx"/> is a pole of one of the faces of <paramref name="edge"/>, e.g. the apex of a cone,
+        /// in which a seam of its mantle or an edge of a cut through the apex ends.
+        /// </summary>
+        private static bool IsPoleOfFacesOf(Edge edge, Vertex vtx)
+        {
+            foreach (Edge pole in vtx.Edges)
+            {
+                if (pole.Curve3D != null || pole.Vertex1 != pole.Vertex2) continue;
+                if (pole.PrimaryFace == edge.PrimaryFace || pole.PrimaryFace == edge.SecondaryFace) return true;
+                if (pole.SecondaryFace != null && (pole.SecondaryFace == edge.PrimaryFace || pole.SecondaryFace == edge.SecondaryFace)) return true;
+            }
+            return false;
         }
 
         /// <summary>
@@ -615,6 +701,12 @@ namespace CADability.GeoObject
                     Vertex v = axis.StartVertex(axis.PrimaryFace);
                     GeoPoint2D uvp = v.GetPositionOnFace(axis.PrimaryFace);
                     GeoPoint2D uvs = v.GetPositionOnFace(axis.SecondaryFace);
+                    if (IsPoleOfFacesOf(axis, v))
+                    {   // a face has no normal in its pole (an edge which starts in the apex of a cone): the normals in the middle
+                        GeoPoint middle = line.PointAt(0.5);
+                        uvp = axis.PrimaryFace.Surface.PositionOf(middle);
+                        uvs = axis.SecondaryFace.Surface.PositionOf(middle);
+                    }
                     toInside = -(axis.PrimaryFace.Surface.GetNormal(uvp).Normalized + axis.SecondaryFace.Surface.GetNormal(uvs).Normalized); // points away from the edge
                     GeoVector dir = line.StartDirection;
                     GeoVector majorAxis = radius * toInside.Normalized;
@@ -626,6 +718,12 @@ namespace CADability.GeoObject
                     Vertex v = axis.EndVertex(axis.PrimaryFace);
                     GeoPoint2D uvp = v.GetPositionOnFace(axis.PrimaryFace);
                     GeoPoint2D uvs = v.GetPositionOnFace(axis.SecondaryFace);
+                    if (IsPoleOfFacesOf(axis, v))
+                    {   // a face has no normal in its pole (an edge which starts in the apex of a cone): the normals in the middle
+                        GeoPoint middle = line.PointAt(0.5);
+                        uvp = axis.PrimaryFace.Surface.PositionOf(middle);
+                        uvs = axis.SecondaryFace.Surface.PositionOf(middle);
+                    }
                     toInside = -(axis.PrimaryFace.Surface.GetNormal(uvp).Normalized + axis.SecondaryFace.Surface.GetNormal(uvs).Normalized); // points away from the edge
                     GeoVector dir = -line.EndDirection;
                     GeoVector majorAxis = radius * toInside.Normalized;
@@ -1284,6 +1382,9 @@ namespace CADability.GeoObject
             GeoPoint p1 = CloserEndPoint(item.forward.Curve3D, center);
             GeoPoint p2 = CloserEndPoint(item.backward.Curve3D, center);
             if (Precision.IsEqual(p1, p2)) return null; // the two offset edges meet in a single point
+            // a face has no normal in its pole (an edge which ends in the apex of a cone): the offset edges end at the
+            // distance of the offset in the directions of the two normals there
+            if (IsPoleOfFacesOf(axis, vtx)) toOutside = (p1 - center) + (p2 - center);
             Ellipse arc = Ellipse.Construct();
             arc.SetArc3Points(p1, center + radius * toOutside.Normalized, p2, pln);
             if (Math.Abs(arc.SweepParameter) > Math.PI) arc.SetArc3Points(p1, center - radius * toOutside.Normalized, p2, pln);
@@ -1518,6 +1619,30 @@ namespace CADability.GeoObject
         }
         public static Shell[] GetOffset(this Shell shell, double offset)
         {
+            // A cavity (a closed shell which encloses a negative volume, its normals point into the hollow): its offset is
+            // a cavity again. The boolean operation below assembles the result as a solid and drops every shell with a
+            // negative volume, which is what the overhanging parts of the offset of a solid form when they close. So the
+            // offset of a cavity was only found where no boolean operation was needed (all edges get a fillet), and was
+            // empty otherwise, e.g. for every cavity that is made smaller. The offset of a cavity by a distance is the
+            // offset of the solid which fills it by the opposite distance, turned inside out again.
+            if (shell.Faces.Length > 0 && !shell.HasOpenEdgesExceptPoles() && !shell.IsOutwardOriented())
+            {
+                Shell filling = shell.Clone() as Shell;
+                filling.ReverseOrientation();
+                // the ray of IsOutwardOriented may have met only edges and tangents: the volume decides (on the clone, the
+                // mesh it needs is not the one the caller wants to find at the shell)
+                if (filling.Volume(Math.Max(Precision.eps, filling.GetExtent(0.0).Size * 1e-3)) <= 0.0) return OffsetOfSolid(shell, offset);
+                Shell[] res = OffsetOfSolid(filling, -offset);
+                foreach (Shell part in res) part.ReverseOrientation();
+                return res;
+            }
+            return OffsetOfSolid(shell, offset);
+        }
+        /// <summary>
+        /// The offset of a shell whose normals point to the outside (or of an open shell), see <see cref="GetOffset"/>.
+        /// </summary>
+        private static Shell[] OffsetOfSolid(Shell shell, double offset)
+        {
             Face[] faces = shell.GetOffsetParts(offset, out bool allEdgesAreConnected);
             // every face vanished or turned inside out, e.g. a sphere or a torus offset to the inside by its radius or more:
             // there is no offset (a shell without faces would have no open edges and pass as a closed shell below)
@@ -1723,9 +1848,46 @@ namespace CADability.GeoObject
             //            }
             //#endif
 
+            // The apex of a cone whose mantle moves away from the axis: the offset of the pole is an arc on the offset cone
+            // around the apex, with the radius of the offset as the arcs at the ends of the fillets
+            Dictionary<Vertex, List<(Face face, Edge pole, Edge arc)>> vertexToPoleArcs = new Dictionary<Vertex, List<(Face, Edge, Edge)>>();
+            HashSet<Vertex> fullPoleCircle = new HashSet<Vertex>(); // the apex of a full cone: the arcs form a closed circle
+            foreach (Vertex vtx in shell.Vertices)
+            {
+                List<(Face face, Edge pole, Edge arc)> poleArcs = new List<(Face, Edge, Edge)>();
+                foreach (Edge pole in vtx.Edges)
+                {
+                    if (!IsPoleEdge(pole)) continue;
+                    foreach (Face poleFace in new[] { pole.PrimaryFace, pole.SecondaryFace })
+                    {   // one edge may be the pole of two faces
+                        if (poleFace == null || !(poleFace.Surface is ConicalSurface)) continue;
+                        if (!faceEdgeToParallelEdge.TryGetValue((poleFace, pole), out Edge arc)) continue;
+                        if (arc.Curve3D == null || inverseFaces.Contains(arc.PrimaryFace)) continue; // still a pole, or nothing to connect to
+                        poleArcs.Add((poleFace, pole, arc));
+                    }
+                }
+                if (poleArcs.Count == 0) continue;
+                vertexToPoleArcs[vtx] = poleArcs;
+                bool closed = true;
+                foreach ((Face _, Edge _, Edge arc) in poleArcs)
+                {
+                    closed &= poleArcs.Count(pa => pa.arc.Vertex1 == arc.Vertex2 || (pa.arc.Vertex1.Position | arc.Vertex2.Position) < connectPrecision) == 1
+                        && poleArcs.Count(pa => pa.arc.Vertex2 == arc.Vertex1 || (pa.arc.Vertex2.Position | arc.Vertex1.Position) < connectPrecision) == 1;
+                }
+                if (closed) fullPoleCircle.Add(vtx);
+            }
             foreach (Vertex vtx in shell.Vertices)
             {
                 if (!vertexToArcs.TryGetValue(vtx, out List<Edge> arcs)) continue;
+                // A cone cut through its apex (half a cone, a wedge of a cone): the pole arcs of the mantle are sides of the
+                // spherical face at the apex like the arcs of the fillets of the edges which end there. They are arcs of a
+                // small circle of the sphere, the arcs of the fillets are arcs of great circles.
+                vertexToPoleArcs.TryGetValue(vtx, out List<(Face face, Edge pole, Edge arc)> poleArcsHere);
+                if (poleArcsHere != null && !fullPoleCircle.Contains(vtx))
+                {
+                    arcs = new List<Edge>(arcs);
+                    foreach ((Face _, Edge _, Edge arc) in poleArcsHere) if (!arcs.Contains(arc)) arcs.Add(arc);
+                }
                 for (int i = 0; i < arcs.Count - 1; i++)
                 {
                     for (int j = i + 1; j < arcs.Count; j++)
@@ -1741,11 +1903,30 @@ namespace CADability.GeoObject
                 GeoVector toOutside = GeoVector.NullVector;
                 foreach (Face face in vtx.Faces.Intersect(shell.Faces)) // only use faces of this shell
                 {
-                    GeoVector n = face.Surface.GetNormal(vtx.GetPositionOnFace(face));
+                    GeoPoint2D uv = vtx.GetPositionOnFace(face);
+                    if (poleArcsHere != null)
+                    {   // a face has no normal in its pole: the normal along the ruling in the middle of the pole
+                        foreach ((Face poleFace, Edge pole, Edge _) in poleArcsHere)
+                        {
+                            if (poleFace != face) continue;
+                            GeoPoint2D onPole = pole.Curve2D(face).PointAt(0.5);
+                            uv = new GeoPoint2D(onPole.x, face.Domain.GetCenter().y); // the pole of a cone is a line along u
+                        }
+                    }
+                    GeoVector n = face.Surface.GetNormal(uv);
+                    if (n.IsNullVector()) continue;
                     toOutside += n.Normalized;
                 }
                 toOutside.ArbitraryNormals(out GeoVector dirx, out GeoVector diry);
                 SphericalSurface sphericalSurface = new SphericalSurface(vtx.Position, offset * toOutside.Normalized, offset * dirx.Normalized, offset * diry.Normalized);
+                if (poleArcsHere != null && !fullPoleCircle.Contains(vtx))
+                {   // the normals at an apex spread widely (by 153° for half a cone of radius 10 and height 20), and their sum
+                    // is no good centre: the sphere is laid out by the arcs themselves, which are sorted to a loop
+                    arcs = SortedToLoop(arcs, connectPrecision);
+                    if (arcs == null) continue; // the arcs do not close: a concave edge ends in the apex as well
+                    sphericalSurface = SphereForPatch(vtx.Position, arcs, offset);
+                    if (sphericalSurface == null) continue;
+                }
                 List<ICurve2D> curvesOnSphere = new List<ICurve2D>();
                 BoundingRect domain = BoundingRect.EmptyBoundingRect;
                 for (int i = 0; i < arcs.Count; i++)
@@ -1777,31 +1958,14 @@ namespace CADability.GeoObject
                     }
                 }
             }
-            // The apex of a cone whose mantle moves away from the axis: the offset of the pole is a circle on the offset
-            // cone, and the gap it leaves is closed by a cap of the sphere around the apex. One piece of the cap for each
-            // face which has its pole there, with its own pole in the direction of the axis.
-            foreach (Vertex vtx in shell.Vertices)
+            // Where the pole arcs form a full circle (the apex of a full cone), the gap is closed by a cap of the sphere
+            // around the apex. One piece of the cap for each face which has its pole there, with its own pole in the
+            // direction of the axis.
+            foreach (Vertex vtx in fullPoleCircle)
             {
-                List<(Face face, Edge arc)> poleArcs = new List<(Face, Edge)>();
-                foreach (Edge pole in vtx.Edges)
-                {
-                    if (!IsPoleEdge(pole) || !(pole.PrimaryFace.Surface is ConicalSurface)) continue;
-                    if (!faceEdgeToParallelEdge.TryGetValue((pole.PrimaryFace, pole), out Edge arc)) continue;
-                    if (arc.Curve3D == null || inverseFaces.Contains(arc.PrimaryFace)) continue; // still a pole, or nothing to connect to
-                    poleArcs.Add((pole.PrimaryFace, arc));
-                }
-                if (poleArcs.Count == 0) continue;
-                // only the full cone: the arcs must form a closed circle. Where other faces reach the apex as well, the
-                // cap would have to be connected to their fillets, which is not implemented.
-                bool closed = true;
-                foreach ((Face _, Edge arc) in poleArcs)
-                {
-                    closed &= poleArcs.Count(pa => pa.arc.Vertex1 == arc.Vertex2 || (pa.arc.Vertex1.Position | arc.Vertex2.Position) < connectPrecision) == 1
-                        && poleArcs.Count(pa => pa.arc.Vertex2 == arc.Vertex1 || (pa.arc.Vertex2.Position | arc.Vertex1.Position) < connectPrecision) == 1;
-                }
-                if (!closed) continue;
+                List<(Face face, Edge pole, Edge arc)> poleArcs = vertexToPoleArcs[vtx];
                 List<Face> cap = new List<Face>();
-                foreach ((Face face, Edge arc) in poleArcs)
+                foreach ((Face face, Edge _, Edge arc) in poleArcs)
                 {
                     ConicalSurface cone = face.Surface as ConicalSurface;
                     // from the inside of the face to its apex
@@ -2952,11 +3116,8 @@ namespace CADability.GeoObject
             Dictionary<Edge, ICurve> stripEdges = []; // the tangential edges between a moved and a not moved face and their offset
             foreach (Edge edge in edgesAtMoved)
             {
-                if (edge.SecondaryFace == null)
-                {
-                    if (IsPoleEdge(edge)) continue; // a pole moves with its face, see OffsetOfVertex
-                    return false; // an open edge, nothing to intersect with
-                }
+                if (IsPoleEdge(edge)) continue; // a pole moves with its face or faces, see OffsetOfVertex
+                if (edge.SecondaryFace == null) return false; // an open edge, nothing to intersect with
                 bool primaryMoved = moved.Contains(edge.PrimaryFace);
                 if (!edge.IsTangentialEdge()) continue; // also true for a seam between two faces with the same surface
                 if (primaryMoved != moved.Contains(edge.SecondaryFace))
@@ -3095,10 +3256,10 @@ namespace CADability.GeoObject
 
             // A pole stays a pole of the offset surface: an edge without a 3d curve, which connects the two edges of its face
             // that end in the pole
-            Dictionary<Edge, ICurve2D> poleCurves = [];
-            foreach (Edge pole in edgesAtMoved.Where(IsPoleEdge))
+            // (ConnectFaces merges the pole edges of two faces at the same pole into one edge with both faces)
+            Dictionary<(Edge pole, Face face), ICurve2D> poleCurves = [];
+            foreach ((Edge pole, Face face) in edgesAtMoved.Where(IsPoleEdge).SelectMany(e => new[] { (e, e.PrimaryFace), (e, e.SecondaryFace) }).Where(pf => pf.Item2 != null))
             {
-                Face face = pole.PrimaryFace;
                 ICurve2D NewCurve2D(Edge edge) => newCurves.TryGetValue(edge, out var curves) ? (edge.PrimaryFace == face ? curves.primary2d : curves.secondary2d) : edge.Curve2D(face);
                 Edge previous = face.AllEdges.FirstOrDefault(e => face.GetNextEdge(e) == pole), next = face.GetNextEdge(pole);
                 if (previous == null || next == null || IsPoleEdge(previous) || IsPoleEdge(next)) return false;
@@ -3109,7 +3270,7 @@ namespace CADability.GeoObject
                 {
                     if ((surface.PointAt(uv) | position) > Precision.eps * 100) return false; // no pole of the offset surface
                 }
-                poleCurves[pole] = new Line2D(sp, ep);
+                poleCurves[(pole, face)] = new Line2D(sp, ep);
             }
 
             List<StripPlan> strips = [];
@@ -3133,7 +3294,11 @@ namespace CADability.GeoObject
                 }
             }
             foreach (KeyValuePair<Edge, (ICurve curve3d, ICurve2D primary2d, ICurve2D secondary2d)> kv in newCurves) kv.Key.SetCurves(kv.Value);
-            foreach (KeyValuePair<Edge, ICurve2D> kv in poleCurves) kv.Key.PrimaryCurve2D = kv.Value;
+            foreach (KeyValuePair<(Edge pole, Face face), ICurve2D> kv in poleCurves)
+            {
+                if (kv.Key.pole.PrimaryFace == kv.Key.face) kv.Key.pole.PrimaryCurve2D = kv.Value;
+                else kv.Key.pole.SecondaryCurve2D = kv.Value;
+            }
             foreach (StripPlan strip in strips) strip.Face = Face.Construct();
             foreach (KeyValuePair<Vertex, RulingPlan> kv in rulings)
             {
@@ -3185,10 +3350,12 @@ namespace CADability.GeoObject
             return moved;
         }
         /// <summary>
-        /// A pole of a face, e.g. of a sphere or the apex of a cone: an edge without a 3d curve and without a second face,
-        /// which starts and ends in the same vertex.
+        /// A pole of a face, e.g. of a sphere or the apex of a cone: an edge without a 3d curve, which starts and ends in the
+        /// same vertex. Each face has its own pole edge where <see cref="Make3D"/> made the solid; <see cref="Shell.ConnectFaces"/>
+        /// (and so <see cref="GetOffset"/> and the boolean operations) and <see cref="Shell.CloseEdgeLoop"/> merge the pole
+        /// edges of two faces at the same pole into a single edge with both faces. Both forms are a pole.
         /// </summary>
-        private static bool IsPoleEdge(Edge edge) => edge.Curve3D == null && edge.SecondaryFace == null && edge.Vertex1 == edge.Vertex2;
+        private static bool IsPoleEdge(Edge edge) => edge.Curve3D == null && edge.Vertex1 == edge.Vertex2;
         /// <summary>
         /// The new position of a vertex of <see cref="PushPull"/> where not exactly three faces meet in three edges. There is
         /// one, when all faces at the vertex are moved and their offsets still meet in a single point: the faces are
@@ -3222,7 +3389,7 @@ namespace CADability.GeoObject
                 if (parallel.UDirection(mod * centre) * surface.UDirection(centre) < 0.0) return false;
                 if (parallel.VDirection(mod * centre) * surface.VDirection(centre) < 0.0) return false;
                 List<GeoPoint2D> uvs = [];
-                foreach (Edge pole in edges.Where(e => IsPoleEdge(e) && e.PrimaryFace == face))
+                foreach (Edge pole in edges.Where(e => IsPoleEdge(e) && (e.PrimaryFace == face || e.SecondaryFace == face)))
                 {   // The pole of the offset surface. For a sphere it has the same (u,v), but the apex of a cone has not: the
                     // points at the distance of the offset from the old apex are a circle on the offset cone.
                     ICurve2D c2d = pole.Curve2D(face);

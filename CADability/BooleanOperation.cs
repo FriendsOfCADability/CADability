@@ -2523,6 +2523,7 @@ namespace CADability
                 double size1 = shell1.GetExtent(0.0).Size, size2 = shell2.GetExtent(0.0).Size;
                 if (Math.Max(size1, size2) > 10 * Math.Min(size1, size2)) precision = Math.Min(size1, size2) * 1e-6;
             }
+            precision = FeaturePrecision(ext.Size, precision);
             // a meassure to decide when points are close egneough to consider them as identical
             // in rare cases the extension isn't a good choice for the octtree, faces shouldn't exactely reside on octtree bounds
             // so we modify the extension a little, to make this case extremely unlikely. The best solution would be to check, whether a vertex
@@ -2892,6 +2893,17 @@ namespace CADability
                 return (p - other.Surface.PointAt(uv)) * n.Normalized > 1e-3 * precision;
             }
             catch (Exception) { return false; }
+        }
+        /// <summary>
+        /// The precision of the operation, <paramref name="bySize"/> as it follows from the size of the operands, but small enough to
+        /// tell the two ends of their shortest edge apart: a shell with a feature which is smaller than 1e-6 of its size (a pocket of
+        /// 1e-4 in a box of 10000 from a previous operation) lost this feature or ended up with one vertex for all of its edges,
+        /// because all of its vertices are "identical" at the precision of the size. See <see cref="Edge.VertexMergeDistance"/>.
+        /// </summary>
+        private double FeaturePrecision(double size, double bySize)
+        {
+            IEnumerable<Edge> edges = multipleFaces != null ? multipleFaces.SelectMany(f => f.AllEdges) : shell1.Edges.Concat(shell2.Edges);
+            return Edge.VertexMergeDistance(edges, size, bySize);
         }
         /// <summary>
         /// Adds the vertices of the shell to verticesOctTree, merging them with vertices which are already there at the same position.

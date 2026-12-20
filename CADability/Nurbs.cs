@@ -1471,6 +1471,15 @@ namespace CADability
             }
             deriv2 = Ctpts[2]; // clonen?
         }
+        /// <summary>
+        /// Calculates the control points of the second derivative unless they are there, and keeps them.
+        /// <see cref="CurveDeriv2"/> builds them for every single call and drops them again when they are missing,
+        /// which costs far more than the evaluation itself.
+        /// </summary>
+        public void KeepDeriv2()
+        {
+            if (deriv2 == null) InitDeriv2();
+        }
         public void ClearDeriv2()
         {
             deriv2 = null;
@@ -1804,7 +1813,7 @@ namespace CADability
                 derivAtU = RatCurveDerivs1(derivAtU, pointAtU);
             }
         }
-        public void CurveDeriv2(double u, out T pointAtU, out T deriv1AtU, out T deriv2AtU)
+        public unsafe void CurveDeriv2(double u, out T pointAtU, out T deriv1AtU, out T deriv2AtU)
         {
             bool clear = false;
             if (deriv2 == null)
@@ -1812,37 +1821,35 @@ namespace CADability
                 InitDeriv2();
                 clear = true;
             }
-            int d = 2;
             int n = uknots.Length - udegree - 1;
             int span = FindSpanU(n, u);
-            double[][] N;
-            NBasisFuns(span, 3, u, out N);
-            int du = Math.Min(d, udegree);
-            //for (int k = 0; k <= du; ++k)
-            //{
-            //    deriv[k] = new T(); // (0,0,0)
-            //    for (int j = 0; j <= degree - k; ++j)
-            //    {
-            //        deriv[k].Add(N[degree - k][j], PK[k][j + span - degree]);
-            //    }
-            //}
-            // k==0:
+            if (deriv1 == null) InitDeriv1();
+            // the basis functions of the degrees udegree, udegree-1 and udegree-2 one after the other in a buffer on the
+            // stack, as CurveDeriv1 does, instead of allocating four arrays for each call
+            double* N = stackalloc double[udegree + 1];
+            BasisFunsU(span, u, udegree, N);
             pointAtU = new T(); // (0,0,0)
-            for (int j = 0; j <= udegree - 0; ++j)
+            for (int j = 0; j <= udegree; ++j)
             {
-                pointAtU = calc.Add(pointAtU, calc.Mul(N[udegree - 0][j], poles[j + span - udegree]));
+                pointAtU = calc.Add(pointAtU, calc.Mul(N[j], poles[j + span - udegree]));
             }
-            // k==1:
             deriv1AtU = new T(); // (0,0,0)
-            for (int j = 0; j <= udegree - 1; ++j)
+            if (udegree >= 1)
             {
-                deriv1AtU = calc.Add(deriv1AtU, calc.Mul(N[udegree - 1][j], deriv1[j + span - udegree]));
+                BasisFunsU(span, u, udegree - 1, N);
+                for (int j = 0; j <= udegree - 1; ++j)
+                {
+                    deriv1AtU = calc.Add(deriv1AtU, calc.Mul(N[j], deriv1[j + span - udegree]));
+                }
             }
-            // k==2:
             deriv2AtU = new T(); // (0,0,0)
-            for (int j = 0; j <= udegree - 2; ++j)
+            if (udegree >= 2)
             {
-                deriv2AtU = calc.Add(deriv2AtU, calc.Mul(N[udegree - 2][j], deriv2[j + span - udegree]));
+                BasisFunsU(span, u, udegree - 2, N);
+                for (int j = 0; j <= udegree - 2; ++j)
+                {
+                    deriv2AtU = calc.Add(deriv2AtU, calc.Mul(N[j], deriv2[j + span - udegree]));
+                }
             }
             if (calc.IsRational)
             {

@@ -1102,6 +1102,25 @@ None left: all of them have been fixed.
   contours, so `ContourSpiral` with some thousand contours can still
   overflow the stack.
 
+- [x] `PositionOf` of a spline was only as precise as `Precision.eps`: a point
+  on a `BSpline` through a sine wave (10 long) came back up to 1e-6 away
+  from itself, and on a spline of the size 0.01 the result was off by 1e-4
+  of the size. Found with `RuledSurfaceBoundaryEdgeTests`, which needed a
+  tolerance of 2e-6. The search in a piece of the tetrahedron hull
+  (`TetraederHull.FindClosestPoint`, also behind `GeneralCurve.PositionOf`
+  and `InterpolatedDualSurfaceCurve`) stopped as soon as the distance was
+  below `Precision.eps`; it runs until the parameter stands still now, for a
+  spline with the real Newton step (second derivative), which also finds
+  the foot of a point on the convex side of a bend tighter than its
+  distance, where the step to the foot on the tangent swings up.
+  `BSpline.TryPointDeriv2At` keeps the control points of the second
+  derivative, so the speed is the same or better
+  (`BSplinePositionOfPrecisionTests`). Left: curves other than `BSpline`
+  still step to the foot on the tangent and can miss the foot in such a
+  bend (their second derivative is a difference quotient that costs three
+  more evaluations); `BSpline2D.PositionOf` and the other curves with their
+  own `PositionOf` were not measured.
+
 ## ShapeIt fork: changes not yet ported
 
 The kernel in the ShapeIt repository (FriendsOfCADability/ShapeIt, branch

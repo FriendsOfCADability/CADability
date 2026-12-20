@@ -21,6 +21,11 @@ namespace CADability.GeoObject
     /// radius, and for crossing cylinders of almost the same radius, which the operation intersects like cylinders of the same
     /// radius.
     /// </para>
+    /// <para>
+    /// The same happens without coincident faces, where a face touches a surface of the other shell in a line or a point within
+    /// the precision: the operation makes a vertex on one of the two, or between them (the line of a cylinder lying in a
+    /// face, the point where two spheres touch). So the vertices which the operation made or merged are looked at as well.
+    /// </para>
     /// </summary>
     internal static class SeamAlignment
     {
@@ -36,9 +41,11 @@ namespace CADability.GeoObject
         /// <param name="precision">the precision of the operation: surfaces up to this distance were taken as coincident</param>
         /// <param name="coincident">the faces of the operands which were taken as coincident with a face of the other operand,
         /// and those on crossing cylinders which were taken as cylinders of the same radius.
-        /// Only vertices on these faces are looked at: whatever else is imprecise in the shell (an imported part) was so before</param>
+        /// Only vertices on these faces and those of <paramref name="made"/> are looked at: whatever else is imprecise in the
+        /// shell (an imported part) was so before</param>
+        /// <param name="made">the vertices which the operation made, used for an intersection point or merged with another one</param>
         /// <returns>the number of vertices moved</returns>
-        internal static int Align(Shell shell, double precision, IEnumerable<Face> coincident)
+        internal static int Align(Shell shell, double precision, IEnumerable<Face> coincident, IEnumerable<Vertex> made = null)
         {
             double onSurface = 1e-4 * precision; // closer than this is on the surface
             double maxMove = 10.0 * precision; // further away than this is no leftover of coincident faces
@@ -86,6 +93,10 @@ namespace CADability.GeoObject
                     catch (Exception e) when (!(e is OutOfMemoryException)) { }
                 }
             }
+            if (made != null)
+            {
+                foreach (Vertex vertex in made) if (facesOfVertex.ContainsKey(vertex)) candidates.Add(vertex);
+            }
             if (candidates.Count == 0) return 0;
 
             // 0. A vertex where two faces meet whose planes are the same within the precision, but apart, cannot lie on both: a
@@ -94,6 +105,7 @@ namespace CADability.GeoObject
             // UnifyCylinders.
             HashSet<Face> changedFaces = new HashSet<Face>();
             HashSet<Face> resurfaced = new HashSet<Face>(); // cylindrical faces which got another cylinder
+            HashSet<Face> replaned = new HashSet<Face>(); // planar faces which got the plane of a face that is gone
             foreach (KeyValuePair<Vertex, HashSet<Face>> kv in facesOfVertex)
             {
                 if (!candidates.Contains(kv.Key)) continue;
@@ -127,6 +139,34 @@ namespace CADability.GeoObject
                             changedFaces.Add(big); // not changed, but no longer to be moved itself
                         }
                     }
+                    // The plane which a face was taken as coincident with may be gone at this vertex, while a face which touches
+                    // that plane here is left: a box whose bottom is within the precision of the bottom of a bar with a rounded
+                    // edge, where the rounding ends in the bottom of the bar. The vertex is on the rounding and on the plane it
+                    // is tangent to, but the bottom of the box only meets the rounding far away, or not at all. The face
+                    // takes the plane it was taken for, if the vertex can be on all of its surfaces then.
+                    if (CommonPoint(kv.Value, kv.Key.Position, onSurface, maxMove, out GeoPoint _)) continue;
+                    foreach (Face face in atVertex)
+                    {
+                        if (!(face.Surface is PlaneSurface own) || changedFaces.Contains(face)) continue;
+                        PlaneSurface takenFor = null;
+                        foreach ((ISurface surface, BoundingBox extent) in regions)
+                        {
+                            if (!(surface is PlaneSurface other) || !extent.Contains(kv.Key.Position, maxMove)) continue;
+                            if ((own.Normal.Normalized ^ other.Normal.Normalized).Length > 1e-6) continue;
+                            double apart = Distance(other, own.PointAt(own.PositionOf(kv.Key.Position)));
+                            if (apart <= onSurface || apart > maxMove) continue;
+                            List<ISurface> surfaces = new List<ISurface> { other };
+                            foreach (Face atSameVertex in atVertex) if (atSameVertex != face) surfaces.Add(atSameVertex.Surface);
+                            if (!CommonPoint(surfaces, kv.Key.Position, onSurface, maxMove, out GeoPoint _)) continue;
+                            takenFor = other;
+                            break;
+                        }
+                        if (takenFor == null) continue;
+                        face.Surface = MovedInto(own, takenFor);
+                        changedFaces.Add(face);
+                        replaned.Add(face);
+                        break;
+                    }
                 }
                 catch (Exception e) when (!(e is OutOfMemoryException)) { }
             }
@@ -134,7 +174,7 @@ namespace CADability.GeoObject
             // a face which got another surface must be followed by all of its edges, also by those away from the coincident faces
             foreach (KeyValuePair<Vertex, HashSet<Face>> kv in facesOfVertex)
             {
-                if (kv.Value.Overlaps(resurfaced)) candidates.Add(kv.Key);
+                if (kv.Value.Overlaps(resurfaced) || kv.Value.Overlaps(replaned)) candidates.Add(kv.Key);
             }
 
             // 1. the vertices which are off one of their surfaces, and where they belong
@@ -235,6 +275,43 @@ namespace CADability.GeoObject
             }
             foreach (Face face in changedFaces) face.InvalidateSecondaryData();
             return moved.Count;
+        }
+
+        /// <summary>
+        /// Gives each of the <paramref name="shells"/> vertices of its own. Two shells of a result which touch in a point within
+        /// the precision (a cavity touching the hull from inside) share the vertex there, which can only lie on the surfaces of
+        /// one of them.
+        /// </summary>
+        /// <param name="shells">the shells of the result</param>
+        /// <param name="made">the vertices made by the operation, the new ones are added</param>
+        internal static void SeparateSharedVertices(IEnumerable<Shell> shells, HashSet<Vertex> made)
+        {
+            Dictionary<Vertex, Shell> owner = new Dictionary<Vertex, Shell>();
+            foreach (Shell shell in shells)
+            {
+                Dictionary<Vertex, Vertex> ownVertex = new Dictionary<Vertex, Vertex>();
+                foreach (Face face in shell.Faces)
+                {
+                    foreach (Edge edge in face.AllEdges)
+                    {
+                        foreach (Vertex vertex in new[] { edge.Vertex1, edge.Vertex2 })
+                        {
+                            if (vertex == null) continue;
+                            if (!owner.TryGetValue(vertex, out Shell ownedBy)) owner[vertex] = shell;
+                            else if (ownedBy != shell)
+                            {
+                                if (!ownVertex.TryGetValue(vertex, out Vertex replacement))
+                                {
+                                    ownVertex[vertex] = replacement = new Vertex(vertex.Position);
+                                    owner[replacement] = shell;
+                                    made.Add(replacement);
+                                }
+                                edge.ReplaceVertex(vertex, replacement);
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         /// <summary>
@@ -385,6 +462,14 @@ namespace CADability.GeoObject
         /// </summary>
         private static bool CommonPoint(IEnumerable<Face> faces, GeoPoint from, double onSurface, double maxMove, out GeoPoint common)
         {
+            List<ISurface> surfaces = new List<ISurface>();
+            foreach (Face face in faces) surfaces.Add(face.Surface);
+            return CommonPoint(surfaces, from, onSurface, maxMove, out common);
+        }
+
+        /// <summary>The same for surfaces.</summary>
+        private static bool CommonPoint(List<ISurface> surfaces, GeoPoint from, double onSurface, double maxMove, out GeoPoint common)
+        {
             common = from;
             GeoVector[] basis = new GeoVector[3]; // orthonormal, spans the normals used so far
             GeoVector[] normals = new GeoVector[3];
@@ -393,13 +478,13 @@ namespace CADability.GeoObject
             {
                 int n = 0;
                 double maxDistance = 0.0;
-                foreach (Face face in faces)
+                foreach (ISurface surface in surfaces)
                 {
-                    GeoPoint2D uv = face.Surface.PositionOf(common);
-                    GeoVector offset = common - face.Surface.PointAt(uv);
+                    GeoPoint2D uv = surface.PositionOf(common);
+                    GeoVector offset = common - surface.PointAt(uv);
                     maxDistance = Math.Max(maxDistance, offset.Length);
-                    GeoVector normal = face.Surface.GetNormal(uv);
-                    if (normal.IsNullVector() || normal.Length < 1e-9 || AtPole(face.Surface, ref uv, uv))
+                    GeoVector normal = surface.GetNormal(uv);
+                    if (normal.IsNullVector() || normal.Length < 1e-9 || AtPole(surface, ref uv, uv))
                     {   // a pole: the surface has a normal there all the same, the direction to the point
                         if (offset.Length < 1e-3 * onSurface) continue; // the pole itself: no condition
                         normal = offset;
@@ -605,6 +690,26 @@ namespace CADability.GeoObject
             GeoPoint2D middle = projected.PointAt(0.5);
             GeoPoint2D shifted = Nearest(surface, middle, old.PointAt(0.5));
             if (shifted.x != middle.x || shifted.y != middle.y) projected.Move(shifted.x - middle.x, shifted.y - middle.y);
+            if (projected is Line2D && edge.Curve3D is Line &&
+                Math.Max(surface.PointAt(projected.StartPoint) | startVertex, surface.PointAt(projected.EndPoint) | endVertex) > onSurface)
+            {
+                // A line which is almost a line of the surface: a line of a cylinder one end of which has been moved along the
+                // cylinder to the face it touches there. The projection takes it for the line of the cylinder, which does not
+                // end in the vertices. The line between the vertices in the parameter space is as close to the 3d line as the
+                // surface is, if the surface is flat along the line.
+                GeoPoint2D uvStart = Nearest(surface, surface.PositionOf(startVertex), projected.StartPoint);
+                GeoPoint2D uvEnd = Nearest(surface, surface.PositionOf(endVertex), projected.EndPoint);
+                Line2D between = new Line2D(uvStart, uvEnd);
+                bool follows = (uvStart | uvEnd) > 1e-12;
+                bool sameDirection = (edge.Curve3D.StartPoint | startVertex) <= (edge.Curve3D.StartPoint | endVertex);
+                for (int i = 0; follows && i <= 4; i++)
+                {
+                    double pos = i / 4.0;
+                    GeoPoint on3d = edge.Curve3D.PointAt(sameDirection ? pos : 1.0 - pos);
+                    if ((surface.PointAt(between.PointAt(pos)) | on3d) > onSurface) follows = false;
+                }
+                if (follows) projected = between;
+            }
             if (!always && Math.Max(surface.PointAt(projected.StartPoint) | startVertex, surface.PointAt(projected.EndPoint) | endVertex) > onSurface) return;
             if (primary) edge.PrimaryCurve2D = projected; else edge.SecondaryCurve2D = projected;
             changedFaces.Add(face);

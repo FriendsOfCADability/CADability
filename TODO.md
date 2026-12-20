@@ -363,33 +363,80 @@ None left: all of them have been fixed.
   d = 1e-5, 0.65 of the tolerance of the sweep). In the sweep no status
   changed; 260 of the 2332 results had an edge more than 1e-8 off a face,
   176 are left (of the first 792: 123, 71 left).
-- [ ] Left of the two entries above: 176 results of the sweep still have an
-  edge up to 1e-5 off one of its faces. None of them has coincident faces or
-  crossing cylinders of almost the same radius, so `SeamAlignment.Align` does
-  not look at them, or finds no point on all surfaces within its reach:
+- [x] Left of the two entries above: 176 results of the sweep still had an
+  edge up to 1e-5 off one of its faces, none of them with coincident faces
+  at the vertex or crossing cylinders of almost the same radius. 140 are
+  fixed, in four groups by cause:
   - A face touching another surface in a line or a point within the
-    precision, where the operation makes a vertex on one of the two:
-    `cylinder-box/axis-in-the-face` (24), `tangent-to-the-sides-radius-5+d`
-    (19), `lying-on-the-box` (3), `inside-on-the-bottom` (2),
-    `tangent-to-the-sides-seam-turned` and `hole-tangent-to-a-side` (4 each,
-    5e-8), `cylinder-cylinder/side-by-side` (2),
-    `sphere-sphere/touching` (12) and `inside-touching-in-a-point` (18),
-    `sphere-box/in-a-corner` (8), `sphere-cylinder/sphere-radius-5+d-in-the-cylinder`
-    (6). `Align` would have to look at the vertices the operation made or
-    merged, not only at those on coincident faces (`BooleanOperation` would
-    have to hand them over). Where looked at (`lying-on-the-box`,
-    `tangent-to-the-sides-radius-5+d`) the vertex is on two planes and a
-    point on all of its surfaces exists; the others are not analysed.
+    precision (`cylinder-box/axis-in-the-face` 24, `sphere-sphere/touching`
+    12, `sphere-box/in-a-corner` 8,
+    `sphere-cylinder/sphere-radius-5+d-in-the-cylinder` 6, 12 of
+    `sphere-sphere/inside-touching-in-a-point`, 5 of
+    `tangent-to-the-sides-radius-5+d`, 1 of `lying-on-the-box`): the
+    operation makes the vertex on one of the two surfaces (the end of the
+    line between the halves of the cylinder, which is taken as the
+    intersection with the face) or between them (`CreateOrFindVertex` of a
+    contact point). A point on all surfaces exists right beside it, but
+    `SeamAlignment.Align` was not called without coincident faces, and only
+    looked at vertices on them. `BooleanOperation` collects the vertices it
+    makes, reuses for an intersection point or merges (`operationVertices`)
+    and hands them to `Align`. A line of a cylinder one end of which moves
+    along the cylinder gets the line between its vertices as 2d curve
+    (`SeamAlignment.Reproject`); the projection took it for the line of the
+    cylinder.
+  - Two shells of a result sharing a vertex (the 6 differences of
+    `sphere-sphere/inside-touching-in-a-point`: the cavity touches the hull
+    within the precision): one vertex cannot lie on both spheres.
+    `SeamAlignment.SeparateSharedVertices` gives each shell its own.
   - `fillet-bar-box/covering-the-rounding` and `starting-on-the-rounding`
-    (11 each) and `covering-the-rounding-tilted-3e-8` (44): the bottom of the
-    box is within the precision of the plane the rounding is tangent to. The
-    edge is made on the tangent line, but the plane of the box d above it
-    cuts the rounding sqrt(2 r d) away from there (2.4e-3 for r = 3 and
-    d = 1e-6), far beyond the precision, so no vertex can be moved onto all
-    surfaces (looked at for `covering-the-rounding` at d = 1e-6 only).
+    (11 each): the bottoms of box and bar are taken as coincident and
+    disappear where they overlap, but the rounding, tangent to the bottom of
+    the bar, is left and meets the bottom of the box in the result. The edge
+    is the tangent line; the plane of the box d above it cuts the rounding
+    sqrt(2 r d) away from there (2.4e-3 for r = 3 and d = 1e-6) or not at
+    all. Where no point lies on all surfaces of a vertex, a planar face now
+    takes the plane of the face it was taken as coincident with, if the
+    vertex can lie on all surfaces then (step 0 of `Align`). The price: the
+    rest of the bottom of the box moves by d, so box − bar at d = 1e-5 is
+    0.011 of 10858 off the exact volume (0.6 of the tolerance of the sweep,
+    before 0.03).
+  - `covering-the-rounding-tilted-3e-8` (44): besides the cause above, the
+    side of the tilted box is 3e-8 from perpendicular to the axis of the
+    rounding, and `CylindricalSurface.GetPlaneIntersection` took every plane
+    within `Precision.epsa` of perpendicular as perpendicular: the edge was
+    the circle of the cylinder, 9e-8 (radius times angle) off the plane, at
+    every d. It makes the ellipse in the plane now, with the sine curve on
+    the cylinder calculated from the equation of the plane (the fit to the
+    major axis used for other planes is not stable for an almost circular
+    ellipse: 2.6e-8 off at 3e-8, 8e-5 at 1e-11).
+- [ ] Left of the entry above: 36 results of the sweep with an edge more
+  than 1e-8 off one of its faces. No point lies on all surfaces of the
+  vertex in any of them, so nothing can be moved:
+  - A cylinder tangent to a plane within the precision, taken as touching
+    it in a line: `cylinder-box/tangent-to-the-sides-radius-5+d` (14, up to
+    1e-5), `tangent-to-the-sides-seam-turned` and `hole-tangent-to-a-side`
+    (4 each, 5e-8). For d < 0 cylinder and plane are |d| apart, for d > 0
+    they cross sqrt(2 r d) away from the line (3.2e-3 for d = 1e-6), and the
+    sliver between is dropped. The vertex is on the cylinder (or between
+    both), so the edges of the box through it are off the side of the box.
+    Options: (a) leave it; (b) make the surfaces what they were taken for,
+    as for crossing cylinders of almost the same radius: give the cylinder
+    the radius (and, with one plane, the axis) which makes it tangent. That
+    changes a whole cylinder for a contact, and with several planes
+    (tangent to four sides) only a symmetric case can be met exactly;
+    (c) vertices and edges with a tolerance of their own, as in STEP and
+    other kernels: the honest model of such a result, but a rework of
+    everything that reads an edge.
+  - Faces narrower than the precision which collapsed into an edge, all at
+    d = -1e-5: `cylinder-box/lying-on-the-box` (2), `inside-on-the-bottom`
+    (2), `cylinder-cylinder/side-by-side` (2). The segment of a circle
+    1e-5 high at the end of the cut is no face of the result; its chord and
+    its arc are one edge, a line, which is 1e-5 off the cylinder. Only (c)
+    above would describe this.
   - `sphere-sphere/same-centre-radius-5+d`, A − B or B − A where the result
     is a shell thinner than the precision (8): the result is one shell with
-    the vertices of one sphere and the curves of the other one.
+    the vertices of one sphere and the curves of the other one, and half the
+    volume of the exact shell. Such a result should rather be empty.
 - [x] CADability had no "floating" layer 0 in blocks. The DXF import
   resolved block contents on layer 0 to the layer of the INSERT (#293), so
   they were displayed and hidden like in AutoCAD, but the information was

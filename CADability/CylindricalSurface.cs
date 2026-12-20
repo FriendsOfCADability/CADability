@@ -786,15 +786,23 @@ namespace CADability.GeoObject
                 GeoPoint cnt = pln.Intersect(GeoPoint.Origin, GeoVector.ZAxis);
                 // die Hauptachse der entstehenden Ellipse ist die Projektion der ZAchse auf die Ebene
                 Ellipse elli = Ellipse.Construct();
-                if (Precision.SameDirection(pln.Normal, GeoVector.ZAxis, true))
-                {   // waagrechte Ebene gibt ein Kreis
+                // Only a plane which is perpendicular to the axis as exactly as it can be gives the circle of the cylinder. A plane
+                // tilted by less than Precision.epsa was taken as perpendicular too: the circle was up to radius * epsa off that plane.
+                GeoVector2D steepest = (GeoVector.ZAxis ^ pln.Normal).To2D();
+                bool perpendicular = steepest.Length < 1e-12;
+                if (perpendicular)
+                {   // a plane perpendicular to the axis: a circle
                     elli.SetEllipseArcCenterAxis(toCylinder * cnt, XAxis, YAxis, umin, umax - umin);
                 }
                 else
                 {
                     GeoPoint2D center;
                     GeoVector2D majdir, mindir;
-                    Geometry.IntersectCylinderPlane(pln, out center, out majdir, out mindir);
+                    // like Geometry.IntersectCylinderPlane, which takes a plane tilted by less than Precision.epsa as perpendicular
+                    GeoVector2D minUnit = steepest.Normalized, majUnit = minUnit.ToRight();
+                    center = pln.Intersect(new Axis(GeoPoint.Origin, GeoVector.ZAxis));
+                    majdir = pln.Intersect(new Axis(new GeoPoint(majUnit.x, majUnit.y, 0), GeoVector.ZAxis)) - center;
+                    mindir = pln.Intersect(new Axis(new GeoPoint(minUnit.x, minUnit.y, 0), GeoVector.ZAxis)) - center;
                     //GeoPoint majaxpnt = pln.Intersect(GeoPoint.Origin + GeoVector.XAxis, GeoVector.ZAxis);
                     //GeoPoint minaxpnt = pln.Intersect(GeoPoint.Origin + GeoVector.YAxis, GeoVector.ZAxis);
                     GeoPoint startPoint = pln.Intersect(new GeoPoint(Math.Cos(umin), Math.Sin(umin)), GeoVector.ZAxis);
@@ -819,73 +827,21 @@ namespace CADability.GeoObject
                 ICurve2D elli2d = pl.GetProjectedCurve(elli, 0.0); // das kann ein EllipsenBogen oder ein Kreisbogen sein
                                                                    // ICurve2D c2dpl = elli2d.Trim(0.0, 1.0); // damit wird sie zum Bogen
                 ICurve2D c2d; // the 2d curve on the cylinder
-                if (Precision.SameDirection(pln.Normal, GeoVector.ZAxis, true))
+                if (perpendicular)
                 {
                     GeoPoint2D p = PositionOf(elli.Center + elli.MajorAxis);
                     c2d = new Line2D(new GeoPoint2D(umin, p.y), new GeoPoint2D(umax, p.y));
                 }
                 else
-                {
-                    //int n = Math.Max(3, (int)((umax - umin) / (Math.PI * 2) * 500));
-                    //double u1 = PositionOf(elli.Center + elli.MajorAxis).x;
-                    //double u2 = PositionOf(elli.Center - elli.MajorAxis).x;
-                    //double u3 = PositionOf(elli.Center + elli.MinorAxis).x;
-                    //double u4 = PositionOf(elli.Center - elli.MinorAxis).x;
-                    //while (u1 < umin) u1 += Math.PI;
-                    //while (u1 > umax) u1 -= Math.PI;
-                    //while (u2 < umin) u2 += Math.PI;
-                    //while (u2 > umax) u2 -= Math.PI;
-                    //while (u3 < umin) u3 += Math.PI;
-                    //while (u3 > umax) u3 -= Math.PI;
-                    //while (u4 < umin) u4 += Math.PI;
-                    //while (u4 > umax) u4 -= Math.PI;
-                    //List<double> uvals = new List<double>(n + 4);
-                    //double du = (umax - umin) / (n - 1);
-                    //for (int i = 0; i < n; i++)
-                    //{
-                    //    uvals.Add(umin + i * du);
-                    //}
-                    //if (u1 > umin && u1 < umax) uvals.Add(u1);
-                    //if (u2 > umin && u2 < umax) uvals.Add(u2);
-                    //if (u3 > umin && u3 < umax) uvals.Add(u3);
-                    //if (u4 > umin && u4 < umax) uvals.Add(u4);
-                    //uvals.Sort();
-                    //for (int i = 1; i < uvals.Count; i++)
-                    //{
-                    //    if (uvals[i] - uvals[i - 1] < 1e-3)
-                    //    {
-                    //        uvals.RemoveAt(i);
-                    //        --i;
-                    //    }
-                    //}
-                    //if (uvals.Count > 2)
-
-                    //GeoPoint2D[] pnts = new GeoPoint2D[uvals.Count];
-                    //for (int i = 0; i < pnts.Length; ++i)
-                    //{
-                    //    pnts[i].x = uvals[i];
-                    //    GeoPoint b = new GeoPoint(Math.Cos(pnts[i].x), Math.Sin(pnts[i].x), 0.0);
-                    //    GeoPoint z = pln.Intersect(b, GeoVector.ZAxis);
-                    //    pnts[i].y = z.z;
-                    //}
-                    //c2d = new BSpline2D(pnts, 3, false);
-
-                    GeoPoint2D ps0 = PositionOf(elli.Center + elli.MajorAxis);
-                    GeoPoint2D ps1 = PositionOf(elli.Center - elli.MajorAxis);
-                    ps1.x = ps0.x + Math.PI;
-                    GeoPoint2D ps2 = new GeoPoint2D(ps1.x + Math.PI / 2, (ps0.y + ps1.y) / 2);
-                    GeoPoint2D pu0 = new GeoPoint2D(Math.PI / 2, 1);
-                    GeoPoint2D pu1 = new GeoPoint2D(3 * Math.PI / 2, -1);
-                    GeoPoint2D pu2 = new GeoPoint2D(2 * Math.PI, 0);
-                    ModOp2D fromUnit = ModOp2D.Fit(new GeoPoint2D[] { pu0, pu1, pu2 }, new GeoPoint2D[] { ps0, ps1, ps2 }, true);
-                    ModOp2D toUnit = fromUnit.GetInverse();
-                    double ustart = (toUnit * new GeoPoint2D(umin, 0)).x;
-                    double uend = (toUnit * new GeoPoint2D(umax, 0)).x;
-                    if (uend < ustart) uend += Math.PI * 2;
-                    // ustart + 0 * udiff == umin -> ustart = umin
-                    // umin + 1 * udiff = umax -> 
-                    SineCurve2D sc2d = new SineCurve2D(ustart, uend - ustart, fromUnit);
-                    c2d = sc2d;
+                {   // In the unit system the plane is normal * (p - location) == 0, so on the cylinder (cos(u), sin(u), v) it is
+                    // v = (normal * location - normal.x * cos(u) - normal.y * sin(u)) / normal.z = v0 + amplitude * sin(u + phase).
+                    // This was fitted to the ends of the major axis of the ellipse before, which are not defined well for an
+                    // almost circular ellipse: the curve was 8e-10 off for a plane tilted by 5e-7 against the perpendicular.
+                    GeoVector normal = pln.Normal;
+                    double v0 = (normal.x * pln.Location.x + normal.y * pln.Location.y + normal.z * pln.Location.z) / normal.z;
+                    double amplitude = Math.Sqrt(normal.x * normal.x + normal.y * normal.y) / Math.Abs(normal.z);
+                    double phase = Math.Atan2(-normal.x / normal.z, -normal.y / normal.z);
+                    c2d = new SineCurve2D(umin + phase, umax - umin, new ModOp2D(1.0, 0.0, -phase, 0.0, amplitude, v0));
                 }
                 if (c2d != null)
                 {

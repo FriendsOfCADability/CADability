@@ -595,19 +595,10 @@ namespace CADability.Curve2D
         /// <inheritdoc/>
         public override GeoVector2D DirectionAt(double Position)
         {
-            Angle a;
-            a = startPar + Position * sweepPar;
-            GeoVector2D res;
-            if (sweepPar > 0)
-            {
-                res = fromUnitCircle * new GeoVector2D(-Math.Sin(a), Math.Cos(a));
-            }
-            else
-            {
-                res = fromUnitCircle * new GeoVector2D(Math.Sin(a), -Math.Cos(a));
-            }
-            // res.Norm(); sollte nicht genormt werden wg. Newton
-            return res;
+            // The derivative of PointAt by the position, as in TryPointDeriv3At: the position runs through sweepPar, so the
+            // derivative by the angle is multiplied by it. (The factor |sweepPar| was missing, only the sign was applied.)
+            double a = startPar + Position * sweepPar;
+            return sweepPar * (fromUnitCircle * new GeoVector2D(-Math.Sin(a), Math.Cos(a)));
         }
         /// <inheritdoc/>
         public override double Length

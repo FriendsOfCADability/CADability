@@ -1134,14 +1134,41 @@ None left: all of them have been fixed.
     `Curves2D.TangentLines`, `HelicalSurface.Derivative2At`); two that do not
     are dead code (`GeneralCurve2D.NewtonMaximum`,
     `BoxedSurfaceExtension.CurveIntersection2D`) and were left.
-    `Path2DPolyline2DDeriv2Tests`, `ArcLineFittingCurvatureTests`. Left:
-    `EllipseArc2D.DirectionAt` is the derivative by the angle, not by the
-    position (the factor |sweep| is missing: (-4, 0) instead of (-6.28, 0) at
-    the end of a quarter of an ellipse with the axes 4 and 1), the same error
-    `Path2D` and `Polyline2D` had; its callers were not reviewed, the Newton
-    iterations of `GeneralCurve2D` take it as the derivative.
-    `Curves2D.TangentLines` divides by the curvature, which is 0 on a line or
-    polyline. `StartDirection` and `EndDirection` of a
+    `Path2DPolyline2DDeriv2Tests`, `ArcLineFittingCurvatureTests`.
+    Done afterwards (branch `claude/ellipsearc2d-direction`):
+    `EllipseArc2D.DirectionAt` was the derivative by the angle, not by the
+    position (the factor |sweep| was missing: (-4, 0) instead of (-6.28, 0) at
+    the end of a quarter of an ellipse with the axes 4 and 1; the sign for a
+    negative sweep was right), the same error `Path2D` and `Polyline2D` had.
+    It returns the derivative now, the same vector as `TryPointDeriv2At` and
+    `TryPointDeriv3At`. No caller compensated for the missing factor: those
+    which use the length take it as the derivative (the Newton iterations of
+    `GeneralCurve2D`, whose steps on an ellipse arc were off by the factor
+    |sweep|, the 3d curves on a surface, `Border.GetParallel`, which divides
+    by the length of the segment), the others use the direction only. Found
+    with the same test: `Circle2D.EndDirection` of a clockwise full circle was
+    the y axis instead of its negative. `EllipseArc2DDirectionTests`.
+    `Curves2D.TangentLines` divided by the curvature, which is 0 on a line, a
+    polyline and the straight segments of a path: the center of the osculating
+    circle became infinite or NaN, no exception, the search ended without a
+    result for that start; two straight curves gave the same point twice (the
+    origin for two polylines), because every point of them lies on the first
+    approximation of the tangent. Two more errors were behind it:
+    `Geometry.TangentCC` had the sign of the normal reversed, so its lines
+    were tangents only for the outer tangents of two circles of the same
+    radius (also in `TangentLines` of two circles or arcs, the construction of
+    a line tangential to two circles, `Border.MakeLongHole` with two radii and
+    `Surfaces.ModifyTangential`), and the iteration took the inner tangents of
+    the osculating circles where it looked for an outer one and vice versa. A
+    path with straight segments and an ellipse got no tangent, an arc and an
+    ellipse one that touched the circle beside the arc. Now a straight piece
+    ends the search from that start, the families are taken by their place in
+    the result of `TangentCC`, and a result is returned only if it is a line
+    between points on the two curves with their direction there.
+    `TangentLinesGeneralCurveTests`. Left: `TangentLines` of general curves
+    still returns the first tangent it finds, not all of them, and none
+    through a vertex of a polyline; for two circles or arcs it returns the
+    tangents of the full circles. `StartDirection` and `EndDirection` of a
     path and a polyline are still the vectors of the first and last segment
     without the factor, as documented; of a `Line`, `Ellipse` and `BSpline`
     they are the derivative. `GeneralSweptCurve.UDirection` builds its frame

@@ -584,6 +584,22 @@ None left: all of them have been fixed.
       other offsets only because the short cylinder as a whole was found
       inside the long one by a ray. Parts of an overlapping face which are
       covered by its common faces are discarded now (`Result`).
+    - Edges off their faces (status SEAM of the sweep, 56 of the new cases,
+      volume and topology right): faces on two cones or two tori which are d
+      apart were connected by edges on one of them or between them, d·cos of
+      the half angle off for cones (9.58e-6 at d = 1e-5, growing with d), d
+      for tori. Such surfaces do not meet, so no vertex can lie on both. The
+      cone cases (a plug longer than its hole, plate minus a shorter plug, the
+      union of frustums on the same cone) were the same before the fixes
+      above; the ring in a groove was new with them, because ring − plate now
+      takes the lower half of the ring from the groove instead of leaving the
+      ring as it is. `SeamAlignment` did this for planes and cylinders only
+      and now makes the faces on the cone or torus with the smaller extent
+      take the other surface (`Unify`, `ToroidalSurface.AdaptedTo`), and
+      moves the vertices of a circle between two faces on the same cone to
+      one height (`LevelCirclesOfCones`): the operation makes some of them at
+      the foot of a point of one cone on the other one, which is at another
+      height, and a circle through them was no circle of the cone.
 - [ ] Left of the entry above, surfaces further apart than the precision
   p of the operation (1e-6 of the size, 2e-5 to 4e-5 for the solids of the
   sweep), which is beyond the offsets of the sweep (1e-5, then 2.5e-3). Probed

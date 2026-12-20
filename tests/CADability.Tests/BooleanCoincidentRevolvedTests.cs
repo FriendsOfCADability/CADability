@@ -28,6 +28,29 @@ namespace CADability.Tests
         private static double Frustum(double r1, double r2, double h) => Math.PI * h / 3 * (r1 * r1 + r1 * r2 + r2 * r2);
 
         /// <summary>
+        /// The greatest distance of a point of the 3d curve of an edge from the surfaces of its faces. Faces on two cones or
+        /// two tori which are |d| apart were connected by edges on one of them, or between them: such surfaces do not meet.
+        /// </summary>
+        private static double OffTheirFaces(Shell shell)
+        {
+            double res = 0.0;
+            foreach (Edge edge in shell.Edges)
+            {
+                if (edge.Curve3D == null) continue;
+                foreach (Face face in new[] { edge.PrimaryFace, edge.SecondaryFace })
+                {
+                    if (face == null) continue;
+                    for (int i = 0; i <= 4; i++)
+                    {
+                        GeoPoint p = edge.Curve3D.PointAt(i / 4.0);
+                        res = Math.Max(res, face.Surface.PointAt(face.Surface.PositionOf(p)) | p);
+                    }
+                }
+            }
+            return res;
+        }
+
+        /// <summary>
         /// Checks the result of one operation: closed shells with consistent faces and the expected volume. No solid at all is
         /// right where the expected volume is within the tolerance.
         /// </summary>
@@ -42,6 +65,7 @@ namespace CADability.Tests
             {
                 Assert.AreEqual(0, shell.OpenEdgesExceptPoles.Length, what + ": open edges");
                 foreach (Face face in shell.Faces) Assert.IsTrue(face.CheckConsistency(), what + ": inconsistent face");
+                Assert.AreEqual(0.0, OffTheirFaces(shell), 1e-8, what + ": edges off their faces");
             }
             Assert.AreEqual(expected, result.Sum(s => s.Volume(1e-4)), tolerance, what + ": volume");
         }

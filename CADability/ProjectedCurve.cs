@@ -141,7 +141,7 @@ namespace CADability
         public ProjectedCurve(ICurve curve3D, ISurface surface, bool forward, BoundingRect domain)
         {
 #if DEBUG
-            debugCount = debugCounter++;
+            debugCount = System.Threading.Interlocked.Increment(ref debugCounter) - 1;
 #endif
             this.curve3D = curve3D; // keep in mind, the curve is not cloned, curve3D should not be modified after this
             this.surface = surface;
@@ -174,7 +174,7 @@ namespace CADability
         public ProjectedCurve(ICurve curve3D, ISurface surface, double startParam, double endParam, BoundingRect domain)
         {
 #if DEBUG
-            debugCount = debugCounter++;
+            debugCount = System.Threading.Interlocked.Increment(ref debugCounter) - 1;
 #endif
             this.curve3D = curve3D;
             this.surface = surface;
@@ -186,7 +186,7 @@ namespace CADability
         private ProjectedCurve(ICurve curve3D, ISurface surface, double startParam, double endParam, double anchor3d, GeoPoint2D anchorUv, ProjectedCurve kindOf)
         {
 #if DEBUG
-            debugCount = debugCounter++;
+            debugCount = System.Threading.Interlocked.Increment(ref debugCounter) - 1;
 #endif
             this.curve3D = curve3D;
             this.surface = surface;
@@ -205,7 +205,7 @@ namespace CADability
         internal ProjectedCurve(InterpolatedDualSurfaceCurve curve3d, bool onSurface1, bool reverse = false)
         {
 #if DEBUG
-            debugCount = debugCounter++;
+            debugCount = System.Threading.Interlocked.Increment(ref debugCounter) - 1;
 #endif
             curve3D = curve3d;
             surfaceOfIntersection = onSurface1 ? 1 : 2;
@@ -217,7 +217,7 @@ namespace CADability
         protected ProjectedCurve()
         {
 #if DEBUG
-            debugCount = debugCounter++;
+            debugCount = System.Threading.Interlocked.Increment(ref debugCounter) - 1;
 #endif
         }
         /// <summary>
@@ -827,7 +827,7 @@ namespace CADability
             : base(info, context)
         {
 #if DEBUG
-            debugCount = debugCounter++;
+            debugCount = System.Threading.Interlocked.Increment(ref debugCounter) - 1;
 #endif
             ReadValues(info.GetValue, name => HasValue(info, name));
         }

@@ -42,7 +42,7 @@ namespace CADability.GeoObject
         public CylindricalSurfaceNP(GeoPoint location, GeoVector xAxis, GeoVector yAxis, GeoVector zAxis)
         {
 #if DEBUG
-            id = ++idcnt;
+            id = System.Threading.Interlocked.Increment(ref idcnt);
 #endif
             this.location = location;
             this.xAxis = xAxis;
@@ -63,7 +63,7 @@ namespace CADability.GeoObject
         public CylindricalSurfaceNP(GeoPoint center, double radius, GeoVector axis, bool outwardOriented, ICurve[] orientedCurves)
         {
 #if DEBUG
-            id = ++idcnt;
+            id = System.Threading.Interlocked.Increment(ref idcnt);
 #endif
             double minpos = double.MaxValue;
             double maxpos = double.MinValue;

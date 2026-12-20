@@ -228,7 +228,7 @@ namespace CADability
         {
             hashedPositions = new SortedList<double, SurfacePoint>();
 #if DEBUG
-            id = idcnt++;
+            id = System.Threading.Interlocked.Increment(ref idcnt) - 1;
 #endif
         }
         internal InterpolatedDualSurfaceCurve(ISurface surface1, ISurface surface2, SurfacePoint[] basePoints, bool isTangential = false)

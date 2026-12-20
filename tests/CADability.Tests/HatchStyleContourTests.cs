@@ -109,9 +109,11 @@ namespace CADability.Tests
         {
             get
             {
-                string[] recorded = Recorded.Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries);
+                // '\r' too: a checkout on Windows may give the verbatim string below CRLF line ends
+                string[] recorded = Recorded.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
                 foreach (string line in recorded)
                 {
+                    if (line.Trim().Length == 0) continue;
                     string[] parts = line.Trim().Split(';');
                     yield return new object[] { parts[0], Enum.Parse(typeof(HatchStyleContour.ESpiralMode), parts[1]), Enum.Parse(typeof(HatchStyleContour.EHoleMode), parts[2]), bool.Parse(parts[3]), parts[4] };
                 }

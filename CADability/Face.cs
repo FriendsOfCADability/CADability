@@ -6944,18 +6944,19 @@ namespace CADability.GeoObject
                             {
                                 tmpTriInd[j] += sumTriPoint.Count;
                             }
-                            sumTriPoint.AddRange(tmpTriPoint);
-                            sumTriUv.AddRange(tmpTriUv);
-                            sumTriInd.AddRange(tmpTriInd);
                             if (Surface is IRestrictedDomain rd)
                             {   // in this case, where we have self intersecting polygons, the polygon intersection points may be outside the defined area of the surface.
                                 // This is especially the case, when there is a cylindrical surface, which has usually a round inner hole. When this hole is split,
-                                // we get points far outside the domain of the cylinder, which look ugly. Here we restrict these points into the domain
+                                // we get points far outside the domain of the cylinder, which look ugly. Here we restrict these points into the domain.
+                                // This must happen before the points are copied to sumTriPoint (it used to come after and had no effect).
                                 for (int j = 0; j < tmpTriUv.Length; j++)
                                 {
                                     if (!rd.IsInside(tmpTriUv[j])) tmpTriPoint[j] = rd.RestrictedPointAt(tmpTriUv[j]);
                                 }
                             }
+                            sumTriPoint.AddRange(tmpTriPoint);
+                            sumTriUv.AddRange(tmpTriUv);
+                            sumTriInd.AddRange(tmpTriInd);
 #if DEBUG
                             BoundingBox bc = BoundingBox.Empty;
                             for (int k = 0; k < tmpTriPoint.Length; k++)

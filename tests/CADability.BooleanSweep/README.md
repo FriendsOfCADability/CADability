@@ -126,8 +126,9 @@ History:
   fixed, none of the 792 cases before changed.
 - Edges and vertices moved onto the surfaces of both of their faces after an operation with almost coincident faces
   (`SeamAlignment`), and the bigger face keeping its surface in `Shell.CombineConnectedFaces`: no status changed, but 164
-  volumes did, within the tolerance. Solids less than the precision apart come out as touching now, e.g. bar − box at 1e-5 as
-  9576000 instead of 9576000.008, and the volume no longer depends on the point the tetrahedra are spanned from. 301 results
+  of the 792 volumes did, within the tolerance (479 of the 2235 OK volumes of all 2332 cases, 267 closer to the expectation
+  and 183 further away; mean |volume - expected| / tolerance 0.0394 instead of 0.0448). Solids less than the precision apart come out as touching now, e.g. bar − box at 1e-5 as
+  9576000 instead of 9576000.008, and the volume no longer depends on the point the tetrahedra are spanned from. 301 of the 792 results
   had an edge more than 1e-8 off one of its faces, 123 are left, all with almost coincident cylinders or a tilted box.
 
 Replace it with the `sweep.csv` of a newer run when a change fixes cases, so the next comparison starts from there.

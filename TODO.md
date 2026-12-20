@@ -593,6 +593,19 @@ None left: all of them have been fixed.
   as a name (#373 left this as it is). A database handle (1005) refers to
   the document the XData came from; ACadSharp writes 0 when no object of the
   exported document has it.
+- [x] `dotnet build tests/CADability.Tests` and `dotnet test
+  tests/CADability.Tests` (the folder, which means `CADability.Tests.slnx`)
+  built Debug, although `Directory.Build.props` there makes Release the
+  default of the tests (found 2026-12-20 with the build of the kernel twice
+  at the same time). A solution build chooses its configuration before any
+  project is evaluated, "Debug" whenever the solution has it, and passes it
+  to the projects as a global property, so the default of
+  `Directory.Build.props` (only when no configuration is set) never applied.
+  `tests/CADability.Tests/Directory.Solution.props` sets the same default
+  for the solution build; `-c Debug` still selects Debug. CI and the
+  documented commands name the project file with `-c Release` and are not
+  affected. Check: `dotnet msbuild tests/CADability.Tests
+  -t:ValidateSolutionConfiguration -v:n` prints the configuration chosen.
 
 ## ShapeIt fork: changes not yet ported
 

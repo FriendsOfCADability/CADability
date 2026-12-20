@@ -1487,12 +1487,59 @@ None left: all of them have been fixed.
   `OrdinaryHatchIsGeneratedAsBefore`: number, length and order of the curves
   of 112 hatches of seven shapes in all modes as recorded with the
   recursion).
-- [ ] A contour spiral around a hole is slow: the rectangle 100 x 60 with a
-  hole of 20 x 20 takes 6 s with a distance of 0.05 (500 contours) and 60 s
+- [x] A contour spiral around a hole was slow: the rectangle 100 x 60 with a
+  hole of 20 x 20 took 6 s with a distance of 0.05 (500 contours) and 60 s
   with 0.02 (1250 contours), more than quadratic, while a square without a
-  hole takes 3 s for 5000 contours. Measured on 2026-12-20, the same before
-  and after the change above; not looked into (`SimpleShape.Shrink` with
-  holes or `HatchStyleContour.MakeSpiral`).
+  hole takes 3 s for 5000 contours. Cause: `Border.GetParallel` extends the
+  two parallels at a convex corner by a line each up to the point where
+  they meet (`InsertParallelConnection`), and these lines stay segments of
+  their own. Every corner of a growing hole is such a corner (and every
+  inward corner of an outline, as in an L), so the next parallel was made of
+  three lines for each side and added two more: the hole gained eight
+  segments with every contour, the 200th contour was the parallel of a
+  border with 1600 segments, and `GetParallel` takes about quadratic time
+  in the number of segments. `MakeSpiral` joined the pieces
+  (`Border.Reduce`), but only after all contours were made. Now
+  `HatchStyleContour` makes each contour from a copy of the one before in
+  which the segments that continue each other are joined (`JoinSegments`,
+  the first and the last are not joined, so the border keeps its starting
+  point); the same in the mode `Parallel`, which had the same growth (5.4 s
+  for a distance of 0.05, and 232692 lines in the 798 contours; now 0.17 s
+  and 3391 lines). Measured (Release, .NET 10, Linux, whole
+  `GenerateContent`): spiral around the hole 0.2 / 0.1 / 0.05 / 0.02 / 0.01:
+  0.70 / 1.6 / 6.4 / 60 / - s before, 0.17 / 0.24 / 0.46 / 0.83 / 1.4 s now.
+  `SimpleShape.Shrink` and `Border.GetParallel` are unchanged, so nothing
+  else is affected.
+  What changed in the result, compared for 6 shapes, 8 distances and all
+  modes: in the mode `Parallel` each side of a contour is one line instead
+  of its pieces, and a closed contour may start at another corner. A spiral
+  may start at another corner of the innermost contour too (`MakeSpiral`
+  takes the first of the equally good ones), in 168 of 576 cases. And
+  contours that were lost before are there now: of the rectangle with a
+  square and a round hole (`two holes` of the tests) the contours 16 and
+  more away from the border were missing or too short (distance 1: 100.4
+  instead of 133.8 at 16, 25.4 instead of 33.8 at 17; checked against the
+  lines of equal distance counted on a grid), in no case the other way
+  round. Tests: `HatchStyleContourTests`
+  (`ContoursAroundAHoleDoNotGainSegments` and
+  `ParallelContoursAroundAHoleDoNotGainSegments` count the segments instead
+  of measuring time: at most 13 and 5 where there were 316;
+  `InnermostContoursAreNotLost`; ten of the 112 lines of
+  `OrdinaryHatchIsGeneratedAsBefore` recorded anew, see there).
+  Left: `Border.GetParallel` itself still returns the extensions as
+  separate segments and is quadratic in the number of segments; whoever
+  else calls `Shrink` or `GetParallel` in a loop has the same growth.
+
+- [ ] `HatchStyleContour.GenerateContent` throws an
+  `IndexOutOfRangeException` for some shapes in the spiral modes
+  (`Path2D.StartPoint` of a path without segments, from `MakeSpiral`): a
+  circle of radius 45 around (50, 50) with a long hole from (35, 45) to
+  (60, 55) of radius 6 and a square hole (60..70, 25..35), `ContourSpiral`,
+  `circumscribe` or `both`, inbound, distance 1.3 or 0.2. `MakeSpiral`
+  removes the first segments of the next contour that lie in the long hole
+  around the connection (`while (cc.Length == 0) ... RemoveFirstSegment()`)
+  and does not stop when none is left. Found on 2026-12-20 while comparing
+  results for the item above; the same before and after it.
 
 - [x] `PositionOf` of a spline was only as precise as `Precision.eps`: a point
   on a `BSpline` through a sine wave (10 long) came back up to 1e-6 away

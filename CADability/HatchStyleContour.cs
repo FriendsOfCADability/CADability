@@ -223,7 +223,8 @@ namespace CADability.Attribute
                     outlines.Add(current.Outline);
                     for (int i = 0; i < holes.Length; ++i) holes[i].Add(current.Hole(i));
                     if (++steps > MaxContours) return res;
-                    shrunk = current.Shrink(lineDistance);
+                    // The next contour is made from a copy in which the pieces of a line are one line again, see JoinSegments
+                    shrunk = JoinSegments(current).Shrink(lineDistance);
                     // Same structure: outline and holes belong to those before, in the hope that "Shrink" keeps the order
                     // of the holes when their number does not change.
                     if (shrunk.SimpleShapes.Length != 1 || shrunk.SimpleShapes[0].NumHoles != holes.Length) break;
@@ -240,6 +241,77 @@ namespace CADability.Attribute
                 for (int i = shrunk.SimpleShapes.Length - 1; i >= 0; --i) todo.Push(shrunk.SimpleShapes[i]);
             }
             return res;
+        }
+
+        /// <summary>
+        /// Returns the shape with those segments of the outline and of the holes joined that continue each other, or the
+        /// shape itself when there are none. The contours are made from this copy, the shape itself is left as it is.
+        /// </summary>
+        /// <remarks>
+        /// The parallel at a convex corner, which is every corner of a hole that grows, extends the two parallel segments
+        /// by a line each up to the point where they meet. These lines stay segments of their own, so the next parallel
+        /// was made of three lines for each side and added two more: a hole gained two segments at each corner with every
+        /// contour, and contour number n took as long as a border with n times as many segments takes.
+        /// <see cref="MakeSpiral(List{Border})"/> joins the segments of every contour with <see cref="Border.Reduce()"/>, which
+        /// comes too late for that. Unlike there the first and the last segment are not joined here: the border keeps
+        /// the point it starts at, and with it each contour starts where it did, which decides where the spiral begins.
+        /// </remarks>
+        private static SimpleShape JoinSegments(SimpleShape shape)
+        {
+            Border outline = JoinSegments(shape.Outline);
+            bool joined = outline != shape.Outline;
+            Border[] holes = shape.Holes;
+            for (int i = 0; i < holes.Length; ++i)
+            {
+                Border hole = JoinSegments(holes[i]);
+                if (hole != holes[i]) joined = true;
+                holes[i] = hole;
+            }
+            if (!joined) return shape;
+            return new SimpleShape(outline, holes);
+        }
+        private static CompoundShape JoinSegments(CompoundShape shape)
+        {
+            SimpleShape[] shapes = shape.SimpleShapes;
+            bool joined = false;
+            for (int i = 0; i < shapes.Length; ++i)
+            {
+                SimpleShape simple = JoinSegments(shapes[i]);
+                if (simple != shapes[i]) joined = true;
+                shapes[i] = simple;
+            }
+            if (!joined) return shape;
+            return new CompoundShape(shapes);
+        }
+        private static Border JoinSegments(Border border)
+        {
+            ICurve2D[] segments = border.Segments;
+            double prec = (border.Extent.Width + border.Extent.Height) * 1e-8; // as in Border.Reduce()
+            List<ICurve2D> joined = null; // stays null until the first two segments are joined
+            ICurve2D last = segments[0];
+            for (int i = 1; i < segments.Length; ++i)
+            {
+                ICurve2D fused = last.GetFused(segments[i], prec);
+                // the points are checked as in Border.Reduce: a line that runs back on the one before must not be joined with it
+                if (fused != null && (fused.StartPoint | last.StartPoint) < prec && (fused.EndPoint | segments[i].EndPoint) < prec)
+                {
+                    if (joined == null)
+                    {
+                        joined = new List<ICurve2D>(segments.Length);
+                        for (int j = 0; j < i - 1; ++j) joined.Add(segments[j].Clone());
+                    }
+                    fused.UserData.CloneFrom(segments[i].UserData);
+                    last = fused;
+                }
+                else
+                {
+                    if (joined != null) joined.Add(last == segments[i - 1] ? last.Clone() : last);
+                    last = segments[i];
+                }
+            }
+            if (joined == null) return border;
+            joined.Add(last == segments[segments.Length - 1] ? last.Clone() : last);
+            return new Border(joined.ToArray(), false);
         }
 
         private Path2D MakeSpiral(List<Border> borders)
@@ -638,6 +710,8 @@ namespace CADability.Attribute
                 while (!shrunk.Empty)
                 {
                     ++dbg;
+                    // Each contour is drawn and the next one made with the pieces of a line joined to one line, see JoinSegments
+                    shrunk = JoinSegments(shrunk);
                     // wenn man hier sortieren will (Nürnberger):
                     // zunächst alle Borders sammeln, der Größe nach sortieren, vom größten beginnend
                     // alle herausnehmen, die im nächstgrößeren enthalten sind. Diesen Vorgang fortsetzen, bis die Menge leer ist

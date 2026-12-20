@@ -1096,12 +1096,43 @@ None left: all of them have been fixed.
     `Border.GetParallel` scale the directions of a `Path2D` by 1/length and
     compare their cross product with a fixed limit; it divides by the
     number of segments now and gets the values it had.
-    `Path2DPolyline2DDirectionTests`. Left: `Path2D.TryPointDeriv2At`
-    returns false with the origin as point and no derivatives (the base
-    class at least returns point and direction); `ArcLineFitting` ignores
-    the return value and computes a curvature from it. `Polyline2D` has no
-    `TryPointDeriv2At` of its own, the base returns the point, the
-    direction and false. `StartDirection` and `EndDirection` of a
+    `Path2DPolyline2DDirectionTests`. Done in `claude/path2d-deriv2`:
+    `Path2D.TryPointDeriv2At` returned false with the origin as point and no
+    derivatives; it returns the point and the derivatives of the segment at
+    the position now, times the number of segments and its square, at a joint
+    those of the following segment as `PointAt` and `DirectionAt` do (false,
+    with point and first derivative, where the segment has no second
+    derivative). `Polyline2D` had none of its own (the base returned point,
+    direction and false) and returns true with the null vector as second
+    derivative. Found with it: `EllipseArc2D` inherited `TryPointDeriv2At` and
+    `TryPointDeriv3At` of the full ellipse and returned true with the point
+    and the derivatives of another position (at 0.3 of a quarter of an ellipse
+    the point at 0.3 of the whole ellipse); both are overridden. The
+    implementations which fail (`ProjectedCurve` of a curve that is not an
+    intersection, the projected curve in `GeneralCurve`, `Curve2DAspect`,
+    `TransformedCurve2D` of a curve without second derivative) return the
+    point and the direction like the base class instead of the origin.
+    `ArcLineFitting2D` with the option `kruemmung` ignored the return value
+    and took the ratio of the two curvatures also where one of them is 0: with
+    NaN as ratio no biarc was ever accepted, and the curve was split until an
+    arc and a line fitted each piece. The result kept the precision but had
+    far more segments (a spline in a `Path2D` 28 instead of 18, a polyline on
+    half an ellipse 92 instead of 65). It uses the iteration of the mode
+    without `kruemmung` for such a piece now. No caller in the kernel sets
+    `kruemmung` (`BSpline` and `Ellipse.Approximate` pass false), so only the
+    internal class was affected. The other callers of `TryPointDeriv2At` on 2d
+    curves check the return value (`GeneralCurve2D.FindPerpendicularFoot`,
+    `Curves2D.TangentLines`, `HelicalSurface.Derivative2At`); two that do not
+    are dead code (`GeneralCurve2D.NewtonMaximum`,
+    `BoxedSurfaceExtension.CurveIntersection2D`) and were left.
+    `Path2DPolyline2DDeriv2Tests`, `ArcLineFittingCurvatureTests`. Left:
+    `EllipseArc2D.DirectionAt` is the derivative by the angle, not by the
+    position (the factor |sweep| is missing: (-4, 0) instead of (-6.28, 0) at
+    the end of a quarter of an ellipse with the axes 4 and 1), the same error
+    `Path2D` and `Polyline2D` had; its callers were not reviewed, the Newton
+    iterations of `GeneralCurve2D` take it as the derivative.
+    `Curves2D.TangentLines` divides by the curvature, which is 0 on a line or
+    polyline. `StartDirection` and `EndDirection` of a
     path and a polyline are still the vectors of the first and last segment
     without the factor, as documented; of a `Line`, `Ellipse` and `BSpline`
     they are the derivative. `GeneralSweptCurve.UDirection` builds its frame

@@ -231,10 +231,9 @@ namespace CADability.GeoObject
                 }
                 else
                 {
-                    point = GeoPoint2D.Origin;
-                    deriv = GeoVector2D.NullVector;
-                    deriv2 = GeoVector2D.NullVector;
-                    return false;
+                    // no second derivative, but the point and the first derivative as the base class documents it
+                    // (it was the origin and the null vector)
+                    return base.TryPointDeriv2At(position, out point, out deriv, out deriv2);
                 }
             }
 

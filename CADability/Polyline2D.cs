@@ -244,6 +244,25 @@ namespace CADability.Curve2D
             if (l == 0.0) return dir; // a last segment without length has no direction
             return (total / l) * dir;
         }
+        /// <summary>
+        /// The point and the first and second derivative of <see cref="PointAt"/> by the position on the polyline. The
+        /// first derivative is <see cref="DirectionAt"/>; the point moves on a straight line with constant speed, so the
+        /// second derivative is the null vector. At a vertex the values of the following segment are returned, at the end
+        /// of the polyline (position 1.0) those of the last segment.
+        /// </summary>
+        /// <param name="position">Position on the polyline, 0.0 is the start point, 1.0 the end point</param>
+        /// <param name="point">the point at the position</param>
+        /// <param name="deriv">the first derivative by the position</param>
+        /// <param name="deriv2">the second derivative by the position, always the null vector</param>
+        /// <returns>true</returns>
+        public override bool TryPointDeriv2At(double position, out GeoPoint2D point, out GeoVector2D deriv, out GeoVector2D deriv2)
+        {
+            // (The base implementation returned the same values, but false: no second derivative.)
+            point = PointAt(position);
+            deriv = DirectionAt(position);
+            deriv2 = GeoVector2D.NullVector;
+            return true;
+        }
         /// <inheritdoc/>
         public override double Distance(GeoPoint2D p)
         {

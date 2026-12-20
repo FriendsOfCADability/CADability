@@ -556,6 +556,42 @@ namespace CADability.Curve2D
             //return center + c * majorAxis + s * minorAxis;
             return fromUnitCircle * new GeoPoint2D(Math.Cos(a), Math.Sin(a));
         }
+        /// <summary>
+        /// The point and the first and second derivative of <see cref="PointAt"/> by the position on the arc (0.0 is the
+        /// start point, 1.0 the end point).
+        /// </summary>
+        /// <param name="position">Position on the arc</param>
+        /// <param name="point">the point at the position</param>
+        /// <param name="deriv1">the first derivative by the position</param>
+        /// <param name="deriv2">the second derivative by the position</param>
+        /// <returns>true</returns>
+        public override bool TryPointDeriv2At(double position, out GeoPoint2D point, out GeoVector2D deriv1, out GeoVector2D deriv2)
+        {
+            return TryPointDeriv3At(position, out point, out deriv1, out deriv2, out GeoVector2D _);
+        }
+        /// <summary>
+        /// The point and the first three derivatives of <see cref="PointAt"/> by the position on the arc (0.0 is the
+        /// start point, 1.0 the end point).
+        /// </summary>
+        /// <param name="position">Position on the arc</param>
+        /// <param name="point">the point at the position</param>
+        /// <param name="deriv1">the first derivative by the position</param>
+        /// <param name="deriv2">the second derivative by the position</param>
+        /// <param name="deriv3">the third derivative by the position</param>
+        /// <returns>true</returns>
+        public override bool TryPointDeriv3At(double position, out GeoPoint2D point, out GeoVector2D deriv1, out GeoVector2D deriv2, out GeoVector2D deriv3)
+        {
+            // (The arc had the implementation of the full ellipse, where the position runs once around from the major
+            // axis: it returned the point and the derivatives of another position, by another parameter.)
+            double a = startPar + position * sweepPar; // as in PointAt
+            GeoVector2D radial = fromUnitCircle * new GeoVector2D(Math.Cos(a), Math.Sin(a));
+            GeoVector2D tangential = fromUnitCircle * new GeoVector2D(-Math.Sin(a), Math.Cos(a));
+            point = fromUnitCircle * new GeoPoint2D(Math.Cos(a), Math.Sin(a));
+            deriv1 = sweepPar * tangential;
+            deriv2 = -(sweepPar * sweepPar) * radial;
+            deriv3 = -(sweepPar * sweepPar * sweepPar) * tangential;
+            return true;
+        }
         /// <inheritdoc/>
         public override GeoVector2D DirectionAt(double Position)
         {

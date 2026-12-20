@@ -983,6 +983,108 @@ namespace CADability.Actions
             #endregion
         }
         /// <summary>
+        /// A line in the input list of a ConstructAction that takes no input but shows a message of the action, e.g. the
+        /// reason why the current input has no result. The message is a string table entry: its label is the text of the
+        /// line (in the highlight colour, over the whole width of the property page), its info text is the tooltip. Without
+        /// a message the line is empty. Like a <see cref="SeparatorInput"/> it is always fixed and never receives the mouse
+        /// or the keyboard.
+        /// </summary>
+        internal class MessageInput : InputObject, IInputObject
+        {
+            private sealed class MessageProperty : PropertyEntryImpl
+            {
+                public override PropertyEntryType Flags
+                {
+                    get { return resourceIdInternal == null ? (PropertyEntryType)0 : PropertyEntryType.Highlight; }
+                }
+                public void SetMessage(string resourceId)
+                {
+                    resourceIdInternal = resourceId;
+                    Refresh();
+                }
+            }
+            private readonly MessageProperty messageProperty = new MessageProperty();
+            /// <summary>
+            /// Creates the line without a message.
+            /// </summary>
+            public MessageInput()
+                : base(null)
+            {
+            }
+            /// <summary>
+            /// The resource id of the message shown, null when there is none.
+            /// </summary>
+            public string MessageId
+            {
+                get { return ResourceId; }
+            }
+            /// <summary>
+            /// Shows the message with the given resource id, or clears the line when <paramref name="resourceId"/> is null.
+            /// </summary>
+            public void SetMessage(string resourceId)
+            {
+                if (ResourceId == resourceId) return;
+                ResourceId = resourceId;
+                messageProperty.SetMessage(resourceId);
+            }
+            #region IInputObject Members
+            void IInputObject.Init(ConstructAction a)
+            {
+                base.Init(a);
+            }
+            void IInputObject.Refresh()
+            {
+            }
+            IPropertyEntry IInputObject.BuildShowProperty()
+            {
+                return messageProperty;
+            }
+            void IInputObject.OnMouse(MouseEventArgs e, MouseState mouseState, IView vw)
+            {
+            }
+            void IInputObject.Activate(ActivationMode activationMode)
+            {
+            }
+            bool IInputObject.AcceptInput(bool acceptOptional)
+            {
+                return false;
+            }
+            void IInputObject.MouseLeft()
+            {
+            }
+            void IInputObject.OnActionDone()
+            {
+            }
+            IPropertyEntry IInputObject.GetPropertyEntry()
+            {
+                return messageProperty;
+            }
+            bool IInputObject.OnEnter(IPropertyEntry sender, KeyEventArgs args)
+            {
+                return false;
+            }
+            bool IInputObject.HasHotspot
+            {
+                get { return false; }
+            }
+            GeoPoint IInputObject.HotspotPosition
+            {
+                get { return GeoPoint.Origin; }
+            }
+            RasterImage IInputObject.HotSpotIcon
+            {
+                get { return null; }
+            }
+            bool IInputObject.IsFixed()
+            {
+                return true;
+            }
+            void IInputObject.SetFixed(bool isFixed)
+            {
+            }
+            #endregion
+        }
+        /// <summary>
         /// A line with a button in the input list of a ConstructAction. It takes no value: the input focus passes
         /// over it and it never counts as a missing input, so it neither delays nor triggers the end of the action.
         /// Clicking the button (or pressing Enter while the line is selected) fires <see cref="ClickedEvent"/>.

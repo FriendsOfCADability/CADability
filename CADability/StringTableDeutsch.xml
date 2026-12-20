@@ -4965,6 +4965,26 @@
 		<label>Wandstärke</label>
 		<info>Stärke der Wände, von den Flächen des Körpers nach innen gemessen</info>
 	</data>
+	<data name="Constr.MakeHollow.Error.EverythingOpen">
+		<label>Keine Wand übrig: Alle Flächen sind Öffnungen</label>
+		<info>Zu den Öffnungen gehören alle Flächen, die auf derselben geometrischen Fläche (derselben Ebene, Kugel, demselben Zylinder oder Torus) liegen wie eine ausgewählte. Bei diesem Körper sind das alle seine Flächen, es bliebe nichts übrig. Weniger Öffnungen auswählen.</info>
+	</data>
+	<data name="Constr.MakeHollow.Error.OpeningsFailed">
+		<label>Die Öffnungen lassen sich nicht herstellen</label>
+		<info>Die ausgewählten Flächen konnten nicht geöffnet werden. Andere Flächen als Öffnungen wählen oder die Wandstärke ändern.</info>
+	</data>
+	<data name="Constr.MakeHollow.Error.NoCavity">
+		<label>Die Wand ist zu dick: Es bleibt kein Hohlraum</label>
+		<info>Mit dieser Wandstärke füllen die Wände den ganzen Körper aus. Eine kleinere Wandstärke eingeben.</info>
+	</data>
+	<data name="Constr.MakeHollow.Error.NotClosed">
+		<label>Das Ergebnis ist kein geschlossener Körper</label>
+		<info>Die Innenwände ließen sich nicht zu einem geschlossenen Körper verbinden. Die Wandstärke oder die Öffnungen ändern.</info>
+	</data>
+	<data name="Constr.MakeHollow.Error.Failed">
+		<label>Der Körper lässt sich mit diesen Werten nicht aushöhlen</label>
+		<info>Der Hohlkörper konnte nicht berechnet werden. Die Wandstärke oder die Öffnungen ändern.</info>
+	</data>
 	<data name="Error.FileNotFound">
 		<label>Datei "{0}" nicht gefunden</label>
 	</data>

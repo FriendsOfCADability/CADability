@@ -1113,11 +1113,64 @@ None left: all of them have been fixed.
   handled as before. Now exact to 1e-8 in all fixtures, at the same or a
   shorter time per call (on the surface 4 to 7 us instead of 6 to 10, off
   the surface 30 to 75 us instead of 34 to 150). `NurbsSurfaceCreaseTests`.
-  Left: cause (1) also applies to a smooth surface whose patches near the
-  point hold more than one foot point (a narrow fold, a point near the
-  centre of curvature); `ParallelepipedHull.PositionOf` still takes the
-  smallest residual there. Not changed, because it would move results of
-  every surface; no case seen.
+  Cause (1) on smooth surfaces and the seam of periodic surfaces with
+  creases: see the next entry.
+- [x] `PositionOf` for a point off a smooth NURBS surface with more than one
+  foot point nearby or a strong curvature (left by the entry above).
+  Measured with `PositionOfClosestCandidateTests` (2000 points each, up to
+  the given distance off the surface along the normal): a fold with a gap
+  of 0.2 (points up to 0.15 off) 146 points with a result up to 0.105
+  further away than the closest point, a fold with a gap of 0.05 (0.04
+  off) 65 points, up to 0.66; a round tube of radius 1 (0.98 off, i.e. up
+  to the axis and almost a radius outside) 191 points, up to 0.50; a cone
+  51 points, up to 0.33. Points of the surface itself were always found.
+  Three causes, only the first one was known:
+  (1) The candidate with the smallest residual was taken, not the closest
+  one (7 of the 146 points of the fold).
+  (2) The closer side of a fold is often not among the candidates at all:
+  the cubes are those the point is in or the first ones a growing box
+  meets (120 of the 146).
+  (3) The largest part, all points of the tube: the iteration with the
+  tangent plane ignores the curvature. Its error shrinks per step by the
+  factor distance / radius of curvature only; it is given up as "converges
+  poorly" above 0.9 and diverges above 1. So a point further off than 0.9
+  times the radius of curvature (closer to the axis of a tube than a tenth
+  of its radius, or 0.9 radii outside of it, or in the bend of a fold) had
+  no result from any cube, and the fallback of `ISurfaceImpl.PositionOf`
+  for points beyond the border answered with a position somewhere.
+  Fixed in `ParallelepipedHull.PositionOf`: of the converged candidates
+  the closest one is taken (the residual decides only between positions of
+  the same distance within `Precision.eps`, which is the same foot point
+  found from several cubes, so those results are bitwise the same as
+  before); for a point off the surface the cubes within the distance found
+  which may hold a closer point (`ParEpi.DistanceEstimate`) are tried as
+  well; and when no cube converges on a NURBS surface, the closest point is
+  searched with the iteration on the distance of the surfaces with creases
+  (`PositionOfWithCreases`, with the whole surface as a single piece),
+  which estimates the curvature. That iteration now also continues across
+  the seam of a periodic surface (first and last piece meet there like two
+  pieces at a crease) and uses its curvature estimate down to 1 % of the
+  first-order term (was 10 %: within a tenth of the radius around the axis
+  of a tube it fell back to steps without curvature and did not arrive
+  within its 200 steps). All fixtures: 0 misses. Time per call (us, before
+  -> after): point of the surface 0.90 -> 0.91; 1e-4 off a tube 0.90 ->
+  1.27, 0.01 off 1.02 -> 1.44, 0.1 off 1.97 -> 2.53 (the query for closer
+  cubes, 0.4 to 0.6 us for every point further off than `Precision.eps`);
+  up to 0.98 off the tube 17.4 -> 15.7; folds 7.8 -> 8.9 and 3.7 -> 4.4;
+  surfaces with creases 2 to 9 us, within 10 % (one fixture 3.9 -> 4.7).
+  Results on the fixtures with creases moved by up to 2e-9 in uv.
+  Left: (a) no fixture shows a miss that the step across the seam cures:
+  with it switched off the periodic fixtures (tube, cone, lens, prisms with
+  the seam at a corner, on a side, in a concave corner) are found all the
+  same, because a cube on the other side of the seam is among the
+  candidates or is tried as a closer cube. (b) Cause (3) remains for
+  surfaces that are not NURBS and use `ParallelepipedHull.PositionOf`
+  (surfaces of revolution and extrusion of a curve, offset surfaces):
+  there is no iteration on the distance for them. `ClosestPointAcrossCreases`
+  needs only the point and the first derivatives, so it could serve every
+  surface with finite bounds; not tried. (c) A point exactly on the axis of
+  a tube has no closest point; within 2 % of the radius around the axis
+  the position is exact to about 1e-8 in distance only.
 - [x] `SurfaceExtension.ToNurbs` did not return for a full torus
   (`torus.ToNurbs(1e-4)`, radii 10 and 3, found by a test that timed out
   after two minutes). Three defects, none of them an exponential refinement:

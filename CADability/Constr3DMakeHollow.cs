@@ -1,16 +1,23 @@
 using CADability.GeoObject;
+using CADability.UserInterface;
+using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 
 namespace CADability.Actions
 {
     /// <summary>
     /// Construction action that hollows out a solid ("shell" command of other CAD systems): the user picks the solid, the
     /// faces to be removed (the openings, optional) and the wall thickness. The original faces stay the outer skin, the
-    /// wall is built inwards, see <see cref="ShellExtensions.MakeHollow"/>. Without openings the result is a closed solid
+    /// wall is built inwards, see <see cref="ShellExtensions.MakeHollow(Shell, IEnumerable{Face}, double)"/>. Without openings the result is a closed solid
     /// with an enclosed cavity. The inner walls are shown as a preview while the input changes, and when the action is done
     /// the solid is replaced by the result in one undo step. Menu id: "MenuId.MakeHollow", from a selection of faces or a
     /// solid "MenuId.Constr.Solid.SelectedMakeHollow"; action id "Constr.MakeHollow".
+    /// <para>The solid is hollowed out in a background task (see <see cref="ConstructAction.StartBackgroundTask"/>), once for
+    /// each state of the input, so the user interface stays responsive; the preview follows when the task is done, and
+    /// finishing the action waits for it. When there is no result, a line below the inputs says why (the wall is too thick,
+    /// everything is open, ...), and so does a message box when the action is finished without a result.</para>
     /// </summary>
     public class Constr3DMakeHollow : ConstructAction
     {
@@ -21,7 +28,12 @@ namespace CADability.Actions
         private Shell shell; // the shell to hollow out
         private readonly List<Face> openFaces;
         private double thickness;
-        private Shell[] results; // the hollow shells, null when there is no valid result
+        private MessageInput messageInput; // tells why there is no result
+        private Shell[] results; // the hollow shells, null when there is no valid result (or none yet)
+        private MakeHollowFailure failure; // why there is no result
+        private volatile Computation current; // the computation for the current input, null when the input is incomplete
+        private readonly object computeLock = new object(); // one computation at a time: a superseded one cannot be stopped
+        private int computations; // how often a solid has been hollowed out, for tests
         private readonly ModifyShellHelper.Preview preview = new ModifyShellHelper.Preview();
         private bool actionIsSet; // OnSetAction was called, the feedback can be used
 
@@ -94,7 +106,9 @@ namespace CADability.Actions
             if (thickness <= 0.0) thicknessInput.DefaultLength = defaultThickness; // a thickness set by code is kept
             thicknessInput.ForwardMouseInputTo = new object[] { solidInput, openFacesInput };
 
-            base.SetInput(solidInput, openFacesInput, thicknessInput);
+            messageInput = new MessageInput();
+
+            base.SetInput(solidInput, openFacesInput, thicknessInput, messageInput);
             base.OnSetAction();
             actionIsSet = true;
             if (shell != null)
@@ -109,8 +123,46 @@ namespace CADability.Actions
                     SetFocus(thicknessInput, false);
                 }
                 else SetFocus(openFacesInput, false);
-                Recalc();
             }
+            Recalc(); // the only computation at the start: the values set so far (the default thickness) did not compute
+        }
+        /// <summary>
+        /// Why the current input has no result; <see cref="MakeHollowFailure.None"/> when there is a result, when the
+        /// input is incomplete or while the result is still being computed (see <see cref="WaitForResult"/>).
+        /// </summary>
+        internal MakeHollowFailure Failure
+        {
+            get { return failure; }
+        }
+        /// <summary>
+        /// The resource id of the message that tells the user why there is no result, null when nothing is shown.
+        /// </summary>
+        internal string MessageId
+        {
+            get { return messageInput?.MessageId; }
+        }
+        /// <summary>
+        /// How often the action has hollowed out a solid: once for each state of the input.
+        /// </summary>
+        internal int Computations
+        {
+            get { return Volatile.Read(ref computations); }
+        }
+        /// <summary>
+        /// Waits until the solid is hollowed out for the current input and the preview and the message are up to date.
+        /// Must be called from the thread the action runs on.
+        /// </summary>
+        internal void WaitForResult()
+        {
+            WaitForBackgroundTask();
+        }
+        /// <summary>
+        /// The resource id of the text for <paramref name="failure"/>: its label is the short message, its info text the
+        /// explanation.
+        /// </summary>
+        internal static string MessageIdOf(MakeHollowFailure failure)
+        {
+            return failure == MakeHollowFailure.None ? null : "Constr.MakeHollow.Error." + failure.ToString();
         }
         private IGeoObject ShellOrSolid(Shell sh)
         {
@@ -181,12 +233,12 @@ namespace CADability.Actions
         /// by earlier builds, the parts inside the hull of the shell itself. They are subtracted from the result; where an
         /// existing cavity lies in the new pocket, this changes nothing.
         /// </summary>
-        private static Shell[] HollowOut(Shell copy, List<Face> copiedFaces, List<Shell> cavities, double thickness)
+        private static Shell[] HollowOut(Shell copy, List<Face> copiedFaces, List<Shell> cavities, double thickness, out MakeHollowFailure failure)
         {
             (Shell hull, List<Shell> inner) = ModifyShellHelper.SplitHull(copy);
             List<Shell> allCavities = new List<Shell>(cavities);
             allCavities.AddRange(inner);
-            Shell[] result = hull.MakeHollow(copiedFaces, thickness);
+            Shell[] result = hull.MakeHollow(copiedFaces, thickness, out failure);
             foreach (Shell cavity in allCavities)
             {
                 BoundingBox cavityExtent = cavity.GetExtent(0.0);
@@ -201,7 +253,11 @@ namespace CADability.Actions
                     BooleanOperation bo = new BooleanOperation();
                     bo.SetShells(part, cavity.Clone() as Shell, BooleanOperation.Operation.difference);
                     Shell[] parts = bo.Execute();
-                    if (parts == null || parts.Length == 0) return null; // nothing would be left
+                    if (parts == null || parts.Length == 0)
+                    {   // nothing would be left
+                        failure = MakeHollowFailure.Failed;
+                        return null;
+                    }
                     next.AddRange(parts);
                 }
                 result = next.ToArray();
@@ -209,33 +265,134 @@ namespace CADability.Actions
             return result;
         }
         /// <summary>
-        /// Hollows out a copy of the shell with <see cref="ShellExtensions.MakeHollow"/> and shows the inner walls as a
-        /// preview. Returns false when the shell cannot be hollowed out with the current thickness.
+        /// One computation of the hollow solid: the input it is made for, a copy of the shell and of its cavities (made on
+        /// the thread of the action, so that the background task does not touch the model), and the result.
+        /// </summary>
+        private sealed class Computation
+        {
+            private readonly Shell shell;
+            private readonly Face[] openFaces;
+            private readonly double thickness;
+            private readonly Shell copy;
+            private readonly List<Face> copiedFaces = new List<Face>();
+            private readonly List<Shell> cavities;
+            public Shell[] Results; // null when there is no result
+            public MakeHollowFailure Failure;
+            public Computation(Shell shell, List<Face> openFaces, double thickness)
+            {
+                this.shell = shell;
+                this.openFaces = openFaces.ToArray();
+                this.thickness = thickness;
+                cavities = ModifyShellHelper.CavitiesOfSolid(shell);
+                Dictionary<Face, Face> clonedFaces = new Dictionary<Face, Face>();
+                copy = shell.Clone(null, null, clonedFaces);
+                foreach (Face face in openFaces)
+                {
+                    if (clonedFaces.TryGetValue(face, out Face clone)) copiedFaces.Add(clone);
+                }
+            }
+            /// <summary>
+            /// True when this computation is the one for the given input.
+            /// </summary>
+            public bool IsFor(Shell shell, List<Face> openFaces, double thickness)
+            {
+                return shell == this.shell && thickness == this.thickness && openFaces.Count == this.openFaces.Length && this.openFaces.All(openFaces.Contains);
+            }
+            public void Run()
+            {
+                try
+                {
+                    Shell[] hollow = HollowOut(copy, copiedFaces, cavities, thickness, out Failure);
+                    if (Failure != MakeHollowFailure.None) return;
+                    if (hollow == null || hollow.Length == 0) Failure = MakeHollowFailure.Failed;
+                    else if (hollow.Any(s => s.OpenEdgesExceptPoles.Length > 0)) Failure = MakeHollowFailure.NotClosed;
+                    else Results = hollow;
+                }
+                catch (Exception e) when (!(e is ThreadAbortException))
+                {   // the kernel may throw on unusual geometry; for the user this is just "not possible"
+                    Results = null;
+                    Failure = MakeHollowFailure.Failed;
+                }
+            }
+        }
+        /// <summary>
+        /// Hollows out a copy of the shell with <see cref="ShellExtensions.MakeHollow(Shell, IEnumerable{Face}, double)"/> for the current input, unless that
+        /// has been done or started already, and shows the inner walls as a preview, or the reason why there is no result.
+        /// With a <see cref="SynchronizationContext"/> (a user interface) the computation runs in a background task and the
+        /// preview follows when it is done; without one there is no way back to this thread, and it is computed here.
+        /// Returns false when it is known that the shell cannot be hollowed out with the current input.
         /// </summary>
         private bool Recalc()
         {
-            results = null;
-            bool ok = true;
-            if (shell != null && thickness > 0.0)
-            {
-                List<Shell> cavities = ModifyShellHelper.CavitiesOfSolid(shell);
-                Shell[] hollow = ModifyShellHelper.OnCopy(shell, openFaces, (copy, copiedFaces) => HollowOut(copy, copiedFaces, cavities, thickness));
-                if (hollow != null && hollow.Length > 0 && hollow.All(s => s.OpenEdgesExceptPoles.Length == 0)) results = hollow;
-                ok = results != null;
+            if (!actionIsSet) return true; // values set before the action starts are computed when it starts
+            if (shell == null || thickness <= 0.0)
+            {   // incomplete input: nothing to compute and nothing to complain about
+                CancelBackgroundTask();
+                current = null;
+                ShowResult(null, MakeHollowFailure.None);
+                return true;
             }
-            if (actionIsSet)
+            if (current != null && current.IsFor(shell, openFaces, thickness)) return IsBackgroundTaskActive || results != null;
+            Computation computation = new Computation(shell, openFaces, thickness);
+            current = computation;
+            results = null; // the preview and the message stay as they are until the new result is there
+            if (SynchronizationContext.Current == null)
             {
-                if (results != null) preview.Show(FeedBack, ModifyShellHelper.NewFaces(shell, results));
-                else preview.Clear();
+                CancelBackgroundTask();
+                Compute(computation);
+                Computed(computation);
+                return results != null;
             }
-            return ok;
+            StartBackgroundTask(new Func<Computation, Computation>(Compute), new Action<Computation>(Computed), computation);
+            return true;
+        }
+        /// <summary>
+        /// Runs the computation, in the background task. A computation that has been superseded while it was waiting for
+        /// the one before is skipped.
+        /// </summary>
+        private Computation Compute(Computation computation)
+        {
+            lock (computeLock)
+            {
+                if (computation != current) return computation;
+                Interlocked.Increment(ref computations);
+                computation.Run();
+            }
+            return computation;
+        }
+        /// <summary>
+        /// Takes the result of the computation, on the thread of the action.
+        /// </summary>
+        private void Computed(Computation computation)
+        {
+            if (computation != current) return; // the input has changed in the meantime
+            ShowResult(computation.Results, computation.Failure);
+        }
+        private void ShowResult(Shell[] hollow, MakeHollowFailure why)
+        {
+            results = hollow;
+            failure = why;
+            if (results != null) preview.Show(FeedBack, ModifyShellHelper.NewFaces(shell, results));
+            else preview.Clear();
+            messageInput.SetMessage(MessageIdOf(failure));
         }
         /// <inheritdoc/>
         public override void OnDone()
         {
-            if (results == null) Recalc(); // e.g. when the values were set by code and no input changed
+            Recalc(); // e.g. when the values were set by code and no input changed; does nothing when it is computed already
+            WaitForBackgroundTask();
             preview.Clear();
             if (results != null) ModifyShellHelper.Replace(Frame.Project, shell, results, true);
+            else if (failure != MakeHollowFailure.None)
+            {   // the action ends without having changed anything: say why
+                string id = MessageIdOf(failure);
+                string text = StringTable.GetString(id, StringTable.Category.label);
+                string explanation = StringTable.GetString(id, StringTable.Category.info);
+                if (!string.IsNullOrEmpty(explanation)) text += Environment.NewLine + explanation;
+                Frame.UIService?.ShowMessageBox(text, StringTable.GetString("Constr.MakeHollow", StringTable.Category.label), Substitutes.MessageBoxButtons.OK);
+            }
+            // a thickness that gave no result is not the default of the next use of the action
+            if (results == null) thicknessInput.DefaultLength = null;
             base.OnDone();
         }
         /// <inheritdoc/>

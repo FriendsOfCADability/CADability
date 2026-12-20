@@ -1,4 +1,5 @@
 ﻿using CADability.Attribute;
+using CADability.Curve2D;
 using CADability.GeoObject;
 using System;
 using System.Collections.Generic;
@@ -121,6 +122,96 @@ END-ISO-10303-21;"; // %0: filename, %1: date, %2: version, %3: List of MANIFOLD
         /// </summary>
         internal Dictionary<ColorDef, int> Colours;
         private List<int> styledItemList; // the STYLED_ITEMs written by WriteStyledItem
+        // Vertices which are written as the VERTEX_POINT of another vertex, see FindSeams
+        private readonly Dictionary<Vertex, Vertex> mergedVertices = new Dictionary<Vertex, Vertex>();
+        // Edges which are written as the EDGE_CURVE of another edge, and whether in the opposite direction, see FindSeams
+        private readonly Dictionary<Edge, (Edge seam, bool reversed)> mergedEdges = new Dictionary<Edge, (Edge, bool)>();
+        private readonly HashSet<Edge> seamEdges = new HashSet<Edge>();
+
+        /// <summary>
+        /// A face which goes all the way around a periodic surface, as <see cref="Face.MakeFace(ISurface, BoundingRect)"/>
+        /// makes it, has no seam edge: where it meets itself there are two edges on the same curve, each with a vertex of
+        /// its own at both ends, so that the closed curves across the seam start and end in two vertices at the same point.
+        /// A reader of the file which does not merge by position gets a face with a slit. Here the two edges of such a
+        /// pair and the vertices at their ends are found, so that they are written as STEP expects a seam: one
+        /// <c>EDGE_CURVE</c>, which the loop uses in both directions, and one <c>VERTEX_POINT</c> at each end.
+        /// Must be called for all faces of a shell before the first one is written, because the vertices are shared.
+        /// </summary>
+        internal void FindSeams(Face face)
+        {
+            ISurface surface = face.Surface;
+            if (surface == null || (!surface.IsUPeriodic && !surface.IsVPeriodic)) return;
+            Edge[] outline = face.OutlineEdges;
+            for (int i = 0; i < outline.Length; i++)
+            {
+                if (!MayBeHalfOfSeam(outline[i])) continue;
+                for (int k = i + 1; k < outline.Length; k++)
+                {
+                    if (!MayBeHalfOfSeam(outline[k]) || outline[k] == outline[i]) continue;
+                    if (!IsSeamPair(surface, outline[i].Curve2D(face), outline[k].Curve2D(face))) continue;
+                    // the 2d curves run in opposite directions, so the 3d curves do unless exactly one of them is reversed on the face
+                    mergedEdges[outline[k]] = (outline[i], outline[i].Forward(face) == outline[k].Forward(face));
+                    seamEdges.Add(outline[i]);
+                    MergeVertices(outline[k].StartVertex(face), outline[i].EndVertex(face));
+                    MergeVertices(outline[k].EndVertex(face), outline[i].StartVertex(face));
+                    break;
+                }
+            }
+        }
+        private bool MayBeHalfOfSeam(Edge edge)
+        {
+            return edge.Curve3D != null && edge.SecondaryFace == null && !mergedEdges.ContainsKey(edge) && !seamEdges.Contains(edge);
+        }
+        /// <summary>
+        /// Is <paramref name="second"/> the reversed <paramref name="first"/>, moved by exactly one period of
+        /// <paramref name="surface"/>, and so the same curve in space?
+        /// </summary>
+        private static bool IsSeamPair(ISurface surface, ICurve2D first, ICurve2D second)
+        {
+            if (first == null || second == null) return false;
+            GeoVector2D offset = second.EndPoint - first.StartPoint;
+            double uperiod = surface.IsUPeriodic ? surface.UPeriod : 0.0, vperiod = surface.IsVPeriodic ? surface.VPeriod : 0.0;
+            bool byU = uperiod > 0.0 && Math.Abs(Math.Abs(offset.x) - uperiod) < uperiod * 1e-8 && Math.Abs(offset.y) < (vperiod > 0.0 ? vperiod : uperiod) * 1e-8;
+            bool byV = vperiod > 0.0 && Math.Abs(Math.Abs(offset.y) - vperiod) < vperiod * 1e-8 && Math.Abs(offset.x) < (uperiod > 0.0 ? uperiod : vperiod) * 1e-8;
+            if (!byU && !byV) return false;
+            double eps2d = (byU ? uperiod : vperiod) * 1e-8;
+            for (int i = 0; i <= 4; i++)
+            {
+                GeoPoint2D p1 = first.PointAt(i / 4.0), p2 = second.PointAt(1.0 - i / 4.0);
+                if (((p1 + offset) | p2) > eps2d) return false;
+                // the surface says that it is periodic, but only what it returns makes the two curves the same one
+                if ((surface.PointAt(p1) | surface.PointAt(p2)) > CADability.Precision.eps) return false;
+            }
+            return true;
+        }
+        private void MergeVertices(Vertex vertex, Vertex with)
+        {
+            vertex = WrittenAs(vertex);
+            with = WrittenAs(with);
+            if (vertex != with) mergedVertices[vertex] = with;
+        }
+        /// <summary>The vertex whose <c>VERTEX_POINT</c> is written for <paramref name="vertex"/>, see <see cref="FindSeams"/>.</summary>
+        internal Vertex WrittenAs(Vertex vertex)
+        {
+            while (mergedVertices.TryGetValue(vertex, out Vertex with)) vertex = with;
+            return vertex;
+        }
+        /// <summary>
+        /// The edge whose <c>EDGE_CURVE</c> is written for <paramref name="edge"/>, see <see cref="FindSeams"/>;
+        /// <paramref name="reversed"/> if it runs in the opposite direction.
+        /// </summary>
+        internal Edge WrittenAs(Edge edge, out bool reversed)
+        {
+            reversed = false;
+            if (!mergedEdges.TryGetValue(edge, out (Edge seam, bool reversed) merged)) return edge;
+            reversed = merged.reversed;
+            return merged.seam;
+        }
+        /// <summary>Is <paramref name="edge"/> written as a seam, an edge which its face uses twice, see <see cref="FindSeams"/>?</summary>
+        internal bool IsWrittenAsSeam(Edge edge)
+        {
+            return seamEdges.Contains(edge) || mergedEdges.ContainsKey(edge);
+        }
         /// <summary>
         /// Creates an export with the default <see cref="Precision"/>. Each instance writes one file or byte array.
         /// </summary>

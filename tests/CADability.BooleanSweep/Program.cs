@@ -65,7 +65,8 @@ namespace CADability.BooleanSweep
                 r["openEdges"] = open.ToString(Inv);
                 r["volume"] = volume.ToString("R", Inv);
                 if (listSeams && res != null) foreach (Shell shell in res.SelectMany(s => s.Shells)) SeamDeviation(shell, Console.Out);
-                r["seam"] = (res?.SelectMany(s => s.Shells).Select(SeamDeviation).DefaultIfEmpty(0.0).Max() ?? 0.0).ToString("G3", Inv);
+                double seam = res?.SelectMany(s => s.Shells).Select(SeamDeviation).DefaultIfEmpty(0.0).Max() ?? 0.0;
+                r["seam"] = seam.ToString("G3", Inv);
                 string status;
                 if (solids == 0)
                 {
@@ -77,6 +78,7 @@ namespace CADability.BooleanSweep
                 }
                 else if (open > 0) status = "OPEN";
                 else if (Math.Abs(volume - expected) > tolerance) status = "VOLUME";
+                else if (seam > 1e-8) status = seam <= 1.01 * c.Variant.ToleratedSeam(c.Offset) ? "LIMITATION" : "SEAM";
                 else status = "OK";
                 r["status"] = status;
             }
@@ -227,7 +229,7 @@ namespace CADability.BooleanSweep
             s.AppendLine();
             s.AppendLine($"{results.Length} cases, {elapsed.TotalSeconds:F0} s.");
             s.AppendLine();
-            string[] statuses = { "OK", "VOLUME", "EMPTY", "OPEN", "EXCEPTION", "TIMEOUT", "CRASH", "LIMITATION" };
+            string[] statuses = { "OK", "VOLUME", "SEAM", "EMPTY", "OPEN", "EXCEPTION", "TIMEOUT", "CRASH", "LIMITATION" };
             s.AppendLine("| status | cases |");
             s.AppendLine("|---|---|");
             foreach (var g in results.GroupBy(r => r["status"]).OrderBy(g => Array.IndexOf(statuses, g.Key)))

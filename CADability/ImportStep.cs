@@ -423,6 +423,7 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
         }
         HashSet<Item> products = new HashSet<Item>();
         HashSet<Item> mappedItems = new HashSet<Item>();
+        private Dictionary<Item, Item> representationOfMappedItem; // see RepresentationOfMappedItem
         private Dictionary<int, string> importProblems;
         private System.Collections.Concurrent.ConcurrentDictionary<int, Item> waitingFor = new System.Collections.Concurrent.ConcurrentDictionary<int, Item>(); // thread id -> item the thread waits for in CreateEntity
         private List<Item> notImportedFaces;
@@ -4648,20 +4649,29 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
 #endif
                             lock (mappedItems) mappedItems.Add(item); // the parallel import creates mapped items on several threads
                             string name = item.parameter["name"].sval;
+                            Item mappedRepresentation = item.parameter["mapping_source"].parameter["mapped_representation"];
+                            // the units of the representation this mapped item is made for. Making the mapped representation
+                            // replaces them by its own, but the items that follow still belong to the outer representation
+                            context outer = context;
                             object mo = CreateEntity(item.parameter["mapping_source"].parameter["mapping_origin"]);
-                            object mr = CreateEntity(item.parameter["mapping_source"].parameter["mapped_representation"]);
+                            object mr = CreateEntity(mappedRepresentation);
+                            if (outer != null) context = outer;
                             object mt = CreateEntity(item.parameter["mapping_target"]);
                             bool targetIsOperator = item.parameter["mapping_target"].type == Item.ItemType.cartesianTransformationOperator_3d;
                             if (mo is FreeCoordSys && (mt is FreeCoordSys || targetIsOperator))
-                            {
+                            {   // the geometry is already in millimetres. The mapping origin is a placement in the mapped representation,
+                                // the target a placement (or a cartesian transformation operator) in the representation of the mapped
+                                // item: each one is in the length unit of its own representation, and these may differ
+                                double outerFactor = outer != null && outer.factor > 0.0 ? outer.factor : 1.0;
+                                double originFactor = LengthFactorOfRepresentation(mappedRepresentation, outerFactor);
+                                double targetFactor = LengthFactorOfRepresentation(RepresentationOfMappedItem(item), outerFactor);
                                 ModOp trsf;
                                 if (targetIsOperator)
-                                {   // the mapping origin is moved onto the standard placement, which the operator then transforms. Like the
-                                    // placements here, the local origin of the operator is used in the units of the file.
+                                {   // the mapping origin is moved onto the standard placement, which the operator then transforms
                                     FreeCoordSys standard = new FreeCoordSys(GeoPoint.Origin, GeoVector.XAxis, GeoVector.YAxis, GeoVector.ZAxis);
-                                    trsf = CartesianTransformation(item.parameter["mapping_target"], 1.0) * ModOp.Fit((FreeCoordSys)mo, standard);
+                                    trsf = CartesianTransformation(item.parameter["mapping_target"], targetFactor) * FitPlacements((FreeCoordSys)mo, originFactor, standard, 1.0);
                                 }
-                                else trsf = ModOp.Fit((FreeCoordSys)mo, (FreeCoordSys)mt);
+                                else trsf = FitPlacements((FreeCoordSys)mo, originFactor, (FreeCoordSys)mt, targetFactor);
                                 if (mr is IGeoObject)
                                 {
                                     IGeoObject modified = (mr as IGeoObject).Clone();
@@ -4901,11 +4911,7 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
                 }
                 if (CreateEntity(childItem) is FreeCoordSys c && CreateEntity(parentItem) is FreeCoordSys p)
                 {   // the geometry is already in millimetres, the placements are in the length unit of their representation
-                    double cf = GetContextLengthFactor(childRep.parameter["context_of_items"]);
-                    double pf = GetContextLengthFactor(parentRep.parameter["context_of_items"]);
-                    GeoPoint cloc = GeoPoint.Origin + cf * (c.Location - GeoPoint.Origin);
-                    GeoPoint ploc = GeoPoint.Origin + pf * (p.Location - GeoPoint.Origin);
-                    return ModOp.Fit(cloc, new GeoVector[] { c.DirectionX, c.DirectionY, c.DirectionZ }, ploc, new GeoVector[] { p.DirectionX, p.DirectionY, p.DirectionZ });
+                    return FitPlacements(c, GetContextLengthFactor(childRep.parameter["context_of_items"]), p, GetContextLengthFactor(parentRep.parameter["context_of_items"]));
                 }
                 return ModOp.Identity;
             }
@@ -4965,6 +4971,62 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
             return new ModOp(scale * u1.x, scale * u2.x, scale * u3.x, targetFactor * origin.x,
                 scale * u1.y, scale * u2.y, scale * u3.y, targetFactor * origin.y,
                 scale * u1.z, scale * u2.z, scale * u3.z, targetFactor * origin.z);
+        }
+
+        /// <summary>
+        /// The transformation which maps the placement <paramref name="src"/> onto <paramref name="dst"/>, where the locations
+        /// are given in length units of <paramref name="srcFactor"/> and <paramref name="dstFactor"/> millimetres.
+        /// </summary>
+        private static ModOp FitPlacements(FreeCoordSys src, double srcFactor, FreeCoordSys dst, double dstFactor)
+        {
+            GeoPoint srcLoc = GeoPoint.Origin + srcFactor * (src.Location - GeoPoint.Origin);
+            GeoPoint dstLoc = GeoPoint.Origin + dstFactor * (dst.Location - GeoPoint.Origin);
+            return ModOp.Fit(srcLoc, new GeoVector[] { src.DirectionX, src.DirectionY, src.DirectionZ }, dstLoc, new GeoVector[] { dst.DirectionX, dst.DirectionY, dst.DirectionZ });
+        }
+
+        /// <summary>
+        /// The representation which has the MAPPED_ITEM <paramref name="mappedItem"/> in its items, or null. The placement of
+        /// the mapping target is given in the units of this representation. A presentation representation, which only styles
+        /// geometry that is defined elsewhere, doesn't count.
+        /// </summary>
+        private Item RepresentationOfMappedItem(Item mappedItem)
+        {
+            lock (mappedItems)
+            {
+                if (representationOfMappedItem == null)
+                {
+                    representationOfMappedItem = new Dictionary<Item, Item>();
+                    foreach (Item representation in definitions)
+                    {
+                        if (representation?.parameter == null) continue;
+                        if (representation.type == Item.ItemType.mechanicalDesignGeometricPresentationRepresentation
+                            || representation.type == Item.ItemType.draughtingModel) continue;
+                        if (!representation.parameter.TryGetValue("items", out Item items) || !(items?.val is List<Item> list)) continue;
+                        if (!representation.parameter.TryGetValue("context_of_items", out Item ctx) || ctx?.parameter == null) continue;
+                        foreach (Item it in list)
+                        {
+                            if (it != null && it.type == Item.ItemType.mappedItem && !representationOfMappedItem.ContainsKey(it)) representationOfMappedItem[it] = representation;
+                        }
+                    }
+                }
+                representationOfMappedItem.TryGetValue(mappedItem, out Item found);
+                return found;
+            }
+        }
+
+        /// <summary>
+        /// The factor that converts lengths of <paramref name="representation"/> to millimetres, <paramref name="fallback"/> if
+        /// the representation is not known or its context assigns no units.
+        /// </summary>
+        private double LengthFactorOfRepresentation(Item representation, double fallback)
+        {
+            if (representation?.parameter != null && representation.parameter.TryGetValue("context_of_items", out Item ctx) && ctx?.parameter != null
+                && ctx.parameter.TryGetValue("units", out Item units) && units != null && units.type == Item.ItemType.list)
+            {
+                double factor = GetContextLengthFactor(ctx);
+                if (factor > 0.0) return factor;
+            }
+            return fallback;
         }
 
         /// <summary>

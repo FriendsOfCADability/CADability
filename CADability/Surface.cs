@@ -93,7 +93,10 @@ namespace CADability.GeoObject
         GeoPoint PointAt(GeoPoint2D uv);
         /// <summary>
         /// Returns the u/v position of the given point. It is assumed that the point is on the surface,
-        /// if not the result is undetermined.
+        /// if not the result is undetermined. A surface with a <see cref="Domain"/> (the surface of a face) answers
+        /// for the points in its domain: for a point of the surface outside of the domain, e.g. on the other half of a
+        /// closed NURBS surface which was split at its seam, the result may be an estimate from the bounds or a foot
+        /// point inside the domain. Where that matters, compare <see cref="PointAt"/> of the result with the point.
         /// </summary>
         /// <param name="p">point</param>
         /// <returns>position</returns>

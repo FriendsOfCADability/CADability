@@ -24,6 +24,7 @@ namespace CADability.Tests
         {
             public Project Project;
             public CADability.Actions.Action StartedAction; // the argument of the last call of SetAction
+            public List<string> MessageBoxes = new List<string>(); // the texts of the message boxes shown, shared by all fakes of a frame
             private readonly Dictionary<string, object> fakes = new Dictionary<string, object>();
             private static readonly MethodInfo create = typeof(DispatchProxy).GetMethod(nameof(DispatchProxy.Create), 2, Type.EmptyTypes);
             protected override object Invoke(MethodInfo targetMethod, object[] args)
@@ -31,6 +32,7 @@ namespace CADability.Tests
                 if (targetMethod.Name == "get_Project") return Project;
                 if (targetMethod.Name == "get_AllViews") return new IView[0];
                 if (targetMethod.Name == "SetAction") StartedAction = args[0] as CADability.Actions.Action;
+                if (targetMethod.Name == "ShowMessageBox") MessageBoxes.Add((string)args[0]);
                 Type ret = targetMethod.ReturnType;
                 if (ret == typeof(void)) return null;
                 if (args != null && args.Length == 2 && args[1] != null && ret.IsInstanceOfType(args[1])) return args[1];
@@ -40,6 +42,7 @@ namespace CADability.Tests
                     {
                         fake = create.MakeGenericMethod(ret, typeof(FakeFrame)).Invoke(null, null);
                         ((FakeFrame)fake).Project = Project;
+                        ((FakeFrame)fake).MessageBoxes = MessageBoxes;
                         fakes[targetMethod.Name] = fake;
                     }
                     return fake;
@@ -405,6 +408,211 @@ namespace CADability.Tests
 
             Assert.AreSame(original, TheSolid(model).Shells[0]);
             Assert.AreEqual(1000.0, TheSolid(model).Volume(1e-4), 1e-6);
+        }
+
+        /// <summary>
+        /// <c>MakeHollow</c> tells why it has no result: the wall is too thick, or all faces are open.
+        /// </summary>
+        [TestMethod]
+        [DataRow(1.0, 0, "None")]
+        [DataRow(1.0, 1, "None")]
+        [DataRow(5.0, 0, "NoCavity")]
+        [DataRow(6.0, 1, "NoCavity")]
+        [DataRow(1.0, 6, "EverythingOpen")]
+        public void MakeHollow_tells_why_there_is_no_result(double thickness, int open, string expected)
+        {
+            Solid box = Make3D.MakeBox(GeoPoint.Origin, 10 * GeoVector.XAxis, 10 * GeoVector.YAxis, 10 * GeoVector.ZAxis);
+            Shell[] hollow = box.Shells[0].MakeHollow(box.Shells[0].Faces.Take(open), thickness, out MakeHollowFailure failure);
+            Assert.AreEqual(expected, failure.ToString());
+            Assert.AreEqual(expected == "None", hollow.Length > 0, "a result if and only if there is no failure");
+        }
+
+        /// <summary>
+        /// When the solid cannot be hollowed out with the current input, the action says why in a line below the inputs; the
+        /// line is empty again as soon as there is a result. Finishing the action without a result shows the reason in a
+        /// message box, because the action ends without having changed anything.
+        /// </summary>
+        [TestMethod]
+        [DataRow("thick", "NoCavity")]
+        [DataRow("all open", "EverythingOpen")]
+        public void the_hollow_action_tells_why_there_is_no_result(string which, string expected)
+        {
+            (Project project, Model model, Solid box, IFrame frame) = Setup();
+            Shell original = box.Shells[0];
+            Constr3DMakeHollow action = new Constr3DMakeHollow();
+            // Set before the start, the thickness is independent of the default, which is the thickness the action was last
+            // finished with: a static value that the tests running in parallel change.
+            action.WallThickness = 1.0;
+            Start(frame, action);
+            Assert.IsNull(action.MessageId, "no message without a solid");
+            Click(action, "OnMouseOverSolid", "solidInput", box);
+            action.WaitForResult();
+            Assert.AreEqual(MakeHollowFailure.None, action.Failure);
+            Assert.IsNull(action.MessageId, "no message with a result");
+
+            if (which == "thick") action.WallThickness = 5.0;
+            else foreach (Face face in box.Shells[0].Faces) Click(action, "OnMouseOverOpenFaces", "openFacesInput", face);
+            action.WaitForResult();
+            Assert.AreEqual(expected, action.Failure.ToString());
+            Assert.AreEqual("Constr.MakeHollow.Error." + expected, action.MessageId);
+
+            if (which == "thick") action.WallThickness = 2.0;
+            else Click(action, "OnMouseOverOpenFaces", "openFacesInput", TopFace(box)); // closes this opening again
+            action.WaitForResult();
+            Assert.AreEqual(MakeHollowFailure.None, action.Failure);
+            Assert.IsNull(action.MessageId, "the message is gone with the next result");
+
+            if (which == "thick") action.WallThickness = 5.0;
+            else Click(action, "OnMouseOverOpenFaces", "openFacesInput", TopFace(box));
+            List<string> messageBoxes = ((FakeFrame)(object)frame).MessageBoxes;
+            Assert.AreEqual(0, messageBoxes.Count);
+            action.OnDone();
+            Assert.AreEqual(1, messageBoxes.Count, "finishing without a result says why");
+            StringAssert.StartsWith(messageBoxes[0], StringTable.GetString("Constr.MakeHollow.Error." + expected, StringTable.Category.label));
+            Assert.AreSame(original, TheSolid(model).Shells[0], "the solid is unchanged");
+        }
+
+        /// <summary>
+        /// The action starts with the wall thickness it was last finished with. A thickness that gave no result is not kept:
+        /// the next use would start with the message that the wall is too thick. Not run in parallel, because the default is
+        /// a static value that every hollow action finished in another test changes.
+        /// </summary>
+        [TestMethod]
+        [DoNotParallelize]
+        public void a_thickness_without_a_result_is_not_the_default_of_the_next_use()
+        {
+            (Project project, Model model, Solid box, IFrame frame) = Setup();
+            DefaultThickness().Length = 3.0;
+            Constr3DMakeHollow action = new Constr3DMakeHollow(box);
+            Start(frame, action);
+            Assert.AreEqual(3.0, action.WallThickness, "starts with the default");
+            action.WallThickness = 6.0; // no cavity
+            action.OnDone();
+            Assert.AreEqual(3.0, (double)DefaultThickness(), "the thickness without a result is not kept");
+
+            action = new Constr3DMakeHollow(box);
+            Start(frame, action);
+            action.WallThickness = 2.0;
+            action.OnDone();
+            Assert.AreEqual(2.0, (double)DefaultThickness(), "the thickness of a result is kept");
+        }
+
+        /// <summary>The thickness the hollow action starts with: the one it was last finished with.</summary>
+        private static ConstructAction.DefaultLength DefaultThickness()
+        {
+            return (ConstructAction.DefaultLength)typeof(Constr3DMakeHollow).GetField("defaultThickness", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!;
+        }
+
+        /// <summary>
+        /// Every reason has a text in both languages of the string tables: a label (the message) and an info text (the
+        /// explanation in the tooltip and in the message box).
+        /// </summary>
+        [TestMethod]
+        public void every_reason_of_the_hollow_action_has_a_text()
+        {
+            Assert.IsNull(Constr3DMakeHollow.MessageIdOf(MakeHollowFailure.None));
+            foreach (string table in new[] { "StringTableEnglish.xml", "StringTableDeutsch.xml" })
+            {
+                System.Xml.XmlDocument doc = new System.Xml.XmlDocument();
+                using (Stream stream = typeof(StringTable).Assembly.GetManifestResourceStream("CADability." + table)!) doc.Load(stream);
+                foreach (MakeHollowFailure failure in Enum.GetValues(typeof(MakeHollowFailure)))
+                {
+                    if (failure == MakeHollowFailure.None) continue;
+                    string id = Constr3DMakeHollow.MessageIdOf(failure);
+                    System.Xml.XmlNode? data = doc.SelectSingleNode("//data[@name='" + id + "']");
+                    Assert.IsNotNull(data, id + " in " + table);
+                    Assert.IsFalse(string.IsNullOrWhiteSpace(data!.SelectSingleNode("label")?.InnerText), id + " label in " + table);
+                    Assert.IsFalse(string.IsNullOrWhiteSpace(data!.SelectSingleNode("info")?.InnerText), id + " info in " + table);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Started with a solid and the default wall thickness, the action hollows the solid out once, not twice (the default
+        /// value of the thickness input and the start of the action each computed it), and finishing the action uses this
+        /// result. An input that is set again to the value it has (the default value returns when the mouse leaves the view)
+        /// does not compute either.
+        /// </summary>
+        [TestMethod]
+        [DoNotParallelize] // sets the default thickness, a static value that hollow actions finished in other tests change
+        public void the_hollow_action_computes_once_at_start()
+        {
+            (Project project, Model model, Solid box, IFrame frame) = Setup();
+            DefaultThickness().Length = 1.0; // as if the action had been used with this thickness before
+            Constr3DMakeHollow action = new Constr3DMakeHollow(box);
+            Start(frame, action);
+            action.WaitForResult();
+            Assert.AreEqual(1.0, action.WallThickness);
+            Assert.AreEqual(1, action.Computations, "computations at start");
+            action.WallThickness = 1.0;
+            action.WaitForResult();
+            Assert.AreEqual(1, action.Computations, "the same value again");
+            action.OnDone();
+            Assert.AreEqual(1, action.Computations, "finishing uses the result");
+            Assert.AreEqual(1000.0 - 512.0, TheSolid(model).Volume(1e-4), 1e-6 * 1000.0);
+        }
+
+        /// <summary>A synchronization context like the one of a user interface thread: posted callbacks wait for <see cref="Pump"/>.</summary>
+        private sealed class QueueContext : SynchronizationContext
+        {
+            private readonly Queue<(SendOrPostCallback, object?)> queue = new Queue<(SendOrPostCallback, object?)>();
+            public override void Post(SendOrPostCallback d, object? state)
+            {
+                lock (queue) queue.Enqueue((d, state));
+            }
+            public int Pump()
+            {
+                int n = 0;
+                while (true)
+                {
+                    (SendOrPostCallback, object?) item;
+                    lock (queue)
+                    {
+                        if (queue.Count == 0) return n;
+                        item = queue.Dequeue();
+                    }
+                    item.Item1(item.Item2);
+                    ++n;
+                }
+            }
+        }
+
+        /// <summary>
+        /// On a thread with a synchronization context (the user interface) the action hollows the solid out in a background
+        /// task: setting a value returns at once, the result (here the reason why there is none) arrives with the callback
+        /// posted to the thread of the action, and finishing the action waits for the result of the current input.
+        /// </summary>
+        [TestMethod]
+        public void the_hollow_action_computes_in_the_background()
+        {
+            (Project project, Model model, Solid box, IFrame frame) = Setup();
+            SynchronizationContext? before = SynchronizationContext.Current;
+            QueueContext context = new QueueContext();
+            SynchronizationContext.SetSynchronizationContext(context);
+            try
+            {
+                Constr3DMakeHollow action = new Constr3DMakeHollow(new[] { TopFace(box) });
+                action.WallThickness = 5.0; // no cavity
+                Start(frame, action);
+                Assert.AreEqual(MakeHollowFailure.None, action.Failure, "not known yet: the result is delivered by the posted callback");
+                DateTime end = DateTime.Now.AddSeconds(60);
+                while (context.Pump() == 0 && DateTime.Now < end) Thread.Sleep(10);
+                Assert.AreEqual(MakeHollowFailure.NoCavity, action.Failure, "delivered by the posted callback");
+                Assert.AreEqual("Constr.MakeHollow.Error.NoCavity", action.MessageId);
+                Assert.AreEqual(1, action.Computations);
+
+                action.WallThickness = 2.0; // superseded by the next value before it is delivered
+                action.WallThickness = 1.0;
+                action.OnDone(); // waits for the result of the last value
+                Assert.IsTrue(action.Computations <= 3);
+                Assert.AreEqual(1000.0 - 8.0 * 8.0 * 9.0, TheSolid(model).Volume(1e-4), 1e-6 * 1000.0);
+                context.Pump(); // callbacks that arrive late change nothing
+                Assert.AreEqual(1000.0 - 8.0 * 8.0 * 9.0, TheSolid(model).Volume(1e-4), 1e-6 * 1000.0);
+            }
+            finally
+            {
+                SynchronizationContext.SetSynchronizationContext(before);
+            }
         }
 
         /// <summary>

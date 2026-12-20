@@ -7264,6 +7264,8 @@ namespace CADability.GeoObject
         {
             // #31=CLOSED_SHELL('Closed Shell',(#71,#102,#133,#155,#167,#179)) ;
             StringBuilder faceList = new StringBuilder();
+            // before the first vertex is written: a face all the way around a periodic surface gets a seam
+            for (int i = 0; i < faces.Length; i++) export.FindSeams(faces[i]);
             for (int i = 0; i < faces.Length; i++)
             {
                 int facenr = (faces[i] as IExportStep).Export(export, false);
@@ -7275,7 +7277,8 @@ namespace CADability.GeoObject
 #endif
             }
             int cs;
-            if (HasOpenEdgesExceptPoles())
+            // the two edges which are written as a seam are open edges here, but not in the file
+            if (OpenEdgesExceptPoles.Any(edge => !export.IsWrittenAsSeam(edge)))
             {
                 cs = export.WriteDefinition("OPEN_SHELL(" + ExportStep.StepString(NameOrEmpty) + ",(" + faceList.ToString() + "))");
             }

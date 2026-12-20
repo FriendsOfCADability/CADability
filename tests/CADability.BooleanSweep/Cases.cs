@@ -26,6 +26,16 @@ namespace CADability.BooleanSweep
         /// the same size.
         /// </summary>
         public double NearCoincidentArea;
+        /// <summary>
+        /// How far an edge of the result may be off one of its faces at the offset d (column <c>seam</c>) as a documented
+        /// limitation. A result with an edge more than 1e-8 off one of its faces has the status <c>SEAM</c>, unless it is within
+        /// this distance: then it is <c>LIMITATION</c>. Set only where no point lies on all surfaces of a vertex, so that no
+        /// vertex can be placed on all of them: a cylinder taken as tangent to a plane within the precision (the vertices of the
+        /// line of contact lie on the cylinder, the edges of the box through them are off its side), and a face narrower than
+        /// the precision that collapsed into an edge (the chord and the arc of a segment |d| high are one line, |d| off the
+        /// cylinder). Describing these exactly needs vertices and edges with a tolerance of their own, see <c>TODO.md</c>.
+        /// </summary>
+        public Func<double, double> ToleratedSeam = d => 0.0;
     }
 
     internal sealed class SweepCase
@@ -104,7 +114,7 @@ namespace CADability.BooleanSweep
             // cylinders and boxes
             yield return new Variant
             {
-                Family = "cylinder-box", Name = "lying-on-the-box", LineOrPointContact = true,
+                Family = "cylinder-box", Name = "lying-on-the-box", LineOrPointContact = true, ToleratedSeam = NarrowFace,
                 A = d => Box(0, 0, 0, 10, 10, 10), B = d => Cylinder(new GeoPoint(-5, 5, 15 + d), 5 * GeoVector.ZAxis, 20 * GeoVector.XAxis),
                 VolumeA = cube10, VolumeB = d => 25 * Math.PI * 20, Common = d => 10 * Segment(5, -d),
             };
@@ -117,6 +127,7 @@ namespace CADability.BooleanSweep
             yield return new Variant
             {
                 Family = "cylinder-box", Name = "inside-on-the-bottom", Disjoint = d => false, LineOrPointContact = true, BInsideA = true,
+                ToleratedSeam = NarrowFace,
                 A = d => Box(0, 0, 0, 10, 10, 10), B = d => Cylinder(new GeoPoint(2, 5, 3 + d), 3 * GeoVector.ZAxis, 6 * GeoVector.XAxis),
                 VolumeA = cube10, VolumeB = d => 54 * Math.PI, Common = d => 6 * (9 * Math.PI - Segment(3, -d)),
             };
@@ -346,7 +357,7 @@ namespace CADability.BooleanSweep
             // cylinders
             yield return new Variant
             {
-                Family = "cylinder-box", Name = "tangent-to-the-sides-radius-5+d", Disjoint = d => false,
+                Family = "cylinder-box", Name = "tangent-to-the-sides-radius-5+d", Disjoint = d => false, ToleratedSeam = TangentWithinThePrecision,
                 A = d => Box(0, 0, 0, 10, 10, 10), B = d => Cylinder(new GeoPoint(5, 5, -5), (5 + d) * GeoVector.XAxis, 20 * GeoVector.ZAxis),
                 VolumeA = cube10, VolumeB = d => 20 * Math.PI * (5 + d) * (5 + d), Common = d => 10 * (Math.PI * (5 + d) * (5 + d) - 4 * Segment(5 + d, d)),
             };
@@ -370,14 +381,14 @@ namespace CADability.BooleanSweep
             };
             yield return new Variant
             {
-                Family = "cylinder-box", Name = "tangent-to-the-sides-seam-turned",
+                Family = "cylinder-box", Name = "tangent-to-the-sides-seam-turned", ToleratedSeam = TangentWithinThePrecision,
                 A = d => Box(0, 0, 0, 10, 10, 10), B = d => Cylinder(new GeoPoint(5, 5, -5), (5 + d) * new GeoVector(Math.Cos(0.5), Math.Sin(0.5), 0), 20 * GeoVector.ZAxis),
                 VolumeA = cube10, VolumeB = d => 20 * Math.PI * (5 + d) * (5 + d), Common = d => 10 * (Math.PI * (5 + d) * (5 + d) - 4 * Segment(5 + d, d)),
                 Disjoint = d => false,
             };
             yield return new Variant
             {
-                Family = "cylinder-box", Name = "hole-tangent-to-a-side",
+                Family = "cylinder-box", Name = "hole-tangent-to-a-side", ToleratedSeam = TangentWithinThePrecision,
                 A = d => Box(0, 0, 0, 10, 10, 10), B = d => Cylinder(new GeoPoint(3 - d, 5, -5), 3 * new GeoVector(Math.Cos(0.5), Math.Sin(0.5), 0), 20 * GeoVector.ZAxis),
                 VolumeA = cube10, VolumeB = d => 180 * Math.PI, Common = d => 10 * (9 * Math.PI - Segment(3, d)),
                 Disjoint = d => false,
@@ -396,7 +407,7 @@ namespace CADability.BooleanSweep
             };
             yield return new Variant
             {
-                Family = "cylinder-cylinder", Name = "side-by-side", LineOrPointContact = true,
+                Family = "cylinder-cylinder", Name = "side-by-side", LineOrPointContact = true, ToleratedSeam = NarrowFace,
                 A = d => Cylinder(GeoPoint.Origin, 5 * GeoVector.XAxis, 10 * GeoVector.ZAxis), B = d => Cylinder(new GeoPoint(8 + d, 0, 2), 3 * GeoVector.YAxis, 10 * GeoVector.ZAxis),
                 VolumeA = d => 250 * Math.PI, VolumeB = d => 90 * Math.PI, Common = d => 8 * TwoCircles(5, 3, 8 + d),
             };
@@ -625,6 +636,19 @@ namespace CADability.BooleanSweep
         }
 
         /// <summary>The area of the segment of a circle of radius <paramref name="r"/> cut off at the depth <paramref name="h"/>.</summary>
+        /// <summary>
+        /// <see cref="Variant.ToleratedSeam"/> of a cylinder which is tangent to a plane at d == 0: within the precision (up to
+        /// 1e-5) it is taken as touching the plane in a line, although for d &lt; 0 the two are |d| apart and for d &gt; 0 they
+        /// cross beside that line.
+        /// </summary>
+        static double TangentWithinThePrecision(double d) => Math.Abs(d) <= 1e-5 ? Math.Abs(d) : 0.0;
+
+        /// <summary>
+        /// <see cref="Variant.ToleratedSeam"/> of a cylinder reaching |d| into a plane face: up to the precision (1e-5) the
+        /// segment of the cylinder cut off by the plane may collapse into one edge, |d| off the cylinder.
+        /// </summary>
+        static double NarrowFace(double d) => d < 0.0 && d >= -1e-5 ? -d : 0.0;
+
         static double Segment(double r, double h)
         {
             if (h <= 0) return 0;

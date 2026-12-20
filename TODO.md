@@ -491,8 +491,17 @@ None left: all of them have been fixed.
     the cylinder calculated from the equation of the plane (the fit to the
     major axis used for other planes is not stable for an almost circular
     ellipse: 2.6e-8 off at 3e-8, 8e-5 at 1e-11).
-- [ ] Left of the entry above: 36 results of the sweep with an edge more
-  than 1e-8 off one of its faces. No point lies on all surfaces of the
+- [x] Left of the entry above: 36 results of the sweep with an edge more
+  than 1e-8 off one of its faces. Decided 2026-12-20: option (a), they are
+  documented limitations. 28 are left (the 8 of the spheres are fixed, see
+  below); the column `seam` of the sweep enters the status now, an edge
+  more than 1e-8 off one of its faces is `SEAM` unless the variant
+  tolerates it up to |d| (`Variant.ToleratedSeam`), and these 28 are
+  `LIMITATION`. Option (b) changes surfaces the user made and covers only
+  the tangent cylinders, and only symmetric cases of them; option (c) is
+  the honest model, but a rework of everything that reads an edge, which
+  only a major version could take on if CADability is to handle data with
+  tolerances from other kernels. No point lies on all surfaces of the
   vertex in any of them, so nothing can be moved:
   - A cylinder tangent to a plane within the precision, taken as touching
     it in a line: `cylinder-box/tangent-to-the-sides-radius-5+d` (14, up to
@@ -1188,14 +1197,41 @@ None left: all of them have been fixed.
     `Curves2D.TangentLines`, `HelicalSurface.Derivative2At`); two that do not
     are dead code (`GeneralCurve2D.NewtonMaximum`,
     `BoxedSurfaceExtension.CurveIntersection2D`) and were left.
-    `Path2DPolyline2DDeriv2Tests`, `ArcLineFittingCurvatureTests`. Left:
-    `EllipseArc2D.DirectionAt` is the derivative by the angle, not by the
-    position (the factor |sweep| is missing: (-4, 0) instead of (-6.28, 0) at
-    the end of a quarter of an ellipse with the axes 4 and 1), the same error
-    `Path2D` and `Polyline2D` had; its callers were not reviewed, the Newton
-    iterations of `GeneralCurve2D` take it as the derivative.
-    `Curves2D.TangentLines` divides by the curvature, which is 0 on a line or
-    polyline. `StartDirection` and `EndDirection` of a
+    `Path2DPolyline2DDeriv2Tests`, `ArcLineFittingCurvatureTests`.
+    Done afterwards (branch `claude/ellipsearc2d-direction`):
+    `EllipseArc2D.DirectionAt` was the derivative by the angle, not by the
+    position (the factor |sweep| was missing: (-4, 0) instead of (-6.28, 0) at
+    the end of a quarter of an ellipse with the axes 4 and 1; the sign for a
+    negative sweep was right), the same error `Path2D` and `Polyline2D` had.
+    It returns the derivative now, the same vector as `TryPointDeriv2At` and
+    `TryPointDeriv3At`. No caller compensated for the missing factor: those
+    which use the length take it as the derivative (the Newton iterations of
+    `GeneralCurve2D`, whose steps on an ellipse arc were off by the factor
+    |sweep|, the 3d curves on a surface, `Border.GetParallel`, which divides
+    by the length of the segment), the others use the direction only. Found
+    with the same test: `Circle2D.EndDirection` of a clockwise full circle was
+    the y axis instead of its negative. `EllipseArc2DDirectionTests`.
+    `Curves2D.TangentLines` divided by the curvature, which is 0 on a line, a
+    polyline and the straight segments of a path: the center of the osculating
+    circle became infinite or NaN, no exception, the search ended without a
+    result for that start; two straight curves gave the same point twice (the
+    origin for two polylines), because every point of them lies on the first
+    approximation of the tangent. Two more errors were behind it:
+    `Geometry.TangentCC` had the sign of the normal reversed, so its lines
+    were tangents only for the outer tangents of two circles of the same
+    radius (also in `TangentLines` of two circles or arcs, the construction of
+    a line tangential to two circles, `Border.MakeLongHole` with two radii and
+    `Surfaces.ModifyTangential`), and the iteration took the inner tangents of
+    the osculating circles where it looked for an outer one and vice versa. A
+    path with straight segments and an ellipse got no tangent, an arc and an
+    ellipse one that touched the circle beside the arc. Now a straight piece
+    ends the search from that start, the families are taken by their place in
+    the result of `TangentCC`, and a result is returned only if it is a line
+    between points on the two curves with their direction there.
+    `TangentLinesGeneralCurveTests`. Left: `TangentLines` of general curves
+    still returns the first tangent it finds, not all of them, and none
+    through a vertex of a polyline; for two circles or arcs it returns the
+    tangents of the full circles. `StartDirection` and `EndDirection` of a
     path and a polyline are still the vectors of the first and last segment
     without the factor, as documented; of a `Line`, `Ellipse` and `BSpline`
     they are the derivative. `GeneralSweptCurve.UDirection` builds its frame
@@ -1444,20 +1480,59 @@ None left: all of them have been fixed.
   seam edge used twice, `u_closed` = `.F.`). Arcs that are not closed and
   `Make3D.MakeRuledShell` (two half cones, written as conical surfaces)
   were not affected.
-- [ ] Left from the item above: `Face.MakeFace(ISurface, SimpleShape)` (and
+- [x] Left from the item above: `Face.MakeFace(ISurface, SimpleShape)` (and
   so `MakeFace(ISurface, BoundingRect)`) on a periodic surface over the
   whole period makes four independent edges with four vertices: the start
   and the end of each closed boundary curve are two vertices at the same
   point, and the seam is two edges on the same line instead of one edge
-  used twice (no `PrimaryFace == SecondaryFace`). The STEP export writes it
+  used twice (no `PrimaryFace == SecondaryFace`). The STEP export wrote it
   like that (two `VERTEX_POINT`s 1e-14 apart, two `EDGE_CURVE`s on the same
-  line). CADability's import merges them by position; other readers may
-  not. Either `MakeFace` should build a real seam there, or the export
-  should merge coincident vertices and edges of a face. Also seen: on the
-  two half faces read from such a file, `NurbsSurface.PositionOf` of the
-  half that does not contain a point near the seam (u = 0.009 of the
-  original) returned a position 0.03 to 0.07 off the point (circles of
-  radius 50 and 30); the half that contains the point is exact.
+  line). Solved in `claude/makeface-seam` in the export, not in `MakeFace`:
+  a real seam edge was tried in `MakeFace` and is not safe. `Face.Area`
+  takes `Curve2D(this)` of each outline edge, which is the same curve for
+  both uses of a seam (area 0; its comment says seam edges "don't exist any
+  more"), and the clone of such a face is not consistent; the kernel's rule
+  is faces without seams, split at half the period (`Make3D`, the STEP
+  import, `Shell.OrientAndSplit`). So the face stays as it is, and
+  `ExportStep.FindSeams` (called by the shell for all its faces before the
+  first vertex is written) finds the pairs of outline edges with only this
+  face whose 2d curves are exactly one period apart and reversed and whose
+  points coincide in space; `Edge` and `Vertex` write the second edge as the
+  `EDGE_CURVE` of the first one in the opposite direction and the vertices
+  at its ends as one `VERTEX_POINT`. A shell whose only open edges are such
+  pairs is a `CLOSED_SHELL` (the whole sphere or torus as one face). Found
+  on the way: the import did not read a face bounded by nothing but its
+  seams, the whole sphere (the meridian used twice) or the whole torus (two circles used twice):
+  "face not imported", before and after the change of the export. The loop
+  is empty once the seams are removed, and that was taken for a sliver. Now
+  `Face.FacesOfSurfaceBoundedBySeams` returns the surface in two (sphere)
+  or four (torus) faces, if the removed edges were one `EDGE_CURVE` used in
+  both directions (not two edges on the same curve), the seam of the
+  sphere runs from pole to pole and those of the torus are closed. Tests:
+  `MakeFaceSeamTests`. The other observation, `NurbsSurface.PositionOf` on
+  the half that does not contain the point being 0.03 to 0.07 off: not a
+  bug of the half faces, but what `PositionOf` does for a point outside the
+  `Domain` of a surface. `ISurfaceImpl.HullExtent` builds the hull of a
+  `NurbsSurface` for its domain only, so on the other half either nothing
+  converges and the fallback of `ISurfaceImpl.PositionOf` extrapolates with
+  the tangential plane from the nearest bound of the surface (the seam:
+  50 * (2 * pi * 0.009)^2 / 2 = 0.08, the 0.03 to 0.07 seen; up to 0.3 on
+  the hyperboloid), or the hull finds a foot point inside its own half (19
+  away across the waist of the hyperboloid between the rotated circles,
+  and that position is inside the face). The half which contains the point
+  is exact, also at the seam. Documented at `ISurface.PositionOf`;
+  `a_point_is_found_on_the_half_which_contains_it_and_only_there` pins that
+  exactly one half has the point when the distance is checked. Left open,
+  as a design decision and not started: an exact answer outside the domain
+  would need a second hull over the natural bounds (built when the first
+  one fails, which costs time and memory for every surface that is asked
+  for a point off its face), or callers which never ask outside the domain.
+  Also left: `Make3D.SewFacesAndShells` does connect the two edges on the
+  seam of such a face into one seam edge (`PrimaryFace == SecondaryFace`),
+  the kind of edge `Face.Area` and `Face.Clone` do not support; and with a
+  disc of `Border.MakeCircle` (two arcs) against the full circle of the
+  face it leaves one of the arcs open. `Solid.Subtract` of a solid made
+  from that shell threw an `EllipseException` in `Shell.RecalcEdges`.
 - [x] The loops with a step that can be negative, zero or lost in the value
   (left open by the entry above) and what else of that kind was found on
   2026-12-20. `HatchStyleLines.GenerateContent` never returned with a
@@ -1514,12 +1589,59 @@ None left: all of them have been fixed.
   `OrdinaryHatchIsGeneratedAsBefore`: number, length and order of the curves
   of 112 hatches of seven shapes in all modes as recorded with the
   recursion).
-- [ ] A contour spiral around a hole is slow: the rectangle 100 x 60 with a
-  hole of 20 x 20 takes 6 s with a distance of 0.05 (500 contours) and 60 s
+- [x] A contour spiral around a hole was slow: the rectangle 100 x 60 with a
+  hole of 20 x 20 took 6 s with a distance of 0.05 (500 contours) and 60 s
   with 0.02 (1250 contours), more than quadratic, while a square without a
-  hole takes 3 s for 5000 contours. Measured on 2026-12-20, the same before
-  and after the change above; not looked into (`SimpleShape.Shrink` with
-  holes or `HatchStyleContour.MakeSpiral`).
+  hole takes 3 s for 5000 contours. Cause: `Border.GetParallel` extends the
+  two parallels at a convex corner by a line each up to the point where
+  they meet (`InsertParallelConnection`), and these lines stay segments of
+  their own. Every corner of a growing hole is such a corner (and every
+  inward corner of an outline, as in an L), so the next parallel was made of
+  three lines for each side and added two more: the hole gained eight
+  segments with every contour, the 200th contour was the parallel of a
+  border with 1600 segments, and `GetParallel` takes about quadratic time
+  in the number of segments. `MakeSpiral` joined the pieces
+  (`Border.Reduce`), but only after all contours were made. Now
+  `HatchStyleContour` makes each contour from a copy of the one before in
+  which the segments that continue each other are joined (`JoinSegments`,
+  the first and the last are not joined, so the border keeps its starting
+  point); the same in the mode `Parallel`, which had the same growth (5.4 s
+  for a distance of 0.05, and 232692 lines in the 798 contours; now 0.17 s
+  and 3391 lines). Measured (Release, .NET 10, Linux, whole
+  `GenerateContent`): spiral around the hole 0.2 / 0.1 / 0.05 / 0.02 / 0.01:
+  0.70 / 1.6 / 6.4 / 60 / - s before, 0.17 / 0.24 / 0.46 / 0.83 / 1.4 s now.
+  `SimpleShape.Shrink` and `Border.GetParallel` are unchanged, so nothing
+  else is affected.
+  What changed in the result, compared for 6 shapes, 8 distances and all
+  modes: in the mode `Parallel` each side of a contour is one line instead
+  of its pieces, and a closed contour may start at another corner. A spiral
+  may start at another corner of the innermost contour too (`MakeSpiral`
+  takes the first of the equally good ones), in 168 of 576 cases. And
+  contours that were lost before are there now: of the rectangle with a
+  square and a round hole (`two holes` of the tests) the contours 16 and
+  more away from the border were missing or too short (distance 1: 100.4
+  instead of 133.8 at 16, 25.4 instead of 33.8 at 17; checked against the
+  lines of equal distance counted on a grid), in no case the other way
+  round. Tests: `HatchStyleContourTests`
+  (`ContoursAroundAHoleDoNotGainSegments` and
+  `ParallelContoursAroundAHoleDoNotGainSegments` count the segments instead
+  of measuring time: at most 13 and 5 where there were 316;
+  `InnermostContoursAreNotLost`; ten of the 112 lines of
+  `OrdinaryHatchIsGeneratedAsBefore` recorded anew, see there).
+  Left: `Border.GetParallel` itself still returns the extensions as
+  separate segments and is quadratic in the number of segments; whoever
+  else calls `Shrink` or `GetParallel` in a loop has the same growth.
+
+- [ ] `HatchStyleContour.GenerateContent` throws an
+  `IndexOutOfRangeException` for some shapes in the spiral modes
+  (`Path2D.StartPoint` of a path without segments, from `MakeSpiral`): a
+  circle of radius 45 around (50, 50) with a long hole from (35, 45) to
+  (60, 55) of radius 6 and a square hole (60..70, 25..35), `ContourSpiral`,
+  `circumscribe` or `both`, inbound, distance 1.3 or 0.2. `MakeSpiral`
+  removes the first segments of the next contour that lie in the long hole
+  around the connection (`while (cc.Length == 0) ... RemoveFirstSegment()`)
+  and does not stop when none is left. Found on 2026-12-20 while comparing
+  results for the item above; the same before and after it.
 
 - [x] `PositionOf` of a spline was only as precise as `Precision.eps`: a point
   on a `BSpline` through a sine wave (10 long) came back up to 1e-6 away
@@ -1721,14 +1843,25 @@ Compared again on 2026-12-07 with ShapeIt 9036b1e (34 commits since
   units than the outer representation (`box_mapped_inch`,
   `box_mapped_outer_m`, `box_mapped_cto_scaled`); a millimetre variant of the
   last one is added.
-- [ ] Found while porting: master imports a mapped item at a wrong place or
+- [x] Found while porting: master imported a mapped item at a wrong place or
   size when the mapped representation or the representation with the
   `MAPPED_ITEM` is not in millimetres (ShapeIt's `box_mapped_inch.stp`,
-  `box_mapped_outer_m.stp` and `box_mapped_cto_scaled.stp` fail, before and
-  after this port; the latter gives x from -6.06 instead of 90): the
-  placements of the mapping are fitted in the units of the file without
-  conversion. ShapeIt solved this with its units rework (10afa3d,
-  `FitPlacements`), which overlaps with #574 and #581.
+  `box_mapped_outer_m.stp` and `box_mapped_cto_scaled.stp` failed; the latter
+  gave x from -6.06 instead of 90): the placements of the mapping were fitted
+  in the units of the file without conversion. Solved in master's way, not
+  with ShapeIt's units rework (10afa3d, `InitUnits`): master has its own unit
+  handling since #574 and #581 (`LengthUnitInMillimetres`,
+  `GetContextLengthFactor`, a context per thread). The mapping origin is now
+  converted with the length unit of the mapped representation, the mapping
+  target with that of the representation that has the mapped item in its items
+  (`RepresentationOfMappedItem`); `FitPlacements` has ShapeIt's name and
+  signature and also serves `OccurrenceTransformation`. Found with it and
+  fixed: after a mapped item the import went on with the units of the mapped
+  representation (left open in #581), so geometry following it in the same
+  representation was scaled by the wrong unit (`box_mapped_nested_units.stp`).
+  Still open, part of the product structure below: geometry beside a mapped
+  item in the representation of the product is not in the result when the file
+  has mapped items (only the root mapped items are returned).
 - [ ] Wait: the rewrite of `NurbsSurface.Init`/`GetCanonicalForm` (6222fb6,
   master still widens the precision to 1e-3 of the size), the exact clamping
   of unclamped closed NURBS surfaces (8b65733, master trims to one period
@@ -2031,9 +2164,19 @@ two new limitations are a sphere touching the bottom of a box from inside within
     volume below what the mesh resolves again with a ten times finer mesh (`EnclosesNegativeVolume`). A sign that
     does not come from a mesh at all (an integral over the faces, as `ShellMetrics.IntegratedVolume` of the sweep
     computes it) would be exact and cheaper.
-  - The hollow action (`Constr3DMakeHollow`) computes on the UI thread, and twice when it starts with a solid (`Recalc`
-    runs twice with the default thickness in `OnSetAction`). With 0.1 to 0.4 s per computation
-    this is hardly noticeable for a sphere, but HollowBug1 takes 1 to 2 s.
+  - Solved 2026-12-20: the hollow action (`Constr3DMakeHollow`) computed on the UI thread, and twice when it started
+    with a solid (the default thickness of the input and the end of `OnSetAction` each ran `Recalc`; 0.1 to 0.4 s per
+    computation for a sphere, 1 to 2 s for HollowBug1). Now it computes once for each state of the input (nothing
+    before the action is set, and not again for an input set to the value it has, as when the mouse leaves the view or
+    the action is finished), and in a background task of `ConstructAction` (`StartBackgroundTask`): the shell and its
+    cavities are copied on the thread of the action, the copy is hollowed out in the task, and the preview follows with
+    the posted callback; `OnDone` waits for the result. Without a `SynchronizationContext` (tests, no user interface)
+    it computes on the calling thread. A superseded computation cannot be stopped (no `Thread.Abort`); the next one
+    waits for it, and one that is superseded while waiting is skipped. Tests: `ModifyShellActionTests`
+    (`the_hollow_action_computes_once_at_start`, `the_hollow_action_computes_in_the_background`). Left: the kernel has
+    static state that is not made for two threads in a Debug build (`BooleanOperation.collectConnected`,
+    `Shell.orienting`); the action never runs two computations at once, but a boolean operation started on the UI thread
+    by something else while the task runs would share them.
   - `MakeHollow` of a sphere with a wall as thick as or thicker than the radius, and the volume of the hollow sphere
     without poles, 6.9e-6 short at every precision: solved, see the next entry.
   The two failures of a Debug build noted with this entry before, "loops.Count should never be 0" and the throw
@@ -2084,8 +2227,13 @@ two new limitations are a sphere touching the bottom of a box from inside within
     `MakeHollow` with an open face of a sphere or a torus still returns nothing, and now says so before computing
     anything: every face in the same surface is open as well, which is the whole solid, as when all faces of a
     cylinder are opened. Tests: `ShellPushPullTangentVerticesTests`.
-    Left: (1) the hollow action (`Constr3DMakeHollow`) has no message for any reason why there is no result (wall
-    too thick, everything open, `PushPull` failed); it only marks the input as invalid. (2) Option (b), opening only
+    Left: (1) solved 2026-12-20: the hollow action (`Constr3DMakeHollow`) says why there is no result. An internal
+    overload `ShellExtensions.MakeHollow(..., out MakeHollowFailure)` tells the reason (everything open, `PushPull`
+    of the openings failed, no cavity left, nothing left); the action adds "not closed" and "failed" (an exception).
+    The reason is shown in a line below the inputs (`ConstructAction.MessageInput`, internal: the label of the string
+    `Constr.MakeHollow.Error.<reason>` in the highlight colour, its info text as tooltip) and in a message box when
+    the action is finished without a result. An empty inward offset is always reported as "the wall is too thick",
+    although `GetOffset` may also return nothing because it failed. Tests: `ModifyShellActionTests`. (2) Option (b), opening only
     the selected half of a sphere (a bowl), is not implemented. (3) `PushPull` still rejects a pole whose faces are
     not all moved, and a vertex with other than three faces where only some are moved or which meet at an angle.
     (4) `PushPull` computes the offset of a tangential edge at a three-face vertex with the unshifted 2d curve also
@@ -2102,14 +2250,35 @@ two new limitations are a sphere touching the bottom of a box from inside within
     was none (apex down, an offset by nearly the radius of the inscribed sphere) and repairs a frustum whose small top
     vanishes in the offset. Away from the axis the pole becomes a circle and left a hole, so that `GetOffset` returned
     nothing: the hole is closed by a cap of the sphere around the apex, one piece with its own pole for each half of
-    the mantle (also for a conical cavity, with a left-handed sphere). Left open:
-    (1) the cap is only made where the pole arcs form a full circle; a cone cut through its apex (half a cone, a
-    cone with a groove to the apex) would need the cap connected to the fillets of the other edges ending there.
-    (2) The offset of a conical cavity (the cone turned inside out) which makes the cavity smaller (`GetOffset(+2)`)
-    returns nothing, before and after this change; not analysed.
-    (3) `Shell.ConnectFaces` merges the two pole edges of the halves of an offset mantle or cap into one edge with two
-    faces (as it does for the offset of a sphere with poles), while `Make3D` leaves each half its own open pole edge.
-    Volume and `CheckConsistency` do not mind, but `PushPull` recognises a pole only without a second face.
+    the mantle (also for a conical cavity, with a left-handed sphere). Three things were left open and are done
+    (2026-12-20, `ConeApexOffsetTests`, `ShellPushPullTangentVerticesTests`):
+    (1) A cone cut through its apex (half a cone, a quarter, a cut by a plane through the apex and a chord of the base)
+    had no offset to the outside. Three causes, all from the cone having no normal in its apex: `Adjacency` decides at
+    the start vertex of the edge, and an edge which starts in the apex came out concave (the normal is the null vector
+    there), `SampleConvexity` sampled the apex with whatever u `PositionOf` finds and called the edge mixed, so one of
+    the two edges to the apex got no fillet (and a fillet for an offset to the inside); the cylinder and the end arc of
+    the fillet of such an edge were laid out with the normal in the apex (`MakeOffsetFillet`, `EndArc`); and no face
+    was made at the apex. Now both decide in the middle of such an edge or skip the sample in the pole
+    (`IsPoleOfFacesOf`), and the pole arc of the mantle is a side of the spherical face at the apex like the arcs of the
+    fillets (a small circle between great circles). The arcs are sorted to a loop, and the sphere is laid out by them
+    (`SphereForPatch`): the normals at an apex spread too widely for their sum to be the middle. Volumes agree with the
+    Steiner formula to 2e-8 (half 2954.16829 for 2954.16835).
+    Left: an apex in which a concave edge ends as well (three quarters of a cone, a cone with a groove to its apex) still
+    has no offset to the outside. The face at the apex would be bounded by the pole arc and by great circles through
+    the normal of the plane spanned by the two rulings at the sides of the groove, which belong to no fillet, and the
+    fillets of the convex edges would have to be trimmed against it.
+    (2) The offset which makes a cavity smaller returned nothing, for every cavity, not only the cone: no edge gets a
+    fillet then, the faces are trimmed by the boolean operation, and `BooleanOperation.Execute` drops every shell of a
+    negative volume at its end (for the offset of a solid these are the overhanging parts). The offset which makes a
+    cavity larger only worked because all its edges get fillets and no boolean operation is needed. `GetOffset` of a
+    closed shell with a negative volume is now the offset of the solid which fills it by the opposite distance,
+    turned inside out again.
+    (3) `Shell.ConnectFaces` (and `CloseEdgeLoop`) merge the pole edges of two faces at the same pole into one edge
+    with two faces, `Make3D` leaves each face its own open pole edge. `PushPull` and `GetOffsetParts` took only the
+    open one as a pole: `PushPull` of an offset cone or sphere returned false, the offset to the outside of an offset
+    cone found no cap. `IsPoleEdge` accepts both forms now, and the 2d curve of the pole is set on both faces. Not
+    changed: `ConnectFaces` merges any two pole edges in the same vertex, whichever faces they belong to; two cones
+    which touch in their apexes would get their poles paired at random.
 
 - [x] Interpolated edges of offset faces (2026-12-20), left open by the entry above. Measured with `Shell.GetOffset`
   (2 and -2) and `MakeHollow` (wall 2) of a sphere (radius 20, with and without poles), a frustum and a torus (50/20),

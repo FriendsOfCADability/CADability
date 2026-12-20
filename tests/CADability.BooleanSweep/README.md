@@ -83,18 +83,19 @@ face, and the tolerance grows by F · |d| (`Variant.NearCoincidentArea`).
 
 | status | meaning |
 |---|---|
-| `OK` | the volume of the result is the exact one within the tolerance, and the result has no open edges |
+| `OK` | the volume of the result is the exact one within the tolerance, the result has no open edges, and no edge is more than 1e-8 off one of its faces (column `seam`) |
+| `SEAM` | an edge of the result is more than 1e-8 off one of its faces, more than the variant tolerates (`Variant.ToleratedSeam`) |
 | `VOLUME` | the volume is wrong |
 | `EMPTY` | no result, although the exact one is not empty |
 | `OPEN` | the result has open edges |
 | `EXCEPTION`, `TIMEOUT`, `CRASH` | the operation threw, did not finish, or ended the process |
-| `LIMITATION` | a documented limitation, not a failure: `Solid.Unite` returns one solid, so it returns null for disjoint solids and for solids touching only in a line or a point, whose union is no manifold. Offsets up to 1e-5 count as touching here too. |
+| `LIMITATION` | a documented limitation, not a failure: `Solid.Unite` returns one solid, so it returns null for disjoint solids and for solids touching only in a line or a point, whose union is no manifold. Offsets up to 1e-5 count as touching here too. Also a result with the right volume and an edge more than 1e-8 off one of its faces, where the variant tolerates it (`Variant.ToleratedSeam`): a cylinder taken as tangent to a plane within the precision, and a face narrower than the precision collapsed into an edge, both up to \|d\|. No point lies on all surfaces of such a vertex; only vertices and edges with a tolerance of their own could describe it (decided 2026-12-20, see `TODO.md`). |
 
 The tolerance is 1e-7 of the larger operand plus 1e-6 of the result. For offsets up to 1e-5 the result at d = 0 is accepted as
 well, i.e. solids that are that close may be taken as touching.
 
 The column `seam` of the CSV is the greatest distance of a vertex or of a point of the 3d curve of an edge of the result from
-the surfaces of the faces of the edge. It does not enter the status.
+the surfaces of the faces of the edge. Above 1e-8 it makes the status `SEAM`, or `LIMITATION` where the variant tolerates it.
 
 The volume is that of a fine triangulation, `Solid.Volume(1e-4)`. `ShellMetrics.IntegratedVolume` is written to the CSV too
 (column `integrated`) for comparison. On faces bounded by intersection curves it was up to 1e-4 relative off until #459;
@@ -103,8 +104,11 @@ shows a broken result, where some faces of it cannot be integrated and fall back
 
 ## baseline.csv
 
-The latest result: 2235 OK, 97 LIMITATION, no failures, exceptions, timeouts or crashes. The first 792 cases are 770 OK and
-22 LIMITATION. All 97 are unions which are not one solid: the unions of solids which are apart (2.5e-3, and the cylinder
+The latest result: 2207 OK, 125 LIMITATION, no failures, exceptions, timeouts or crashes. The first 792 cases are 766 OK and
+26 LIMITATION. 28 of the limitations are results with an edge off one of its faces (see the table of the statuses): the
+cylinder tangent to the four sides of the box and the hole tangent to a side within the precision, and the cylinder lying
+on the box, lying inside it on its bottom and the two cylinders side by side at d = -1e-5. The other 97 are unions which
+are not one solid: the unions of solids which are apart (2.5e-3, and the cylinder
 inside the torus without touching it), and the unions of solids which touch in a line or a point within the precision (a
 cylinder, a torus or a box with an edge lying on the box, a sphere or the apex of a cone standing on it, two spheres, two
 cylinders side by side, the torus around the cylinder), at the offsets from -1e-6 to 1e-5.
@@ -159,6 +163,11 @@ History:
   68 closer to the exact volume and 80 further away; the box on the bar with the rounded edge at 1e-5 is 0.55 to 0.7 of the
   tolerance off now (before 0.02 to 0.24), because its bottom lies in the plane of the bottom of the bar. Of the 176 results
   with an edge more than 1e-8 off one of its faces 36 are left (4 of the first 792), see `TODO.md`.
+
+- The column `seam` enters the status (2026-12-20): an edge more than 1e-8 off one of its faces is `SEAM`, unless the variant
+  tolerates it. The 28 results left with such an edge (the 8 of the spheres of the same centre were fixed in the meantime)
+  are `LIMITATION` now: 2207 OK, 125 LIMITATION. The baseline was renewed with it, so it has the volumes of the current
+  `master` as well.
 
 Replace it with the `sweep.csv` of a newer run when a change fixes cases, so the next comparison starts from there.
 

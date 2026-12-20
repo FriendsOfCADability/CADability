@@ -671,13 +671,33 @@ namespace CADability.GeoObject
             }
         }
 
+        /// <summary>
+        /// Returns a NURBS surface, which approximates <paramref name="surface"/> in its <see cref="ISurface.Domain"/>, extended
+        /// by 1% of its extent (of the period in a periodic direction) on each side, so that curves on the border of the domain
+        /// can still be projected onto the result. A surface without a domain is approximated in its natural bounds, a
+        /// periodic direction without bounds in one period. The result has the same uv system as <paramref name="surface"/>
+        /// (see <see cref="ISurface.Approximate(double, double, double, double, double)"/>, which does the work). A full period
+        /// is not closed: the result overlaps itself by the extension at the seam.
+        /// </summary>
+        /// <param name="surface">the surface to approximate, a <see cref="NurbsSurface"/> is returned as it is</param>
+        /// <param name="precision">the maximum deviation of the result from <paramref name="surface"/>, 0.0: a small fraction
+        /// of the extent of the surface</param>
+        /// <returns>the NURBS surface or null, when the surface has a pole in the domain or the domain is not bounded</returns>
         public static NurbsSurface ToNurbs(this ISurface surface, double precision)
         {
             if (surface is NurbsSurface ns) return ns;
 
+            BoundingRect domain = surface.Domain;
+            if (!surface.HasDomain)
+            {   // An empty domain has the limits +-double.MaxValue: sampling it never ends (see Ellipse.StartParameter)
+                surface.GetNaturalBounds(out double umin, out double umax, out double vmin, out double vmax);
+                if (surface.IsUPeriodic && !IsBounded(umin, umax)) { umin = 0.0; umax = surface.UPeriod; }
+                if (surface.IsVPeriodic && !IsBounded(vmin, vmax)) { vmin = 0.0; vmax = surface.VPeriod; }
+                if (!IsBounded(umin, umax) || !IsBounded(vmin, vmax)) return null;
+                domain = new BoundingRect(umin, vmin, umax, vmax);
+            }
             double[] us = surface.GetUSingularities();
             double[] vs = surface.GetVSingularities();
-            BoundingRect domain = surface.Domain;
             for (int i = 0; i < us.Length; i++)
             {
                 if (us[i] >= domain.Left && us[i] <= domain.Right) return null; // poles are not allowed
@@ -691,37 +711,15 @@ namespace CADability.GeoObject
             double dv = domain.Height / 100.0;
             if (surface.IsVPeriodic) dv = surface.VPeriod / 100.0;
             domain.Inflate(du, dv);
-            int ui = 0;
-            ICurve tst = surface.FixedV(domain.Bottom, domain.Left, domain.Right);
-            ui = Math.Max(ui, (int)(tst.Length / precision));
-            tst = surface.FixedV(domain.Top, domain.Left, domain.Right);
-            ui = Math.Max(ui, (int)(tst.Length / precision));
-            tst = surface.FixedV((domain.Bottom + domain.Top) / 2, domain.Left, domain.Right);
-            ui = Math.Max(ui, (int)(tst.Length / precision));
-            ui = Math.Max(ui, 2); // at least 2 in u direction
-            int vi = 0;
-            tst = surface.FixedU(domain.Left, domain.Bottom, domain.Top);
-            vi = Math.Max(vi, (int)(tst.Length / precision));
-            tst = surface.FixedU(domain.Right, domain.Bottom, domain.Top);
-            vi = Math.Max(vi, (int)(tst.Length / precision));
-            tst = surface.FixedU((domain.Left + domain.Right) / 2, domain.Bottom, domain.Top);
-            vi = Math.Max(vi, (int)(tst.Length / precision));
-            vi = Math.Max(vi, 2); // at least 2 in v direction
+            // The number of points must not be derived from the lengths of the border curves divided by the precision
+            // (as it was): that makes the distance of the points the precision, 10^9 points for a patch of a torus at 1e-4, where
+            // a few hundred do, and an arc over more than a full period (the inflated domain) is not longer than a circle.
+            return surface.Approximate(domain.Left, domain.Right, domain.Bottom, domain.Top, precision);
 
-            GeoPoint[,] pts = new GeoPoint[ui + 1, vi + 1];
-            for (int i = 0; i <= ui; i++)
-            {
-                double u = domain.Left + (domain.Right - domain.Left) * i / ui;
-                for (int j = 0; j <= vi; j++)
-                {
-                    double v = domain.Bottom + (domain.Top - domain.Bottom) * j / vi;
-                    pts[i, j] = surface.PointAt(new GeoPoint2D(u, v));
-                }
+            bool IsBounded(double min, double max)
+            {   // natural bounds without a limit are infinite or +-double.MaxValue
+                return max > min && !double.IsInfinity(max - min) && Math.Abs(min) < 1e100 && Math.Abs(max) < 1e100;
             }
-
-
-            NurbsSurface res = new NurbsSurface(pts, 3, 3, false, false);
-            return res;
         }
     }
 
@@ -3319,7 +3317,8 @@ namespace CADability.GeoObject
         /// The surface is interpolated by a bicubic BSpline surface (tensor product) through a grid of surface points. The
         /// interpolation parameters are the uv values of the grid points, so the NURBS surface has the same uv system as
         /// this surface in the rectangle (umin, vmin)-(umax, vmax) and the deviation is checked by comparing the points of
-        /// both surfaces at the same uv positions (the midpoints of the grid cells and edges). An interval of the grid,
+        /// both surfaces at the same uv positions (three positions on each edge and five in each cell of the grid, none
+        /// of them a simple fraction of the cell except its middle). An interval of the grid,
         /// where the deviation is larger than <paramref name="precision"/>, is split into as many parts as the error
         /// order of cubic interpolation (h^4) predicts to be necessary, until the precision is reached or the grid gets
         /// too large.
@@ -3349,10 +3348,26 @@ namespace CADability.GeoObject
                 us.Add(i == initialIntervals ? umax : umin + i * (umax - umin) / initialIntervals);
                 vs.Add(i == initialIntervals ? vmax : vmin + i * (vmax - vmin) / initialIntervals);
             }
+            // Where the deviation is checked within an interval of a grid line: the middle and the inner Gauss-Lobatto
+            // points (1 -/+ 1/sqrt(5))/2, and inside a cell: the middle and the four combinations of these points. They
+            // are deliberately no simple fractions: with the middles only, all positions looked at in the first round were
+            // multiples of 1/16 of the range, and a surface which repeats with such a period (eight full waves) is on the
+            // first NURBS surface at all of them: a plane was found to be precise.
+            double g1 = 0.5 - 0.5 / Math.Sqrt(5.0), g2 = 0.5 + 0.5 / Math.Sqrt(5.0);
+            double[] checkPositions = new double[] { g1, 0.5, g2 };
+            (double, double)[] cellCheckPositions = new (double, double)[] { (g1, g1), (g2, g1), (0.5, 0.5), (g1, g2), (g2, g2) };
             if (precision <= 0.0)
             {
                 BoundingBox ext = BoundingBox.Empty;
                 foreach (double u in us) foreach (double v in vs) ext.MinMax(Sample(u, v));
+                // and inside the cells: the grid points of a periodic surface may be in a plane
+                for (int i = 0; i < us.Count - 1; i++)
+                {
+                    for (int j = 0; j < vs.Count - 1; j++)
+                    {
+                        foreach ((double qu, double qv) in cellCheckPositions) ext.MinMax(Sample(us[i] + (us[i + 1] - us[i]) * qu, vs[j] + (vs[j + 1] - vs[j]) * qv));
+                    }
+                }
                 precision = ext.Size * 1e-6;
                 if (precision <= 0.0) precision = Precision.eps; // all points coincide
             }
@@ -3360,58 +3375,80 @@ namespace CADability.GeoObject
             {
                 NurbsSurface res = InterpolateGrid(us, vs, Sample);
                 // The largest deviation in each u interval and in each v interval. On a grid line v=vs[j] the tensor product
-                // is the interpolation of the grid points of that line, so the deviation at (um, vs[j]) is the pure
-                // interpolation error in u direction, and vice versa. The deviation in the middle of a cell combines both
-                // and is only used, when the grid lines are precise enough.
+                // is the interpolation of the grid points of that line, so the deviation at (u, vs[j]) is the pure
+                // interpolation error in u direction, and vice versa. The deviation inside a cell combines both and is
+                // only used, when the grid lines are precise enough.
                 double[] uError = new double[us.Count - 1], vError = new double[vs.Count - 1];
                 double[] uCellError = new double[us.Count - 1], vCellError = new double[vs.Count - 1];
                 for (int i = 0; i < us.Count; i++)
                 {
-                    double um = i < us.Count - 1 ? (us[i] + us[i + 1]) / 2.0 : double.NaN;
                     for (int j = 0; j < vs.Count; j++)
                     {
-                        double vm = j < vs.Count - 1 ? (vs[j] + vs[j + 1]) / 2.0 : double.NaN;
-                        if (!double.IsNaN(um))
-                        {
-                            double d = res.PointAt(new GeoPoint2D(um, vs[j])) | Sample(um, vs[j]);
-                            uError[i] = Math.Max(uError[i], d);
+                        if (i < us.Count - 1)
+                        {   // on the grid line v=vs[j]
+                            foreach (double q in checkPositions)
+                            {
+                                double u = us[i] + (us[i + 1] - us[i]) * q;
+                                uError[i] = Math.Max(uError[i], res.PointAt(new GeoPoint2D(u, vs[j])) | Sample(u, vs[j]));
+                            }
                         }
-                        if (!double.IsNaN(vm))
-                        {
-                            double d = res.PointAt(new GeoPoint2D(us[i], vm)) | Sample(us[i], vm);
-                            vError[j] = Math.Max(vError[j], d);
+                        if (j < vs.Count - 1)
+                        {   // on the grid line u=us[i]
+                            foreach (double q in checkPositions)
+                            {
+                                double v = vs[j] + (vs[j + 1] - vs[j]) * q;
+                                vError[j] = Math.Max(vError[j], res.PointAt(new GeoPoint2D(us[i], v)) | Sample(us[i], v));
+                            }
                         }
-                        if (!double.IsNaN(um) && !double.IsNaN(vm))
-                        {
-                            double d = res.PointAt(new GeoPoint2D(um, vm)) | Sample(um, vm);
-                            uCellError[i] = Math.Max(uCellError[i], d);
-                            vCellError[j] = Math.Max(vCellError[j], d);
+                        if (i < us.Count - 1 && j < vs.Count - 1)
+                        {   // inside the cell
+                            foreach ((double qu, double qv) in cellCheckPositions)
+                            {
+                                double u = us[i] + (us[i + 1] - us[i]) * qu, v = vs[j] + (vs[j + 1] - vs[j]) * qv;
+                                double d = res.PointAt(new GeoPoint2D(u, v)) | Sample(u, v);
+                                uCellError[i] = Math.Max(uCellError[i], d);
+                                vCellError[j] = Math.Max(vCellError[j], d);
+                            }
                         }
                     }
                 }
                 List<double> refinedU = Refine(us, uError), refinedV = Refine(vs, vError);
-                if (refinedU.Count == us.Count && refinedV.Count == vs.Count)
-                {   // the grid lines are precise enough, check the middle of the cells
+                if (uError.Max() <= precision && vError.Max() <= precision)
+                {   // the grid lines are precise enough, check the inside of the cells
                     refinedU = Refine(us, uCellError);
                     refinedV = Refine(vs, vCellError);
                 }
-                if (refinedU.Count == us.Count && refinedV.Count == vs.Count) return res; // precise enough
-                if (refinedU.Count > maxIntervals + 1 || refinedV.Count > maxIntervals + 1) return res; // give up refining
+                if (refinedU.Count == us.Count && refinedV.Count == vs.Count) return res; // precise enough, or the grid cannot be refined any more
                 us = refinedU;
                 vs = refinedV;
             }
 
+            // Splits the intervals, whose error exceeds the precision, into as many parts as the h^4 error order predicts.
+            // No more than maxIntervals intervals are made (the budget): the intervals with the largest error are served
+            // first, when they don't suffice for all.
             List<double> Refine(List<double> parameters, double[] errors)
             {
+                int budget = maxIntervals + 1 - parameters.Count;
+                List<int> failed = new List<int>();
+                for (int i = 0; i < errors.Length; i++) if (errors[i] > precision) failed.Add(i);
+                failed.Sort((a, b) => errors[b].CompareTo(errors[a]));
+                int[] splitInto = new int[errors.Length];
+                // When the budget doesn't suffice for the predicted number of parts, the largest number of parts is reduced:
+                // many intervals split into a few parts each are better than a few intervals split into many.
+                int Parts(int i, int cap) => Math.Min(Math.Max((int)Math.Ceiling(Math.Pow(errors[i] / precision, 0.25)), 2), cap);
+                int maxParts = maxSplit;
+                while (maxParts > 2 && failed.Sum(i => Parts(i, maxParts) - 1) > budget) maxParts--;
+                foreach (int i in failed)
+                {
+                    int parts = Math.Min(Parts(i, maxParts), budget + 1);
+                    if (parts < 2) break; // budget exhausted
+                    splitInto[i] = parts;
+                    budget -= parts - 1;
+                }
                 List<double> refined = new List<double> { parameters[0] };
                 for (int i = 0; i < errors.Length; i++)
                 {
-                    if (errors[i] > precision)
-                    {
-                        int parts = (int)Math.Ceiling(Math.Pow(errors[i] / precision, 0.25));
-                        parts = Math.Min(Math.Max(parts, 2), maxSplit);
-                        for (int k = 1; k < parts; k++) refined.Add(parameters[i] + k * (parameters[i + 1] - parameters[i]) / parts);
-                    }
+                    for (int k = 1; k < splitInto[i]; k++) refined.Add(parameters[i] + k * (parameters[i + 1] - parameters[i]) / splitInto[i]);
                     refined.Add(parameters[i + 1]);
                 }
                 return refined;

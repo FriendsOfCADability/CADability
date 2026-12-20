@@ -2632,57 +2632,109 @@ namespace CADability.GeoObject
             }
         }
 
+        /// <summary>
+        /// Point and derivative of the curve at <paramref name="u"/>. <paramref name="hasDeriv2"/> tells whether the
+        /// second derivative is there as well: only for curves that calculate it together with the point at about the
+        /// cost of a single evaluation. For the others it would cost more than the faster convergence saves.
+        /// </summary>
+        private void Evaluate(double u, out GeoPoint point, out GeoVector deriv, out GeoVector deriv2, out bool hasDeriv2)
+        {
+            if (theCurve is BSpline && theCurve.TryPointDeriv2At(u, out point, out deriv, out deriv2))
+            {
+                hasDeriv2 = true;
+                return;
+            }
+            point = theCurve.PointAt(u);
+            deriv = theCurve.DirectionAt(u);
+            deriv2 = GeoVector.NullVector;
+            hasDeriv2 = false;
+        }
+
+        /// <summary>
+        /// The distance from <paramref name="p"/> to the closest point of the curve between <paramref name="umin"/> and
+        /// <paramref name="umax"/>, found by a Newton iteration that starts in the middle.
+        /// </summary>
+        /// <remarks>
+        /// The iteration runs until the parameter does not move any more. It used to stop as soon as the point of the
+        /// curve was closer to <paramref name="p"/> than <see cref="Precision.eps"/>, so that a point on the curve came
+        /// back with an error of up to that length, whatever the size of the curve, and on a curve that is not much
+        /// longer than <see cref="Precision.eps"/> the first guess was the result.
+        /// </remarks>
         private double FindClosestPoint(GeoPoint p, double umin, double umax, out GeoPoint pfound, out double u)
         {
             u = (umin + umax) / 2.0;
-            GeoVector dir = theCurve.DirectionAt(u);
-            pfound = theCurve.PointAt(u);
+            Evaluate(u, out pfound, out GeoVector dir, out GeoVector dir2, out bool hasDeriv2);
             double dist = p | pfound;
             bool clipped = false;
+            // a step shorter than the spacing of the doubles around the parameter changes nothing any more
+            const double machineEpsilon = 2.220446049250313e-16; // the spacing of doubles at 1.0
+            double converged = 4.0 * machineEpsilon * Math.Max(Math.Abs(umin), Math.Abs(umax));
+            double lastStep = double.MaxValue;
+            // the distance of two points with coordinates of this size is not known any better than this
+            double noise = 16.0 * machineEpsilon * (Math.Abs(p.x) + Math.Abs(p.y) + Math.Abs(p.z) + dist);
             // there is a problem with a nurbs curve, which is exactely a circle, finding the closest point where p is the center
             int cnt = 0;
-            while (dist > Precision.eps && cnt++ < 30)
+            while (dist > 0.0 && cnt++ < 30)
             {
-#if DEBUG
-                GeoObjectList dbg = new GeoObjectList();
-                dbg.Add(theCurve);
-                dbg.Add(Line.TwoPoints(pfound, pfound + dir));
-                dbg.Add(Line.TwoPoints(theCurve.PointAt(umin), theCurve.PointAt(umax)));
-#endif
                 double d = (dir.x * dir.x + dir.y * dir.y + dir.z * dir.z);
                 // the derivative vanishes where coinciding poles model a corner, and the Newton step would divide by 0
                 // and make everything NaN, so that this segment, which may contain the point, would be ignored
                 if (!(d > 0.0)) return GoldenSectionClosestPoint(p, umin, umax, out pfound, out u);
-                double lambda = -((pfound.x - p.x) * dir.x + (pfound.y - p.y) * dir.y + (pfound.z - p.z) * dir.z) / d;
-                u += lambda;
-                if (u < umin)
+                GeoVector toCurve = pfound - p;
+                double f = toCurve.x * dir.x + toCurve.y * dir.y + toCurve.z * dir.z;
+                // the foot of p on the tangent: converges quadratically for a point on the curve, but only linearly
+                // for a point beside it (by the factor distance * curvature)
+                double lambda = -f / d;
+                if (hasDeriv2)
+                {   // The real Newton step for (c(u)-p)*c'(u) == 0, which also takes the curvature into account.
+                    double fd = d + toCurve.x * dir2.x + toCurve.y * dir2.y + toCurve.z * dir2.z;
+                    // fd > d: p is on the convex side of the curve, where the foot on the tangent is too far away, and
+                    // if p is farther from the curve than the radius of curvature, by more than twice the way: the
+                    // iteration above swings up and never finds a foot point that does exist. The Newton step is the
+                    // shorter one there.
+                    // Otherwise only close to the solution, and not where the distance has no proper minimum (p close
+                    // to the center of curvature or beyond it).
+                    if (fd > d || (Math.Abs(lambda) < 0.1 * (umax - umin) && fd > 0.1 * d)) lambda = -f / fd;
+                }
+                double unext = u + lambda;
+                if (unext < umin)
                 {
-                    u = umin;
+                    unext = umin;
                     if (clipped)
-                    {
-                        // return double.MaxValue; // konvergiert nicht in diesem Intervall
+                    {   // does not converge in this interval
+                        u = unext;
                         pfound = theCurve.PointAt(u);
                         return pfound | p;
                     }
                     clipped = true;
                 }
-                else if (u > umax)
+                else if (unext > umax)
                 {
-                    u = umax;
+                    unext = umax;
                     if (clipped)
-                    {
-                        //return double.MaxValue; // konvergiert nicht in diesem Intervall
+                    {   // does not converge in this interval
+                        u = unext;
                         pfound = theCurve.PointAt(u);
                         return pfound | p;
                     }
                     clipped = true;
                 }
                 else clipped = false;
-                dir = theCurve.DirectionAt(u);
-                pfound = theCurve.PointAt(u);
-                d = p | pfound;
-                if (d >= dist && cnt > 2) return d; // doesn't converge, allow two bad steps at the beginning
-                dist = d;
+                double step = Math.Abs(unext - u);
+                Evaluate(unext, out GeoPoint pnext, out GeoVector dirnext, out GeoVector dir2next, out hasDeriv2);
+                double dnext = p | pnext;
+                // Really farther away, more than the rounding errors explain: the iteration diverges. Keep the better
+                // point. (Two bad steps are allowed at the beginning.) Close to the foot of a point beside the curve the
+                // distance does not change any more long before the parameter is exact, that is not a reason to stop.
+                if (cnt > 2 && dnext > dist * (1.0 + 1e-12) + noise) return dist;
+                bool noProgress = cnt > 2 && dnext >= dist && step > 0.25 * lastStep;
+                u = unext;
+                pfound = pnext;
+                dir = dirnext;
+                dir2 = dir2next;
+                dist = dnext;
+                if (step <= converged || noProgress) break;
+                lastStep = step;
             }
             return dist;
         }

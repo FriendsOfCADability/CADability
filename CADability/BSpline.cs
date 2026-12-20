@@ -4161,6 +4161,7 @@ namespace CADability.GeoObject
                     if (nubs2d != null)
                     {
                         GeoPoint2D ndir1, ndir2, point2d;
+                        nubs2d.KeepDeriv2(); // see there: otherwise every call sets up the second derivative anew
                         nubs2d.CurveDeriv2(param, out point2d, out ndir1, out ndir2);
                         point = plane.Value.ToGlobal(point2d);
                         deriv1 = toPosition * plane.Value.ToGlobal(ndir1.ToVector());
@@ -4170,6 +4171,7 @@ namespace CADability.GeoObject
                     else
                     {
                         GeoPoint2DH ndir1, ndir2, point2d;
+                        nurbs2d.KeepDeriv2(); // see there: otherwise every call sets up the second derivative anew
                         nurbs2d.CurveDeriv2(param, out point2d, out ndir1, out ndir2);
                         point = plane.Value.ToGlobal((GeoPoint2D)point2d);
                         deriv1 = toPosition * plane.Value.ToGlobal((GeoVector2D)ndir1);
@@ -4180,6 +4182,7 @@ namespace CADability.GeoObject
                 if (nubs3d != null)
                 {
                     GeoPoint ndir1, ndir2;
+                    nubs3d.KeepDeriv2(); // see there: otherwise every call sets up the second derivative anew
                     nubs3d.CurveDeriv2(param, out point, out ndir1, out ndir2);
                     deriv1 = toPosition * ndir1.ToVector();
                     deriv2 = toPosition * toPosition * ndir2.ToVector();
@@ -4188,6 +4191,7 @@ namespace CADability.GeoObject
                 if (nurbs3d != null)
                 {
                     GeoPointH npoint, ndir1, ndir2;
+                    nurbs3d.KeepDeriv2(); // see there: otherwise every call sets up the second derivative anew
                     nurbs3d.CurveDeriv2(param, out npoint, out ndir1, out ndir2);
                     point = npoint;
                     deriv1 = toPosition * (GeoVector)ndir1;

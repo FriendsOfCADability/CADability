@@ -8021,7 +8021,9 @@ namespace CADability.GeoObject
             GetUVBounds(out uMin, out uMax, out vMin, out vMax);
             if (!surface.IsUPeriodic)
             {
-                double v2 = (int)((v1 - vMin) / b);
+                // Math.Truncate and not a cast to int: more than 2^31 periods away the cast yields int.MinValue, and
+                // the loop then walks all the way back period by period (or never arrives)
+                double v2 = Math.Truncate((v1 - vMin) / b);
                 v1 -= v2 * b;
                 while (v1 <= vMax + Precision.eps)
                 {
@@ -8036,7 +8038,7 @@ namespace CADability.GeoObject
             }
             if (!surface.IsVPeriodic)
             {
-                double u2 = (int)((u1 - uMin) / a);
+                double u2 = Math.Truncate((u1 - uMin) / a);
                 u1 -= u2 * a;
                 while (u1 <= uMax + Precision.eps)
                 {
@@ -8051,9 +8053,9 @@ namespace CADability.GeoObject
             }
             else
             {
-                double u2 = (int)((u1 - uMin) / a);
+                double u2 = Math.Truncate((u1 - uMin) / a);
                 u1 -= u2 * a;
-                double v2 = (int)((v1 - vMin) / b);
+                double v2 = Math.Truncate((v1 - vMin) / b);
                 v1 -= v2 * b;
                 while (u1 <= uMax + Precision.eps)
                 {

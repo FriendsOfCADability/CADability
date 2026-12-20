@@ -31,6 +31,16 @@ namespace CADability.Attribute
         private string name;
         private HatchStyleList parent;
         /// <summary>
+        /// The largest number of lines a line hatch generates. A hatch that would need more (a line distance that is
+        /// tiny compared to the shape, mostly a wrong unit or scale) is not drawn instead of filling the memory.
+        /// </summary>
+        internal const double MaxLines = 1e6;
+        /// <summary>
+        /// The largest number of contours a contour hatch generates, see <see cref="MaxLines"/>. Each contour is an
+        /// offset of the whole shape, which is why this limit is lower.
+        /// </summary>
+        internal const double MaxContours = 1e5;
+        /// <summary>
         /// The <see cref="HatchStyleList"/> that contains this hatch style, or null when it is not in a list. The list
         /// sets it when the style is added. Assigning a list of another type stores null. Hides the untyped
         /// <see cref="PropertyEntryImpl.Parent"/>.

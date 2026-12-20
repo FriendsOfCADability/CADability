@@ -4862,9 +4862,6 @@ namespace CADability
             return false;
         }
 
-#if DEBUG
-        internal static HashSet<Face> collectConnected = new HashSet<Face>();
-#endif
         /// <summary>
         /// Return all the faces, which are directely or indirectely connected to "startWith" from the set "allFaces"
         /// Also removes the found faces from "allFaces"
@@ -4879,9 +4876,6 @@ namespace CADability
             HashSet<Face> result = new HashSet<Face>();
             result.Add(startWith);
             allFaces.Remove(startWith);
-#if DEBUG
-            collectConnected.Add(startWith);
-#endif
             Stack<(Edge[] edges, int next)> stack = new Stack<(Edge[] edges, int next)>();
             stack.Push((startWith.Edges.ToArray(), 0));
             while (stack.Count > 0)
@@ -4895,9 +4889,6 @@ namespace CADability
                 {
                     result.Add(face);
                     allFaces.Remove(face);
-#if DEBUG
-                    collectConnected.Add(face);
-#endif
                     stack.Push((face.Edges.ToArray(), 0));
                 }
             }

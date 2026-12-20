@@ -2778,8 +2778,9 @@ namespace CADability.GeoObject
             }
             if (sortedEdges.Count == 2 && sortedEdges[0].Curve3D == null && sortedEdges[1].Curve3D == null)
             {
-                // this is a pole: connect the two edges
-                sortedEdges[1].PrimaryFace.ReplaceEdge(sortedEdges[1], sortedEdges[0]);
+                // two poles in the same point: connect the two edges, if they are the pole of the same surface. The poles of
+                // two bodies which touch there (two cones apex to apex) stay as they are, there is no hole to close
+                if (SamePole(sortedEdges[0], sortedEdges[1])) sortedEdges[1].PrimaryFace.ReplaceEdge(sortedEdges[1], sortedEdges[0]);
                 return null;
             }
             if (sortedEdges.Count == 2 && sortedEdges[0].Curve3D != null && sortedEdges[1].Curve3D != null)
@@ -4369,12 +4370,14 @@ namespace CADability.GeoObject
             }
         }
 #if DEBUG
-        static public Stack<Face> orienting = new Stack<Face>();
+        // the faces being oriented, to look at in the debugger; per thread, shells are oriented on several threads at once
+        [ThreadStatic] static public Stack<Face> orienting;
 #endif
         private void OrientFace(HashSet<Face> correctFaces, Face face, Edge correctEdge)
         {
             if (face == null) return;
 #if DEBUG
+            if (orienting == null) orienting = new Stack<Face>();
             orienting.Push(face);
 #endif
             correctFaces.Add(face);
@@ -4666,7 +4669,8 @@ namespace CADability.GeoObject
                             {
                                 if (edgs[i].OtherVertex(vtx) == edgs[j].OtherVertex(vtx))
                                 {   // auch die gegenüberliegenden Kanten stimmen überein, es können aber immer noch zwei (geometrisch) unterschiedeliche Kanten sein
-                                    if ((edgs[j].Curve3D == null && edgs[i].Curve3D == null) || edgs[j].Curve3D.DistanceTo(edgs[i].Curve3D.PointAt(0.5)) < precision) // SameGeometry ist schlecht
+                                    if (edgs[j].Curve3D == null || edgs[i].Curve3D == null) continue; // poles: see ConnectPoleEdges below
+                                    if (edgs[i].SecondaryFace == null && edgs[j].Curve3D.DistanceTo(edgs[i].Curve3D.PointAt(0.5)) < precision) // SameGeometry is not reliable here
                                     {
                                         edgs[j].PrimaryFace.ReplaceEdge(edgs[j], edgs[i]);
                                     }
@@ -4679,6 +4683,7 @@ namespace CADability.GeoObject
                         }
                     }
                 }
+                ConnectPoleEdges(vtx);
             }
 
             List<Face> allfaces = new List<Face>(faces);
@@ -4814,9 +4819,9 @@ namespace CADability.GeoObject
 
                         if (allEdges[i].OtherVertex(vtx) == allEdges[j].OtherVertex(vtx))
                         {
-                            if (allEdges[i].Curve3D == null && allEdges[j].Curve3D == null) allEdges[j].PrimaryFace.ReplaceEdge(allEdges[j], allEdges[i]);
+                            if (allEdges[i].Curve3D == null || allEdges[j].Curve3D == null) continue; // poles: see ConnectPoleEdges below
                             // else if (allEdges[i].Curve3D.SameGeometry(allEdges[j].Curve3D, precision)) // SameGeometry ist schlecht, Ellipse erwartet Ellipse als Partner, akzeptiert nicht BSpline
-                            else if (allEdges[i].Curve3D != null && allEdges[j].Curve3D != null && allEdges[i].Curve3D.DistanceTo(allEdges[j].Curve3D.PointAt(0.5)) < precision)
+                            else if (allEdges[i].Curve3D.DistanceTo(allEdges[j].Curve3D.PointAt(0.5)) < precision)
                             {
                                 // an edge which already connects two faces must not get a third one (non-manifold)
                                 if (allEdges[i].SecondaryFace == null) allEdges[j].PrimaryFace.ReplaceEdge(allEdges[j], allEdges[i]);
@@ -4827,6 +4832,11 @@ namespace CADability.GeoObject
                         }
                     }
                 }
+            }
+            // the poles come last: which pole edges belong together shows in the edges beside them, which are connected now
+            foreach (Vertex vtx in mergedVertices)
+            {
+                ConnectPoleEdges(vtx);
             }
 #if DEBUG
             DebuggerContainer dc2 = new DebuggerContainer();
@@ -4844,6 +4854,48 @@ namespace CADability.GeoObject
             }
 #endif
 
+        }
+        /// <summary>
+        /// Merges the open pole edges in <paramref name="vtx"/> (edges without a 3d curve, at the apex of a cone or the pole
+        /// of a sphere) which are the same pole seen from two faces into a single edge with both faces, see
+        /// <see cref="SamePole"/>. The edges beside the poles must already be connected. All other pole edges stay open, each
+        /// with its own face: both forms are valid, and an open pole edge is no open edge of the shell
+        /// (<see cref="OpenEdgesExceptPoles"/>).
+        /// </summary>
+        private static void ConnectPoleEdges(Vertex vtx)
+        {
+            Edge[] poles = vtx.Edges.Where(e => e.Curve3D == null && e.Vertex1 == e.Vertex2 && e.SecondaryFace == null && e.PrimaryFace != null).ToArray();
+            for (int i = 0; i < poles.Length; i++)
+            {
+                if (poles[i].SecondaryFace != null || poles[i].PrimaryFace == null) continue; // connected in the meantime
+                for (int j = i + 1; j < poles.Length; j++)
+                {
+                    if (poles[j].SecondaryFace != null || poles[j].PrimaryFace == null) continue;
+                    if (SamePole(poles[i], poles[j]))
+                    {
+                        poles[j].PrimaryFace.ReplaceEdge(poles[j], poles[i]);
+                        break; // an edge has two faces at most
+                    }
+                }
+            }
+        }
+        /// <summary>
+        /// Are the two open pole edges the same pole of one surface, seen from the two faces which share it? This is the case
+        /// when the two faces alone surround the pole: the edges before and after the pole in the one face (the seams of the
+        /// surface, like the two rulings between the halves of the mantle of a cone) are the edges after and before the pole
+        /// in the other face. That two pole edges lie in the same point does not make them one: two cones which touch in
+        /// their apexes, the apex of a cone on the pole of a sphere or two spheres which touch in their poles have two (or
+        /// four) different poles there, and connecting those would connect the faces of two different bodies.
+        /// </summary>
+        private static bool SamePole(Edge pole1, Edge pole2)
+        {
+            if (pole1 == pole2 || pole1.Curve3D != null || pole2.Curve3D != null) return false;
+            if (pole1.Vertex1 != pole1.Vertex2 || pole2.Vertex1 != pole2.Vertex2 || pole1.Vertex1 != pole2.Vertex1) return false;
+            if (pole1.SecondaryFace != null || pole2.SecondaryFace != null) return false;
+            Face face1 = pole1.PrimaryFace, face2 = pole2.PrimaryFace;
+            if (face1 == null || face2 == null || face1 == face2) return false;
+            if (!face1.NeighboursInLoop(pole1, out Edge before1, out Edge after1) || !face2.NeighboursInLoop(pole2, out Edge before2, out Edge after2)) return false;
+            return before1 == after2 && after1 == before2 && before1 != after1 && before1.Curve3D != null && after1.Curve3D != null;
         }
         public static Shell GlueShells(Shell shell1, Shell shell2, IEnumerable<(Face, Face)> facePairs)
         {

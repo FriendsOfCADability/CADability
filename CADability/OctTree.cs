@@ -22,16 +22,19 @@ namespace CADability
         {
             int dt = Environment.TickCount - starttime;
             int current;
-            if (Timers.ContainsKey(name))
+            lock (Timers)
             {
-                current = Timers[name];
+                if (Timers.ContainsKey(name))
+                {
+                    current = Timers[name];
+                }
+                else
+                {
+                    current = 0;
+                }
+                current += dt;
+                Timers[name] = current;
             }
-            else
-            {
-                current = 0;
-            }
-            current += dt;
-            Timers[name] = current;
         }
 
         public static void doubleTest()

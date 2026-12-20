@@ -11762,6 +11762,25 @@ namespace CADability.GeoObject
 
         }
 
+        /// <summary>
+        /// The edges before and after <paramref name="edge"/> in its loop (outline or hole) of this face. False when the edge
+        /// is in no loop of this face or alone in its loop.
+        /// </summary>
+        internal bool NeighboursInLoop(Edge edge, out Edge before, out Edge after)
+        {
+            before = after = null;
+            IEnumerable<Edge[]> loops = holes == null ? new[] { outline } : new[] { outline }.Concat(holes);
+            foreach (Edge[] loop in loops)
+            {
+                int ind = Array.IndexOf(loop, edge);
+                if (ind < 0) continue;
+                if (loop.Length < 2) return false;
+                before = loop[(ind + loop.Length - 1) % loop.Length];
+                after = loop[(ind + 1) % loop.Length];
+                return true;
+            }
+            return false;
+        }
         internal Edge GetNextEdge(Edge edge)
         {
             Vertex v = edge.EndVertex(this);

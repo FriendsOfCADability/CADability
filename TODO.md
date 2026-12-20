@@ -498,11 +498,51 @@ None left: all of them have been fixed.
     Not kept, and not kept before either: when the boundary polygons
     intersect, the face is triangulated region by region and
     `edgeIndizes` does not describe the points.
-  - Twisted surfaces of other kinds, where the rulings are not a parameter
-    direction of a `RuledSurface` or of a NURBS surface with a linear
-    direction: a `SurfaceOfRevolution` of a line skew to the axis
-    (hyperboloid), a helicoid as `HelicalSweepSurface`, a NURBS surface
-    with several linear spans.
+  - [x] Twisted surfaces of other kinds: a `SurfaceOfRevolution` of a line
+    skew to the axis (hyperboloid), a helicoid (`HelicalSweepSurface`,
+    `HelicalSurface` of a line), a NURBS surface with several linear spans.
+    Done in `claude/twisted-surfaces-triangulation`. In all of them the
+    rulings are a parameter direction, they were only not recognised:
+    `RuledFaceStrips` now takes every surface with straight parameter lines
+    (also a `SweptCurveSurface` with a line as profile) and cuts it in the
+    same way. Area errors of `GetTriangulation` and `GetSimpleTriangulation`
+    (the same) at 1e-2, 1e-3, 1e-4 of the size, before -> after:
+    - hyperboloid (line 30 from the axis, half a turn): 41.8 %, 9.9 %,
+      6.5 % -> -2.7 %, -0.28 %, -0.03 % (74, 800, 5986 triangles instead
+      of 10, 64, 980); with the line 3 from the axis -1.3 %, 2.7 %, 9.8 %
+      -> -3.8 %, -0.43 %, -0.04 %;
+    - helicoid through the axis (pitch 40, radius 50): 88.4 %, 7.7 %,
+      1.3 % -> -0.14 %, 0.05 %, -0.02 % (84, 900, 7220 instead of 20, 136,
+      1320); from radius 5 to 50: 0.95 %, 0.32 %, 0.16 % -> -0.95 %,
+      0.08 %, -0.02 %; a quarter turn with pitch 400: 4.1 %, 0.87 %,
+      0.15 % -> 1.0 %, 0.28 %, 0.02 %;
+    - NURBS of degree (3, 1) or (1, 3) with two twisted spans (each like
+      the band above): -21.4 %, -6.2 %, 1.7 % -> -5.4 %, -1.0 %, 0.14 %
+      (942, 6254, 47248 instead of 26, 322, 4148); turned forth and back,
+      so that the normals at the ends of a ruling are equal: 9.6 %, -2.0 %,
+      -0.12 % -> -4.7 %, -0.46 %, 0.02 %.
+    A linear NURBS surface with several spans is a ruled surface from knot
+    to knot only: the twist is measured per span, and where the surface has
+    a kink at a knot (the normal jumps by more than half the strip limit),
+    the face is cut exactly along the kink, also without any twist. Two
+    cones in one such surface were 16.5 %, -1.9 %, -0.30 % off and are
+    0.31 %, 0.05 %, -0.004 % off now, with fewer triangles (46, 108, 532
+    instead of 44, 268, 2308). For that the cuts can go through points of
+    the polygons that lie on the kink (`RuledFaceStrips.Cut`).
+    Not affected, measured: a `SweptCurveSurface` of a line along a helix
+    (-1.6 %, -0.44 %, -0.02 %, the error of the coarse boundary; the frame
+    does not turn the line enough to reach the strip limit), offsets of
+    ruled surfaces (their parameter lines are not straight, the deflection
+    sees them), `SurfaceOfLinearExtrusion` (developable). The 3354 faces of
+    the 138 STEP and JSON files of the tests and the primitives triangulate
+    bit by bit as before in both triangulations at 1e-2, 1e-3 and 1e-4
+    (20124 triangulations); none of these files has a surface of the new
+    kinds, the tests make them.
+    Left open: a hole that touches a kink from the side above it with a
+    single point stays a hole of the strip whose boundary it touches (a
+    face that is hardly valid); kinks of a surface that is linear in both
+    directions are followed in one direction only; a curve of revolution
+    that is a polyline or a path of lines is not taken as straight.
   - `RuledSurface.MakeNurbsSurface` stops at two points per curve when the
     curves happen to pass the middle of their chords (it compares one point
     for n = 2), e.g. for a full sine wave: the NURBS surface is then a

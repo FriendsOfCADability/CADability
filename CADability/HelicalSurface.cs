@@ -147,6 +147,8 @@ namespace CADability.GeoObject
                 return toSurface * GeoVector.XAxis;
             }
         }
+        /// <summary>True, when the curve that is rotated to form this surface is a straight line: the lines of constant u are straight.</summary>
+        internal bool BasisCurveIsLine => basisCurve2D is Line2D;
         /// <summary>
         /// Returns the curve that is rotated to form this surface
         /// </summary>

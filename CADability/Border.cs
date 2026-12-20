@@ -2654,11 +2654,23 @@ namespace CADability.Shapes
             second.segment.CopyTo(segments, first.segment.Length);
             return new Border(segments);
         }
-        internal static bool InsertParallelConnection(ICurve2D first, ICurve2D second, GeoVector2D enddir, GeoVector2D startdir, double dist, GeoPoint2D vertex, List<ICurve2D> curves, bool roundCorners)
-        {   // fügt in die gegebene Liste einen Kreisbogen oder zwei Linien ein, wenn es sich um einen
-            // "Außenknick" handelt. Wenn es tangential geht, dann werden die beiden Kurven zusammengeruckelt,
-            // Ansonsten passiert nichts
-            // Das Ergebnis besagt, ob es einen Zusammenhang gibt oder nicht
+        /// <summary>
+        /// Connects the parallels <paramref name="first"/> and <paramref name="second"/> of two consecutive segments at their
+        /// common vertex. At an outside corner the two are extended up to the point where they meet, or an arc around the
+        /// vertex is added to <paramref name="curves"/> (<paramref name="roundCorners"/>); where they continue tangentially
+        /// they are adjusted to each other; at an inside corner nothing is done. Returns whether the two are connected.
+        /// </summary>
+        /// <remarks>
+        /// A line is extended by moving its end, so a side of the border stays a single line. Only a curve that is not a
+        /// line is extended by a line of its own, which is added to <paramref name="curves"/>. These lines used to be
+        /// added for lines too: the parallel of a rectangle around a hole had twelve segments instead of four, the parallel
+        /// of that one twenty, and so on with every step of a contour hatch.
+        /// <paramref name="first"/> is the last curve of <paramref name="curves"/>. <paramref name="second"/> is extended
+        /// in place only with <paramref name="extendSecond"/>; without it the extension is always a line of its own, which
+        /// is what closes a border: the first segment and with it the point where the parallel starts stay as they are.
+        /// </remarks>
+        internal static bool InsertParallelConnection(ICurve2D first, ICurve2D second, GeoVector2D enddir, GeoVector2D startdir, double dist, GeoPoint2D vertex, List<ICurve2D> curves, bool roundCorners, bool extendSecond)
+        {
             SweepAngle sw = new SweepAngle(enddir, startdir);
             SweepAngle sw1 = new SweepAngle(first.EndDirection, second.StartDirection);
             //if (Precision.IsNull(sw))
@@ -2682,12 +2694,30 @@ namespace CADability.Shapes
                     GeoPoint2D intp;
                     if (Geometry.IntersectLL(first.EndPoint, first.EndDirection, second.StartPoint, second.StartDirection, out intp))
                     {
-                        Line2D l1 = new Line2D(first.EndPoint, intp);
-                        Line2D l2 = new Line2D(intp, second.StartPoint);
-                        l1.UserData.Add("CADability.Border.Successor", first); // bei den Spitzen muss bekannt sein, was sie verlängern
-                        l2.UserData.Add("CADability.Border.Predecessor", second);
-                        curves.Add(l1); // diese beiden Linien bilden eine Spitze
-                        curves.Add(l2);
+                        // The two extensions form the tip of the corner. A line simply gets longer. Its end is on its own
+                        // line, so its direction does not change (a tip behind the start of the line would turn it round,
+                        // such an extension stays a line of its own as it was).
+                        if (first is Line2D && first.Length > Precision.eps && (intp - first.StartPoint) * first.EndDirection > 0.0)
+                        {
+                            first.EndPoint = intp;
+                        }
+                        else
+                        {
+                            Line2D l1 = new Line2D(first.EndPoint, intp);
+                            l1.UserData.Add("CADability.Border.Successor", first); // the tip has to know which curve it extends
+                            curves.Add(l1);
+                        }
+                        // the caller drops a second curve that has no length, so that one cannot carry the extension
+                        if (extendSecond && second is Line2D && second.Length > Precision.eps && (second.EndPoint - intp) * second.StartDirection > 0.0)
+                        {
+                            second.StartPoint = intp;
+                        }
+                        else
+                        {
+                            Line2D l2 = new Line2D(intp, second.StartPoint);
+                            l2.UserData.Add("CADability.Border.Predecessor", second);
+                            curves.Add(l2);
+                        }
                         return true;
                     }
                     // wenns nicht klappt (tangentiale Spitze z.B.), dann halt Bogen einfügen
@@ -2853,7 +2883,7 @@ namespace CADability.Shapes
                     // double a = Math.PI - new Angle(lastCurve.EndDirection, c.StartDirection);
                     double a = Math.PI - new Angle(toIterate[i - 1].EndDirection, toIterate[i].StartDirection);
                     bool round = a < roundAngle; // wir suchen den Innenwinkel
-                    if (InsertParallelConnection(lastCurve, c, toIterate[i - 1].EndDirection, toIterate[i].StartDirection, dist, toIterate[i].StartPoint, contcurves, round))
+                    if (InsertParallelConnection(lastCurve, c, toIterate[i - 1].EndDirection, toIterate[i].StartDirection, dist, toIterate[i].StartPoint, contcurves, round, true))
                     {   // es gab einen Zusammenhang. Entweder wurde ein Verbindungsobjekt zwischen lastCurve und c
                         // zugefügt, oder die beiden Kurven (lastCurve,c) wurden zurechtgeruckelt
                         if (c.Length > Precision.eps) contcurves.Add(c);
@@ -2888,8 +2918,9 @@ namespace CADability.Shapes
                     }
                     double a = Math.PI - new Angle(toIterate[toIterate.Count - 1].EndDirection, toIterate[0].StartDirection);
                     bool round = a < roundAngle; ;
-                    InsertParallelConnection(c1, c2, toIterate[toIterate.Count - 1].EndDirection, toIterate[0].StartDirection, dist, toIterate[toIterate.Count - 1].EndPoint, contcurves, round);
-                    // hier ist egal, ob es geklappt hat oder nicht
+                    InsertParallelConnection(c1, c2, toIterate[toIterate.Count - 1].EndDirection, toIterate[0].StartDirection, dist, toIterate[toIterate.Count - 1].EndPoint, contcurves, round, false);
+                    // Whether they are connected makes no difference here. The first curve is not extended in place: it may be
+                    // part of a path that is finished already, and the parallel keeps the point it starts at.
                 }
                 Path2D p2d = new Path2D(contcurves.ToArray(), true);
                 segmentparts.Add(p2d);

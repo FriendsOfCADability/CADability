@@ -248,10 +248,13 @@ namespace CADability.Attribute
         /// shape itself when there are none. The contours are made from this copy, the shape itself is left as it is.
         /// </summary>
         /// <remarks>
-        /// The parallel at a convex corner, which is every corner of a hole that grows, extends the two parallel segments
-        /// by a line each up to the point where they meet. These lines stay segments of their own, so the next parallel
-        /// was made of three lines for each side and added two more: a hole gained two segments at each corner with every
-        /// contour, and contour number n took as long as a border with n times as many segments takes.
+        /// The parallel at a convex corner, which is every corner of a hole that grows, extended the two parallel segments
+        /// by a line each up to the point where they meet, and these lines stayed segments of their own: a hole gained two
+        /// segments at each corner with every contour. <see cref="Border.GetParallel"/> makes the lines longer instead now,
+        /// so the contours do not grow any more. What is left to join here are the pieces that come from elsewhere: a
+        /// parallel that starts in the middle of a side has that side in two pieces, and so has an outline that
+        /// <see cref="SimpleShape.Shrink"/> has put together from the parallels of the outline and of a hole. Without
+        /// joining them, the contours inside such a contour keep these pieces (six lines for a rectangle instead of four).
         /// <see cref="MakeSpiral(List{Border})"/> joins the segments of every contour with <see cref="Border.Reduce()"/>, which
         /// comes too late for that. Unlike there the first and the last segment are not joined here: the border keeps
         /// the point it starts at, and with it each contour starts where it did, which decides where the spiral begins.

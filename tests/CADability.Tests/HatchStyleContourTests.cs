@@ -94,6 +94,15 @@ namespace CADability.Tests
         /// the same lengths, but each side is a single line instead of the pieces it was made of, and a closed contour
         /// may start at another of its corners; the sum depends on both. The spiral of the L with the holes skipped
         /// and <c>inbound</c> starts at another corner, the one where it starts when the holes are not skipped.</para>
+        /// <para>Six lines were recorded anew when <see cref="Border.GetParallel"/> stopped adding a line of its own where it
+        /// extends a line at a corner (see <c>BorderParallelCornersTests</c>); number and length of the curves are the
+        /// same in all of them. In the four with the hole mode <c>both</c> and <c>inbound</c> (rectangle with a hole, two
+        /// holes) the first contour around the square hole, which is added as it comes from <see cref="SimpleShape.Shrink"/>,
+        /// is a path of 5 lines instead of 12, with the same start; the sum takes a point at 0.3 of the parameter of the
+        /// path, which is another point then. In the two parallel hatches of the rectangle with a hole the four
+        /// innermost contours, rectangles right of the hole, start at their lower left corner like the rectangle they
+        /// are made of instead of the upper left: their four sides are equally long, and which one came first was
+        /// decided by the last bits of their lengths.</para>
         /// </summary>
         [TestMethod]
         [Timeout(Timeout)]
@@ -144,14 +153,14 @@ square;ContourSpiralClosed;skip;False;1|3136.0000|511.200
 square;ContourSpiralClosed;skip;True;1|3136.0000|1440.500
 square;ContourSpiralClosed;both;False;1|3139.0000|519.000
 square;ContourSpiralClosed;both;True;1|3139.0000|1681.000
-rectangle with a hole;Parallel;circumscribe;False;12|1664.0000|60064.000
-rectangle with a hole;Parallel;circumscribe;True;12|1664.0000|90923.200
+rectangle with a hole;Parallel;circumscribe;False;12|1664.0000|56848.000
+rectangle with a hole;Parallel;circumscribe;True;12|1664.0000|79662.400
 rectangle with a hole;ContourSpiral;circumscribe;False;4|1664.0000|8694.800
 rectangle with a hole;ContourSpiral;circumscribe;True;4|1664.0000|12032.200
 rectangle with a hole;ContourSpiral;skip;False;8|1592.0000|37474.600
 rectangle with a hole;ContourSpiral;skip;True;9|1592.0000|48040.500
 rectangle with a hole;ContourSpiral;both;False;4|1664.0000|8694.800
-rectangle with a hole;ContourSpiral;both;True;5|1768.0000|15787.200
+rectangle with a hole;ContourSpiral;both;True;5|1768.0000|15492.200
 rectangle with a hole;RoundSpiral;circumscribe;False;32|1468.4756|551787.103
 rectangle with a hole;RoundSpiral;circumscribe;True;33|1461.6444|597419.109
 rectangle with a hole;ContourSpiralClosed;circumscribe;False;4|1673.0000|8692.100
@@ -159,7 +168,7 @@ rectangle with a hole;ContourSpiralClosed;circumscribe;True;4|1673.0000|11819.50
 rectangle with a hole;ContourSpiralClosed;skip;False;8|1592.0000|37474.600
 rectangle with a hole;ContourSpiralClosed;skip;True;9|1592.0000|48040.500
 rectangle with a hole;ContourSpiralClosed;both;False;4|1673.0000|8692.100
-rectangle with a hole;ContourSpiralClosed;both;True;5|1777.0000|15574.500
+rectangle with a hole;ContourSpiralClosed;both;True;5|1777.0000|15279.500
 circle;Parallel;circumscribe;False;13|1551.9468|137222.691
 circle;Parallel;circumscribe;True;13|1551.9468|134691.799
 circle;ContourSpiral;circumscribe;False;1|1559.0499|1529.387
@@ -215,7 +224,7 @@ two holes;ContourSpiral;circumscribe;True;5|1985.9228|22525.148
 two holes;ContourSpiral;skip;False;11|1831.4916|82782.204
 two holes;ContourSpiral;skip;True;11|1830.4916|82912.514
 two holes;ContourSpiral;both;False;5|1985.9228|17803.920
-two holes;ContourSpiral;both;True;7|2159.0378|36489.609
+two holes;ContourSpiral;both;True;7|2159.0378|36135.609
 two holes;RoundSpiral;circumscribe;False;46|1705.7371|1205657.704
 two holes;RoundSpiral;circumscribe;True;47|1708.9248|1318084.699
 two holes;ContourSpiralClosed;circumscribe;False;5|2000.5228|17564.491
@@ -223,7 +232,7 @@ two holes;ContourSpiralClosed;circumscribe;True;5|2000.5228|21240.504
 two holes;ContourSpiralClosed;skip;False;11|1831.4916|82782.204
 two holes;ContourSpiralClosed;skip;True;11|1830.4916|82912.514
 two holes;ContourSpiralClosed;both;False;5|2000.5228|17564.491
-two holes;ContourSpiralClosed;both;True;7|2173.6379|35204.965
+two holes;ContourSpiralClosed;both;True;7|2173.6379|34850.965
 two shapes;Parallel;circumscribe;False;10|758.1416|42010.642
 two shapes;Parallel;circumscribe;True;10|758.1416|51688.535
 two shapes;ContourSpiral;circumscribe;False;2|764.2029|2545.640

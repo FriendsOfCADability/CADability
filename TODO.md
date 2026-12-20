@@ -408,7 +408,7 @@ None left: all of them have been fixed.
 - [x] `BSpline.IsClosed` means periodic, so a closed spline with clamped knots
   (start point equal to end point) counts as open. Fixed in 2.0 (#409), see
   the 2.0 section.
-- [ ] The triangulation of a ruled surface between two splines
+- [x] The triangulation of a ruled surface between two splines
   (`Make3D.MakeRuledShell`) overestimates its area by up to 3.7 % at a
   precision of a thousandth of its size: long thin triangles along the rulings
   overlap their neighbours while their edges stay within the deflection.
@@ -422,23 +422,74 @@ None left: all of them have been fixed.
   the triangles at the border cannot get better than their border edge,
   which is never split, so splitting their other edges only made slivers
   (up to 214000 triangles instead of 1000), and without them nothing
-  changed at coarse precisions. The cause is the border: the points on the
-  spline edges follow the curvature of the curves, not the twist of the
-  rulings between them. A fix needs the edges of ruled faces sampled by the
-  twist (the same points for both faces of an edge) or a structured
-  triangulation along the rulings.
-  The same geometry as a NURBS of degree (3, 1), the form in which STEP files
-  bring ruled faces, triangulates with exactly the same errors, so the
-  problem is not limited to `Make3D.MakeRuledShell`. Developable faces, the
-  only ones a sheet metal part can have, are hardly affected (0.1 to 0.3 %
-  for a transition with little twist, cones are fine), and an unfolding would
-  be computed from the exact surfaces anyway, not from the triangulation.
-  ShapeIt's `CDTriangulation` fixes the ruled faces (0.06 to 0.3 % at 1e-3),
-  but as a drop-in replacement in master (branch
-  `claude/cdtriangulation-trial`) a sphere became 9.2 % too large at 1e-3,
-  13 kernel tests failed and one hung. The kernels are not merged (decided
-  on 2026-12-12); this needs its own fix in master or a port that keeps
-  master's results for spheres.
+  changed at coarse precisions. The same geometry as a NURBS of degree
+  (3, 1), the form in which STEP files bring ruled faces, triangulates with
+  exactly the same errors. ShapeIt's `CDTriangulation` is no way out: as a
+  drop-in replacement (branch `claude/cdtriangulation-trial`) a sphere
+  became 9.2 % too large at 1e-3, 13 kernel tests failed and one hung, and
+  for the ruled faces alone it helps only while the twist is mild: the
+  twisted band ran into its limit of vertices (78000 triangles) and was
+  still 0.8 to 14.6 % off.
+  Fixed in `claude/ruled-surface-triangulation`. The cause is not the border
+  and not the deflection, it is the twist: along a ruling the normal of the
+  surface turns (in the band by almost 180 degrees), and a triangle that
+  spans the ruling from curve to curve has one normal only. Its edges are on
+  the surface, the triangle is not, and no sampling of the two curves,
+  however fine, makes the area converge (the Schwarz lantern). A face on a
+  `RuledSurface`, or on a `NurbsSurface` that is linear with a single span in
+  u or in v, whose normal turns along the rulings is now cut across the
+  rulings into strips, and each strip is triangulated by `Triangulation` as
+  before (`RuledFaceStrips`, called from `Face.Triangulate`). The normal turns
+  by at most `4 * sqrt(precision / size of the face)` in a strip, the angle
+  between two points of a circle as large as the face at this precision
+  (0.4 rad at 1e-2, 0.13 rad at 1e-3). The cuts are sampled by the
+  deflection, by the same turn of the normal (a straight parameter line of a
+  twisted surface has no deflection) and, where a strip is narrow, so that a
+  chord deviates by at most an eighth of the height of the strip: at the
+  waist of the band the strips are 0.5 high, and chords within the precision
+  of 0.2 still left tilted triangles and 1.4 % too much area.
+  The points of the outline are untouched, a cut only adds a point where it
+  crosses the outline; holes and outlines of any shape are cut with it.
+  Area errors before and after, against the integrated area, at a precision
+  of 1e-2, 1e-3 and 1e-4 of the size (the same for `RuledSurface`, NURBS
+  (3, 1) and NURBS (1, 3) with the same poles):
+  - band twisted by 1.2 rad: 45.8 %, 9.7 %, 11.5 % -> -2.7 %, -0.24 %,
+    0.03 % (22, 112, 768 -> 490, 3192, 24824 triangles)
+  - two different waves: 7.9 %, 4.9 %, 1.5 % -> 0.94 %, 0.10 %, 0.01 %
+    (26, 80, 686 -> 72, 612, 6566 triangles)
+  - half an ellipse ruled to a turned half circle: 10.0 %, 9.1 %, 2.0 % ->
+    0.46 %, 0.01 %, 0.00 % (20, 56, 546 -> 54, 518, 4710 triangles)
+  - two skew lines (hyperbolic paraboloid): 5.0 %, 0.96 %, 0.17 % -> 1.7 %,
+    0.45 %, 0.05 % (6, 48, 514 -> 28, 220, 2200 triangles)
+  - closed band of two splines through 24 points: 53.8 %, 8.0 %, 23.3 % ->
+    -0.8 %, -0.06 %, 0.12 % (48, 192, 2304 -> 368, 2272, 17024 triangles)
+  For comparison, a sphere is 5.7 %, 0.36 % and 0.03 % too small at these
+  precisions with 260, 6128 and 127704 triangles. A twisted face takes 10 to
+  50 microseconds per triangle (the band at 1e-4: 0.25 s), a sphere 4.
+  Faces without twist are not cut and triangulate exactly as before: one
+  comparison of the normals at the two ends of nine rulings decides it.
+  That holds for developable ruled faces (cylinders, cones, tangent
+  surfaces, the only ones of a sheet metal part) and, compared triangle by
+  triangle before and after, for spheres, cylinders, cones, tori, boxes,
+  revolved splines, B-spline faces of degree (3, 3) and all faces of the 75
+  STEP and BRep files of the tests (2478 faces, 312000 triangles at 1e-2 to
+  1e-4); of those only the four twisted faces of `RuledSurface1.cdb.json`
+  changed. `Shell.Volume` hardly depends on any of this, it corrects each
+  triangle by the distance of the surface.
+  Left as it is:
+  - `Face.GetSimpleTriangulation`, the triangulation of the WebGL export:
+    it promises the points of the outline first and unchanged, which a cut
+    through the outline cannot keep. It still has the old errors on twisted
+    faces.
+  - Twisted surfaces of other kinds, where the rulings are not a parameter
+    direction of a `RuledSurface` or of a NURBS surface with a linear
+    direction: a `SurfaceOfRevolution` of a line skew to the axis
+    (hyperboloid), a helicoid as `HelicalSweepSurface`, a NURBS surface
+    with several linear spans.
+  - `RuledSurface.MakeNurbsSurface` stops at two points per curve when the
+    curves happen to pass the middle of their chords (it compares one point
+    for n = 2), e.g. for a full sine wave: the NURBS surface is then a
+    different one. Seen while measuring, not used by the triangulation.
 - [ ] The DXF writer of ACadSharp needs gigabytes for nested blocks: a
   document with one line in block L7 and 10 INSERTs of the next level in
   each of L1 to L6 (10^6 lines when expanded) took 5.7 GB to write a file

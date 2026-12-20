@@ -859,10 +859,48 @@ two new limitations are a sphere touching the bottom of a box from inside within
   - The hollow action (`Constr3DMakeHollow`) computes on the UI thread, and twice when it starts with a solid (`Recalc`
     runs twice with the default thickness in `OnSetAction`). With 0.1 to 0.4 s per computation
     this is hardly noticeable for a sphere, but HollowBug1 takes 1 to 2 s.
-  - `MakeHollow` of a sphere with a wall as thick as or thicker than the radius: the sphere with poles returns
-    nothing, the one without poles returns the full sphere (wall = radius) or a sphere of the radius wall - radius
-    (wall 25: volume 523.6). The hollow sphere without poles is 6.9e-6 short of the exact volume at every precision
-    (9081.2345 instead of 9081.2972; with poles 1e-8).
+  - `MakeHollow` of a sphere with a wall as thick as or thicker than the radius, and the volume of the hollow sphere
+    without poles, 6.9e-6 short at every precision: solved, see the next entry.
+
+- [x] Wrong results of `MakeHollow` on spheres (2026-12-20), found while measuring the entry above. `MakeHollow`
+  returns nothing when no cavity is left, as for a box with a wall of half its width:
+  - A wall as thick as the radius or thicker: the sphere with poles returned nothing, `Make3D.MakeSphereWithoutPoles`
+    the whole sphere (wall = radius) or a sphere of the radius wall - radius (wall 25 on radius 20: volume 523.6). Two
+    causes in the offset (`ShellExtensions.GetOffset`, `GetOffsetParts`). When every offset surface vanishes
+    (`GetOffsetSurface` returns null), the offset was a shell without faces, which has no open edges and passed as a
+    closed shell; `MakeHollow` subtracted it and kept the whole solid. `GetOffset` returns nothing now. And a sphere
+    offset beyond its centre is a sphere turned inside out that keeps the direction of its normals (both curvatures
+    change sign, the normal with the same (u,v) belongs to the opposite point), so the test for reversed faces, a
+    flipped normal as for a cylinder, did not see it; it compares `ISphere.OutwardOriented` in addition. The sphere
+    with poles was right only because its offset went through the boolean operation, which drops a shell with a
+    negative volume.
+  - The same for a torus (not reported before): a wall of the radius of the tube threw a `PlaneException`
+    (`ToroidalSurface.GetOffsetSurface` returned a torus with a tube of radius 0, it returns null now like the sphere
+    and the cylinder), a thicker wall returned the whole torus (the shell without faces above). Cylinder, cone,
+    frustum, box and a cylinder cut by a tilted plane already returned nothing.
+  - The hollow sphere without poles was 6.9e-6 short of the exact volume at every precision (9081.2345 instead of
+    9081.2972; now 9081.29708 at 0.001). Not the triangulation: the two faces of the cavity did not have the same
+    outline. The offset face takes over the 2d curves of the face, and for two of the four seams of this sphere that
+    is a `ProjectedCurve` of the seam of radius 20, for which `Make3dCurve` on the offset sphere can only interpolate
+    a spline through a few points: 2.4e-3 off the curve it was made from, and after connecting the faces up to
+    3.4e-3 off the 2d curve (a latitude) of the other face. `GetOffsetParts` now projects the edge scaled about the
+    centre of the sphere (`OffsetAsModification`), so the edges of the offset of a spherical face are exact arcs. A
+    curve of an intersection (`InterpolatedDualSurfaceCurve`) on a sphere, and a `ProjectedCurve` on a cone or torus,
+    whose offset is no modification of space, are still interpolated.
+  Tests: `MakeHollowCurvedSolidsTests`. Left open, needs a decision:
+  - `MakeHollow` of a sphere or torus with an open face returns nothing. `Shell.PushPull`, which moves the open
+    faces out by the wall first, fails: it only handles vertices where exactly three edges and three faces meet and
+    treats a pole as an open edge (sphere with poles: pole edges; without poles: two edges per vertex; torus: four).
+    The same stops a cone with its apex whose conical face is to be open (the frustum gives its two discs). But
+    lifting that restriction does not give a result for the sphere: `PushPull` moves every face with the same
+    surface along with the open face ("the other half of a split cylinder"), for a sphere or torus that is the whole
+    solid, so everything is open and nothing is left, as when both planes and the mantle of a cylinder are opened.
+    Options: (a) keep it and let the action say that the open faces cover the whole solid; (b) open only the
+    selected face: the cavity then needs a step along the seams of the open face (a ring in the plane of the seam
+    for half a sphere, which gives a bowl), built in `MakeHollow` rather than `PushPull`, and it changes what
+    opening one half of a cylinder mantle means (a gutter instead of two discs); (c) independent of that, let
+    `PushPull` move a vertex whose faces are all moved and tangential along the normal and skip poles, which makes
+    pushing a sphere, a torus or the mantle of a cone with apex work.
 
 - [ ] In a Debug build,
   `BooleanOperation.Result` stops at `Debug.Assert(false, "loops.Count should never be 0")` for some hollows, and a wall

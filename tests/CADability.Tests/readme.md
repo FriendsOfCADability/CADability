@@ -12,6 +12,10 @@ ShapeIt). Release is what users get, the whole suite takes about 3.5 minutes ins
 deterministic from run to run. The regression baselines in `Files/BRep`, `Files/RPC` and `Files/STL` are recorded
 from Release, and the harnesses refuse to write one from a Debug build.
 
+`dotnet test tests/CADability.Tests` and `dotnet build tests/CADability.Tests` (the folder instead of the project
+file) build `CADability.Tests.slnx` and default to Release as well; for a solution build that default comes from
+`Directory.Solution.props`.
+
 `dotnet test ... -c Debug` still works and still matches the baselines within their tolerance. Run it from time to
 time anyway: only Debug checks the `Debug.Assert` statements, and the test host turns a failed assertion into a
 failed test. Visual Studio's Test Explorer uses the configuration selected in the IDE.

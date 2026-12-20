@@ -957,6 +957,40 @@ None left: all of them have been fixed.
   (below the precision, any result near 0 is OK): the difference that should
   be the thin shell (3.1e-5) was empty and the opposite one had a volume of
   -1.6e-5; now the first has 1.6e-5 and the opposite one is empty.
+- [x] Loops that normalise an angle or a periodic parameter by adding or
+  subtracting the period step by step (`while (u < umin) u += period;`) never
+  end with `double.MaxValue` (the bounds of a surface without domain) or
+  infinity and take hours with a value like 1e15. Found 2026-12-20 with the
+  setter of `Ellipse.StartParameter` (fixed separately with `ToNurbs` of a
+  torus). The whole kernel was searched for such loops. `Periodic`
+  (`CADability/Periodic.cs`, internal) is called before the loops that a
+  caller can reach with such values: `Near` reduces a value that is more
+  than 1024 periods away with `Math.IEEERemainder` and returns everything
+  else bit for bit, `Closest` does the same for the loops that search the
+  closest period (they ended by themselves where the period is lost, and
+  still leave the value alone there), `LimitInterval` replaces a range
+  without end by one period for the loops that list every position in a
+  range. Infinity, and a reference so large that a double does not resolve a
+  period there, give NaN, with which the loops end at once. Changed:
+  `NurbsSurface` (all evaluations, `Make3dCurve`, `GetProjectedCurve`),
+  `SurfaceOfLinearExtrusion.PointAt`/`Derivative2At`, the `AdjustPeriodic`
+  family of `SurfaceHelper`, `BoundingRect.ContainsPeriodic`,
+  `ParallelepipedHull` (`AdjustPeriodic` of an intersection point),
+  `GetTangentCurves` of cylinder, sphere and torus, `GetZMinMax` and
+  `GetPlaneIntersection` of cylinder and cone,
+  `ToroidalSurface.GetSelfIntersections`, `ShellExtensions.FilletArea`,
+  `SineCurve2D` (throws for a range of more than 1e7 half periods) and the
+  DXF export of an elliptical arc. Tests: `PeriodicNormalisationTests`.
+  Left alone, because both operands are positions the surface computed
+  itself or angles of `Math.Atan2`: `Face.SetPeriodicStartPoint`/`EndPoint`
+  and `GetLineIntersection2D`, `InterpolatedDualSurfaceCurve.AdjustPeriodic`,
+  `Edge.FindPeriodicPosition`, `ConicalSurface.ParameterMappingTo`,
+  `CylindricalSurface.GetProjectedCurve`, `ShellExtensions.MakeOffsetFillet`,
+  `RangeCounter`. Not periodic, but seen on the way and still open: loops
+  whose step can be negative, zero or lost in the value: `HatchStyleLines`
+  with a negative or tiny line distance, `Triangulation.InsertLengthEdge`
+  (`d += maxDeflection / 1000`), `ShapeMiddleLine.GetMiddlePathAlt`
+  (`maxpstep` of a curve of infinite length).
 
 ## ShapeIt fork: changes not yet ported
 

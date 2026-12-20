@@ -321,9 +321,12 @@ namespace CADability.GeoObject
             CheckZMinMax(p, umax, vmax, ref zMin, ref zMax);
             // Maxima und Minima liegen in der Richtung dir
             GeoVector dir = toUnit * p.Direction;
-            for (double a = Math.Atan2(dir.y, dir.x); a < umax; a += Math.PI)
+            // a u-range without end (±double.MaxValue for a surface without domain) is taken as one period
+            double uFrom = umin, uTo = umax;
+            Periodic.LimitInterval(ref uFrom, ref uTo, Math.PI * 2.0, 0.0);
+            for (double a = Periodic.Near(Math.Atan2(dir.y, dir.x), uFrom, Math.PI); a < uTo; a += Math.PI)
             {
-                if (a > umin)
+                if (a > uFrom)
                 {
                     CheckZMinMax(p, a, vmin, ref zMin, ref zMax);
                     CheckZMinMax(p, a, vmax, ref zMin, ref zMax);
@@ -685,6 +688,9 @@ namespace CADability.GeoObject
         /// <returns>the intersection curves, may be empty</returns>
         public override IDualSurfaceCurve[] GetPlaneIntersection(PlaneSurface pl, double umin, double umax, double vmin, double vmax, double precision)
         {
+            // A u-range without end (±double.MaxValue for a surface without domain) is taken as one period: the curves
+            // are built from umin to umax, and the positions inside the range are listed one by one.
+            Periodic.LimitInterval(ref umin, ref umax, 2 * Math.PI, 0.0);
             // The intersection of a plane and a cone is a conic section (see http://mathworld.wolfram.com/ConicSection.html).
             // Everything is calculated in the unit system of this cone, where the surface is
             //      P(u, z) = (z*cos(u), z*sin(u), z)

@@ -963,6 +963,7 @@ namespace CADability.GeoObject
                     {
                         double vm = (domain.Bottom + domain.Top) / 2.0, vPeriod = surface.VPeriod, dv = 0.0;
                         double mv = c2d.PointAt(0.5).y;
+                        dv = Periodic.OffsetToClosest(mv, vm, vPeriod);
                         while (Math.Abs(mv + dv - vm) > Math.Abs(mv + dv - vPeriod - vm)) dv -= vPeriod;
                         while (Math.Abs(mv + dv - vm) > Math.Abs(mv + dv + vPeriod - vm)) dv += vPeriod;
                         if (dv != 0.0) c2d.Move(0.0, dv);

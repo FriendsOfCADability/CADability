@@ -530,6 +530,42 @@ None left: all of them have been fixed.
     process. With the files in another order, 64 triangulations of
     `ChamferBug1.cdb.json` and `ChamferBug2.cdb.json` (the first files) had
     other hashes, with the same order every run gives the same result.
+  - [x] `Face.Triangulate` replaces the points whose u/v a surface with a
+    restricted domain (`IRestrictedDomain`) reports as outside by
+    `RestrictedPointAt`; `GetSimpleTriangulation` does not. It does not
+    need to, and the correction did harm instead. Two classes implement the
+    interface. `CylindricalSurfaceNP.PointAt` restricts the point itself,
+    with the same code as `RestrictedPointAt`: the correction changes
+    nothing there. `NonPeriodicSurface.PointAt` continues the periodic
+    surface beyond the domain, and a point of a triangulation is outside by
+    no more than the chords of the inner circle of the ring are away from
+    it (the crossings of intersecting polygons, 2e-4 to 9e-3 in 3d for a
+    ring 5e-4 to 5e-5 wide on a torus at a precision of 0.1) or by rounding
+    (the points of the polygons on the rim, 1e-15). In the branch for
+    intersecting polygons, for which the correction was written, it is dead
+    code anyway: it changes the array of the part after its points were
+    copied. But for a `NonPeriodicSurface` with a pole (the unit disc with
+    the pole in its center, e.g. a cone from its apex or a NURBS cap, made
+    by the STEP import with `StepImport.PreferNonPeriodic` or by a caller)
+    `IsInside` returned true outside the disc and false inside, and
+    `RestrictedPointAt` moved the points of the disc to its rim. So
+    `GetTriangulation` put all the inner points of such a face on the unit
+    circle (a cone of 157 square units: 97, a hemisphere of 157: 88, a
+    small disc beside the pole 0.05 instead of 14.1), and the hull of the
+    surface left out the patches inside the disc, so that
+    `GetLineIntersection` found nothing there. `GetSimpleTriangulation` was
+    right all the time. Both methods are corrected
+    (`NonPeriodicSurfaceDomainTests`); ShapeIt has the same two lines.
+    Seen on the way, not followed up:
+    - A `NonPeriodicSurface` of a periodic surface whose pole is at the
+      upper end of the bounds (`sv[0] == periodicBounds.Top`, likewise
+      `su[0] == periodicBounds.Right`) maps the pole to the unit circle and
+      the other end to the origin, where the pole belongs: a face around
+      the pole cannot be made (the upper half of a sphere as a disc has no
+      edges and no triangles). The branch without a period does reverse the
+      direction. Changing it changes the u/v system of stored surfaces.
+    - `torus.ToNurbs(1e-4)` (`SurfaceExtension.ToNurbs`) of a full
+      `ToroidalSurface` (radii 10 and 3) did not return within two minutes.
   - Twisted surfaces of other kinds, where the rulings are not a parameter
     direction of a `RuledSurface` or of a NURBS surface with a linear
     direction: a `SurfaceOfRevolution` of a line skew to the axis

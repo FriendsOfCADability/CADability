@@ -2110,14 +2110,47 @@ two new limitations are a sphere touching the bottom of a box from inside within
     the posted callback; `OnDone` waits for the result. Without a `SynchronizationContext` (tests, no user interface)
     it computes on the calling thread. A superseded computation cannot be stopped (no `Thread.Abort`); the next one
     waits for it, and one that is superseded while waiting is skipped. Tests: `ModifyShellActionTests`
-    (`the_hollow_action_computes_once_at_start`, `the_hollow_action_computes_in_the_background`). Left: the kernel has
+    (`the_hollow_action_computes_once_at_start`, `the_hollow_action_computes_in_the_background`). The kernel had
     static state that is not made for two threads in a Debug build (`BooleanOperation.collectConnected`,
-    `Shell.orienting`); the action never runs two computations at once, but a boolean operation started on the UI thread
-    by something else while the task runs would share them.
+    `Shell.orienting`), which a boolean operation started on the UI thread while the task runs would have shared:
+    solved (2026-12-20), see "Static state of the kernel shared by all threads" below.
   - `MakeHollow` of a sphere with a wall as thick as or thicker than the radius, and the volume of the hollow sphere
     without poles, 6.9e-6 short at every precision: solved, see the next entry.
   The two failures of a Debug build noted with this entry before, "loops.Count should never be 0" and the throw
   in `Face.Area` for a wall of half the width of a box, are solved, see "In the Debug configuration nine tests" above.
+
+- [x] Static state of the kernel shared by all threads (2026-12-20), left over from the hollow action above. All
+  mutable static fields of `CADability/` were listed and classified.
+  - Debug-only diagnostics, fixed: `BooleanOperation.collectConnected` is removed. Every boolean operation of a Debug
+    build added the faces of its result to this static `HashSet`; nothing read it and nothing cleared it, so it kept
+    every face ever produced alive, and two operations adding at once corrupted it. `Shell.orienting` (the stack of
+    the private `OrientFace`, which has no caller) and `Triangulation.trcount` are `[ThreadStatic]`; the instance
+    numbers of `InterpolatedDualSurfaceCurve`, `CylindricalSurfaceNP`, `ProjectedCurve`, `ISurfaceImpl` and
+    `NDimTree.Node` are counted with `Interlocked.Increment` and so unique; the timer tables of `PerfTimer` and
+    `PerformanceTimer` (both without a user at present) are locked.
+  - Debug-only, left as they are, a lost update only makes a statistic or an id for the debugger inexact:
+    `RuledSurface.hitcount`, `ParallelepipedHull.maxCnt`/`dbgcnt`, `TetraederHull.maxCount`,
+    `IGeoObjectImpl.InstanceCounter`, `UndoRedoSystem.InstanceCounter`, `ModelView.dbg`, `ProjectedModel.dbgcnt`,
+    `ImportStep.faceCount`/`dbgfc`, and `LinkedIntersectionPoint.idCounter`, which the intersection of two surfaces
+    resets (in Debug the hash code of such a point is its id, a duplicate only costs a collision).
+  - Release code: nothing reachable from boolean operations, offsets, triangulation or PushPull needed a change.
+    The counters of faces, edges, vertices, borders and geometric objects already use `Interlocked`, `Precision` is
+    thread-static under a `PrecisionOverride`, the font cache, the JSON type lists, the stroke fonts and the
+    diagnostics (`DomainDiagnostics`, `DualSurfaceCurveDiagnostics`, `SolverTrace`, `ShellMetrics`) are locked or
+    concurrent. Not changed: `GeneralCurve2D.mtCount` (a counter nobody reads), the lazily built
+    `ExplicitPCurve3D.UnitCircle`/`ExplicitPCurve2D.UnitCircle` and `StrokeFontData.decompositions` (two threads may
+    build the same value twice), and `ComplexPolynomialRootFinder`, whose scratch arrays are static: it has no
+    caller, `RealPolynomialRootFinder` works on local arrays. It must not be used from two threads as it is.
+  - Global settings and state of the user interface, left: `Settings.GlobalSettings` (loaded at the first access,
+    without a lock), `Precision.eps`, `BooleanOperation.PrecalculateInParallel`, `NurbsSurface.CanonicalTolerance`,
+    `Solid.octTreeAlsoCheckInside`, `FontProvider.Current`, `Text.GlobalFontCache`, `StringTable`, `DebugBreak`,
+    `Frame`/`MainFrame`, the `Constructor`/`Constructed`/`OnPaintTo3D` hooks of the geometric objects,
+    `ConstrDefaults` and the values the construct actions keep from one use to the next.
+  Tests: `KernelThreadSafetyTests`. `the_kernel_has_no_unguarded_static_collections` goes through the static fields
+  of the assembly and fails for a collection that is neither thread-static nor listed there with the reason why it
+  may be shared, in Debug and Release; `a_boolean_operation_keeps_no_faces_in_static_fields`;
+  `operations_on_several_threads_do_not_disturb_each_other` runs three boolean operations, an offset and
+  `MakeHollow` on eight threads and compares the volumes.
 
 - [x] Wrong results of `MakeHollow` on spheres (2026-12-20), found while measuring the entry above. `MakeHollow`
   returns nothing when no cavity is left, as for a box with a wall of half its width:

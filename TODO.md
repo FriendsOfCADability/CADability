@@ -572,7 +572,8 @@ None left: all of them have been fixed.
     a polygon outside the region stays in the arrays unused. All other
     triangulations are bit for bit the same (hash over points, u/v, indices
     and `edgeIndizes`).
-    Seen on the way, not followed up: the triangulation with inner points
+    Seen on the way, fixed since (see the entry on the order dependence
+    of the triangulation below): the triangulation with inner points
     of some faces depends on what was triangulated before in the same
     process. With the files in another order, 64 triangulations of
     `ChamferBug1.cdb.json` and `ChamferBug2.cdb.json` (the first files) had
@@ -638,6 +639,39 @@ None left: all of them have been fixed.
   documented commands name the project file with `-c Release` and are not
   affected. Check: `dotnet msbuild tests/CADability.Tests
   -t:ValidateSolutionConfiguration -v:n` prints the configuration chosen.
+- [x] The triangulation of a face depended on what had been triangulated
+  before in the same process (seen while fixing `GetSimpleTriangulation`:
+  with the test files in another order, the triangulations of
+  `ChamferBug1.cdb.json` and `ChamferBug2.cdb.json` had other hashes).
+  `Triangulation` limits the exchanges of diagonals to 10000 checks, against
+  exchanges that never end, and counted them in a static field.
+  `GetSimpleTriangles` (`Face.GetSimpleTriangulation`) never reset it: after
+  10000 checks in the process, no face got a diagonal exchanged any more, a
+  rectangle kept the other diagonal and curved faces kept the triangles of
+  the ear clipping. `GetTriangles` (`Face.GetTriangulation`, the display)
+  reset it only before the refinement, so its first round of exchanges
+  worked with what the face before had left; and two threads triangulating
+  at the same time shared the counter. Now the counter belongs to the
+  `Triangulation` object: each face has the full limit, and its triangles
+  are those it got as the first face of a process before. Checked with
+  the 88 JSON files of the tests, each loaded and triangulated twice at
+  1e-2, 1e-3 and 1e-4 of its size with both methods (17268 triangulations,
+  hash over points, u/v and indices): all the same; before, 78 of 84
+  (`GetSimpleTriangulation`) and 36 of 84 (`GetTriangulation`) of
+  `ChamferBug1.cdb.json` differed already the second time
+  (`TriangulationHistoryTests`). The two `HashSet<Edge>` the refinement
+  iterates (`MakeDelaunay`, `Approximate`) hash by identity, but are
+  enumerated in the order of insertion as long as nothing is added after a
+  removal, which is the case; the test moves the identity hash codes
+  between the runs to keep it that way.
+  Boolean operations read triangles too (`BooleanOperation` calls
+  `AssureTriangles`), and each face after the first of a process changes its
+  first round of exchanges. Boolean sweep: 2235 OK and 97 LIMITATION as in
+  `baseline.csv`, nothing fixed or broken; 798 volumes differ in the last
+  digits (1e-14). Two spheres with the same centre and radii 1e-7 apart
+  (below the precision, any result near 0 is OK): the difference that should
+  be the thin shell (3.1e-5) was empty and the opposite one had a volume of
+  -1.6e-5; now the first has 1.6e-5 and the opposite one is empty.
 
 ## ShapeIt fork: changes not yet ported
 

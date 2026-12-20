@@ -54,8 +54,10 @@ therefore depends on exactly the same version of `CADability` (`[X.Y.Z]`).
    `https://api.nuget.org/v3-flatcontainer/cadability/index.json` still returns
    404 for the fresh version for a while. That is expected and not a failure.
 
-   The build also produces a symbol package (`CADability.<version>.snupkg`,
-   likewise for the other two packages) next to each `.nupkg`.
+   The *Pack* step also produces a symbol package (`CADability.<version>.snupkg`,
+   likewise for the other two packages) next to each `.nupkg`. Packages are
+   made by `dotnet pack` only: no project sets `GeneratePackageOnBuild`, so an
+   ordinary build or test run writes no package.
    `dotnet nuget push` uploads it along with the package without the workflow
    naming it, so the log shows one more upload per package. Symbols let
    consumers step into CADability sources from their own debugger, so if

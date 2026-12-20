@@ -2076,6 +2076,19 @@ namespace CADability.GeoObject
             double cos2b = cosb * cosb;
             double sin2a = sina * sina;
             double sin2b = sinb * sinb;
+            {   // The curve is v == ty + fy * sin(u + x - pse.x). Through the three points: c == fy * (sin(u + a) - sin(u)) and
+                // d == fy * (sin(u + b) - sin(u)), hence sin(u) * (c * (cosb - 1) - d * (cosa - 1)) + cos(u) * (c * sinb - d * sina) == 0.
+                // The arc cosine below loses half of the digits where the arc starts close to a zero of the sine (at an end of the
+                // minor axis of the ellipse): the 2d curve of a quarter of an ellipse was 5e-8 off its 3d curve. u and u + pi describe the same curve.
+                double u = Math.Atan2(-(c * sinb - d * sina), c * (cosb - 1) - d * (cosa - 1));
+                double fy = d / (Math.Sin(u + b) - Math.Sin(u));
+                if (!double.IsNaN(fy) && !double.IsInfinity(fy))
+                {
+                    SineCurve2D exact = new SineCurve2D(u, b, ModOp2D.Translate(pse.x - u, pse.y - fy * Math.Sin(u)) * ModOp2D.Scale(1, fy));
+                    GeoPoint testPoint = PointAt(exact.PointAt(0.5));
+                    if ((curve.PointAt(curve.PositionOf(testPoint)) | testPoint) < (RadiusX + RadiusY) * 1e-10) return exact;
+                }
+            }
             double s = -cd2 * sina * sinb - cd2 * cosa * cosb + cd2 * cosa + d2 * sin2a + d2 * cos2a - 2 * d2 * cosa + c2 * sin2b + c2 * cos2b - 2 * c2 * cosb + cd2 * cosb + c2 - cd2 + d2;
             // can s ever be negative?
             if (s >= 0)

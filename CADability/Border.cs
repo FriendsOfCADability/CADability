@@ -2740,9 +2740,47 @@ namespace CADability.Shapes
         private class BorderInQuadTree : IQuadTreeInsertable
         {
             public Border border;
-            public BorderInQuadTree(Border border)
+            /// <summary>The length of <see cref="border"/>, which sums up its segments each time it is asked.</summary>
+            public readonly double length;
+            /// <summary>
+            /// The position of the piece along the border the parallel is made of: the index of the piece, and for pieces
+            /// that were connected the lowest index of their parts. No two pieces in the tree have the same.
+            /// </summary>
+            public readonly int order;
+            public BorderInQuadTree(Border border, int order)
             {
                 this.border = border;
+                this.length = border.Length;
+                this.order = order;
+            }
+            /// <summary>
+            /// Sorts the pieces by length, the longest first. Pieces that are equally long, which means that the lengths of
+            /// neighbours in the sorted list differ by less than <paramref name="equalLength"/>, are sorted by
+            /// <see cref="order"/>.
+            /// </summary>
+            /// <remarks>
+            /// The pieces were sorted by length alone, with a sort that leaves equal elements in any order. The first
+            /// piece is where the connected parallel starts, and equally long pieces are common: the four sides of a
+            /// rectangle, the two sides of everything symmetric. Their lengths are equal up to the last bits, so the
+            /// rounding of unrelated calculations decided at which corner the parallel of a rectangle started. Now it
+            /// is the first of them along the border.
+            /// </remarks>
+            public static void SortLongestFirst(List<BorderInQuadTree> pieces, double equalLength)
+            {
+                pieces.Sort(delegate (BorderInQuadTree b1, BorderInQuadTree b2)
+                {
+                    int byLength = b2.length.CompareTo(b1.length);
+                    return byLength != 0 ? byLength : b1.order.CompareTo(b2.order);
+                });
+                Comparison<BorderInQuadTree> byOrder = (b1, b2) => b1.order.CompareTo(b2.order);
+                IComparer<BorderInQuadTree> comparer = Comparer<BorderInQuadTree>.Create(byOrder);
+                for (int first = 0; first < pieces.Count;)
+                {
+                    int next = first + 1;
+                    while (next < pieces.Count && pieces[next - 1].length - pieces[next].length < equalLength) ++next;
+                    if (next - first > 1) pieces.Sort(first, next - first, comparer);
+                    first = next;
+                }
             }
             #region IQuadTreeInsertable Members
 
@@ -3205,7 +3243,7 @@ namespace CADability.Shapes
                 if (BrokenSegments[i].Length > Math.Abs(dist * precision))
                 {   // Kleinkram weglassen, der wird sowieso überbrückt
                     // Problem nur wenn zwei kleine zusammenhängen und damit größer werden als die Grenze
-                    bdrquad.AddObject(new BorderInQuadTree(BrokenSegments[i]));
+                    bdrquad.AddObject(new BorderInQuadTree(BrokenSegments[i], i));
                 }
             }
             // zuerst alle Borders, die nicht an beiden Seiten einen Anschluss haben rauswerfen
@@ -3283,16 +3321,8 @@ namespace CADability.Shapes
                 // das machts natürlich langsam
                 connected = false;
                 List<BorderInQuadTree> allbiqs = new List<BorderInQuadTree>(bdrquad.AllObjects());
-                allbiqs.Sort(delegate (BorderInQuadTree b1, BorderInQuadTree b2)
-                {
-                    double d1 = b1.border.Length;
-                    double d2 = b2.border.Length;
-                    if (d1 > d2) return -1;
-                    if (d2 > d1) return 1;
-                    return 0;
-                }
-                );
-                // das größte zuerst
+                // the longest first, and of those that are equally long the one that comes first along this border
+                BorderInQuadTree.SortLongestFirst(allbiqs, Math.Abs(dist * precision));
                 foreach (BorderInQuadTree biq in allbiqs)
                 {
                     if (biq.border.orientation == Orientation.unknown) continue;
@@ -3359,7 +3389,7 @@ namespace CADability.Shapes
                             else
                             {
                                 bdr.orientation = biq.border.orientation;
-                                bdrquad.AddObject(new BorderInQuadTree(bdr));
+                                bdrquad.AddObject(new BorderInQuadTree(bdr, Math.Min(biq.order, biqfound.order)));
                             }
                             connected = true;
                             break;
@@ -3435,7 +3465,7 @@ namespace CADability.Shapes
                                     {
                                         if (biq.border.orientation != Orientation.unknown) bdr.orientation = biq.border.orientation;
                                         else bdr.orientation = biq1.border.orientation;
-                                        bdrquad.AddObject(new BorderInQuadTree(bdr));
+                                        bdrquad.AddObject(new BorderInQuadTree(bdr, Math.Min(biq.order, biq1.order)));
                                     }
                                 }
                                 connected = true;

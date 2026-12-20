@@ -212,5 +212,42 @@ namespace CADability.Tests
             }
             Assert.AreEqual(1, corners, "number of corners");
         }
+
+        /// <summary>
+        /// The parallel of a rectangle to the inside is made of four pieces, one for each side, which are connected
+        /// starting with the longest. The opposite sides are equally long, a square has four of them, and which of the
+        /// equally long ones came first depended on the last bits of their lengths: the parallel started at one corner
+        /// or another, depending on where the rectangle was and how it was calculated. Of equally long pieces the first
+        /// one along the border comes first now, so rectangles of one kind all start at the same corner.
+        /// </summary>
+        [TestMethod]
+        [Timeout(Timeout)]
+        [DataRow("wide")]
+        [DataRow("tall")]
+        [DataRow("square")]
+        public void ParallelsOfRectanglesStartAtTheSameCorner(string kind)
+        {
+            Random random = new Random(20261220);
+            int[] startsAt = new int[4]; // lower left, lower right, upper right, upper left
+            for (int i = 0; i < 300; ++i)
+            {
+                double left = random.NextDouble() * 100, bottom = random.NextDouble() * 100;
+                double shortSide = 10 + random.NextDouble() * 20, longSide = shortSide + 5 + random.NextDouble() * 30;
+                double width = kind == "tall" ? shortSide : longSide, height = kind == "wide" ? shortSide : longSide;
+                if (kind == "square") width = height;
+                double dist = 0.5 + random.NextDouble();
+                Border rectangle = Border.MakeRectangle(left, left + width, bottom, bottom + height);
+                Border parallel = Single(rectangle.GetParallel(-dist, false, 0.0, 0.0), "rectangle " + i);
+                Assert.AreEqual(4, parallel.Count, $"rectangle {i}: number of segments");
+                GeoPoint2D[] corners = new GeoPoint2D[] {
+                    new GeoPoint2D(left + dist, bottom + dist), new GeoPoint2D(left + width - dist, bottom + dist),
+                    new GeoPoint2D(left + width - dist, bottom + height - dist), new GeoPoint2D(left + dist, bottom + height - dist) };
+                int corner = Array.FindIndex(corners, c => (c | parallel.StartPoint) < 1e-9);
+                Assert.IsTrue(corner >= 0, $"rectangle {i} starts at {parallel.StartPoint}, which is no corner");
+                ++startsAt[corner];
+            }
+            Console.WriteLine($"{kind}: {startsAt[0]} start at the lower left corner, {startsAt[1]} lower right, {startsAt[2]} upper right, {startsAt[3]} upper left");
+            Assert.AreEqual(1, startsAt.Count(n => n > 0), $"corners at which the parallels start: {startsAt[0]} lower left, {startsAt[1]} lower right, {startsAt[2]} upper right, {startsAt[3]} upper left");
+        }
     }
 }

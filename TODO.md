@@ -1565,9 +1565,67 @@ None left: all of them have been fixed.
   of measuring time: at most 13 and 5 where there were 316;
   `InnermostContoursAreNotLost`; ten of the 112 lines of
   `OrdinaryHatchIsGeneratedAsBefore` recorded anew, see there).
-  Left: `Border.GetParallel` itself still returns the extensions as
-  separate segments and is quadratic in the number of segments; whoever
-  else calls `Shrink` or `GetParallel` in a loop has the same growth.
+  Left then, done now (next entry): `Border.GetParallel` itself returned
+  the extensions as separate segments.
+- [x] `Border.GetParallel` returned the extensions at a corner as segments
+  of their own, so whoever called it or `SimpleShape.Shrink` / `Expand` in
+  a loop got borders that grew with every step (left over from the entry
+  above, where `HatchStyleContour` worked around it). Now
+  `InsertParallelConnection` moves the end of a line instead of adding a
+  line; only a curve that is not a line (an arc) gets a line as extension,
+  as before, and that only once: the next parallel moves it. Where a
+  closed border closes, the extension of its first segment stays a line of
+  its own, so the parallel starts at the same point as before (a square
+  has five lines, not four; the fifth does not multiply).
+  Measured (Release, .NET 10, Linux), a square of 20 made 200 times the
+  parallel of itself at 0.05: 12, 20, 28 ... 1604 segments and 1.5 s
+  before, 5 segments and 0.02 s now. The rectangle 100 x 60 with the hole
+  of 20 x 20, `Shrink(0.05)` 199 times until the hole meets the outline:
+  hole with up to 1596 segments and 1.6 s before, outline and hole
+  together 9 segments and 0.04 s now.
+  Callers looked at: `SimpleShape.Shrink` / `Expand` (and through them
+  `CompoundShape.Shrink` / `Expand`, `HatchStyleLines` with a margin,
+  `HatchStyleContour`, `SplitShellWithCurves`), `Border.MakeLongHole`,
+  `ConstructAequidist`. None of them looks at the extensions; only
+  `HatchStyleContour.FindSegmentIndex` reads the `UserData` of a segment,
+  and an extended line is the parallel itself, which carries the index of
+  its side (the extension line of an arc still names the arc). The
+  geometry is the same in all of them, with fewer segments.
+  `HatchStyleContour.JoinSegments` stays: without it the result is the
+  same curves (896 hatches compared: 7 shapes, 8 distances, all modes),
+  but in 54 of them contours keep pieces that come from elsewhere, a side
+  with the start of the border in it or an outline put together by
+  `Shrink` (a rectangle of 6 lines instead of 4, not growing).
+  The connecting of the pieces of a parallel (`GetParallel`, "the longest
+  first") sorted all pieces anew for each connection, by `Border.Length`,
+  which sums up the segments at each comparison, and with a sort that
+  leaves equally long pieces in any order. The first piece is where the
+  parallel starts, and equally long pieces are the rule (the opposite
+  sides of a rectangle), so the last bits of their lengths decided at
+  which corner a parallel started: of 300 squares at random places 288
+  started at the lower left corner and 12 at the upper left. Now the
+  length is kept with the piece, and of equally long pieces (closer than
+  the precision of the parallel) the first along the border comes first
+  (`BorderInQuadTree.SortLongestFirst`). A saw with 800 teeth (1604
+  segments): 1.2 s and 0.6 s (outwards, inwards) before, 0.25 s now.
+  What changed in the hatches, 896 compared with the state before: no
+  curve is missing or added and all have the same length; in 22 only the
+  number of segments differs (the first contour around a hole in the hole
+  mode `both`: 5 lines instead of 12); in 104 a contour or a spiral starts
+  at another corner (58 by the corners alone, where the old sort came to
+  another order with the other pieces, the rest by the new order).
+  Tests: `BorderParallelCornersTests` (13 of its 14 cases failed before;
+  `ParallelsOfRectanglesStartAtTheSameCorner` passed for the wide
+  rectangles, by chance); six lines of
+  `HatchStyleContourTests.OrdinaryHatchIsGeneratedAsBefore` recorded
+  anew, explained there.
+  Left: `GetParallel` is still quadratic in the number of segments of a
+  real border, with small factors (2000 segments: about 1 s):
+  `Path2D.GetSelfIntersections` and the intersection of the raw parallels
+  test every pair, and the pieces are sorted for each connection. The
+  parallel of an open border is cut at the distance from both of its ends
+  (where the circles around the ends cross it), so a line there is in two
+  pieces; these do not multiply either.
 
 - [ ] `HatchStyleContour.GenerateContent` throws an
   `IndexOutOfRangeException` for some shapes in the spiral modes

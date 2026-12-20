@@ -1942,20 +1942,37 @@ two new limitations are a sphere touching the bottom of a box from inside within
     curve of an intersection (`InterpolatedDualSurfaceCurve`) on a sphere, and a `ProjectedCurve` on a cone or torus,
     whose offset is no modification of space, were still interpolated: see the entry on interpolated offset edges
     below.
-  Tests: `MakeHollowCurvedSolidsTests`. Left open, needs a decision:
-  - `MakeHollow` of a sphere or torus with an open face returns nothing. `Shell.PushPull`, which moves the open
-    faces out by the wall first, fails: it only handles vertices where exactly three edges and three faces meet and
-    treats a pole as an open edge (sphere with poles: pole edges; without poles: two edges per vertex; torus: four).
-    The same stops a cone with its apex whose conical face is to be open (the frustum gives its two discs). But
-    lifting that restriction does not give a result for the sphere: `PushPull` moves every face with the same
-    surface along with the open face ("the other half of a split cylinder"), for a sphere or torus that is the whole
-    solid, so everything is open and nothing is left, as when both planes and the mantle of a cylinder are opened.
-    Options: (a) keep it and let the action say that the open faces cover the whole solid; (b) open only the
-    selected face: the cavity then needs a step along the seams of the open face (a ring in the plane of the seam
-    for half a sphere, which gives a bowl), built in `MakeHollow` rather than `PushPull`, and it changes what
-    opening one half of a cylinder mantle means (a gutter instead of two discs); (c) independent of that, let
-    `PushPull` move a vertex whose faces are all moved and tangential along the normal and skip poles, which makes
-    pushing a sphere, a torus or the mantle of a cone with apex work.
+  Tests: `MakeHollowCurvedSolidsTests`.
+  - Open faces of a sphere, a torus or a cone with its apex (decided: option (c), the meaning of "open faces" stays
+    as it is). `Shell.PushPull`, which `MakeHollow` uses to move the open faces out by the wall first, only handled
+    vertices where exactly three edges and three faces meet and treated a pole as an open edge (sphere with poles:
+    two seams and two pole edges per vertex; without poles: two edges per vertex; torus: four). It now also moves a
+    vertex whose faces are all moved and whose offsets still pass through one point (`OffsetOfVertex`): faces which
+    are tangential there (the vertex moves by the distance along the common normal: sphere without poles, torus; the
+    rule also covers the corner of a box with rounded edges when all its faces are moved, which is not tested) or which have their pole there (the poles of a
+    sphere; the apex of a cone, which moves along the axis to the apex of the offset cone and not to the offset of
+    the old apex, which is a circle). A tangential edge between two such vertices keeps its 2d curves and gets the
+    3d curve they describe on the offset surface, on a sphere the edge scaled about the centre (`OffsetOfEdge`); a
+    pole edge stays a pole (an edge without 3d curve between the ends of its neighbours). Vertices with three edges
+    and three faces take the old path unchanged; faces meeting at an angle in a vertex of four (a pyramid) and an
+    offset which turns a face inside out (a sphere pushed in by more than its radius) are rejected as before.
+    Results: pushing or pulling a sphere (with or without poles), a torus and the mantle of a cone with its apex
+    works; `MakeHollow` of a cone with its apex and an open mantle gives the disc at its base, like the frustum.
+    `MakeHollow` with an open face of a sphere or a torus still returns nothing, and now says so before computing
+    anything: every face in the same surface is open as well, which is the whole solid, as when all faces of a
+    cylinder are opened. Tests: `ShellPushPullTangentVerticesTests`.
+    Left: (1) the hollow action (`Constr3DMakeHollow`) has no message for any reason why there is no result (wall
+    too thick, everything open, `PushPull` failed); it only marks the input as invalid. (2) Option (b), opening only
+    the selected half of a sphere (a bowl), is not implemented. (3) `PushPull` still rejects a pole whose faces are
+    not all moved, and a vertex with other than three faces where only some are moved or which meet at an angle.
+    (4) `PushPull` computes the offset of a tangential edge at a three-face vertex with the unshifted 2d curve also
+    on a cone, whose offset surface has a shifted v (`GetOffsetSurface(offset, out mod)`); that is harmless for the
+    seams of a cone (lines through the apex, trimmed afterwards) but wrong for any other curve on a cone.
+  - Found on the way, not fixed: the offset of a cone with its apex (`GetOffset`, and so the cavity of `MakeHollow`)
+    has no pole edges: each half of the mantle has three edges and its outline is open at the apex in 2d. The shape
+    is right (apex and rim where they belong, no open edges), but `Shell.Volume` of it is 5.2 % short at every
+    precision (929.506 instead of 980.20 for the cone of radius 10 and height 20 offset by -2 with its base at
+    z = 0), so the hollow cone reports 50.7 too much volume.
 
 - [x] Interpolated edges of offset faces (2026-12-20), left open by the entry above. Measured with `Shell.GetOffset`
   (2 and -2) and `MakeHollow` (wall 2) of a sphere (radius 20, with and without poles), a frustum and a torus (50/20),

@@ -78,11 +78,8 @@ namespace CADability.Tests
                 foreach (Match m in Regex.Matches(File.ReadAllText(file), "\"(MenuI[dD]\\.[A-Za-z0-9.]+)\"")) ids.Add(m.Groups[1].Value);
             }
             Assert.IsTrue(ids.Count > 100, "menu ids found: " + ids.Count);
-            // ToggleDebugFlag gets its text in StringTable.cs. The others have had no text since before 1.9 (see TODO.md); they
-            // are listed so that the test catches new gaps.
-            ids.ExceptWith(new[] { "MenuId.ToggleDebugFlag", "MenuId.GeoObjectList.Remove", "MenuId.GeoObjectList.Show",
-                "MenuId.LayerEntry.Clone", "MenuId.LayerEntry.Current", "MenuId.LayerEntry.Delete", "MenuId.LayerEntry.Edit",
-                "MenuId.Navigate.Index" });
+            // ToggleDebugFlag gets its text in StringTable.cs
+            ids.Remove("MenuId.ToggleDebugFlag");
             foreach (string resource in Resources)
             {
                 Dictionary<string, XmlNode> entries = Entries(resource);

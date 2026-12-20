@@ -1,0 +1,13 @@
+<Project>
+  <!--
+    "dotnet build tests/CADability.Tests" and "dotnet test tests/CADability.Tests" (the folder) build
+    CADability.Tests.slnx. A solution build chooses its configuration before any project is evaluated: without -c,
+    MSBuild takes "Debug" when the solution has such a configuration, and passes it to every project as a global
+    property. The Release default of Directory.Build.props never gets its turn then, because it only applies when no
+    configuration is set. MSBuild imports this file into the solution build first, so the default is set here as
+    well. "-c Debug" still wins. Visual Studio does not read this file and keeps the configuration selected there.
+  -->
+  <PropertyGroup>
+    <Configuration Condition="'$(Configuration)' == ''">Release</Configuration>
+  </PropertyGroup>
+</Project>

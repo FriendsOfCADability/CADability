@@ -15,11 +15,12 @@ namespace CADability.BooleanSweep
     {
         const string ResultTag = "SWEEP-RESULT\t";
         static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
-        static readonly string[] Columns = { "id", "family", "variant", "offset", "operation", "status", "solids", "openEdges", "volume", "integrated", "expected", "tolerance", "ms", "message" };
+        static readonly string[] Columns = { "id", "family", "variant", "offset", "operation", "status", "solids", "openEdges", "volume", "integrated", "expected", "tolerance", "ms", "seam", "message" };
 
         static int Main(string[] args)
         {
             if (args.Length >= 2 && args[0] == "run") return RunOne(args[1]);
+            if (args.Length >= 2 && args[0] == "seams") return RunOne(args[1], true);
             if (args.Length >= 1 && args[0] == "list")
             {
                 foreach (SweepCase c in Cases.All()) Console.WriteLine(c.Id);
@@ -29,7 +30,7 @@ namespace CADability.BooleanSweep
         }
 
         /// <summary>Runs one case in this process and writes its result as one tab separated line.</summary>
-        static int RunOne(string id)
+        static int RunOne(string id, bool listSeams = false)
         {
             SweepCase? c = Cases.All().FirstOrDefault(x => x.Id == id);
             if (c == null)
@@ -63,6 +64,8 @@ namespace CADability.BooleanSweep
                 r["solids"] = res == null ? "null" : solids.ToString(Inv);
                 r["openEdges"] = open.ToString(Inv);
                 r["volume"] = volume.ToString("R", Inv);
+                if (listSeams && res != null) foreach (Shell shell in res.SelectMany(s => s.Shells)) SeamDeviation(shell, Console.Out);
+                r["seam"] = (res?.SelectMany(s => s.Shells).Select(SeamDeviation).DefaultIfEmpty(0.0).Max() ?? 0.0).ToString("G3", Inv);
                 string status;
                 if (solids == 0)
                 {
@@ -85,9 +88,55 @@ namespace CADability.BooleanSweep
                 Console.Error.WriteLine(e);
             }
             r["ms"] = sw.ElapsedMilliseconds.ToString(Inv);
-            Console.WriteLine(ResultTag + string.Join("\t", new[] { "solids", "openEdges", "volume", "integrated", "expected", "tolerance", "ms", "status", "message" }
+            Console.WriteLine(ResultTag + string.Join("\t", new[] { "solids", "openEdges", "volume", "integrated", "expected", "tolerance", "ms", "seam", "status", "message" }
                 .Select(k => k + "=" + Clean(r.TryGetValue(k, out string? v) ? v : ""))));
             return 0;
+        }
+
+        /// <summary>
+        /// The greatest distance of a vertex or of a point of the 3d curve of an edge from the surfaces of the faces of the edge
+        /// (column <c>seam</c>). After an operation with faces which are coincident within the precision, the edges taken over
+        /// from one shell may be off the faces of the other one, and the meshes of neighbouring faces do not meet there.
+        /// </summary>
+        static double SeamDeviation(Shell shell) => SeamDeviation(shell, null);
+
+        /// <summary>Lists the edges which are more than 1e-8 off one of their faces to <paramref name="list"/>, if given.</summary>
+        static double SeamDeviation(Shell shell, TextWriter? list)
+        {
+            double res = 0.0;
+            list?.WriteLine($"shell with {shell.Faces.Length} faces, {shell.Edges.Length} edges");
+            foreach (Edge edge in shell.Edges)
+            {
+                if (edge.Curve3D == null) continue;
+                double before = res;
+                res = 0.0;
+                string faces = "";
+                foreach (Face? face in new[] { edge.PrimaryFace, edge.SecondaryFace })
+                {
+                    if (face == null) continue;
+                    try
+                    {
+                        ISurface surface = face.Surface;
+                        double onThisFace = res;
+                        res = 0.0;
+                        for (int i = 0; i <= 8; i++)
+                        {
+                            GeoPoint p = edge.Curve3D.PointAt(i / 8.0);
+                            res = Math.Max(res, surface.PointAt(surface.PositionOf(p)) | p);
+                        }
+                        foreach (Vertex vertex in new[] { edge.Vertex1, edge.Vertex2 })
+                        {
+                            if (vertex != null) res = Math.Max(res, surface.PointAt(surface.PositionOf(vertex.Position)) | vertex.Position);
+                        }
+                        faces += $" {surface.GetType().Name} {res.ToString("G3", Inv)}";
+                        res = Math.Max(res, onThisFace);
+                    }
+                    catch (Exception) { }
+                }
+                if (res > 1e-8) list?.WriteLine($"  {edge.Curve3D.GetType().Name} {edge.Curve3D.StartPoint} -> {edge.Curve3D.EndPoint}:{faces}");
+                res = Math.Max(res, before);
+            }
+            return res;
         }
 
         /// <summary><see cref="Solid.Unite"/> returns one solid or null; disjoint solids are their own union.</summary>

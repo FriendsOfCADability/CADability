@@ -671,7 +671,7 @@ namespace CADability.GeoObject
             double l = (uv - GeoPoint2D.Origin).Length;
             if (fullPeriod)
             {
-                if (hasPole) return l >= 1.0; // shouldn't it be <=1.0?
+                if (hasPole) return l <= 1.0; // the unit disc with the pole in its center, see Clip
                 else return l >= 0.5 && l <= 1.5;
             }
             else
@@ -686,7 +686,7 @@ namespace CADability.GeoObject
             double a = Math.Atan2(uv.y, uv.x);
             if (fullPeriod)
             {
-                if (hasPole) l = Math.Max(1.0, l);
+                if (hasPole) l = Math.Min(1.0, l);
                 else
                 {
                     if (l < 0.5) l = 0.5;

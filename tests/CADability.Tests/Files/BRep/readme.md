@@ -243,4 +243,5 @@ on a line of its own, and `$env:BREP_REGEN = $null` to switch it off again.
 
 Note that the tests run against a **Release** build by default and the baselines are recorded from Release (see
 `tests/CADability.Tests/readme.md`). In a Debug build (`-c Debug`) `Debug.Assert` failures are additionally turned
-into exceptions by the test host, and some of the known failures there are assertion hits rather than wrong results.
+into exceptions by the test host, and the timeouts of `cases.json` count four times, because a Debug build of the
+kernel is three to four times slower.

@@ -127,5 +127,161 @@ namespace CADability.Tests
             Assert.AreEqual(0.0, SeamDeviation(shell), 1e-9, "edges off their faces");
             Assert.AreEqual(1000 + 9 * Math.PI * 5, shell.Volume(1e-4), 1e-3, "volume");
         }
+
+        private static Solid Cylinder(GeoPoint baseCentre, GeoVector radius, GeoVector height) => Make3D.MakeCylinder(baseCentre, radius, height);
+
+        private static Solid[] Operate(Solid a, Solid b, string operation)
+        {
+            switch (operation)
+            {
+                case "A-B": return Solid.Subtract(a, b);
+                case "B-A": return Solid.Subtract(b, a);
+                case "intersection": return Solid.Intersect(a, b);
+                default:
+                    Solid union = Solid.Unite(a, b);
+                    return union == null ? new Solid[0] : new[] { union };
+            }
+        }
+
+        /// <summary>The edges of all shells of the result lie on their faces, and the meshes of the faces meet. Returns the volume.</summary>
+        private static double AssertSeamsClosed(Solid[] result)
+        {
+            Assert.IsNotNull(result);
+            Assert.IsTrue(result.Length > 0, "no result");
+            double volume = 0.0;
+            foreach (Solid solid in result)
+            {
+                foreach (Shell shell in solid.Shells)
+                {
+                    Assert.AreEqual(0, shell.OpenEdgesExceptPoles.Length, "open edges");
+                    Assert.AreEqual(0.0, SeamDeviation(shell), 1e-9, "edges off their faces");
+                    Assert.AreEqual(0.0, VolumeSpread(shell, 1e-4), 1e-6, "the volume depends on the reference point");
+                }
+                volume += solid.Volume(1e-4);
+            }
+            return volume;
+        }
+
+        /// <summary>
+        /// Two crossing cylinders whose radii differ by less than the precision of the operation (2e-5) are intersected like
+        /// cylinders of the same radius, in ellipses. These lie on one of the cylinders only: the edges were up to the
+        /// difference off the faces of the other one, and the volume of the result depended on the reference point by up to
+        /// 4e-3. The faces of one cylinder take the radius of the other one now.
+        /// </summary>
+        [TestMethod]
+        [DataRow(1e-5, "A-B", 904.1297)]
+        [DataRow(1e-5, "B-A", 904.1297)]
+        [DataRow(1e-5, "intersection", 666.6667)]
+        [DataRow(1e-5, "union", 2474.926)]
+        [DataRow(-1e-5, "A-B", 904.1297)]
+        [DataRow(-1e-5, "B-A", 904.1297)]
+        [DataRow(-1e-5, "intersection", 666.6667)]
+        [DataRow(-1e-5, "union", 2474.926)]
+        [DataRow(1e-6, "intersection", 666.6667)]
+        [DataRow(-1e-6, "union", 2474.926)]
+        [DataRow(3e-7, "A-B", 904.1297)]
+        [DataRow(-3e-7, "B-A", 904.1297)]
+        [DataRow(1e-7, "intersection", 666.6667)]
+        public void crossing_cylinders_of_almost_the_same_radius_meet_in_edges_on_both(double difference, string operation, double expectedVolume)
+        {
+            Solid a = Cylinder(new GeoPoint(0, 0, -10), 5 * GeoVector.XAxis, 20 * GeoVector.ZAxis);
+            Solid b = Cylinder(new GeoPoint(-10, 0, 0), (5 + difference) * GeoVector.YAxis, 20 * GeoVector.XAxis);
+            double volume = AssertSeamsClosed(Operate(a, b, operation));
+            // the faces of the cylinders (1257 together) move by the difference at most
+            Assert.AreEqual(expectedVolume, volume, 1e-3 + 1300 * Math.Abs(difference), "volume");
+        }
+
+        /// <summary>
+        /// Two cylinders of the same radius whose axes are parallel and less than the precision apart are the same cylinder for
+        /// the operation. The result had a half of each, with the line between them on one of the two.
+        /// </summary>
+        [TestMethod]
+        [DataRow(1e-5, "intersection", 250 * Math.PI)]
+        [DataRow(-1e-5, "union", 500 * Math.PI)]
+        [DataRow(1e-6, "union", 500 * Math.PI)]
+        [DataRow(-3e-7, "intersection", 250 * Math.PI)]
+        public void cylinders_with_almost_the_same_axis_become_one_cylinder(double apart, string operation, double expectedVolume)
+        {
+            Solid a = Cylinder(GeoPoint.Origin, 5 * GeoVector.XAxis, 10 * GeoVector.ZAxis);
+            Solid b = Cylinder(new GeoPoint(apart, 0, -5), 5 * GeoVector.XAxis, 20 * GeoVector.ZAxis);
+            double volume = AssertSeamsClosed(Operate(a, b, operation));
+            Assert.AreEqual(expectedVolume, volume, 1e-3 + 700 * Math.Abs(apart), "volume");
+        }
+
+        /// <summary>
+        /// A cylinder united with a longer and slightly thinner one on the same axis: the circles between them were those of
+        /// the thicker cylinder, off the thinner one by the difference of the radii.
+        /// </summary>
+        [TestMethod]
+        [DataRow(-1e-5)]
+        [DataRow(-1e-6)]
+        [DataRow(-1e-7)]
+        public void a_cylinder_united_with_a_slightly_thinner_one_on_the_same_axis_has_one_radius(double difference)
+        {
+            Solid a = Cylinder(GeoPoint.Origin, 5 * GeoVector.XAxis, 10 * GeoVector.ZAxis);
+            Solid b = Cylinder(new GeoPoint(0, 0, -5), (5 + difference) * GeoVector.XAxis, 20 * GeoVector.ZAxis);
+            double volume = AssertSeamsClosed(Operate(a, b, "union"));
+            Assert.AreEqual(500 * Math.PI, volume, 1e-3 + 700 * Math.Abs(difference), "volume");
+        }
+
+        /// <summary>
+        /// Where the whole face of one solid is taken as coincident with a face of the other one, the result kept the surface of
+        /// one of them and the edges of the other one: the circles of a cone were off the cone, the circles of a torus off the
+        /// torus and the meridians of a sphere off the sphere, although their vertices were on it.
+        /// </summary>
+        [TestMethod]
+        [DataRow("cone", -1e-5, "union")]
+        [DataRow("cone", 1e-6, "intersection")]
+        [DataRow("torus", -1e-5, "union")]
+        [DataRow("torus", 1e-6, "intersection")]
+        [DataRow("sphere", 1e-5, "union")]
+        [DataRow("sphere", -1e-6, "intersection")]
+        public void the_edges_of_a_solid_almost_coincident_with_another_one_lie_on_its_faces(string kind, double difference, string operation)
+        {
+            Solid a, b;
+            switch (kind)
+            {
+                case "cone":
+                    a = Make3D.MakeCone(GeoPoint.Origin, GeoVector.XAxis, 10 * GeoVector.ZAxis, 5, 2);
+                    b = Make3D.MakeCone(GeoPoint.Origin, GeoVector.XAxis, 10 * GeoVector.ZAxis, 5 + difference, 2 + difference);
+                    break;
+                case "torus":
+                    a = Make3D.MakeTorus(GeoPoint.Origin, GeoVector.ZAxis, 3, 1);
+                    b = Make3D.MakeTorus(GeoPoint.Origin, GeoVector.ZAxis, 3, 1 + difference);
+                    break;
+                default:
+                    a = Make3D.MakeSphere(GeoPoint.Origin, 5);
+                    b = Make3D.MakeSphere(GeoPoint.Origin, 5 + difference);
+                    break;
+            }
+            AssertSeamsClosed(Operate(a, b, operation));
+        }
+
+        /// <summary>
+        /// The 2d curve of an arc of the ellipse in which a plane cuts a cylinder is a sine curve. Its phase was calculated with
+        /// an arc cosine, which loses half of the digits where the arc starts at a zero of the sine (at an end of the minor axis
+        /// of the ellipse): the 2d curve of a quarter of the ellipse was 5e-8 off the ellipse.
+        /// </summary>
+        [TestMethod]
+        [DataRow(0.0, 0.5)]
+        [DataRow(0.5, 0.5)]
+        [DataRow(1.0, 0.5)]
+        [DataRow(1.5, 0.5)]
+        [DataRow(0.5, -0.5)]
+        [DataRow(2.0, -0.5)]
+        [DataRow(0.25, 0.8)]
+        public void the_2d_curve_of_an_arc_of_a_planar_section_of_a_cylinder_follows_the_arc(double startInPi, double sweepInPi)
+        {
+            CylindricalSurface cylinder = new CylindricalSurface(GeoPoint.Origin, 5 * GeoVector.XAxis, 5 * GeoVector.YAxis, GeoVector.ZAxis);
+            Ellipse arc = Ellipse.Construct();
+            arc.SetEllipseArcCenterAxis(GeoPoint.Origin, new GeoVector(5, 0, 5), new GeoVector(0, 5, 0), startInPi * Math.PI, sweepInPi * Math.PI);
+            ICurve2D projected = cylinder.GetProjectedCurve(arc, 0.0);
+            Assert.IsNotNull(projected);
+            for (int i = 0; i <= 16; i++)
+            {
+                GeoPoint onSurface = cylinder.PointAt(projected.PointAt(i / 16.0));
+                Assert.AreEqual(0.0, onSurface | arc.PointAt(i / 16.0), 1e-11, "2d curve off the arc at " + (i / 16.0));
+            }
+        }
     }
 }

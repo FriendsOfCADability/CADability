@@ -2388,6 +2388,10 @@
 		<label>Forward</label>
 		<info>Go forward to the next help topic</info>
 	</data>
+	<data name="MenuId.Navigate.Index">
+		<label>Index</label>
+		<info>Show the index of the help</info>
+	</data>
 	<data name="MenuId.Length.ModifyWithMouse">
 		<label>Modify with mouse</label>
 		<info>Modify the length with the mouse. The length is the distance to the base point</info>
@@ -6082,6 +6086,14 @@
 	<data name="MenuId.Drive.MovedObjects.Show">
 		<label>Show</label>
 		<info>Show the moved objects</info>
+	</data>
+	<data name="MenuId.GeoObjectList.Remove">
+		<label>Remove</label>
+		<info>Remove this object from the list</info>
+	</data>
+	<data name="MenuId.GeoObjectList.Show">
+		<label>Show</label>
+		<info>Show this object by selecting it in the view</info>
 	</data>
 	<data name="Constr.Face.ScrewPath.Orientation">
 		<label>Orientation</label>

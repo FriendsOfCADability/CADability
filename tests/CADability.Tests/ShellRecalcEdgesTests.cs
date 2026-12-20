@@ -17,7 +17,8 @@ namespace CADability.Tests
             Ellipse arc = Ellipse.Construct();
             arc.SetArcPlaneCenterRadiusAngles(Plane.XYPlane, GeoPoint.Origin, 10.0, 0.0, Math.PI / 2.0);
             ICurve line = Line.TwoPoints(new GeoPoint(30, 0, 10), new GeoPoint(0, 5, 10));
-            Face face = Face.MakeFace(new RuledSurface(arc, line), new BoundingRect(0, 0, 1, 1));
+            // between the two curves: the edges at v = 0 and v = 1 are the curves themselves, an arc and a line
+            Face face = Face.MakeFace(new RuledSurface(arc, line), new BoundingRect(0, 0.25, 1, 0.75));
             Shell shell = Shell.MakeShell(new Face[] { face });
 
             Edge edge = shell.Edges.FirstOrDefault(e => e.Curve3D is GeneralCurve);

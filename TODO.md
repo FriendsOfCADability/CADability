@@ -605,9 +605,44 @@ None left: all of them have been fixed.
     interval (the middle and the inner Gauss-Lobatto points, deliberately no
     simple fractions) and refined where it exceeds the precision of the
     export, as `BSpline.Approximate` and `ISurfaceImpl.Approximate` do. Two
-    lines make a bilinear patch, a sine wave and a line 77 poles at 1e-6,
-    a polyline with corners is rounded off within the precision (439 poles
-    for a Z). `RuledSurfaceNurbsTests`.
+    lines make a bilinear patch, a sine wave and a line 77 poles at 1e-6.
+    `RuledSurfaceNurbsTests`.
+    Corners are kept: a curve with corners (a `Path`, a `Polyline`) was at
+    first only rounded off within the precision by clustering interpolation
+    points at the corner (357 poles for the two corners of a Z), and with
+    more corners the 1000 points allowed ran out: a polyline with 50 corners
+    was 0.17 off with curves 10 long, a path of 9 segments 8e-5. Now the
+    parameter range is split where either curve may have a break of its
+    derivative (`RuledSurface.TangentBreaks`: the joints of a `Path`, the
+    vertices of a `Polyline`, the knots of a `BSpline` with the multiplicity
+    of its degree, the same within the segments of a path; a corner of one
+    curve is a knot of both), each piece is approximated on its own, and the
+    pieces are joined with knots of the multiplicity of the degree, as
+    `ExportStep.ToBSpline` does it for a curve. Where both curves are lines
+    in their parameter in all pieces (two polylines, a polyline and a line),
+    the surface is of degree 1 in u and exact: 4 poles for the Z, 52 for 50
+    corners, 502 for 500. With a curved piece it is cubic: a piece of lines
+    takes 3 poles (50 corners against a sine wave: 154 poles, 500: 1504), a
+    curved piece what the precision needs. Each piece may use 64
+    interpolation points and all pieces together 1000 more.
+    Left: an arc is approximated like any other curve, a half circle at a
+    relative precision of 1e-6 takes 40 poles (a path of 50 half circles
+    1301, of 500 very small ones 7501). `ExportStep.ExactBSpline` writes
+    arcs exactly as rational quadratic pieces, but their parameter is not
+    the angle, so the rulings would connect other points unless the other
+    curve is reparametrized with it. Corners of other curves
+    (`IntermediateCurve`, `OffsetCurve`, curves of applications) are not
+    known; such a curve is still rounded off within the 1000 points.
+    Seen with it and left: (1) `RuledSurface.FixedV` returns an
+    `IntermediateCurve` also for v = 0 and v = 1, so the edges of a face made
+    by `Face.MakeFace(ruled, rect)` on curves with corners are written with
+    `BSpline.Approximate` over the corners (1000 poles, rounded); faces of
+    `Make3D.MakeRuledShell` have the curves themselves as edges. (2)
+    `NurbsSurface.PositionOf` misses the foot point on a surface with creases
+    (0.05 to 0.11 off for points on the strip of a polyline with 50 corners
+    read from STEP). (3) `Path.DirectionAt` is the derivative by the
+    parameter of the segment, not of the path (the factor `CurveCount` is
+    missing), so `RuledSurface.UDirection` is too short on a path.
     Seen with it and left: `BSpline.Approximate` starts with 8 intervals
     and checks their quarter points, i.e. the multiples of 1/32: a curve
     which is on its chord at all of them, sixteen full waves over the

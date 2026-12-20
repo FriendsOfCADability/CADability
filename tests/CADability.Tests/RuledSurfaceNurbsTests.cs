@@ -127,24 +127,232 @@ namespace CADability.Tests
             Assert.AreEqual(1, nurbs.UDegree);
         }
 
+        /// <summary>A zigzag polyline from x = 0 to 10 with <paramref name="corners"/> corners.</summary>
+        private static Polyline Zigzag(int corners, double z, double height = 1.0)
+        {
+            GeoPoint[] v = new GeoPoint[corners + 2];
+            for (int i = 0; i < v.Length; i++) v[i] = new GeoPoint(10.0 * i / (v.Length - 1), i % 2 == 0 ? 0.0 : height, z);
+            Polyline p = Polyline.Construct();
+            p.SetPoints(v, false);
+            return p;
+        }
+
         /// <summary>
-        /// A curve with corners cannot be followed by a smooth spline: the interpolation points are concentrated at the
-        /// corners, where the spline rounds them off within the precision, and the number of poles stays limited.
+        /// A path from x = 0 to 10 of <paramref name="segments"/> segments with a corner at every joint: half circles
+        /// (scallops), with <paramref name="mixed"/> every third segment is a line and every third a spline (a bump).
+        /// </summary>
+        private static GeoObject.Path Scallops(int segments, double z, bool mixed)
+        {
+            ICurve[] curves = new ICurve[segments];
+            double w = 10.0 / segments;
+            for (int i = 0; i < segments; i++)
+            {
+                double x0 = i * w;
+                if (mixed && i % 3 == 1) curves[i] = Line.TwoPoints(new GeoPoint(x0, 0, z), new GeoPoint(x0 + w, 0, z));
+                else if (mixed && i % 3 == 2) curves[i] = BSpline.Approximate(t => new GeoPoint(x0 + w * t * t, w * Math.Sin(Math.PI * t), z), 1e-9);
+                else
+                {
+                    Ellipse e = Ellipse.Construct();
+                    GeoPoint c = new GeoPoint(x0 + w / 2, 0, z);
+                    e.SetArcPlaneCenterRadiusAngles(new Plane(c, GeoVector.XAxis, GeoVector.YAxis), c, w / 2, Math.PI, -Math.PI);
+                    curves[i] = e;
+                }
+            }
+            GeoObject.Path path = GeoObject.Path.Construct();
+            path.Set(curves);
+            Assert.AreEqual(segments, path.CurveCount, "fixture: all segments connected");
+            Assert.IsTrue((path.StartPoint | new GeoPoint(0, 0, z)) < 1e-9 && (path.EndPoint | new GeoPoint(10, 0, z)) < 1e-9, "fixture: runs from 0 to 10");
+            return path;
+        }
+
+        private static ICurve CornerCurve(string name, double z)
+        {
+            switch (name)
+            {
+                case "zigzag2": return Zigzag(2, z, 4.0);
+                case "zigzag50": return Zigzag(50, z);
+                case "zigzag36": return Zigzag(36, z); // corners at other parameters than those of zigzag50
+                case "zigzag500": return Zigzag(500, z, 0.1);
+                case "closedPolyline":
+                    {
+                        Polyline p = Polyline.Construct();
+                        p.SetPoints(new GeoPoint[] { new GeoPoint(0, 0, z), new GeoPoint(10, 0, z), new GeoPoint(10, 6, z), new GeoPoint(3, 8, z), new GeoPoint(0, 4, z) }, true);
+                        return p;
+                    }
+                case "scallops7": return Scallops(7, z, false);
+                case "scallops50": return Scallops(50, z, false);
+                case "scallops500": return Scallops(500, z, false);
+                case "mixed9": return Scallops(9, z, true);
+                case "mixed51": return Scallops(51, z, true);
+                // a spline with corners: knots with the multiplicity of the degree (the exact spline of lines and arcs)
+                case "cornerSpline":
+                    {
+                        BSpline bsp = ExportStep.ToBSpline(Scallops(5, z, false), 1e-6);
+                        Assert.IsTrue(bsp.Multiplicities.Skip(1).Take(bsp.Multiplicities.Length - 2).All(m => m == bsp.Degree), "fixture: multiple knots");
+                        return bsp;
+                    }
+                // a path with a polyline as a segment: corners within a segment
+                case "nested":
+                    {
+                        Polyline p = Polyline.Construct();
+                        p.SetPoints(new GeoPoint[] { new GeoPoint(0, 0, z), new GeoPoint(2, 3, z), new GeoPoint(3, -1, z), new GeoPoint(5, 0, z) }, false);
+                        GeoObject.Path path = GeoObject.Path.Construct();
+                        path.Set(new ICurve[] { p, BSpline.Approximate(t => new GeoPoint(5 + 5 * t, 2 * Math.Sin(Math.PI * t), z), 1e-9) });
+                        // Path.Set flattens: the same curve either way
+                        return path;
+                    }
+                default: return Curve(name, z);
+            }
+        }
+
+        /// <summary>The parameters of the corners of the fixtures (both curves), to look exactly there.</summary>
+        private static List<double> CornerParameters(params ICurve[] curves)
+        {
+            List<double> res = new List<double>();
+            foreach (ICurve curve in curves)
+            {
+                int n = 0;
+                if (curve is Polyline pl) n = pl.Vertices.Length - (pl.IsClosed ? 0 : 1);
+                else if (curve is GeoObject.Path pa) n = pa.CurveCount;
+                else if (curve is BSpline bsp && bsp.Multiplicities.Length > 2 && bsp.Multiplicities[1] == bsp.Degree)
+                {
+                    for (int i = 1; i < bsp.Knots.Length - 1; i++) res.Add(curve.ParameterToPosition(bsp.Knots[i]));
+                }
+                for (int i = 1; i < n; i++) res.Add((double)i / n);
+            }
+            return res;
+        }
+
+        /// <summary>
+        /// Curves with corners: the parameter range is split at the corners of both curves, and the pieces are joined with
+        /// multiple knots. The surface is within the precision everywhere, also exactly at the corners and right beside
+        /// them, with far fewer poles than a smooth spline needs to round off a single corner (439 poles for the two
+        /// corners of a Z; with more corners the 1000 points allowed were used up and the precision was missed).
         /// </summary>
         [TestMethod]
-        public void corners_are_approximated_closely()
+        [DataRow("zigzag2", "line", 4, 1)] // was 439 poles
+        [DataRow("zigzag50", "line", 52, 1)] // a corner in one curve only
+        [DataRow("line", "zigzag50", 52, 1)]
+        [DataRow("zigzag500", "skewLine", 502, 1)]
+        [DataRow("zigzag50", "zigzag36", 88, 1)] // corners at different parameters: 51 + 37 pieces, the ends in common
+        [DataRow("zigzag50", "zigzag50", 52, 1)] // the same corners
+        [DataRow("closedPolyline", "line", 6, 1)]
+        [DataRow("zigzag50", "sine", 200, 3)] // corners and a smooth curve
+        [DataRow("zigzag500", "sine", 1504, 3)] // 501 pieces of 3 poles and one more
+        [DataRow("scallops7", "line", 300, 3)] // a half circle takes 40 poles as a cubic spline at 1e-6
+        [DataRow("scallops50", "skewLine", 1400, 3)]
+        [DataRow("scallops500", "line", 8000, 3)] // 15 poles for each of the 500 half circles of radius 0.01
+        [DataRow("scallops50", "zigzag36", 1400, 3)]
+        [DataRow("mixed9", "line", 300, 3)]
+        [DataRow("mixed51", "uneven", 1000, 3)]
+        [DataRow("mixed9", "zigzag2", 300, 3)]
+        [DataRow("cornerSpline", "line", 300, 3)]
+        [DataRow("nested", "arc", 80, 3)]
+        public void corners_are_kept(string first, string second, int maxPoles, int uDegree)
         {
-            RuledSurface ruled = new RuledSurface(Curve("zigzag", 0), Curve("line", 5));
+            ICurve c1 = CornerCurve(first, 0), c2 = CornerCurve(second, 5);
+            RuledSurface ruled = new RuledSurface(c1, c2);
+            NurbsSurface nurbs = ruled.MakeNurbsSurface(1e-6);
+            int poles = nurbs.Poles.GetLength(0);
+            Console.WriteLine($"{first} / {second}: {poles} x {nurbs.Poles.GetLength(1)} poles, degree {nurbs.UDegree}");
+            double deviation = MaxDeviation(ruled, nurbs, out GeoPoint2D where);
+            Assert.IsTrue(deviation < 1.5e-6, $"deviation {deviation:g4} at {where}, {poles} poles");
+            List<double> corners = CornerParameters(ruled.FirstCurve, ruled.SecondCurve);
+            Assert.IsTrue(corners.Count > 0, "fixture: there are corners");
+            foreach (double corner in corners)
+            {
+                foreach (double u in new double[] { corner, corner - 1e-9, corner + 1e-9, corner - 1e-6, corner + 1e-6, corner - 1e-4, corner + 1e-4 })
+                {
+                    foreach (double v in new double[] { 0.0, 0.5, 1.0 })
+                    {
+                        GeoPoint2D uv = new GeoPoint2D(u, v);
+                        double d = ruled.PointAt(uv) | nurbs.PointAt(uv);
+                        Assert.IsTrue(d < 1.5e-6, $"deviation {d:g4} at the corner {corner}, uv = {uv}, {poles} poles");
+                    }
+                }
+            }
+            Assert.IsTrue(poles <= maxPoles, $"{poles} poles, expected at most {maxPoles}");
+            Assert.AreEqual(uDegree, nurbs.UDegree);
+            Assert.AreEqual(1, nurbs.VDegree, "linear in the direction of the rulings");
+        }
+
+        /// <summary>Two polylines make a strip of bilinear patches, which is the ruled surface exactly.</summary>
+        [TestMethod]
+        public void polylines_make_an_exact_strip()
+        {
+            RuledSurface ruled = new RuledSurface(CornerCurve("zigzag50", 0), CornerCurve("zigzag36", 5));
             NurbsSurface nurbs = ruled.MakeNurbsSurface(1e-6);
             double deviation = MaxDeviation(ruled, nurbs, out GeoPoint2D where);
-            Assert.IsTrue(deviation < 1.5e-6, $"deviation {deviation:g4} at {where}, {nurbs.Poles.GetLength(0)} poles");
-            // right at the corners (the parameter of a polyline counts its segments)
-            foreach (double u in new double[] { 1 / 3.0, 2 / 3.0, 1 / 3.0 - 1e-7, 1 / 3.0 + 1e-7, 2 / 3.0 - 1e-9, 2 / 3.0 + 1e-5 })
+            Assert.IsTrue(deviation < 1e-13, $"deviation {deviation:g4} at {where}");
+        }
+
+        /// <summary>The corner is a corner of the NURBS surface: the direction in u jumps there as it does on the curve.</summary>
+        [TestMethod]
+        [DataRow("zigzag2", "sine")]
+        [DataRow("scallops7", "line")] // held before as well: 991 poles around seven corners
+        public void the_tangent_breaks_at_the_corner(string first, string second)
+        {
+            RuledSurface ruled = new RuledSurface(CornerCurve(first, 0), CornerCurve(second, 5));
+            NurbsSurface nurbs = ruled.MakeNurbsSurface(1e-6);
+            foreach (double corner in CornerParameters(ruled.FirstCurve))
             {
-                GeoPoint2D uv = new GeoPoint2D(u, 0);
-                Assert.IsTrue((ruled.PointAt(uv) | nurbs.PointAt(uv)) < 1.5e-6, $"deviation {ruled.PointAt(uv) | nurbs.PointAt(uv):g4} at the corner, u = {u}");
+                foreach (double u in new double[] { corner - 1e-7, corner + 1e-7 })
+                {
+                    // only the direction: Path.DirectionAt is not scaled to the parameter of the path
+                    GeoVector expected = ruled.UDirection(new GeoPoint2D(u, 0)).Normalized, actual = nurbs.UDirection(new GeoPoint2D(u, 0)).Normalized;
+                    Assert.IsTrue((expected - actual).Length < 1e-3, $"direction {actual} instead of {expected} at u = {u}");
+                }
             }
-            Assert.IsTrue(nurbs.Poles.GetLength(0) <= 1000, $"{nurbs.Poles.GetLength(0)} poles");
+        }
+
+        /// <summary>
+        /// A face on a ruled surface with corners is written to a STEP file and read again: the points of the ruled
+        /// surface, those on the creases included, are on the faces that were read.
+        /// </summary>
+        [TestMethod]
+        [DataRow("zigzag50", "sine", 200)]
+        [DataRow("mixed9", "zigzag2", 300)]
+        [DataRow("zigzag50", "zigzag36", 88)]
+        public void the_step_export_keeps_the_corners(string first, string second, int maxPoles)
+        {
+            RuledSurface ruled = new RuledSurface(CornerCurve(first, 0), CornerCurve(second, 5));
+            Face face = Face.MakeFace(ruled, new BoundingRect(0, 0, 1, 1));
+            Project project = Project.CreateSimpleProject();
+            project.GetActiveModel().Add(face);
+            string dir = Path.Combine(Path.GetTempPath(), "CADabilityTests");
+            Directory.CreateDirectory(dir);
+            string file = Path.Combine(dir, $"ruled-corners-{first}-{second}.stp");
+            if (File.Exists(file)) File.Delete(file);
+            new ExportStep().WriteToFile(file, project);
+            GeoObjectList read = new ImportStep().Read(file);
+            List<Face> faces = new List<Face>();
+            void Collect(IGeoObject go)
+            {
+                if (go is Face f) faces.Add(f);
+                else if (go is Shell sh) faces.AddRange(sh.Faces);
+                else if (go is Solid so) foreach (Shell s in so.Shells) faces.AddRange(s.Faces);
+                else if (go is Block b) foreach (IGeoObject c in b.Children) Collect(c);
+            }
+            foreach (IGeoObject go in read) Collect(go);
+            Assert.AreEqual(1, faces.Count, "one face read");
+            // The surface comes back with its uv system, so the points are compared at the same uv. (The foot point of
+            // NurbsSurface.PositionOf is not reliable on a surface with creases, it would not show what the file contains.)
+            NurbsSurface surface = faces[0].Surface as NurbsSurface;
+            Assert.IsNotNull(surface, "a NURBS surface read");
+            List<double> us = CornerParameters(ruled.FirstCurve, ruled.SecondCurve);
+            Assert.IsTrue(us.Count > 0, "fixture: there are corners");
+            for (int i = 0; i <= 997; i++) us.Add(i / 997.0);
+            double max = 0.0;
+            foreach (double u in us)
+            {
+                for (int j = 0; j <= 4; j++)
+                {
+                    GeoPoint2D uv = new GeoPoint2D(u, j / 4.0);
+                    max = Math.Max(max, surface.PointAt(uv) | ruled.PointAt(uv));
+                }
+            }
+            Assert.IsTrue(max < 2e-6, $"the surface read from the file deviates by {max:g4}, {surface.Poles.GetLength(0)} poles");
+            Assert.IsTrue(surface.Poles.GetLength(0) <= maxPoles, $"{surface.Poles.GetLength(0)} poles in the file");
         }
 
         /// <summary>

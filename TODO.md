@@ -798,9 +798,34 @@ None left: all of them have been fixed.
     Left: (2)
     `NurbsSurface.PositionOf` misses the foot point on a surface with creases
     (0.05 to 0.11 off for points on the strip of a polyline with 50 corners
-    read from STEP). (3) `Path.DirectionAt` is the derivative by the
-    parameter of the segment, not of the path (the factor `CurveCount` is
-    missing), so `RuledSurface.UDirection` is too short on a path.
+    read from STEP). (3) Done in `claude/path-polyline-directionat`:
+    `Path.DirectionAt` was the derivative by the parameter of the segment,
+    not of the path (the factor `CurveCount` was missing, which
+    `Path.TryPointDeriv2At` had), and `Polyline.DirectionAt` was the unit
+    direction of the segment times the length of the whole polyline, the
+    derivative only for segments of equal length (12.7 instead of 4 on the
+    short first segment of a polyline in the tests). `Line`, `Ellipse`,
+    `BSpline` and the general curves return the derivative of `PointAt` by
+    the position, and the Newton iterations take it as that
+    (`Curves.NewtonMinDist` and the other iterations of `Curves`,
+    `GeneralCurve`, the curve/surface intersection in `Surface` and
+    `ParallelepipedHull`, `SweptCircleSurface.PositionOf`), as do the
+    surfaces made from curves (`RuledSurface.UDirection` and `DerivativeAt`,
+    `SurfaceOfLinearExtrusion`, the sweeps); now both curves return it, and
+    `ICurve.DirectionAt` says so. At a joint it is the derivative of the
+    following segment, at position 1 that of the last. No caller relied on
+    the old lengths: all others normalize the vector or use its sign or
+    direction only. `PathPolylineDirectionTests`.
+    Left: `Path2D.DirectionAt` has the same missing factor, and
+    `Polyline2D.DirectionAt` returns the vector of the segment although its
+    position runs by the length; the 2d curves were not changed, their
+    callers (2d intersection, `Border`, the 2d curves of
+    faces) need their own review. `StartDirection` and `EndDirection` of a
+    path and a polyline are still the vectors of the first and last segment
+    without the factor, as documented; of a `Line`, `Ellipse` and `BSpline`
+    they are the derivative. `GeneralSweptCurve.UDirection` builds its frame
+    from the unnormalized direction of the spine, wrong for any spine whose
+    speed is not 1; nothing in the kernel creates this surface any more.
     Seen with it and left: `BSpline.Approximate` starts with 8 intervals
     and checks their quarter points, i.e. the multiples of 1/32: a curve
     which is on its chord at all of them, sixteen full waves over the
@@ -932,6 +957,40 @@ None left: all of them have been fixed.
   (below the precision, any result near 0 is OK): the difference that should
   be the thin shell (3.1e-5) was empty and the opposite one had a volume of
   -1.6e-5; now the first has 1.6e-5 and the opposite one is empty.
+- [x] Loops that normalise an angle or a periodic parameter by adding or
+  subtracting the period step by step (`while (u < umin) u += period;`) never
+  end with `double.MaxValue` (the bounds of a surface without domain) or
+  infinity and take hours with a value like 1e15. Found 2026-12-20 with the
+  setter of `Ellipse.StartParameter` (fixed separately with `ToNurbs` of a
+  torus). The whole kernel was searched for such loops. `Periodic`
+  (`CADability/Periodic.cs`, internal) is called before the loops that a
+  caller can reach with such values: `Near` reduces a value that is more
+  than 1024 periods away with `Math.IEEERemainder` and returns everything
+  else bit for bit, `Closest` does the same for the loops that search the
+  closest period (they ended by themselves where the period is lost, and
+  still leave the value alone there), `LimitInterval` replaces a range
+  without end by one period for the loops that list every position in a
+  range. Infinity, and a reference so large that a double does not resolve a
+  period there, give NaN, with which the loops end at once. Changed:
+  `NurbsSurface` (all evaluations, `Make3dCurve`, `GetProjectedCurve`),
+  `SurfaceOfLinearExtrusion.PointAt`/`Derivative2At`, the `AdjustPeriodic`
+  family of `SurfaceHelper`, `BoundingRect.ContainsPeriodic`,
+  `ParallelepipedHull` (`AdjustPeriodic` of an intersection point),
+  `GetTangentCurves` of cylinder, sphere and torus, `GetZMinMax` and
+  `GetPlaneIntersection` of cylinder and cone,
+  `ToroidalSurface.GetSelfIntersections`, `ShellExtensions.FilletArea`,
+  `SineCurve2D` (throws for a range of more than 1e7 half periods) and the
+  DXF export of an elliptical arc. Tests: `PeriodicNormalisationTests`.
+  Left alone, because both operands are positions the surface computed
+  itself or angles of `Math.Atan2`: `Face.SetPeriodicStartPoint`/`EndPoint`
+  and `GetLineIntersection2D`, `InterpolatedDualSurfaceCurve.AdjustPeriodic`,
+  `Edge.FindPeriodicPosition`, `ConicalSurface.ParameterMappingTo`,
+  `CylindricalSurface.GetProjectedCurve`, `ShellExtensions.MakeOffsetFillet`,
+  `RangeCounter`. Not periodic, but seen on the way and still open: loops
+  whose step can be negative, zero or lost in the value: `HatchStyleLines`
+  with a negative or tiny line distance, `Triangulation.InsertLengthEdge`
+  (`d += maxDeflection / 1000`), `ShapeMiddleLine.GetMiddlePathAlt`
+  (`maxpstep` of a curve of infinite length).
 
 ## ShapeIt fork: changes not yet ported
 

@@ -111,6 +111,18 @@ namespace CADability.Attribute
         }
 
         /// <summary>
+        /// Placeholder for "the layer of the parent": set it as the <see cref="ILayer.Layer"/> of a GeoObject and the
+        /// object has no layer of its own, but is on the layer of the object that owns it, typically the
+        /// <see cref="Block"/> it belongs to, and follows that layer when it changes. This is what layer "0" means for
+        /// the contents of a block in AutoCAD, and the counterpart of <see cref="ColorDef.CDfromParent"/> for colors.
+        /// The placeholder is only ever set: <see cref="IGeoObjectImpl.Layer"/> returns the layer of the owner (see
+        /// there for an object that is not owned by a GeoObject), and <see cref="IGeoObjectImpl.IsLayerFromParent"/>
+        /// tells that it comes from the parent. It does not belong to a <see cref="LayerList"/> and must not be added
+        /// to one.
+        /// </summary>
+        public static readonly Layer FromParent = new Layer("FromParent");
+
+        /// <summary>
         /// A shared instance of <see cref="CADability.Attribute.LayerComparer"/>, which compares layers by name only.
         /// </summary>
         public static readonly LayerComparer LayerComparer = new LayerComparer();

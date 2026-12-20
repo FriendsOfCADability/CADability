@@ -413,6 +413,9 @@ namespace CADability
             {
                 go.Style = StyleList.Current;
             }
+            // An object copied out of a block with the layer of that block (Layer.FromParent) has no parent here:
+            // it keeps the layer it showed there as its own.
+            if (go is IGeoObjectImpl impl && impl.IsLayerFromParent && !(go.Owner is IGeoObject)) go.Layer = go.Layer;
             AttributeListContainer.UpdateObjectAttrinutes(this, go);
             go.UpdateAttributes(this);
             if (go.Layer == null)

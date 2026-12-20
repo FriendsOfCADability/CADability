@@ -162,7 +162,7 @@ None left: all of them have been fixed.
 
 ## Found while fixing (not yet addressed)
 
-- [ ] Port the printing fixes of 2.0.1 to `release/1.x` (wrong results since
+- [x] Port the printing fixes of 2.0.1 to `release/1.x` (wrong results since
   1.x, see *Maintenance of 1.x* in `CLAUDE.md`): the layout moved by the
   hard margins of the printer, and lines without line width printed 1 mm
   thick (`RELEASE-NOTES-2.0.1.md`). In 1.x the code is
@@ -171,6 +171,9 @@ None left: all of them have been fixed.
   Port the fix of 2.0.2 as well: a curve without line width or pattern kept
   those of the object painted before (`Line`, `Polyline`, `Ellipse`,
   `BSpline`, `GeneralCurve.PaintTo3D`; the same code in 1.x).
+  Ported in #615, together with the precision and resolution of bitmap
+  printing; goes out with 1.11.2 (`RELEASE-NOTES-1.11.2.md` on
+  `release/1.x`), which collects further 1.x fixes before it is released.
 
 - [ ] In the Debug configuration nine tests of `CADability.Tests` fail on a
   `Debug.Assert` or `Debug.Fail` of the kernel, which MSTest turns into a
@@ -311,7 +314,7 @@ None left: all of them have been fixed.
   precision (a box 1e-5 beside a face of a long bar), the remaining part of
   one face is bounded by edges of the other shell, which keep their vertices
   and 3d curves 1e-5 off its plane, while its own 2d curves are projections.
-  Fixed in `claude/boolean-mesh-seams` for planar faces and for curves that
+  Fixed (#620) for planar faces and for curves that
   are lines in the parameter space of one of their surfaces:
   `SeamAlignment.Align`, called at the end of `BooleanOperation.Result` when
   the operation found coincident faces, moves each vertex on these faces to
@@ -340,12 +343,61 @@ None left: all of them have been fixed.
   would have to be the only one left at such a vertex. Curves that are no
   line in either parameter space (the ellipse of a tilted plane with a
   cylinder) are not made anew either.
-- [ ] CADability has no "floating" layer 0 in blocks. The DXF import
-  resolves block contents on layer 0 to the layer of the INSERT (#293), so
-  they are displayed and hidden like in AutoCAD, but the information is lost:
-  moving the block to another layer later leaves those contents on the old
-  layer, and the DXF export writes them on that layer instead of layer 0. A
-  complete solution needs a "layer from parent" counterpart to `CDfromParent`.
+- [x] CADability had no "floating" layer 0 in blocks. The DXF import
+  resolved block contents on layer 0 to the layer of the INSERT (#293), so
+  they were displayed and hidden like in AutoCAD, but the information was
+  lost: moving the block to another layer later left those contents on the old
+  layer, and the DXF export wrote them on that layer instead of layer 0.
+  Solved with `Layer.FromParent`, the counterpart of `ColorDef.CDfromParent`
+  (new public API, so it belongs to 2.1.0, see `RELEASE-NOTES-2.1.0.md`).
+  Design:
+  - *Representation.* A flag in `IGeoObjectImpl`, set by assigning the
+    placeholder `Layer.FromParent` to `Layer` and cleared by assigning any
+    other layer. The getter resolves it: it returns the `Layer` of the owner
+    when the owner is a GeoObject (a `Block`, but also the `Path`, `Hatch`,
+    `Solid` or `Shell` the object is a part of), so nested blocks resolve
+    against the outermost block with a layer of its own. The placeholder is
+    never returned; `IGeoObjectImpl.IsLayerFromParent` tells. A placeholder
+    instance per block, as `CDfromParent` does it, is not possible for
+    layers: views, filters and display lists use the `Layer` instance as key.
+  - *Readers.* Because the getter resolves, the display lists per layer
+    (`ICategorizedDisplayLists`), `visibleLayers` in the pick methods of
+    `Model`, `IsLayerVisible`, layouts, filters, printing and the exports need
+    no change. A change of the block's layer marks the display lists of the
+    model dirty like any attribute change, and they are rebuilt.
+  - *Without a parent* the getter returns the field, which is a fallback
+    then: the layer the object had in the block it was taken from (`Owner`
+    setter), copied from (`CopyAttributes`, so `Clone`) or read with (JSON).
+    Temporary copies of block contents therefore still show their layer.
+  - *Persistence.* JSON writes `"LayerFromParent": true` next to the resolved
+    layer; a 2.0.x reader ignores the flag and sees what its own import
+    produced. No new type, so the allow-list of the reader is untouched, and
+    nothing changes in CADability.LegacyBinary. `Project.PrepareForPaste`
+    keeps the flag for the contents of a pasted block and gives a single
+    object pasted without its block the layer it showed.
+    `LayerList.Update` and the unification of layers by name skip such
+    objects, their layer is handled with the owner.
+  - *Explode.* `PropagateAttributes` (so `Block.Decompose`) gives an object
+    without parent the layer of the block; objects that still have a parent
+    keep following it, which also keeps `GeoObjectList.DecomposeBlocks` from
+    changing the blocks it only looks into.
+  - *DXF/DWG.* The import sets `Layer.FromParent` for entities on layer "0"
+    of a block definition instead of moving them to the layer of the INSERT
+    in every placed copy; the export writes them on layer "0".
+  Open:
+  - Only the layer floats. ByLayer color, linetype and lineweight of such
+    contents are still resolved once at import (`ResolveLayerZero`), because
+    CADability has no "by layer" for these attributes: after moving the block
+    they keep the values of the old layer.
+  - The control center offers no "of the block" entry in the layer selection
+    (`LayerSelectionProperty`): it shows the resolved layer, and choosing a
+    layer gives the object a layer of its own. `ColorList` has such an entry
+    for colors (`StaticFlags.allowFromParent`).
+  - A file written with such contents and saved again by 2.0.x loses the
+    setting (2.0.x reads them on the layer they were shown on).
+  Tests: `BlockLayerTests` (import, display lists and picking per layer,
+  moving the block, nested blocks, DXF and DWG round trip, JSON, explode,
+  undo, paste, `Path`, `Hatch` and `BlockRef`).
 - [x] A DXF SPLINE comes back without the periodic flag when its knots are
   clamped (the issue 173 file has flags 11, the export writes 9), and with the
   default knot and control point tolerances (42, 43). Closed as working as

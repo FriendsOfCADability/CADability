@@ -99,7 +99,8 @@ namespace CADability.GeoObject
             {
                 if (l[i].Layer == null)
                 {
-                    l[i].Layer = this.Layer;
+                    // with a layer "from parent" the contents follow this hatch, which follows its block
+                    l[i].Layer = this.LayerOrFromParent;
                 }
                 if (l[i] is IColorDef && (l[i] as IColorDef).ColorDef == null)
                 {
@@ -176,8 +177,9 @@ namespace CADability.GeoObject
             }
             set
             {
-                using (new Changing(this, "Layer")) // default wird ChangingAttribute verwendet und das wird vom OctTree
-                // ignoriert, hier aber wird u.U. die Geometrie geändert bzw. die enthaltenen Objekte neu bestimmt
+                // Not a ChangingAttribute as in the base class, which the octtree ignores: the contained objects are
+                // determined anew here. Undo restores LayerOrFromParent: "from parent" and not the layer it resolved to.
+                using (new Changing(this, "Layer", new object[] { LayerOrFromParent }))
                 {
                     base.Layer = value;
                     needsRecalc = true; // die einzelnen Linien u.s.w. müssen auch auf diesen Layer gesetzt werden

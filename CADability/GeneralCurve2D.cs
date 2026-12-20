@@ -3598,7 +3598,8 @@ namespace CADability.Curve2D
                 deriv2 = transformation2D.TransformDeriv2(original, position);
                 return true;
             }
-            return false;
+            // no second derivative, but the point and the first derivative of this curve, not those of the original
+            return base.TryPointDeriv2At(position, out point, out deriv, out deriv2);
         }
     }
 

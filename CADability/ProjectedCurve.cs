@@ -910,9 +910,9 @@ namespace CADability
         public override bool TryPointDeriv2At(double position, out GeoPoint2D point, out GeoVector2D deriv, out GeoVector2D deriv2)
         {
             if (ofIntersection) return ApproxBSpline2D.TryPointDeriv2At(position, out point, out deriv, out deriv2);
-            point = GeoPoint2D.Origin;
-            deriv = deriv2 = GeoVector2D.NullVector;
-            return false;
+            // no second derivative, but the point and the first derivative as the base class documents it
+            // (it was the origin and the null vector)
+            return base.TryPointDeriv2At(position, out point, out deriv, out deriv2);
         }
 
         /// <summary>

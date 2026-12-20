@@ -1376,11 +1376,37 @@ namespace CADability.Curve2D
         {
             return null;
         }
-        /// <inheritdoc/>
+        /// <summary>
+        /// The point and the first and second derivative of <see cref="PointAt"/> by the position on the path. Each of the
+        /// n segments covers 1/n of the position, so the derivatives are those of the segment at its local position times
+        /// n and n². At a joint between two segments the values of the following segment are returned, at the end of the
+        /// path (position 1.0) those of the last segment, as <see cref="PointAt"/> and <see cref="DirectionAt"/> do.
+        /// </summary>
+        /// <param name="position">Position on the path, 0.0 is the start point, 1.0 the end point</param>
+        /// <param name="point">the point at the position</param>
+        /// <param name="deriv">the first derivative by the position</param>
+        /// <param name="deriv2">the second derivative by the position, the null vector when the segment does not provide it</param>
+        /// <returns>true if the segment at the position provides its second derivative; the point and the first derivative
+        /// are valid in either case</returns>
         public override bool TryPointDeriv2At(double position, out GeoPoint2D point, out GeoVector2D deriv, out GeoVector2D deriv2)
         {
-            point = GeoPoint2D.Origin;
-            deriv = deriv2 = GeoVector2D.NullVector;
+            // (It returned false with the origin as point and null vectors for every path.)
+            int n = subCurves.Length;
+            double l = position * n;
+            int i = (int)l; // truncates: the index of the segment, the same as in PointAt
+            if (i < 0) i = 0;
+            if (i >= n) i = n - 1;
+            double p = l - i;
+            if (subCurves[i].TryPointDeriv2At(p, out point, out GeoVector2D d1, out GeoVector2D d2))
+            {
+                deriv = n * d1;
+                deriv2 = ((double)n * n) * d2;
+                return true;
+            }
+            // not every implementation sets the point and the first derivative when it fails
+            point = subCurves[i].PointAt(p);
+            deriv = n * subCurves[i].DirectionAt(p);
+            deriv2 = GeoVector2D.NullVector;
             return false;
         }
         #endregion

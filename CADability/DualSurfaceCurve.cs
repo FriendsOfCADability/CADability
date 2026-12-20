@@ -624,8 +624,11 @@ namespace CADability
         }
         bool ICurve2D.TryPointDeriv2At(double position, out GeoPoint2D point, out GeoVector2D deriv, out GeoVector2D deriv2)
         {
-            point = GeoPoint2D.Origin;
-            deriv = deriv2 = GeoVector2D.NullVector;
+            // no second derivative, but the point and the first derivative as GeneralCurve2D returns them in this case
+            // (it was the origin and the null vector)
+            point = (this as ICurve2D).PointAt(position);
+            deriv = (this as ICurve2D).DirectionAt(position);
+            deriv2 = GeoVector2D.NullVector;
             return false;
         }
         #endregion

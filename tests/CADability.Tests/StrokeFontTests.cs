@@ -78,6 +78,7 @@ namespace CADability.Tests
         }
 
         [TestMethod]
+        [DoNotParallelize] // the substitute is global: while it is set, every font list in a test running alongside has one entry more
         public void an_shx_font_can_get_another_substitute()
         {
             Assert.IsFalse(StrokeFonts.IsStrokeFont("myfont.shx"));

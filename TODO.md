@@ -621,9 +621,9 @@ None left: all of them have been fixed.
     it (the crossings of intersecting polygons, 2e-4 to 9e-3 in 3d for a
     ring 5e-4 to 5e-5 wide on a torus at a precision of 0.1) or by rounding
     (the points of the polygons on the rim, 1e-15). In the branch for
-    intersecting polygons, for which the correction was written, it is dead
-    code anyway: it changes the array of the part after its points were
-    copied. But for a `NonPeriodicSurface` with a pole (the unit disc with
+    intersecting polygons, for which the correction was written, it was dead
+    code: it changed the array of the part after its points were
+    copied (see below). But for a `NonPeriodicSurface` with a pole (the unit disc with
     the pole in its center, e.g. a cone from its apex or a NURBS cap, made
     by the STEP import with `StepImport.PreferNonPeriodic` or by a caller)
     `IsInside` returned true outside the disc and false inside, and
@@ -636,13 +636,41 @@ None left: all of them have been fixed.
     right all the time. Both methods are corrected
     (`NonPeriodicSurfaceDomainTests`); ShapeIt has the same two lines.
     Seen on the way, not followed up:
-    - A `NonPeriodicSurface` of a periodic surface whose pole is at the
+    - [x] A `NonPeriodicSurface` of a periodic surface whose pole is at the
       upper end of the bounds (`sv[0] == periodicBounds.Top`, likewise
-      `su[0] == periodicBounds.Right`) maps the pole to the unit circle and
+      `su[0] == periodicBounds.Right`) mapped the pole to the unit circle and
       the other end to the origin, where the pole belongs: a face around
-      the pole cannot be made (the upper half of a sphere as a disc has no
-      edges and no triangles). The branch without a period does reverse the
-      direction. Changing it changes the u/v system of stored surfaces.
+      the pole could not be made (the upper half of a sphere as a disc had no
+      edges and no triangles), and a whole circle of the surface was a single
+      point of the u/v system. `NurbsSurface.GetNonPeriodicSurface` (STEP
+      import with `StepImport.PreferNonPeriodic`) makes such a surface for
+      every face on a NURBS surface with a pole at the end of its range,
+      because it extends the bounds to the pole; the other creators are
+      `ToroidalSurface.GetNonPeriodicSurface` (no pole) and callers of the
+      public constructor. Fixed in `claude/nonperiodic-pole-top`: the radius
+      is reversed as in the branch without a period, the orientation stays
+      the one of the periodic surface. The file format stores only the
+      periodic surface and the bounds, so a surface with the pole in the
+      center now writes `PoleAtCenter` (only then; all other surfaces are
+      written as before), and a surface read without it keeps the old system
+      with its clones and modifications: a face which touches neither the
+      pole nor the lower end worked before and has its 2d curves stored in
+      that system. Versions up to 2.0.1 and ShapeIt ignore the property and
+      read such a surface in the old system, in which its faces are wrong
+      (`NonPeriodicSurfaceUpperPoleTests`). Left open: the binary format
+      (`ISerializable`) has the same property but no test, there is no
+      binary serialization in the tests; `ReverseOrientation` reverses the
+      periodic surface and keeps the bounds, which is only right while the
+      reversal leaves the pole at the same end; and by the same computation
+      a surface periodic in u with its pole at the lower end has the normal
+      opposite to the periodic surface, all other cases have the same.
+    - [x] The dead correction in the branch for intersecting polygons of
+      `Face.Triangulate` was a bug, not a leftover: the branch without
+      intersections applies the same correction to the array it then
+      stores, here the points were copied first. It is applied before the
+      copy now. For a ring on a torus 5e-4 to 5e-3 wide at precision 1 the
+      16 points inside the inner circle were 0.03 to 0.05 off the domain,
+      for a ring 5e-5 wide at 0.01 144 points by 2e-4.
     - `torus.ToNurbs(1e-4)` (`SurfaceExtension.ToNurbs`) of a full
       `ToroidalSurface` (radii 10 and 3) did not return within two minutes.
   - [x] Twisted surfaces of other kinds: a `SurfaceOfRevolution` of a line

@@ -2244,6 +2244,40 @@ two new limitations are a sphere touching the bottom of a box from inside within
   - The intersection curves themselves are up to 1e-5 off their faces between their base points (7e-5 on the torus
     cut by the plane, 3d curve against the torus), which is now more than the offset edges are.
 
+- [x] Cavities in the other entries which offset a shell (2026-12-20), left open by "the offset which makes a cavity
+  smaller" above, where only `Shell.GetOffset` of a single cavity was done. Checked with a box-shaped, a conical and a
+  spherical cavity, made larger and smaller: `GetOffsetParts`, `Thicken`, `GetOffset` and `MakeHollow` of a solid
+  which has a cavity already, the offset action (`ConstructShellOffset`, which calls `GetOffset`).
+  - `GetOffsetParts` of a cavity was right and is unchanged: its faces are those of the solid which fills the
+    cavity for the opposite distance, turned inside out. Only the trimming must not be left to
+    `BooleanOperation.SetFaces`, which is what `GetOffset` takes care of.
+  - `Thicken` of a closed shell, solid or cavity, was wrong for every input: a closed shell has no open edges at
+    which the two offsets could be connected, the two closed shells went to `BooleanOperation.SetFaces`, and one of
+    them came back as a solid (the box thickened by 2 to the outside was the offset 11187.49 instead of the wall
+    5187.49), or nothing, or a `NullReferenceException` at the pole edges of a cone or a sphere. Now the wall is the
+    difference of the two offsets (`ThickenClosed`): for a solid the outer offset with the inner one as its
+    cavity, for a cavity the larger cavity, filled, without the smaller one. Also: the two distances given in the
+    wrong order were exchanged as numbers, which mirrors the wall (-3 and -1 became the offsets -1 and 3 instead of 1
+    and -3).
+  - `GetOffset` of a solid with a cavity in one shell (hull and cavity as connected parts, as a boolean operation
+    returns it) handed all faces to one boolean operation: to the inside the cavity was lost (76³ instead of
+    76³ - 11187.49 for the cube of 80 with the box-shaped cavity), to the outside there was no result when the
+    cavity needs trimming (box, cone). Now each part is offset on its own, the hull as a solid and each cavity as a
+    cavity, and the cavities are subtracted from the offset of the hull, so that a cavity which reaches the hull opens
+    a pocket (`HullAndCavities`). A shell of several solids or of cavities only is offset as a whole, as before.
+  - `MakeHollow` of such a shell is unchanged in its result, now on purpose: the wall follows the hull only and the
+    existing cavity stays as it is, as the hollow action does with the further shells of a solid.
+  Tests: `CavityOffsetTests`, exact volumes. Left open:
+  - [ ] `Thicken` of an open shell, which is what it was written for, does not work for most inputs and has no
+    tests: a box without its top (2 to the outside) and an open cone return nothing, the box to the inside returns
+    four small solids of volume 8, only the cylinder without its top thickened to the outside is right (1382.30),
+    and an open shell with a pole edge throws a `NullReferenceException` (`edg.Curve3D` of the pole in the loop over
+    `shell.OpenEdges`). Nothing in CADability or ShapeIt calls it. Either finish it (the side faces at the open
+    edges and the faces at their vertices are only made for some configurations) or take it out of the public API
+    with the next major version.
+  - [ ] A shell with more than one solid part (an island inside a cavity) or with cavities only is still offset as
+    a whole by `GetOffset`.
+
 - [x] Regression of 1.10.0 fixed for 1.10.1 (2026-12-13): the 2d chamfer of ShapeIt's `CornerCurvesAction`, which
   replaced `ToolsCutOff` and `ToolsCutOffMultiple` in the menu, had only a symmetric chamfer with the length of the
   chamfer edge. The angle and the method of the old tools (`ToolsCutOff.Angle`, `ToolsCutOff.Method`: length on the

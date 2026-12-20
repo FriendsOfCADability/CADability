@@ -1619,24 +1619,100 @@ namespace CADability.GeoObject
         }
         public static Shell[] GetOffset(this Shell shell, double offset)
         {
+            // A solid with cavities in a single shell (the hull and one closed part for each cavity, as a boolean operation
+            // returns it, see Shell.AddInnerHole): each part has an offset of its own, the hull as a solid and the cavities
+            // as cavities, and where they meet the cavity opens a pocket. All faces handed to the boolean operation below
+            // at once lost the cavities (they are shells with a negative volume), or everything.
+            if (HullAndCavities(shell, out Shell hull, out List<Shell> cavities))
+            {
+                List<Shell> material = [.. GetOffset(hull, offset)];
+                foreach (Shell cavity in cavities)
+                {
+                    foreach (Shell part in GetOffset(cavity, offset))
+                    {
+                        part.ReverseOrientation(); // the solid which fills the cavity
+                        material = SubtractFromEach(material, part);
+                    }
+                }
+                return [.. material];
+            }
             // A cavity (a closed shell which encloses a negative volume, its normals point into the hollow): its offset is
             // a cavity again. The boolean operation below assembles the result as a solid and drops every shell with a
             // negative volume, which is what the overhanging parts of the offset of a solid form when they close. So the
             // offset of a cavity was only found where no boolean operation was needed (all edges get a fillet), and was
             // empty otherwise, e.g. for every cavity that is made smaller. The offset of a cavity by a distance is the
             // offset of the solid which fills it by the opposite distance, turned inside out again.
-            if (shell.Faces.Length > 0 && !shell.HasOpenEdgesExceptPoles() && !shell.IsOutwardOriented())
+            if (IsCavity(shell))
             {
                 Shell filling = shell.Clone() as Shell;
                 filling.ReverseOrientation();
-                // the ray of IsOutwardOriented may have met only edges and tangents: the volume decides (on the clone, the
-                // mesh it needs is not the one the caller wants to find at the shell)
-                if (filling.Volume(Math.Max(Precision.eps, filling.GetExtent(0.0).Size * 1e-3)) <= 0.0) return OffsetOfSolid(shell, offset);
                 Shell[] res = OffsetOfSolid(filling, -offset);
                 foreach (Shell part in res) part.ReverseOrientation();
                 return res;
             }
             return OffsetOfSolid(shell, offset);
+        }
+        /// <summary>
+        /// True for a cavity: a closed shell which encloses a negative volume, i.e. whose normals point into the hollow.
+        /// The shell is not changed (the volume is taken from a copy, the mesh it needs is not the one the caller wants to
+        /// find at the shell).
+        /// </summary>
+        private static bool IsCavity(Shell shell)
+        {
+            if (shell.Faces.Length == 0 || shell.HasOpenEdgesExceptPoles() || shell.IsOutwardOriented()) return false;
+            Shell filling = shell.Clone() as Shell;
+            filling.ReverseOrientation();
+            // the ray of IsOutwardOriented may have met only edges and tangents: the volume decides
+            return filling.Volume(Math.Max(Precision.eps, filling.GetExtent(0.0).Size * 1e-3)) > 0.0;
+        }
+        /// <summary>
+        /// Splits a closed shell which consists of a hull and of cavities inside it (several connected parts, see
+        /// <see cref="Shell.GetConnectedFaceSets"/>) into copies of these parts: the hull as a shell oriented outwards, each
+        /// cavity as a shell whose normals point into the cavity, as they are in <paramref name="shell"/>. False when the
+        /// shell is open, is a single part, or is not exactly one solid with cavities (several solids, cavities only):
+        /// such a shell is offset as a whole.
+        /// </summary>
+        private static bool HullAndCavities(Shell shell, out Shell hull, out List<Shell> cavities)
+        {
+            hull = null;
+            cavities = null;
+            if (shell.Faces.Length == 0 || shell.HasOpenEdgesExceptPoles()) return false;
+            if (shell.GetConnectedFaceSets().Count < 2) return false;
+            Shell copy = shell.Clone() as Shell; // the parts become shells of their own, which the faces of the caller must not
+            List<Shell> parts = copy.GetConnectedFaceSets().Select(part => Shell.MakeShell(part.ToArray())).ToList();
+            List<Shell> solids = parts.Where(part => !IsCavity(part)).ToList();
+            if (solids.Count != 1) return false;
+            hull = solids[0];
+            BoundingBox hullExtent = hull.GetExtent(0.0);
+            parts.Remove(hull);
+            foreach (Shell part in parts)
+            {   // a cavity outside of the hull belongs to nothing
+                BoundingBox extent = part.GetExtent(0.0);
+                if (!hullExtent.Contains(extent.GetCenter())) return false;
+            }
+            cavities = parts;
+            return true;
+        }
+        /// <summary>
+        /// Subtracts the solid <paramref name="tool"/> from each of the solids in <paramref name="parts"/> and returns what
+        /// is left of them. A tool inside of a part becomes a cavity of it.
+        /// </summary>
+        private static List<Shell> SubtractFromEach(List<Shell> parts, Shell tool)
+        {
+            BoundingBox toolExtent = tool.GetExtent(0.0);
+            List<Shell> res = [];
+            foreach (Shell part in parts)
+            {   // a tool in one part does not touch the other parts
+                if (BoundingBox.Disjoint(part.GetExtent(0.0), toolExtent))
+                {
+                    res.Add(part);
+                    continue;
+                }
+                BooleanOperation bo = new BooleanOperation();
+                bo.SetShells(part, tool, BooleanOperation.Operation.difference);
+                res.AddRange(bo.Execute());
+            }
+            return res;
         }
         /// <summary>
         /// The offset of a shell whose normals point to the outside (or of an open shell), see <see cref="GetOffset"/>.
@@ -1665,7 +1741,10 @@ namespace CADability.GeoObject
         /// more of those fillets meet. The faces are already connected where they share an edge, but parts which
         /// stand out still have to be trimmed against each other, which is what <see cref="GetOffset"/> does with a
         /// boolean operation afterwards. Exposed separately because it is the part of the offset which can be
-        /// tested and looked at on its own.
+        /// tested and looked at on its own. For a cavity (a closed shell whose normals point into the hollow) the faces
+        /// are those of the solid which fills it for the opposite distance, turned inside out; they must not be
+        /// trimmed with <see cref="BooleanOperation.SetFaces"/>, which drops a shell of a negative volume
+        /// (<see cref="GetOffset"/> trims the offset of the filling solid instead).
         /// </summary>
         /// <param name="shell">the shell to offset; its convexity decides which edges get a fillet</param>
         /// <param name="offset">the distance, positive to the outside</param>
@@ -3630,41 +3709,63 @@ namespace CADability.GeoObject
             }
             // The inward offset may consist of several parts, e.g. when a section of the solid thinner than twice the wall
             // thickness vanishes: each part is a cavity (or, through the open faces, a pocket) of its own.
-            Shell[] innerShells = ShellExtensions.GetOffset(pushedShell, -innerOffset);
+            // A solid which already has cavities (further closed parts of the shell inside its hull) keeps them as they
+            // are, like the cavities the hollow action keeps for a solid with several shells: the wall follows the hull only.
+            // A cavity inside the new hollow is part of it then, one which reaches into the hollow opens into it.
+            Shell hull = pushedShell;
+            (HashSet<Face> hullFaces, HashSet<Face>[] holes) = pushedShell.GetHullAndHoles();
+            if (holes.Length > 0) hull = Shell.MakeShell(hullFaces.ToArray());
+            Shell[] innerShells = ShellExtensions.GetOffset(hull, -innerOffset);
             if (innerShells.Length == 0)
             {
                 failure = MakeHollowFailure.NoCavity;
                 return [];
             }
             List<Shell> result = [shell];
-            foreach (Shell inner in innerShells)
-            {
-                BoundingBox innerExtent = inner.GetExtent(0.0);
-                List<Shell> next = [];
-                foreach (Shell part in result)
-                {   // a cavity in one part of the result does not touch the other parts
-                    if (BoundingBox.Disjoint(part.GetExtent(0.0), innerExtent))
-                    {
-                        next.Add(part);
-                        continue;
-                    }
-                    BooleanOperation bo = new BooleanOperation();
-                    bo.SetShells(part, inner, BooleanOperation.Operation.difference);
-                    next.AddRange(bo.Execute());
-                }
-                result = next;
-            }
+            foreach (Shell inner in innerShells) result = SubtractFromEach(result, inner);
             if (result.Count == 0) failure = MakeHollowFailure.Failed;
             return [.. result];
         }
 
+        /// <summary>
+        /// <see cref="Thicken"/> of a closed shell: the wall between its two offsets, as solids. There are no open edges to
+        /// connect the two offsets with, each of them is a closed shell (or several, or none), and the wall is their
+        /// difference: the offset to the outside with the offset to the inside as its cavity. For a cavity (a closed shell
+        /// whose normals point into the hollow) "outside" is inside the hollow: the wall is the larger of the two cavities,
+        /// filled, without the smaller one.
+        /// </summary>
+        private static Shell[] ThickenClosed(Shell shell, double outerOffset, double innerOffset)
+        {
+            if (outerOffset == -innerOffset) return []; // a wall without thickness
+            Shell[] outer = outerOffset == 0.0 ? [shell.Clone() as Shell] : GetOffset(shell, outerOffset);
+            Shell[] inner = innerOffset == 0.0 ? [shell.Clone() as Shell] : GetOffset(shell, -innerOffset);
+            if (IsCavity(shell))
+            {   // the material is around the cavities: the solids which fill them, the larger ones first
+                (outer, inner) = (inner, outer);
+                foreach (Shell part in outer) part.ReverseOrientation();
+                foreach (Shell part in inner) part.ReverseOrientation();
+            }
+            List<Shell> wall = [.. outer];
+            foreach (Shell part in inner) wall = SubtractFromEach(wall, part);
+            return [.. wall];
+        }
+        /// <summary>
+        /// The wall between two offsets of the shell: the one by <paramref name="outerOffset"/> along its normals and the
+        /// one by <paramref name="innerOffset"/> against them (either may be 0 or negative). A closed shell, a solid or a
+        /// cavity, yields solids with the offset on the inner side as their cavity; a solid whose cavities are parts of
+        /// the shell gets a wall at its hull and one around each cavity. For an open shell the two offsets are connected
+        /// along its open edges.
+        /// </summary>
         public static Shell[] Thicken(this Shell shell, double outerOffset, double innerOffset)
         {
             // the outer offset must be on the outer side: the inner offset is just a negative offset, but providad as a positive value
             // both offsets may also be negative: negative inner offset: the inner wall is still outside the shell, the outer offset must
             // be even bigger
             bool outerIsConnected = true, innerIsConnected = true;
-            if (outerOffset < -innerOffset) (outerOffset, innerOffset) = (innerOffset, outerOffset);
+            // the two offsets are at the distances outerOffset and -innerOffset along the normals: when they are given the
+            // other way round, each takes the place of the other (exchanging the two numbers would mirror the wall instead)
+            if (outerOffset < -innerOffset) (outerOffset, innerOffset) = (-innerOffset, -outerOffset);
+            if (shell.Faces.Length > 0 && !shell.HasOpenEdgesExceptPoles()) return ThickenClosed(shell, outerOffset, innerOffset);
             // the shell may be open or closed
             Face[] outerPart = outerOffset == 0.0 ? (shell.Clone() as Shell).Faces : GetOffsetParts(shell, outerOffset, out outerIsConnected);
             Face[] innerPart = innerOffset == 0.0 ? (shell.Clone() as Shell).Faces : GetOffsetParts(shell, -innerOffset, out innerIsConnected);

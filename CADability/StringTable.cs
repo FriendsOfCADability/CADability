@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
@@ -36,7 +37,42 @@ namespace CADability.UserInterface
         private static string activeLanguage;
         private static string defaultLanguage;
 #if DEBUG
-        private static HashSet<string> notifiedMissingString = new HashSet<string>();
+        // The ids GetString was asked for without finding a text, with the order in which they were first asked for.
+        // Debug builds only; several threads may ask at the same time (the tests run in parallel).
+        private static readonly ConcurrentDictionary<string, int> missingStrings = new ConcurrentDictionary<string, int>();
+        private static int missingStringCount;
+        /// <summary>
+        /// The string ids that were asked for but are in no string table, in the order in which they were first asked
+        /// for (Debug builds only). Each id is also reported once with <see cref="System.Diagnostics.Debug.WriteLine(string)"/>.
+        /// </summary>
+        internal static string[] MissingStringIds
+        {
+            get
+            {
+                KeyValuePair<string, int>[] entries = missingStrings.ToArray();
+                Array.Sort(entries, (a, b) => a.Value.CompareTo(b.Value));
+                return Array.ConvertAll(entries, e => e.Key);
+            }
+        }
+        /// <summary>
+        /// The missing string ids (see <see cref="MissingStringIds"/>) as entries to paste into a string table file and
+        /// to fill in (Debug builds only).
+        /// </summary>
+        internal static string MissingStringsTemplate
+        {
+            get
+            {
+                System.Text.StringBuilder sb = new System.Text.StringBuilder();
+                foreach (string id in MissingStringIds)
+                {
+                    sb.Append("\t<data name=\"").Append(System.Security.SecurityElement.Escape(id)).AppendLine("\">");
+                    sb.AppendLine("\t\t<label>???</label>");
+                    sb.AppendLine("\t\t<info>???</info>");
+                    sb.AppendLine("\t</data>");
+                }
+                return sb.ToString();
+            }
+        }
 #endif
         static StringTable()
         {
@@ -84,10 +120,6 @@ namespace CADability.UserInterface
             }
             AddString("deutsch", "MenuId.ToggleDebugFlag", Category.label, "Debug Flag");
             AddString("english", "MenuId.ToggleDebugFlag", Category.label, "Debug Flag");
-#if DEBUG
-            if (File.Exists(@"C:\Temp\MissingString.txt"))
-                File.Delete(@"C:\Temp\MissingString.txt");
-#endif
         }
 
         public static void AddStrings(System.IO.Stream str)
@@ -314,15 +346,10 @@ namespace CADability.UserInterface
             {
                 if (string.IsNullOrWhiteSpace(Name)) return "";
 #if DEBUG
-                if (!notifiedMissingString.Contains(Name))
+                // no file is written here: a library does not write to a fixed path, and several threads may come here
+                if (missingStrings.TryAdd(Name, Interlocked.Increment(ref missingStringCount)))
                 {
-                    notifiedMissingString.Add(Name);
-                    string txt = $@"
-    <data name=""{Name}"">
-		<label>???</label>
-		<info>???</info>
-	</data>";
-                    File.AppendAllText(@"C:\Temp\MissingString.txt", txt);
+                    System.Diagnostics.Debug.WriteLine("CADability.StringTable: missing string \"" + Name + "\"");
                 }
 #endif
                 return "missing string: " + Name;

@@ -2654,11 +2654,23 @@ namespace CADability.Shapes
             second.segment.CopyTo(segments, first.segment.Length);
             return new Border(segments);
         }
-        internal static bool InsertParallelConnection(ICurve2D first, ICurve2D second, GeoVector2D enddir, GeoVector2D startdir, double dist, GeoPoint2D vertex, List<ICurve2D> curves, bool roundCorners)
-        {   // fügt in die gegebene Liste einen Kreisbogen oder zwei Linien ein, wenn es sich um einen
-            // "Außenknick" handelt. Wenn es tangential geht, dann werden die beiden Kurven zusammengeruckelt,
-            // Ansonsten passiert nichts
-            // Das Ergebnis besagt, ob es einen Zusammenhang gibt oder nicht
+        /// <summary>
+        /// Connects the parallels <paramref name="first"/> and <paramref name="second"/> of two consecutive segments at their
+        /// common vertex. At an outside corner the two are extended up to the point where they meet, or an arc around the
+        /// vertex is added to <paramref name="curves"/> (<paramref name="roundCorners"/>); where they continue tangentially
+        /// they are adjusted to each other; at an inside corner nothing is done. Returns whether the two are connected.
+        /// </summary>
+        /// <remarks>
+        /// A line is extended by moving its end, so a side of the border stays a single line. Only a curve that is not a
+        /// line is extended by a line of its own, which is added to <paramref name="curves"/>. These lines used to be
+        /// added for lines too: the parallel of a rectangle around a hole had twelve segments instead of four, the parallel
+        /// of that one twenty, and so on with every step of a contour hatch.
+        /// <paramref name="first"/> is the last curve of <paramref name="curves"/>. <paramref name="second"/> is extended
+        /// in place only with <paramref name="extendSecond"/>; without it the extension is always a line of its own, which
+        /// is what closes a border: the first segment and with it the point where the parallel starts stay as they are.
+        /// </remarks>
+        internal static bool InsertParallelConnection(ICurve2D first, ICurve2D second, GeoVector2D enddir, GeoVector2D startdir, double dist, GeoPoint2D vertex, List<ICurve2D> curves, bool roundCorners, bool extendSecond)
+        {
             SweepAngle sw = new SweepAngle(enddir, startdir);
             SweepAngle sw1 = new SweepAngle(first.EndDirection, second.StartDirection);
             //if (Precision.IsNull(sw))
@@ -2682,12 +2694,30 @@ namespace CADability.Shapes
                     GeoPoint2D intp;
                     if (Geometry.IntersectLL(first.EndPoint, first.EndDirection, second.StartPoint, second.StartDirection, out intp))
                     {
-                        Line2D l1 = new Line2D(first.EndPoint, intp);
-                        Line2D l2 = new Line2D(intp, second.StartPoint);
-                        l1.UserData.Add("CADability.Border.Successor", first); // bei den Spitzen muss bekannt sein, was sie verlängern
-                        l2.UserData.Add("CADability.Border.Predecessor", second);
-                        curves.Add(l1); // diese beiden Linien bilden eine Spitze
-                        curves.Add(l2);
+                        // The two extensions form the tip of the corner. A line simply gets longer. Its end is on its own
+                        // line, so its direction does not change (a tip behind the start of the line would turn it round,
+                        // such an extension stays a line of its own as it was).
+                        if (first is Line2D && first.Length > Precision.eps && (intp - first.StartPoint) * first.EndDirection > 0.0)
+                        {
+                            first.EndPoint = intp;
+                        }
+                        else
+                        {
+                            Line2D l1 = new Line2D(first.EndPoint, intp);
+                            l1.UserData.Add("CADability.Border.Successor", first); // the tip has to know which curve it extends
+                            curves.Add(l1);
+                        }
+                        // the caller drops a second curve that has no length, so that one cannot carry the extension
+                        if (extendSecond && second is Line2D && second.Length > Precision.eps && (second.EndPoint - intp) * second.StartDirection > 0.0)
+                        {
+                            second.StartPoint = intp;
+                        }
+                        else
+                        {
+                            Line2D l2 = new Line2D(intp, second.StartPoint);
+                            l2.UserData.Add("CADability.Border.Predecessor", second);
+                            curves.Add(l2);
+                        }
                         return true;
                     }
                     // wenns nicht klappt (tangentiale Spitze z.B.), dann halt Bogen einfügen
@@ -2710,9 +2740,47 @@ namespace CADability.Shapes
         private class BorderInQuadTree : IQuadTreeInsertable
         {
             public Border border;
-            public BorderInQuadTree(Border border)
+            /// <summary>The length of <see cref="border"/>, which sums up its segments each time it is asked.</summary>
+            public readonly double length;
+            /// <summary>
+            /// The position of the piece along the border the parallel is made of: the index of the piece, and for pieces
+            /// that were connected the lowest index of their parts. No two pieces in the tree have the same.
+            /// </summary>
+            public readonly int order;
+            public BorderInQuadTree(Border border, int order)
             {
                 this.border = border;
+                this.length = border.Length;
+                this.order = order;
+            }
+            /// <summary>
+            /// Sorts the pieces by length, the longest first. Pieces that are equally long, which means that the lengths of
+            /// neighbours in the sorted list differ by less than <paramref name="equalLength"/>, are sorted by
+            /// <see cref="order"/>.
+            /// </summary>
+            /// <remarks>
+            /// The pieces were sorted by length alone, with a sort that leaves equal elements in any order. The first
+            /// piece is where the connected parallel starts, and equally long pieces are common: the four sides of a
+            /// rectangle, the two sides of everything symmetric. Their lengths are equal up to the last bits, so the
+            /// rounding of unrelated calculations decided at which corner the parallel of a rectangle started. Now it
+            /// is the first of them along the border.
+            /// </remarks>
+            public static void SortLongestFirst(List<BorderInQuadTree> pieces, double equalLength)
+            {
+                pieces.Sort(delegate (BorderInQuadTree b1, BorderInQuadTree b2)
+                {
+                    int byLength = b2.length.CompareTo(b1.length);
+                    return byLength != 0 ? byLength : b1.order.CompareTo(b2.order);
+                });
+                Comparison<BorderInQuadTree> byOrder = (b1, b2) => b1.order.CompareTo(b2.order);
+                IComparer<BorderInQuadTree> comparer = Comparer<BorderInQuadTree>.Create(byOrder);
+                for (int first = 0; first < pieces.Count;)
+                {
+                    int next = first + 1;
+                    while (next < pieces.Count && pieces[next - 1].length - pieces[next].length < equalLength) ++next;
+                    if (next - first > 1) pieces.Sort(first, next - first, comparer);
+                    first = next;
+                }
             }
             #region IQuadTreeInsertable Members
 
@@ -2853,7 +2921,7 @@ namespace CADability.Shapes
                     // double a = Math.PI - new Angle(lastCurve.EndDirection, c.StartDirection);
                     double a = Math.PI - new Angle(toIterate[i - 1].EndDirection, toIterate[i].StartDirection);
                     bool round = a < roundAngle; // wir suchen den Innenwinkel
-                    if (InsertParallelConnection(lastCurve, c, toIterate[i - 1].EndDirection, toIterate[i].StartDirection, dist, toIterate[i].StartPoint, contcurves, round))
+                    if (InsertParallelConnection(lastCurve, c, toIterate[i - 1].EndDirection, toIterate[i].StartDirection, dist, toIterate[i].StartPoint, contcurves, round, true))
                     {   // es gab einen Zusammenhang. Entweder wurde ein Verbindungsobjekt zwischen lastCurve und c
                         // zugefügt, oder die beiden Kurven (lastCurve,c) wurden zurechtgeruckelt
                         if (c.Length > Precision.eps) contcurves.Add(c);
@@ -2888,8 +2956,9 @@ namespace CADability.Shapes
                     }
                     double a = Math.PI - new Angle(toIterate[toIterate.Count - 1].EndDirection, toIterate[0].StartDirection);
                     bool round = a < roundAngle; ;
-                    InsertParallelConnection(c1, c2, toIterate[toIterate.Count - 1].EndDirection, toIterate[0].StartDirection, dist, toIterate[toIterate.Count - 1].EndPoint, contcurves, round);
-                    // hier ist egal, ob es geklappt hat oder nicht
+                    InsertParallelConnection(c1, c2, toIterate[toIterate.Count - 1].EndDirection, toIterate[0].StartDirection, dist, toIterate[toIterate.Count - 1].EndPoint, contcurves, round, false);
+                    // Whether they are connected makes no difference here. The first curve is not extended in place: it may be
+                    // part of a path that is finished already, and the parallel keeps the point it starts at.
                 }
                 Path2D p2d = new Path2D(contcurves.ToArray(), true);
                 segmentparts.Add(p2d);
@@ -3174,7 +3243,7 @@ namespace CADability.Shapes
                 if (BrokenSegments[i].Length > Math.Abs(dist * precision))
                 {   // Kleinkram weglassen, der wird sowieso überbrückt
                     // Problem nur wenn zwei kleine zusammenhängen und damit größer werden als die Grenze
-                    bdrquad.AddObject(new BorderInQuadTree(BrokenSegments[i]));
+                    bdrquad.AddObject(new BorderInQuadTree(BrokenSegments[i], i));
                 }
             }
             // zuerst alle Borders, die nicht an beiden Seiten einen Anschluss haben rauswerfen
@@ -3252,16 +3321,8 @@ namespace CADability.Shapes
                 // das machts natürlich langsam
                 connected = false;
                 List<BorderInQuadTree> allbiqs = new List<BorderInQuadTree>(bdrquad.AllObjects());
-                allbiqs.Sort(delegate (BorderInQuadTree b1, BorderInQuadTree b2)
-                {
-                    double d1 = b1.border.Length;
-                    double d2 = b2.border.Length;
-                    if (d1 > d2) return -1;
-                    if (d2 > d1) return 1;
-                    return 0;
-                }
-                );
-                // das größte zuerst
+                // the longest first, and of those that are equally long the one that comes first along this border
+                BorderInQuadTree.SortLongestFirst(allbiqs, Math.Abs(dist * precision));
                 foreach (BorderInQuadTree biq in allbiqs)
                 {
                     if (biq.border.orientation == Orientation.unknown) continue;
@@ -3328,7 +3389,7 @@ namespace CADability.Shapes
                             else
                             {
                                 bdr.orientation = biq.border.orientation;
-                                bdrquad.AddObject(new BorderInQuadTree(bdr));
+                                bdrquad.AddObject(new BorderInQuadTree(bdr, Math.Min(biq.order, biqfound.order)));
                             }
                             connected = true;
                             break;
@@ -3404,7 +3465,7 @@ namespace CADability.Shapes
                                     {
                                         if (biq.border.orientation != Orientation.unknown) bdr.orientation = biq.border.orientation;
                                         else bdr.orientation = biq1.border.orientation;
-                                        bdrquad.AddObject(new BorderInQuadTree(bdr));
+                                        bdrquad.AddObject(new BorderInQuadTree(bdr, Math.Min(biq.order, biq1.order)));
                                     }
                                 }
                                 connected = true;

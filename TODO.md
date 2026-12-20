@@ -1644,20 +1644,105 @@ None left: all of them have been fixed.
   of measuring time: at most 13 and 5 where there were 316;
   `InnermostContoursAreNotLost`; ten of the 112 lines of
   `OrdinaryHatchIsGeneratedAsBefore` recorded anew, see there).
-  Left: `Border.GetParallel` itself still returns the extensions as
-  separate segments and is quadratic in the number of segments; whoever
-  else calls `Shrink` or `GetParallel` in a loop has the same growth.
+  Left then, done now (next entry): `Border.GetParallel` itself returned
+  the extensions as separate segments.
+- [x] `Border.GetParallel` returned the extensions at a corner as segments
+  of their own, so whoever called it or `SimpleShape.Shrink` / `Expand` in
+  a loop got borders that grew with every step (left over from the entry
+  above, where `HatchStyleContour` worked around it). Now
+  `InsertParallelConnection` moves the end of a line instead of adding a
+  line; only a curve that is not a line (an arc) gets a line as extension,
+  as before, and that only once: the next parallel moves it. Where a
+  closed border closes, the extension of its first segment stays a line of
+  its own, so the parallel starts at the same point as before (a square
+  has five lines, not four; the fifth does not multiply).
+  Measured (Release, .NET 10, Linux), a square of 20 made 200 times the
+  parallel of itself at 0.05: 12, 20, 28 ... 1604 segments and 1.5 s
+  before, 5 segments and 0.02 s now. The rectangle 100 x 60 with the hole
+  of 20 x 20, `Shrink(0.05)` 199 times until the hole meets the outline:
+  hole with up to 1596 segments and 1.6 s before, outline and hole
+  together 9 segments and 0.04 s now.
+  Callers looked at: `SimpleShape.Shrink` / `Expand` (and through them
+  `CompoundShape.Shrink` / `Expand`, `HatchStyleLines` with a margin,
+  `HatchStyleContour`, `SplitShellWithCurves`), `Border.MakeLongHole`,
+  `ConstructAequidist`. None of them looks at the extensions; only
+  `HatchStyleContour.FindSegmentIndex` reads the `UserData` of a segment,
+  and an extended line is the parallel itself, which carries the index of
+  its side (the extension line of an arc still names the arc). The
+  geometry is the same in all of them, with fewer segments.
+  `HatchStyleContour.JoinSegments` stays: without it the result is the
+  same curves (896 hatches compared: 7 shapes, 8 distances, all modes),
+  but in 54 of them contours keep pieces that come from elsewhere, a side
+  with the start of the border in it or an outline put together by
+  `Shrink` (a rectangle of 6 lines instead of 4, not growing).
+  The connecting of the pieces of a parallel (`GetParallel`, "the longest
+  first") sorted all pieces anew for each connection, by `Border.Length`,
+  which sums up the segments at each comparison, and with a sort that
+  leaves equally long pieces in any order. The first piece is where the
+  parallel starts, and equally long pieces are the rule (the opposite
+  sides of a rectangle), so the last bits of their lengths decided at
+  which corner a parallel started: of 300 squares at random places 288
+  started at the lower left corner and 12 at the upper left. Now the
+  length is kept with the piece, and of equally long pieces (closer than
+  the precision of the parallel) the first along the border comes first
+  (`BorderInQuadTree.SortLongestFirst`). A saw with 800 teeth (1604
+  segments): 1.2 s and 0.6 s (outwards, inwards) before, 0.25 s now.
+  What changed in the hatches, 896 compared with the state before: no
+  curve is missing or added and all have the same length; in 22 only the
+  number of segments differs (the first contour around a hole in the hole
+  mode `both`: 5 lines instead of 12); in 104 a contour or a spiral starts
+  at another corner (58 by the corners alone, where the old sort came to
+  another order with the other pieces, the rest by the new order).
+  Tests: `BorderParallelCornersTests` (13 of its 14 cases failed before;
+  `ParallelsOfRectanglesStartAtTheSameCorner` passed for the wide
+  rectangles, by chance); six lines of
+  `HatchStyleContourTests.OrdinaryHatchIsGeneratedAsBefore` recorded
+  anew, explained there.
+  Left: `GetParallel` is still quadratic in the number of segments of a
+  real border, with small factors (2000 segments: about 1 s):
+  `Path2D.GetSelfIntersections` and the intersection of the raw parallels
+  test every pair, and the pieces are sorted for each connection. The
+  parallel of an open border is cut at the distance from both of its ends
+  (where the circles around the ends cross it), so a line there is in two
+  pieces; these do not multiply either.
 
-- [ ] `HatchStyleContour.GenerateContent` throws an
+- [x] `HatchStyleContour.GenerateContent` threw an
   `IndexOutOfRangeException` for some shapes in the spiral modes
   (`Path2D.StartPoint` of a path without segments, from `MakeSpiral`): a
-  circle of radius 45 around (50, 50) with a long hole from (35, 45) to
-  (60, 55) of radius 6 and a square hole (60..70, 25..35), `ContourSpiral`,
-  `circumscribe` or `both`, inbound, distance 1.3 or 0.2. `MakeSpiral`
-  removes the first segments of the next contour that lie in the long hole
-  around the connection (`while (cc.Length == 0) ... RemoveFirstSegment()`)
-  and does not stop when none is left. Found on 2026-12-20 while comparing
-  results for the item above; the same before and after it.
+  circle of radius 45 around (50, 50) with a slot from (35, 45) to (60, 55)
+  of radius 6 made by `Border.MakeLongHole(new Line2D(...), 6)` and a
+  square hole (60..70, 25..35), `ContourSpiral` or `ContourSpiralClosed`,
+  `circumscribe` or `both`, `CounterClock` different from `Inbound`,
+  distance 0.2, 1.3 or 3. The cause was not the loop that removes the first
+  segments in the slot around the connection, as first noted here, but the
+  line before it: `MakeSpiral` lets each contour start where the connection
+  from the inner contour meets it, by splitting its path there and putting
+  the second part first. `Path2D.Split` returns one path for a position of
+  exactly 0 or 1, but for a position within 1e-6 of a segment of the start
+  or the end it returns two, one of them without segments (`TrimOff`
+  leaves out so short a piece), and `new Path2D(...)` of the two reads the
+  start point of the empty one. The position was that close to the start
+  when the connection met the contour in the point where its border
+  starts. Such a contour already starts where
+  it should; `MakeSpiral` takes it as it is now (`StartAt`), and does the
+  same for the outermost contour at a position of exactly 0 or 1, where
+  this start of the spiral was given up before ("cannot split"). The loop
+  that removes the segments in the slot keeps the last segment now; no case
+  was found in which it removed all (a contour would have to lie within
+  one distance of the connection as a whole), so this is a precaution
+  without a test. Tests: `HatchStyleContourTests.SpiralAroundASlotIsComplete`
+  (the shape with the slot made in three ways, both spiral modes, all hole
+  modes, both directions, four distances: 504 cases, 40 of which threw).
+  It also checks that the hatch is complete: no curve closer to the
+  border than the first distance, no point of the shape further than 1.2
+  distances from a curve (measured at most 0.94), total length 0.9 to 1.2
+  times that of the parallel contours (measured 1.005 to 1.055 with the
+  holes circumscribed). `OrdinaryHatchIsGeneratedAsBefore` is unchanged.
+  Left: `Path2D.Split(double)` itself still returns a path without
+  segments for such a position (and `Path2D.Trim` for a short interval);
+  other callers that use both parts have the same problem. Not changed
+  here, because every caller of `ICurve2D.Split` would have to be checked
+  for what it does with one part instead of two.
 
 - [x] `PositionOf` of a spline was only as precise as `Precision.eps`: a point
   on a `BSpline` through a sine wave (10 long) came back up to 1e-6 away
@@ -1677,6 +1762,20 @@ None left: all of them have been fixed.
   bend (their second derivative is a difference quotient that costs three
   more evaluations); `BSpline2D.PositionOf` and the other curves with their
   own `PositionOf` were not measured.
+
+- [x] `StringTable` wrote a file in a Debug build (2026-12-20): `C:\Temp\MissingString.txt` was deleted when the
+  class was initialised, and every string id without a text was appended to it. A library does not write to a fixed
+  path (on Linux it created a file with the literal name `C:\Temp\MissingString.txt` in the working directory), and
+  neither the file nor the `HashSet` in front of it was made for two threads: tests running in parallel in Debug
+  failed now and then with `IOException: The process cannot access the file` or a corrupted `HashSet`
+  (`ConstructActionInputTests`, which asks for the made-up ids `Test.First` and `Test.Copy` on purpose; no string was
+  missing in the tables). Now a Debug build keeps the ids in a `ConcurrentDictionary`, reports each once with
+  `Debug.WriteLine`, and offers them as `StringTable.MissingStringIds` and, as entries to paste into a string table,
+  `StringTable.MissingStringsTemplate` (both internal, look at them in the debugger). A Release build is unchanged.
+  Also removed: `JsonSerialize.DebugRead`/`DebugWrite` (Debug builds only, never called), which read and wrote
+  `C:\Temp\json.json`. Nothing else in the kernel, CADability.Forms or CADability.Printing.Gdi writes to a fixed
+  path; two such lines are commented out (`PaintToOpenGL.cs`, `PrintToGDI.cs`). Tests:
+  `StringTableMissingStringTests`.
 
 ## ShapeIt fork: changes not yet ported
 
@@ -2189,14 +2288,47 @@ two new limitations are a sphere touching the bottom of a box from inside within
     the posted callback; `OnDone` waits for the result. Without a `SynchronizationContext` (tests, no user interface)
     it computes on the calling thread. A superseded computation cannot be stopped (no `Thread.Abort`); the next one
     waits for it, and one that is superseded while waiting is skipped. Tests: `ModifyShellActionTests`
-    (`the_hollow_action_computes_once_at_start`, `the_hollow_action_computes_in_the_background`). Left: the kernel has
+    (`the_hollow_action_computes_once_at_start`, `the_hollow_action_computes_in_the_background`). The kernel had
     static state that is not made for two threads in a Debug build (`BooleanOperation.collectConnected`,
-    `Shell.orienting`); the action never runs two computations at once, but a boolean operation started on the UI thread
-    by something else while the task runs would share them.
+    `Shell.orienting`), which a boolean operation started on the UI thread while the task runs would have shared:
+    solved (2026-12-20), see "Static state of the kernel shared by all threads" below.
   - `MakeHollow` of a sphere with a wall as thick as or thicker than the radius, and the volume of the hollow sphere
     without poles, 6.9e-6 short at every precision: solved, see the next entry.
   The two failures of a Debug build noted with this entry before, "loops.Count should never be 0" and the throw
   in `Face.Area` for a wall of half the width of a box, are solved, see "In the Debug configuration nine tests" above.
+
+- [x] Static state of the kernel shared by all threads (2026-12-20), left over from the hollow action above. All
+  mutable static fields of `CADability/` were listed and classified.
+  - Debug-only diagnostics, fixed: `BooleanOperation.collectConnected` is removed. Every boolean operation of a Debug
+    build added the faces of its result to this static `HashSet`; nothing read it and nothing cleared it, so it kept
+    every face ever produced alive, and two operations adding at once corrupted it. `Shell.orienting` (the stack of
+    the private `OrientFace`, which has no caller) and `Triangulation.trcount` are `[ThreadStatic]`; the instance
+    numbers of `InterpolatedDualSurfaceCurve`, `CylindricalSurfaceNP`, `ProjectedCurve`, `ISurfaceImpl` and
+    `NDimTree.Node` are counted with `Interlocked.Increment` and so unique; the timer tables of `PerfTimer` and
+    `PerformanceTimer` (both without a user at present) are locked.
+  - Debug-only, left as they are, a lost update only makes a statistic or an id for the debugger inexact:
+    `RuledSurface.hitcount`, `ParallelepipedHull.maxCnt`/`dbgcnt`, `TetraederHull.maxCount`,
+    `IGeoObjectImpl.InstanceCounter`, `UndoRedoSystem.InstanceCounter`, `ModelView.dbg`, `ProjectedModel.dbgcnt`,
+    `ImportStep.faceCount`/`dbgfc`, and `LinkedIntersectionPoint.idCounter`, which the intersection of two surfaces
+    resets (in Debug the hash code of such a point is its id, a duplicate only costs a collision).
+  - Release code: nothing reachable from boolean operations, offsets, triangulation or PushPull needed a change.
+    The counters of faces, edges, vertices, borders and geometric objects already use `Interlocked`, `Precision` is
+    thread-static under a `PrecisionOverride`, the font cache, the JSON type lists, the stroke fonts and the
+    diagnostics (`DomainDiagnostics`, `DualSurfaceCurveDiagnostics`, `SolverTrace`, `ShellMetrics`) are locked or
+    concurrent. Not changed: `GeneralCurve2D.mtCount` (a counter nobody reads), the lazily built
+    `ExplicitPCurve3D.UnitCircle`/`ExplicitPCurve2D.UnitCircle` and `StrokeFontData.decompositions` (two threads may
+    build the same value twice), and `ComplexPolynomialRootFinder`, whose scratch arrays are static: it has no
+    caller, `RealPolynomialRootFinder` works on local arrays. It must not be used from two threads as it is.
+  - Global settings and state of the user interface, left: `Settings.GlobalSettings` (loaded at the first access,
+    without a lock), `Precision.eps`, `BooleanOperation.PrecalculateInParallel`, `NurbsSurface.CanonicalTolerance`,
+    `Solid.octTreeAlsoCheckInside`, `FontProvider.Current`, `Text.GlobalFontCache`, `StringTable`, `DebugBreak`,
+    `Frame`/`MainFrame`, the `Constructor`/`Constructed`/`OnPaintTo3D` hooks of the geometric objects,
+    `ConstrDefaults` and the values the construct actions keep from one use to the next.
+  Tests: `KernelThreadSafetyTests`. `the_kernel_has_no_unguarded_static_collections` goes through the static fields
+  of the assembly and fails for a collection that is neither thread-static nor listed there with the reason why it
+  may be shared, in Debug and Release; `a_boolean_operation_keeps_no_faces_in_static_fields`;
+  `operations_on_several_threads_do_not_disturb_each_other` runs three boolean operations, an offset and
+  `MakeHollow` on eight threads and compares the volumes.
 
 - [x] Wrong results of `MakeHollow` on spheres (2026-12-20), found while measuring the entry above. `MakeHollow`
   returns nothing when no cavity is left, as for a box with a wall of half its width:
@@ -2294,7 +2426,36 @@ two new limitations are a sphere touching the bottom of a box from inside within
     open one as a pole: `PushPull` of an offset cone or sphere returned false, the offset to the outside of an offset
     cone found no cap. `IsPoleEdge` accepts both forms now, and the 2d curve of the pole is set on both faces. Not
     changed: `ConnectFaces` merges any two pole edges in the same vertex, whichever faces they belong to; two cones
-    which touch in their apexes would get their poles paired at random.
+    which touch in their apexes would get their poles paired at random (solved, see the next entry).
+
+- [x] Pole edges of bodies which touch in a pole (2026-12-20), left open by the entry above. Constructed: two cones apex
+  to apex, the apex of a cone on the pole of a sphere, two spheres pole to pole, three cones with a common apex, and
+  three faces around one apex; each as independent faces through `Shell.ConnectFaces`, `Shell.FromFaces(faces, true)`,
+  `Make3D.SewFaces`, `Solid.Unite`/`Subtract`/`Intersect`, `GetOffset` and `PushPull`. Who pairs poles: only
+  `Shell.ConnectFaces` (for the vertices it merges), `Shell.CloseEdgeLoop` (through `CloseOpenEdges`) and the
+  reconnecting loop of `Shell.ReplaceFace`. `Make3D.SewFaces` and the boolean operations
+  (`BooleanOperation.ConnectOpenEdges`) never connect poles, each face keeps its own; the STEP import makes a pole edge
+  for each face (`VERTEX_LOOP`) and its vertices are shared from the start, so `ConnectFaces` does not get to them
+  (`StepEdgeCollection`, which would pair them, is not used). These were fine: sewing gives one shell for each body, the
+  boolean operations of the touching bodies give the expected results (no union, the first body, no intersection).
+  What was wrong was worse than a random pairing: `ConnectFaces` took the first open pole edge in the vertex and gave it
+  every other open pole edge there. Two bodies have four pole edges in the common point (two halves each), so the first
+  edge got a third face, which `Face.ReplaceEdge` cannot set: the third and fourth face were left with an edge which
+  did not know them, and `ConnectFaces` ended in a `NullReferenceException` (`Face.Area` of such a face). The same with
+  three faces around a single apex. With exactly two pole edges of different bodies in a point they would have been
+  connected. Now the poles are connected after all other edges of the merged vertices, and only two pole edges which are
+  the same pole (`Shell.SamePole`): their two faces surround the pole alone, i.e. the edges before and after the pole
+  in one face are the edges after and before it in the other (the two seams between the halves of a mantle). All other
+  pole edges stay open, each with its face, which is the form `Make3D` makes and everything accepts (`IsPoleEdge`,
+  `OpenEdgesExceptPoles`). `CloseEdgeLoop` and `ReplaceFace` use the same test; `ReplaceFace` also dereferenced the
+  missing curve of a pole when only one of two edges was a pole. Tests: `PolePairingTests`.
+  Left as it is: (1) a shell of bodies which touch in a point is no manifold. `PushPull` of the mantle of one of two
+  cones with a common apex returns false (the apex is a vertex of faces which are not moved; moving the base works),
+  and `GetOffset` of such a shell is only right where the offsets of the bodies do not meet: to the inside of cones the
+  result is a cone for each, to the outside the offsets overlap around the common point and are not united, and the
+  offset by -1 of a cone on a sphere returned the cone only. Offset the shells of `Make3D.SewFaces` one by one instead.
+  (2) Three or more faces around one pole keep their own pole edges; nothing connects them into one edge, an edge has
+  two faces.
 
 - [x] Interpolated edges of offset faces (2026-12-20), left open by the entry above. Measured with `Shell.GetOffset`
   (2 and -2) and `MakeHollow` (wall 2) of a sphere (radius 20, with and without poles), a frustum and a torus (50/20),

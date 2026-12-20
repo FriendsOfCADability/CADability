@@ -69,7 +69,7 @@ namespace CADability.BooleanSweep
                     if (expected <= tolerance) status = "OK";
                     // Solid.Unite returns null for disjoint solids and for solids that touch only in a line or a point (no manifold)
                     // (also for an overlap up to 1e-5, which may be taken as touching)
-                    else if (c.Operation == Operation.Union && (c.Offset > 0.0 || (c.Offset >= -1e-5 && c.Variant.LineOrPointContact))) status = "LIMITATION";
+                    else if (c.Operation == Operation.Union && (c.Variant.Disjoint(c.Offset) || (c.Offset >= -1e-5 && c.Variant.LineOrPointContact))) status = "LIMITATION";
                     else status = "EMPTY";
                 }
                 else if (open > 0) status = "OPEN";
@@ -82,6 +82,7 @@ namespace CADability.BooleanSweep
                 sw.Stop();
                 r["status"] = "EXCEPTION";
                 r["message"] = e.GetType().Name + ": " + e.Message;
+                Console.Error.WriteLine(e);
             }
             r["ms"] = sw.ElapsedMilliseconds.ToString(Inv);
             Console.WriteLine(ResultTag + string.Join("\t", new[] { "solids", "openEdges", "volume", "integrated", "expected", "tolerance", "ms", "status", "message" }

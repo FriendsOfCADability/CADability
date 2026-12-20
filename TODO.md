@@ -542,9 +542,41 @@ None left: all of them have been fixed.
     STEP, BRep and JSON files of the tests and the primitives (9987
     triangulations): only the 8 twisted ruled faces of
     `RuledSurface1.cdb.json` and `ruled-solid-minus-box.cdb.json` changed.
-    Not kept, and not kept before either: when the boundary polygons
-    intersect, the face is triangulated region by region and
-    `edgeIndizes` does not describe the points.
+  - [x] Boundary polygons that intersect each other or themselves (two
+    edges that touch or come closer than the precision, sampled at
+    different points). The note that was here ("the face is triangulated
+    region by region and `edgeIndizes` does not describe the points") was
+    wrong about what happened: that fallback is behind a
+    `catch (ApplicationException)`, and `Triangulation` does not throw for
+    such polygons, it sets `innerIntersection` and leaves the holes
+    unconnected. `Face.Triangulate` reads the flag,
+    `GetSimpleTriangulation` did not and returned what the ear clipping
+    makes of unconnected loops: all points of the polygons with a correct
+    `edgeIndizes`, but few and partly reversed triangles. Of the 3299 faces
+    of the 128 STEP, BRep and JSON files under `tests/CADability.Tests/Files`
+    at 1e-2, 1e-3 and 1e-4 of their size (9897 triangulations, each with and
+    without inner points) 8 triangulations of 4 planar faces have such
+    polygons and none reaches the `catch`: face 228 of `UniteBug6.cdb.json`
+    (67 loops) got 116 triangles covering 258 of 1792 square units, now 640
+    covering 1728; `TriangulationBug.cdb.json` 18 triangles and 166 of 397,
+    now 69 and 393; `TriangulationBug1.cdb.json` 1.5 square units of
+    reversed triangles, now none; face 12 of `DifferenceBug6.cdb.json`, a
+    sliver of 0.15 square units, 27.5, now 0.07. Now
+    `GetSimpleTriangulation` reads the flag and triangulates the region
+    part by part (`SimpleTriangulationOfIntersectingPolygons`, also used
+    behind the `catch`), and keeps its promise there too: the points of the
+    polygons first and unchanged, `edgeIndizes` describing them, then the
+    crossings (each once for the parts that meet there, so the mesh is
+    connected; they are added with `noInnerPoints` as well, the polygons
+    cannot be triangulated without them), then the inner points. A point of
+    a polygon outside the region stays in the arrays unused. All other
+    triangulations are bit for bit the same (hash over points, u/v, indices
+    and `edgeIndizes`).
+    Seen on the way, not followed up: the triangulation with inner points
+    of some faces depends on what was triangulated before in the same
+    process. With the files in another order, 64 triangulations of
+    `ChamferBug1.cdb.json` and `ChamferBug2.cdb.json` (the first files) had
+    other hashes, with the same order every run gives the same result.
   - Twisted surfaces of other kinds, where the rulings are not a parameter
     direction of a `RuledSurface` or of a NURBS surface with a linear
     direction: a `SurfaceOfRevolution` of a line skew to the axis

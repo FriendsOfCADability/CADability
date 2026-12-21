@@ -2931,16 +2931,25 @@ the new BRep cases before they were converted and their baselines set).
   `Edge.GetTriangulationBasis` found the corners of an edge whose 3d curve is a `Path` or `Polyline` with
   `Surface.PositionOf`, and the old `PositionOf` returned the right corner only by the rounding noise. Now a corner
   that `PositionOf` puts off the edge is taken from the parameter of the 3d curve.
-- [ ] Open: RoundEdgesBug2 (fillet of radius 1 on the ten half turns of a thread, from ShapeIt, `Skip` in
-  `cases.json` with ShapeIt's baseline). ShapeIt's kernel (develop a422e9b) gives the baseline in 19 s (measured
-  here with master's `BRepCase` compiled against ShapeIt's kernel). Master with all the ports above runs 4 min 14 s and
-  then throws `EllipseException` (`SetStartPointFailed`) in `Ellipse.set_EndPoint`, from `Shell.RecalcEdges` in the
-  `BooleanOperation` of `BlendEdges.createDeadEndExtension`. Most of the time goes into
-  `Make3D.SewFaces` -> `Shell.AssertOutwardOrientation` of the fillet shells (ray test -> `Face.Contains` -> 2d
-  intersections with `ProjectedCurve`s on the `SweptCircleSurface` around the helical spine): master's
-  `ProjectedCurve.PointAt` projects every point exactly onto the surface (`surface.PositionOf`), ShapeIt's returns the
-  point of the approximating `BSpline2D`. Find out why master projects exactly before changing it; the boolean
-  operations depend on it.
+- [x] RoundEdgesBug2 (fillet of radius 1 on the ten half turns of a thread, from ShapeIt, was `Skip` in
+  `cases.json` with ShapeIt's baseline; #679). ShapeIt's kernel (develop a422e9b) gives the baseline in 19 s (measured
+  here with master's `BRepCase` compiled against ShapeIt's kernel). Master with all the ports above ran 4 min 14 s and
+  then threw `EllipseException` (`SetStartPointFailed`) in `Ellipse.set_EndPoint`, from `Shell.RecalcEdges` in the
+  `BooleanOperation` of `BlendEdges.createDeadEndExtension`. Cause: `OffsetSurface.Derivative2At` returned the point
+  and the derivatives of the base surface instead of those of the offset surface. `RoundEdges.MakeFilletPiece` finds
+  the ends of the spine with `SurfaceIntersectionFootPoint.TryFootPointOnIntersectionCurveLM` on the two offset
+  surfaces of the flanks, and that iteration evaluates its residual with `Derivative2At`: started at the crest of the
+  thread, where the two base surfaces meet, it saw a residual of 0 and reported convergence, while the offset points
+  (`PointAt`) were 1.9 apart. The spine end was the crest moved by the radius along one normal, the contact point on
+  that flank was the crest itself, the side curves of the end faces had no length, and the fillet tools were sewn
+  without them (end faces with a single edge). The boolean operation then merged distinct vertices. Now
+  `OffsetSurface.Derivative2At` returns `PointAt`, `UDirection` and `VDirection` of the offset surface, and as
+  second derivatives central differences of `UDirection` and `VDirection` (the second differences of points that
+  `ISurfaceImpl.Derivative2At` makes were 0.006 off on the thread, see `OffsetSurfaceDerivativeTests`): the spine end
+  is 1 from both flanks, and the case gives the baseline in 18 s.
+  The slow `AssertOutwardOrientation` noted before was a consequence of the broken tools (points off the
+  `SweptCircleSurface` near the ends of the spine, which `ProjectedCurve.PointAt` cannot project); with correct tools
+  master's exact projection costs nothing noticeable here, so `ProjectedCurve.PointAt` stays as it is (#525).
 - [x] `PropertyPage.Remove` in `CADability.Forms` removed `rootProperties[toRemove.Index]`, but `Index` is the index
   among the visible entries: with an expanded root entry before it, the wrong root entry was removed (de56db1/d8f0a30).
   Ported (master's only caller removes the single root entry of the action page, so master's own UI was not

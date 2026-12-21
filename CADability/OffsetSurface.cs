@@ -339,6 +339,30 @@ namespace CADability.GeoObject
             return baseSurface.GetNormal(uv); // the normal should be the same, and we would have to handle singularities here
             // return this.UDirection(uv) ^ this.VDirection(uv);
         }
+        /// <summary>
+        /// Overrides <see cref="ISurfaceImpl.Derivative2At"/>: the point and the first derivatives are those of this offset
+        /// surface (<see cref="PointAt"/>, <see cref="UDirection"/>, <see cref="VDirection"/>), not those of the base surface.
+        /// The second derivatives are central differences of the first derivatives, which are much less affected by rounding
+        /// errors than second differences of points.
+        /// </summary>
+        public override void Derivative2At(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv, out GeoVector duu, out GeoVector dvv, out GeoVector duv)
+        {
+            location = PointAt(uv);
+            du = UDirection(uv);
+            dv = VDirection(uv);
+            BoundingRect bounds = domain;
+            double hu = 1e-6, hv = 1e-6;
+            if (!bounds.IsEmpty() && !bounds.IsInfinite && bounds.Width > 0.0 && bounds.Height > 0.0)
+            {
+                hu = 1e-6 * bounds.Width;
+                hv = 1e-6 * bounds.Height;
+            }
+            GeoPoint2D uPlus = new GeoPoint2D(uv.x + hu, uv.y), uMinus = new GeoPoint2D(uv.x - hu, uv.y);
+            GeoPoint2D vPlus = new GeoPoint2D(uv.x, uv.y + hv), vMinus = new GeoPoint2D(uv.x, uv.y - hv);
+            duu = (1.0 / (2 * hu)) * (UDirection(uPlus) - UDirection(uMinus));
+            dvv = (1.0 / (2 * hv)) * (VDirection(vPlus) - VDirection(vMinus));
+            duv = 0.5 * ((1.0 / (2 * hv)) * (UDirection(vPlus) - UDirection(vMinus)) + (1.0 / (2 * hu)) * (VDirection(uPlus) - VDirection(uMinus)));
+        }
         /// <inheritdoc/>
         public override double[] GetUSingularities()
         {
@@ -353,12 +377,6 @@ namespace CADability.GeoObject
         public override void GetZMinMax(Projection p, double umin, double umax, double vmin, double vmax, ref double zMin, ref double zMax)
         {
             throw new NotImplementedException("GetZMinMax not implemented");
-        }
-        /// <inheritdoc/>
-        public override void Derivative2At(GeoPoint2D uv, out GeoPoint location, out GeoVector du, out GeoVector dv, out GeoVector duu, out GeoVector dvv, out GeoVector duv)
-        {
-            BaseSurface.Derivative2At(uv, out location, out du, out dv, out duu, out dvv, out duv);
-            //base.Derivative2At(uv, out location, out du, out dv, out duu, out dvv, out duv);
         }
         /// <inheritdoc/>
         public override ICurve Make3dCurve(ICurve2D curve2d)

@@ -668,7 +668,7 @@ namespace CADability
                                         foreach (Vertex va in fca.Vertices)
                                         {
                                             double d = va.Position | p;
-                                            if (d < closestDistance && edge.Curve3D.DistanceTo(va.Position) < 10 * precision)
+                                            if (d < closestDistance && edge.Curve3D.DistanceTo(va.Position) < 10 * precision && NearOutline(fca, p))
                                             {
                                                 closestVertex = va;
                                                 closestDistance = d;
@@ -679,7 +679,7 @@ namespace CADability
                                         bool found = false;
                                         foreach (Edge edga in fca.Edges)
                                         {
-                                            if (edga.Curve3D != null && edga.Curve3D.DistanceTo(p) < 10 * precision)
+                                            if (edga.Curve3D != null && edga.Curve3D.DistanceTo(p) < 10 * precision && OnNeighbour(fca, edga, p))
                                             {
                                                 AddEdgeSplitVertex(edga, vv);
                                                 found = true;
@@ -759,7 +759,7 @@ namespace CADability
                                     {
                                         // the part lies on the outline of fca: the faces touch along an edge. Common edges are
                                         // handled separately, the generic intersection excludes them too
-                                        if (fca.DistanceToEdges(pm) < 10 * precision) continue;
+                                        if (NearOutline(fca, pm)) continue;
                                         // the surfaces touch tangentially along this curve, it is no intersection
                                         GeoVector na = fca.Surface.GetNormal(fca.Surface.PositionOf(pm)).Normalized;
                                         GeoVector nb = fcb.Surface.GetNormal(fcb.Surface.PositionOf(pm)).Normalized;
@@ -785,7 +785,7 @@ namespace CADability
                                 {   // this intersection curve lies in the surface of a face. It might also lie on an edge of the face. In this case, we have to split the edge as well
                                     // if (e == edge) continue; why? we need to split this edge as well!
                                     if (e.Vertex1 == vtx || e.Vertex2 == vtx) continue; // the vertex is already on the edge
-                                    if (e.Curve3D != null && e.Curve3D.DistanceTo(vtx.Position) < 10 * precision)
+                                    if (e.Curve3D != null && OnEdge(e, vtx.Position))
                                     {
                                         double pos = e.Curve3D.PositionOf(vtx.Position);
                                         if (pos > 0 && pos < 1) AddEdgeSplitVertex(e, vtx);
@@ -1155,7 +1155,7 @@ namespace CADability
                                 uv = fc1.Surface.PositionOf(c3ds[i].PointAt((u1 + u2) / 2.0));
                                 if (!fc1.Contains(ref uv, true))
                                 {   // still too strong condition, we only need to exclude e.g. wrong halves of a circle
-                                    if (fc1.Area.GetPosition(uv, fc1.Domain.Size * 1e-5) == Border.Position.Outside) continue;
+                                    if (IsOutside(fc1, uv, c3ds[i].PointAt((u1 + u2) / 2.0))) continue;
                                 }
                             }
                             uv = crvsOnSurface2[i].PointAt((params2dFace2[i, j1] + params2dFace2[i, j2]) / 2.0);
@@ -1164,7 +1164,7 @@ namespace CADability
                                 uv = fc2.Surface.PositionOf(c3ds[i].PointAt((u1 + u2) / 2.0));
                                 if (!fc2.Contains(ref uv, true))
                                 {
-                                    if (fc2.Area.GetPosition(uv, fc2.Domain.Size * 1e-5) == Border.Position.Outside) continue;
+                                    if (IsOutside(fc2, uv, c3ds[i].PointAt((u1 + u2) / 2.0))) continue;
                                 }
                             }
                             if (j1IsOnBorder && j2IsOnBorder)
@@ -1189,12 +1189,12 @@ namespace CADability
                             GeoPoint2D uv = fc1.Surface.PositionOf(tr.PointAt(0.5));
                             if (!fc1.Contains(ref uv, true))
                             {   // still too strong condition, we only need to exclude e.g. wrong halves of a circle
-                                if (fc1.Area.GetPosition(uv, fc1.Domain.Size * 1e-5) == Border.Position.Outside) continue;
+                                if (IsOutside(fc1, uv, tr.PointAt(0.5))) continue;
                             }
                             uv = fc2.Surface.PositionOf(tr.PointAt(0.5));
                             if (!fc2.Contains(ref uv, true))
                             {   // still too strong condition, we only need to exclude e.g. wrong halves of a circle
-                                if (fc2.Area.GetPosition(uv, fc2.Domain.Size * 1e-5) == Border.Position.Outside) continue;
+                                if (IsOutside(fc2, uv, tr.PointAt(0.5))) continue;
                             }
                         }
                         // An idea: turn InterpolatedDualSurfaceCurves into BSplines here (2d and 3d) and back into InterpolatedDualSurfaceCurves
@@ -1617,6 +1617,68 @@ namespace CADability
         }
 
         /// <summary>
+        /// Whether <paramref name="p"/> lies on the surface of the face on the other side of <paramref name="edge"/> of <paramref name="face"/>
+        /// within the precision of the operation. True where there is no such face.
+        /// <para>
+        /// A point of a curve in the surface of <paramref name="face"/> may lie up to 10 times the precision beside an edge of the face and
+        /// still count as on it: where the curve meets the outline at a small angle or touches it, its position along the outline is ill
+        /// conditioned. But two surfaces are the same only within the precision (<see cref="ISurface.SameGeometry"/>), so a curve which is
+        /// further than that from the surface on the other side of the edge lies beside the edge, and the strip between the two is a face
+        /// of its own. A ring in a groove with a tube thicker by 1e-4 cuts the top of the plate in a circle 1e-4 beside the edge of the
+        /// groove, and with the edge taken as the circle the ring minus the plate was empty (issue 688). Where the two faces at the edge
+        /// meet at an angle, this is about the distance to the edge itself; where they are tangential, the 10 times the precision remain.
+        /// </para>
+        /// </summary>
+        private bool OnNeighbour(Face face, Edge edge, GeoPoint p)
+        {
+            Face neighbour = edge.OtherFace(face);
+            if (neighbour == null || neighbour.Surface == null) return true;
+            return neighbour.Surface.GetDistance(p) < precision;
+        }
+
+        /// <summary>
+        /// Whether <paramref name="p"/>, a point on the surface of <paramref name="face"/>, lies on the outline of the face within the precision
+        /// of the operation: up to 10 times the precision from one of its edges and on the surface on the other side of that edge, see
+        /// <see cref="OnNeighbour"/>.
+        /// </summary>
+        private bool NearOutline(Face face, GeoPoint p)
+        {
+            foreach (Edge edge in face.Edges)
+            {
+                if (edge.Curve3D == null || edge.Curve3D.DistanceTo(p) >= 10 * precision) continue;
+                if (OnNeighbour(face, edge, p)) return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Whether <paramref name="p"/> lies on <paramref name="edge"/>: up to 10 times the precision from its curve and on the surfaces of
+        /// both its faces within the precision, see <see cref="OnNeighbour"/>.
+        /// </summary>
+        private bool OnEdge(Edge edge, GeoPoint p)
+        {
+            if (edge.Curve3D == null || edge.Curve3D.DistanceTo(p) >= 10 * precision) return false;
+            if (edge.PrimaryFace?.Surface != null && edge.PrimaryFace.Surface.GetDistance(p) >= precision) return false;
+            if (edge.SecondaryFace?.Surface != null && edge.SecondaryFace.Surface.GetDistance(p) >= precision) return false;
+            return true;
+        }
+
+        /// <summary>
+        /// For a point of an intersection curve which <see cref="Face.Contains(ref GeoPoint2D, bool)"/> found outside of <paramref name="face"/>:
+        /// whether it is outside indeed, not on the outline within the precision of the operation (<see cref="NearOutline"/>). The 2d test
+        /// with a tolerance of 1e-5 of the size of the domain alone is meant for imprecise 2d curves (e.g. the wrong half of a circle), but it
+        /// kept curves up to some 1e-4 beside a face, much further than the precision.
+        /// </summary>
+        /// <param name="face">the face</param>
+        /// <param name="uv">the point in the parameter space of the face</param>
+        /// <param name="p">the point in 3d</param>
+        private bool IsOutside(Face face, GeoPoint2D uv, GeoPoint p)
+        {
+            if (face.Area.GetPosition(uv, face.Domain.Size * 1e-5) == Border.Position.Outside) return true;
+            return !NearOutline(face, p);
+        }
+
+        /// <summary>
         /// Whether the curve of <paramref name="edge"/> has a common piece with the curve of an edge of <paramref name="face"/>.
         /// ICurve.SameGeometry only finds identical curves, not overlapping ones. The ends of a common piece are ends of one of
         /// the two curves, so two of the four ends lie on both curves, and so does the point between them.
@@ -1639,7 +1701,8 @@ namespace CADability
                     {
                         if ((common[i] | common[j]) < tolerance) continue;
                         GeoPoint between = curve.PointAt((curve.PositionOf(common[i]) + curve.PositionOf(common[j])) / 2.0);
-                        if (other.DistanceTo(between) < tolerance) return true;
+                        // and the common piece lies on the surface beyond the edge of the face as well, see OnNeighbour
+                        if (other.DistanceTo(between) < tolerance && OnNeighbour(face, faceEdge, between)) return true;
                     }
                 }
             }

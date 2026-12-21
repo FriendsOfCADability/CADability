@@ -564,5 +564,69 @@ namespace CADability.Tests
             Assert.IsNotNull(union, "plate + pin");
             Assert.AreEqual(plate + pin - ring, union.Volume(1e-4), tolerance, "plate + pin");
         }
+
+        /// <summary>
+        /// A ring (a torus with a tube of radius 1 + <paramref name="d"/>) in a groove of radius 1, half of it in the top of a plate,
+        /// optionally upside down (issue #688). The precision of the operation is 2.8e-5 here, so the tube and the groove are different
+        /// surfaces, and the equator of the ring cuts the top of the plate in circles <paramref name="d"/> beside the edges of the
+        /// groove. An edge counted as on the outline of a face up to 10 times the precision away, so these circles were taken as the
+        /// edges of the groove: ring - plate was empty and upside down there was no union. With an edge taken as on the outline only
+        /// where it also lies on the surface on the other side of the outline (the groove), within the precision, the circles cut a
+        /// narrow ring off the top of the plate; and for a gap the circles lie in the opening of the groove and do not cut the plate.
+        /// </summary>
+        [TestMethod]
+        [DataRow(3e-5, false)]
+        [DataRow(1e-4, false)]
+        [DataRow(-3e-5, false)]
+        [DataRow(-1e-4, false)]
+        [DataRow(3e-5, true)]
+        [DataRow(1e-4, true)]
+        [DataRow(-3e-5, true)]
+        [DataRow(-1e-4, true)]
+        public void a_ring_in_a_groove_with_a_tube_thicker_or_thinner_than_the_groove(double d, bool upsideDown)
+        {
+            Solid Plate() => Solid.Subtract(Box(-6, -6, -3, 12, 12, 3), Make3D.MakeTorus(GeoPoint.Origin, GeoVector.ZAxis, 3, 1))[0];
+            Solid Ring()
+            {
+                Solid ring = Make3D.MakeTorus(GeoPoint.Origin, GeoVector.ZAxis, 3, 1 + d);
+                if (upsideDown) ring.Modify(ModOp.Rotate(GeoPoint.Origin, GeoVector.XAxis, SweepAngle.Deg(180)));
+                ring.Modify(ModOp.Rotate(GeoPoint.Origin, GeoVector.ZAxis, SweepAngle.Deg(17))); // the seams in different places
+                return ring;
+            }
+            double plate = 432 - 3 * Math.PI * Math.PI, ring = 6 * Math.PI * Math.PI * (1 + d) * (1 + d);
+            double common = 3 * Math.PI * Math.PI * (Math.Pow(1 + Math.Max(0, d), 2) - 1);
+            double tolerance = 1e-3 + 60 * Math.Abs(d); // the half of the tube d thick
+            Assert.AreEqual(common, VolumeOf(Solid.Intersect(Plate(), Ring()), "plate * ring"), tolerance, "plate * ring");
+            Assert.AreEqual(plate - common, VolumeOf(Solid.Subtract(Plate(), Ring()), "plate - ring"), tolerance, "plate - ring");
+            Assert.AreEqual(ring - common, VolumeOf(Solid.Subtract(Ring(), Plate()), "ring - plate"), tolerance, "ring - plate");
+            Solid union = Solid.Unite(Plate(), Ring());
+            if (d > 0)
+            {
+                Assert.IsNotNull(union, "plate + ring");
+                Assert.AreEqual(plate + ring - common, union.Volume(1e-4), tolerance, "plate + ring");
+            }
+            // with a gap the two solids are disjoint, and Solid.Unite returns null
+            else Assert.IsNull(union, "plate + ring");
+        }
+
+        /// <summary>
+        /// A pin of radius 2 - 3e-5 in the middle of a hole of radius 2 through a cube of 10, shorter than the hole (issue #688). The gap
+        /// is the precision of the operation within rounding (3e-5): the mantles are not the same surface, but the circle in which the
+        /// top of the pin cuts the wall of the hole, 3e-5 beside the edge of the top, was taken as on it, the wall was cut along these
+        /// circles, and the intersection was the pin, plate - pin empty. The circle is not on the edge any more: it is not on the mantle
+        /// of the pin within the precision.
+        /// </summary>
+        [TestMethod]
+        public void a_short_pin_in_a_hole_with_a_gap_of_the_precision()
+        {
+            const double d = -3e-5;
+            Solid Plate() => Solid.Subtract(Box(0, 0, 0, 10, 10, 10), Make3D.MakeCylinder(new GeoPoint(5, 5, -1), 2 * GeoVector.XAxis, 12 * GeoVector.ZAxis))[0];
+            Solid Pin() => Make3D.MakeCylinder(new GeoPoint(5, 5, 2), (2 + d) * new GeoVector(Math.Cos(17 * Math.PI / 180), Math.Sin(17 * Math.PI / 180), 0), 6 * GeoVector.ZAxis);
+            double plate = 1000 - 40 * Math.PI, pin = 6 * Math.PI * (2 + d) * (2 + d);
+            const double tolerance = 1e-3;
+            Assert.AreEqual(0.0, VolumeOf(Solid.Intersect(Plate(), Pin()), "plate * pin"), tolerance, "plate * pin");
+            Assert.AreEqual(plate, VolumeOf(Solid.Subtract(Plate(), Pin()), "plate - pin"), tolerance, "plate - pin");
+            Assert.AreEqual(pin, VolumeOf(Solid.Subtract(Pin(), Plate()), "pin - plate"), tolerance, "pin - plate");
+        }
     }
 }

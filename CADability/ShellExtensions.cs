@@ -2093,7 +2093,16 @@ namespace CADability.GeoObject
             // Where the pole arcs form a full circle (the apex of a full cone), the gap is closed by a cap of the sphere
             // around the apex. One piece of the cap for each face which has its pole there, with its own pole in the
             // direction of the axis.
-            foreach (Vertex vtx in fullPoleCircle)
+            // The same where the apex is on the border of an open shell and no fillet ends there (half a cone, a quarter of
+            // a cone, #683): a curve on a cone through its apex arrives along a ruling, and the normals along a ruling lie
+            // in the plane of the ruling and the axis. The sides of the pieces of the cap are arcs in these planes, which is
+            // where Thicken puts the side faces of the wall along these edges.
+            HashSet<Vertex> capped = new HashSet<Vertex>(fullPoleCircle);
+            foreach (Vertex vtx in vertexToPoleArcs.Keys)
+            {
+                if (!vertexToArcs.ContainsKey(vtx) && vtx.Edges.Any(e => !IsPoleEdge(e) && e.SecondaryFace == null)) capped.Add(vtx);
+            }
+            foreach (Vertex vtx in capped)
             {
                 List<(Face face, Edge pole, Edge arc)> poleArcs = vertexToPoleArcs[vtx];
                 List<Face> cap = new List<Face>();
@@ -3905,8 +3914,11 @@ namespace CADability.GeoObject
                         if (arcsFrom.Count != arcsTo.Count) return [];
                         foreach (Ellipse arcTo in arcsTo)
                         {
-                            Ellipse arcFrom = arcsFrom.FirstOrDefault(a => Precision.SameDirection(a.Plane.Normal, arcTo.Plane.Normal, false)
-                                && (a.PointAt(0.5) - vtx.Position) * (arcTo.PointAt(0.5) - vtx.Position) > 0.0);
+                            // in the same plane and on the same side of the vertex: two arcs at the apex of half a cone are
+                            // in the same plane, on either side of the axis
+                            Ellipse arcFrom = arcsFrom.Where(a => Precision.SameDirection(a.Plane.Normal, arcTo.Plane.Normal, false)
+                                && (a.PointAt(0.5) - vtx.Position) * (arcTo.PointAt(0.5) - vtx.Position) > 0.0)
+                                .OrderByDescending(a => (a.PointAt(0.5) - vtx.Position).Normalized * (arcTo.PointAt(0.5) - vtx.Position).Normalized).FirstOrDefault();
                             if (arcFrom == null) return [];
                             arcFrom = arcFrom.Clone() as Ellipse;
                             if ((arcFrom.StartPoint - vtx.Position) * (arcTo.StartPoint - vtx.Position) < (arcFrom.EndPoint - vtx.Position) * (arcTo.StartPoint - vtx.Position)) (arcFrom as ICurve).Reverse();

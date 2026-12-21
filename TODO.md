@@ -2723,8 +2723,21 @@ two new limitations are a sphere touching the bottom of a box from inside within
       and against the offsets of the faces.
     - [ ] Offsets of faces which are not neighbours and run into each other are not detected, as in `GetOffset`
       when all edges are connected.
-    - [ ] A border which runs through the apex of a cone or the pole of a sphere (half a cone, a quarter of a
-      sphere) is not tested.
+    - [x] A border which runs through the apex of a cone or the pole of a sphere (half a cone, a quarter of a
+      sphere) was not tested (#683, 2026-12-21). New cases in `ThickenOpenShellTests`: half and a quarter of the
+      mantle of the cone, a quarter and an eighth of the sphere, each cut by planes through the axis, so the
+      expected volumes are the parts of those of the whole mantle. 8 of the 16 failed:
+      - Half and a quarter of the cone to the outside had no result. `GetOffsetParts` put a piece of a sphere at the
+        apex only where the pole arcs of the cone form a full circle or fillets end there; at an apex on the border
+        of an open shell the offset was open. It now gets the same cap as a full cone, one piece for each face with
+        its pole on the axis: a curve on a cone through the apex arrives along a ruling, and the normals along a
+        ruling lie in the plane of the ruling and the axis, so the sides of the cap are arcs in the planes of the
+        side faces of the wall. `ThickenOpen` matched the arcs of the two sides at such a vertex by their plane only,
+        and the two arcs of half a cone are in the same plane: now the closer one.
+      - A quarter of the sphere with both sides offset was a closed solid, but inconsistent: `CombineConnectedFaces`
+        joined the two quarter rings of the side face in the plane through the pole, and with them their two arcs,
+        which on the spherical face have the pole edge between them. `Face.combineEdges` checked only that the two
+        edges are in the same loop of the other face, not that they follow each other there.
     - [x] `GetOffset` of the closed pyramid (square base 20, height 12) by 2 to the outside threw a
       `GeoVectorException` in `BooleanOperation.FindLoops` (`GeneralCurve2D.GetTriangulationBasis`), with and
       without the fix of the spherical face; its mantle alone was right. Later it returned nothing (#681). The

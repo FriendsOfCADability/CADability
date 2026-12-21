@@ -60,6 +60,10 @@ namespace CADability.Tests
         /// <item>patch: a quarter of that mantle, a single cylindrical face</item>
         /// <item>cone: the mantle of the cone of radius 10 and height 20, with its apex</item>
         /// <item>hemisphere: the upper half of a sphere of radius 10, with its pole</item>
+        /// <item>half cone, quarter cone: the half (y ≥ 0) and the quarter (x, y ≥ 0) of the mantle of the cone, the
+        /// border runs through the apex</item>
+        /// <item>quarter sphere, octant: the half (y ≥ 2) and the quarter (x ≥ 1, y ≥ 2) of the hemisphere, the border
+        /// runs through the pole</item>
         /// </list>
         /// </summary>
         private static Shell Sheet(string kind)
@@ -131,8 +135,27 @@ namespace CADability.Tests
                         Assert.AreEqual(1, half.Length, "the half sphere");
                         return Without(half[0], f => f.Surface is PlaneSurface);
                     }
+                case "half cone":
+                    return Part(Make3D.MakeCone(GeoPoint.Origin, GeoVector.XAxis, H * GeoVector.ZAxis, R, 0), new GeoPoint(-20, 0, -20));
+                case "quarter cone":
+                    return Part(Make3D.MakeCone(GeoPoint.Origin, GeoVector.XAxis, H * GeoVector.ZAxis, R, 0), new GeoPoint(0, 0, -20));
+                case "quarter sphere":
+                    return Part(Make3D.MakeSphere(new GeoPoint(1, 2, 3), R), new GeoPoint(-20, 2, 3));
+                case "octant":
+                    return Part(Make3D.MakeSphere(new GeoPoint(1, 2, 3), R), new GeoPoint(1, 2, 3));
                 default: throw new ArgumentException(kind);
             }
+        }
+        /// <summary>
+        /// The curved faces of the part of <paramref name="solid"/> in the box from <paramref name="corner"/> 40 along
+        /// each axis: the border runs through the apex of the cone or the pole of the sphere.
+        /// </summary>
+        private static Shell Part(Solid solid, GeoPoint corner)
+        {
+            Solid box = Make3D.MakeBox(corner, 40 * GeoVector.XAxis, 40 * GeoVector.YAxis, 40 * GeoVector.ZAxis);
+            Solid[] part = Make3D.Intersection(solid, box);
+            Assert.AreEqual(1, part.Length, "the part");
+            return Without(part[0], f => f.Surface is PlaneSurface);
         }
         /// <summary>The corners of the base and the apex of a pyramid with a square base; the apex of the skew one is not above the centre.</summary>
         private static GeoPoint[] Pyramid(string kind)
@@ -220,6 +243,11 @@ namespace CADability.Tests
                     return s >= 0 ? Revolved((R, 0), (R + s * H / L, s * R / L), (s * H / L, H + s * R / L), (0, H)) + 2 * Math.PI / 3 * (1 - R / L) * s * s * s
                         : -Revolved((R, 0), (0, H), (0, H - d * L / R), (R - d * H / L, -d * R / L));
                 case "hemisphere": return 2 * Math.PI / 3 * (Math.Pow(R + s, 3) - R * R * R);
+                // cut by planes through the axis: the normals along the cut lie in these planes, so the wall is cut there too
+                case "half cone": return Swept("cone", s) / 2;
+                case "quarter cone": return Swept("cone", s) / 4;
+                case "quarter sphere": return Swept("hemisphere", s) / 2;
+                case "octant": return Swept("hemisphere", s) / 4;
                 default: throw new ArgumentException(kind);
             }
         }
@@ -299,6 +327,22 @@ namespace CADability.Tests
         [DataRow("hemisphere", 0.0, 2.0)]
         [DataRow("hemisphere", 2.0, 1.0)]
         [DataRow("hemisphere", -1.0, 3.0)]
+        [DataRow("half cone", 2.0, 0.0)]
+        [DataRow("half cone", 0.0, 2.0)]
+        [DataRow("half cone", 2.0, 1.0)]
+        [DataRow("half cone", 3.0, -1.0)]
+        [DataRow("quarter cone", 2.0, 0.0)]
+        [DataRow("quarter cone", 0.0, 2.0)]
+        [DataRow("quarter cone", 2.0, 1.0)]
+        [DataRow("quarter cone", 3.0, -1.0)]
+        [DataRow("quarter sphere", 2.0, 0.0)]
+        [DataRow("quarter sphere", 0.0, 2.0)]
+        [DataRow("quarter sphere", 2.0, 1.0)]
+        [DataRow("quarter sphere", -1.0, 3.0)]
+        [DataRow("octant", 2.0, 0.0)]
+        [DataRow("octant", 0.0, 2.0)]
+        [DataRow("octant", 2.0, 1.0)]
+        [DataRow("octant", -1.0, 3.0)]
         public void thicken_of_an_open_shell_is_one_solid_with_the_volume_of_the_wall(string kind, double outer, double inner)
         {
             Shell sheet = Sheet(kind);

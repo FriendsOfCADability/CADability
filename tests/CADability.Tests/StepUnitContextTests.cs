@@ -44,7 +44,8 @@ namespace CADability.Tests
 
         private static List<Solid> Import(string file, bool parallel)
         {
-            object old = Settings.GlobalSettings.GetValue("StepImport.Parallel");
+            // SetValue changes the BooleanProperty of the setting in place, so it is the value that has to be kept, not the object
+            bool old = Settings.GlobalSettings.GetBoolValue("StepImport.Parallel", true);
             Settings.GlobalSettings.SetValue("StepImport.Parallel", parallel);
             try
             {
@@ -55,7 +56,7 @@ namespace CADability.Tests
             }
             finally
             {
-                if (old != null) Settings.GlobalSettings.SetValue("StepImport.Parallel", old);
+                Settings.GlobalSettings.SetValue("StepImport.Parallel", old);
             }
         }
 
@@ -81,6 +82,7 @@ namespace CADability.Tests
         [TestMethod]
         [DataRow(false)]
         [DataRow(true)]
+        [DoNotParallelize] // changes a global setting
         public void radian_context_after_degree_context_resets_the_angle_unit(bool parallel)
         {
             double reference = ReferenceVolume();
@@ -124,6 +126,7 @@ namespace CADability.Tests
         [TestMethod]
         [DataRow(false)]
         [DataRow(true)]
+        [DoNotParallelize] // changes a global setting
         public void parts_with_different_angle_units_get_their_own_units(bool parallel)
         {
             double reference = ReferenceVolume();

@@ -58,7 +58,8 @@ namespace CADability.ImportTests
 
         private static int ImportFaceCount(string file, bool parallel)
         {
-            object old = Settings.GlobalSettings.GetValue("StepImport.Parallel");
+            // SetValue changes the BooleanProperty of the setting in place, so it is the value that has to be kept, not the object
+            bool old = Settings.GlobalSettings.GetBoolValue("StepImport.Parallel", true);
             Settings.GlobalSettings.SetValue("StepImport.Parallel", parallel);
             try
             {
@@ -73,7 +74,7 @@ namespace CADability.ImportTests
             }
             finally
             {
-                if (old != null) Settings.GlobalSettings.SetValue("StepImport.Parallel", old);
+                Settings.GlobalSettings.SetValue("StepImport.Parallel", old);
             }
         }
 

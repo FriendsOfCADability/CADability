@@ -1407,13 +1407,47 @@ None left: all of them have been fixed.
   with that change the 8 threads read for three times 20 s without a
   failure, where there were about two in every 20 s before. To be done in
   the fork, then the submodule moves.
-- [ ] `StepAssemblyTests` and `StepRepresentationRelationshipTests` set the
-  global setting "StepImport.Parallel" without `[DoNotParallelize]`. The
-  first of them adds "StepImport" to the settings while other tests run, and
-  a `Project` created at that moment fails with "Collection was modified"
-  (`Settings` as `IAttributeListContainer` enumerates its entries). Seen
-  once with an import running in a loop beside the tests, never in a run of
-  the tests as they are.
+- [x] `StepAssemblyTests` and `StepRepresentationRelationshipTests` set the
+  global setting "StepImport.Parallel" without `[DoNotParallelize]` (#691),
+  and so did `StepUnitContextTests`. They are marked now. The "Collection
+  was modified" seen once with an import running in a loop beside the tests
+  does not come from them: "StepImport" is always among the global settings,
+  and `SetValue` of "StepImport.Parallel" only changes its `BooleanProperty`
+  (87000 projects created beside a thread that switched the setting all the
+  time, without an error). What the tests really did wrong: a test with
+  `parallel` true could run its import serially because another test had
+  just set false, and the other way round; and none of them restored the
+  setting. They kept the object `GetValue` returns, which is the
+  `BooleanProperty` that `SetValue` changes in place, so "restoring" it
+  wrote back the value just set, and the last test with `false` left the
+  STEP import of all later tests in the process serial.
+  `StepImportDeterminismTests` and `StepCyclicReferenceTest` (in
+  `CADability.ImportTests`, which runs its tests one after the other) had
+  the same restore. All of them keep the `bool` now, as `WithChoice` in
+  `DxfDimensionTest` keeps the selection.
+- [x] `Settings` is not safe against a change of a top level entry of
+  `Settings.GlobalSettings` while another thread creates a `Project`: the
+  constructor of `Project` enumerates the global settings
+  (`IAttributeListContainer.ListCount`, `List`, `ListKeyName`), and every
+  `SetValue` of a top level value (also overwriting an existing `int` or
+  `string`, e.g. "MRUFileList") or `AddSetting`/`RemoveSetting` there changes
+  the version of their `Hashtable`. A test thread setting a top level `int`
+  beside `Project.CreateSimpleProject` in a loop fails after a few projects
+  with "Collection was modified" (found while checking #691). No test does
+  that; an application could, when its user interface changes a setting
+  while a background task creates a project. #673 locked only the loading
+  of the global settings. Fixed: every change of the entries of a
+  `Settings` object and every enumeration of them holds one lock
+  (`entriesSync`); reading a value by its name does without it, because
+  `Hashtable` allows readers beside a single writer. No event is raised and
+  no property object is changed under the lock. The constructor of
+  `Project` takes the attribute lists with their keys in one step
+  (`Settings.AttributeLists`): with `ListCount`, `List(i)` and
+  `ListKeyName(i)` a setting added in between, which may reorder the
+  table, could give it a list under the key of another one. `SetValue` of
+  a dotted name adds missing sub settings only if no other thread did, so
+  that two threads do not each make their own and lose the value of one.
+  `SettingsThreadSafetyTests`.
 - [ ] The DXF writer of ACadSharp writes every handle reference of XData,
   a layer reference (1003) included, as a database handle (1005), see
   `DxfSectionWriterBase.writeExtendedData`. The export therefore writes a

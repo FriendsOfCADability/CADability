@@ -102,11 +102,13 @@ namespace CADability.Tests
         [TestMethod]
         [DataRow(false)]
         [DataRow(true)]
+        [DoNotParallelize] // changes a global setting
         public void geometry_after_a_mapped_item_keeps_the_units_of_its_own_representation(bool parallel)
         {
             const string parallelSetting = "StepImport.Parallel";
             bool existed = Settings.GlobalSettings.ContainsSetting(parallelSetting);
-            object? old = existed ? Settings.GlobalSettings.GetValue(parallelSetting) : null;
+            // SetValue changes the BooleanProperty of the setting in place, so it is the value that has to be kept, not the object
+            bool old = Settings.GlobalSettings.GetBoolValue(parallelSetting, true);
             Settings.GlobalSettings.SetValue(parallelSetting, parallel);
             try
             {

@@ -26,7 +26,8 @@ namespace CADability.Tests
         private static GeoObjectList Import(string file, bool parallel)
         {
             bool existed = Settings.GlobalSettings.ContainsSetting(ParallelSetting);
-            object old = existed ? Settings.GlobalSettings.GetValue(ParallelSetting) : null;
+            // SetValue changes the BooleanProperty of the setting in place, so it is the value that has to be kept, not the object
+            bool old = Settings.GlobalSettings.GetBoolValue(ParallelSetting, true);
             Settings.GlobalSettings.SetValue(ParallelSetting, parallel);
             try
             {

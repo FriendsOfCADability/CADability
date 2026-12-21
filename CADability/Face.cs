@@ -10899,6 +10899,11 @@ namespace CADability.GeoObject
                     }
                 }
                 if (!ok) return false; // the two edges are not in the same outline or hole on the other face, we cannot combine them
+                // and they must follow each other there, too: on a sphere the two edges along a great circle through its pole
+                // have the pole edge between them, which would be left in the outline of the other face (#683)
+                Edge[] loop = otherface.outline.Contains(edg1) ? otherface.outline : otherface.holes.First(h => h.Contains(edg1));
+                int i1 = Array.IndexOf(loop, edg1), i2 = Array.IndexOf(loop, edg2);
+                if ((i1 + 1) % loop.Length != i2 && (i2 + 1) % loop.Length != i1) return false;
             }
             if (!edg1.Forward(this)) edg1.ReverseCurve3D();
             if (!edg2.Forward(this)) edg2.ReverseCurve3D();

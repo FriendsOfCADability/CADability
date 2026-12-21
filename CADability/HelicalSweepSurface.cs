@@ -66,10 +66,23 @@ namespace CADability.GeoObject
             return fv;
         }
 
+        /// <summary>
+        /// Overrides <see cref="CADability.GeoObject.ISurfaceImpl.GetModified (ModOp)"/>.
+        /// The parametrization is kept: PointAt(uv) of the result is m * PointAt(uv). This is exact for similarity
+        /// transformations (rigid motions, uniform scaling and reflections) and for scaling along the axis. Other
+        /// modifications do not map a screw motion onto a screw motion.
+        /// </summary>
         public override ISurface GetModified(ModOp m)
         {
-
-            HelicalSweepSurface res = new HelicalSweepSurface(curve.CloneModified(m), pitch, (m * axis).Normalized);
+            GeoVector modifiedDirection = m * axis.Direction; // axis is normalized, so the length is the scaling along the axis
+            double modifiedPitch = pitch * modifiedDirection.Length;
+            if (m.Determinant < 0.0)
+            {   // A reflection inverts the sense of rotation. Rotating around the opposite direction instead keeps the v parameter.
+                // The advance still has to follow the modified direction, hence the pitch changes its sign and thereby the handedness.
+                modifiedDirection = -modifiedDirection;
+                modifiedPitch = -modifiedPitch;
+            }
+            HelicalSweepSurface res = new HelicalSweepSurface(curve.CloneModified(m), modifiedPitch, new Axis(m * axis.Location, modifiedDirection));
             res.Domain = this.Domain;
             return res;
         }
@@ -235,7 +248,16 @@ namespace CADability.GeoObject
                 {
                     if (curve.SameGeometry(hs.curve, precision))
                     {
-                        firstToSecond = ModOp2D.Identity;
+                        // The curves may run in opposite directions, ReverseOrientation() reverses the curve. Then the two
+                        // surfaces are oppositely oriented, which is essential e.g. for overlapping faces in a BooleanOperation.
+                        double sameDirection = 0.0, oppositeDirection = 0.0;
+                        foreach (double u in new[] { 0.0, 0.25, 1.0 }) // 0.25: a closed curve cannot be decided by its ends
+                        {
+                            GeoPoint p = curve.PointAt(u);
+                            sameDirection += p | hs.curve.PointAt(u);
+                            oppositeDirection += p | hs.curve.PointAt(1.0 - u);
+                        }
+                        firstToSecond = sameDirection <= oppositeDirection ? ModOp2D.Identity : new ModOp2D(-1, 0, 1, 0, 1, 0);
                         return true;
                     }
                     // there is still the possibility that the surfaces are identical, and the curves are helically shifted
@@ -246,7 +268,11 @@ namespace CADability.GeoObject
         }
         public override GeoPoint2D PositionOf(GeoPoint p)
         {   // when p is close to the surface, we can intersect the curve with the cylinder around the axis and through p
-            // then we know the u-parameter
+            // then we know the u-parameter.
+            // p may also be some distance away from the surface (e.g. a point on the spine of a fillet), then this is the start
+            // position for the foot point. The intersection also yields points on the extension of the curve (a line meets the
+            // cylinder a second time on the opposite side of the axis), and the surface extended that far may pass closer to p
+            // than the real one. So positions on the curve itself are preferred, unless p lies exactly on the extended surface.
             GeoPoint pa = Geometry.DropPL(p, axis.Location, axis.Direction);
             GeoVector dirx = (p - pa);
             GeoVector diry = dirx ^ axis.Direction;
@@ -271,34 +297,70 @@ namespace CADability.GeoObject
             cs.Intersect(curve, onCylinder, out GeoPoint[] ips, out GeoPoint2D[] uv, out double[] u);
             if (ips.Length > 0)
             {
-                // now find the point with the right v-parameter
-                double bestDist = double.MaxValue;
-                int bestIndex = -1;
-                GeoPoint2D bestuv = GeoPoint2D.Origin;
+                // Every intersection gives start positions for the foot point: v from the angle between the curve and p,
+                // with the turn selected by the distance along the axis, and v from that distance alone, which is exact
+                // for a point on the surface. The intersection of the cylinder with the curve may miss a point (e.g. a
+                // straight polyline through the axis), and then the best start position of the existing ones may lead
+                // the foot point astray, while the second kind of start position on the other side of the axis reaches
+                // the point. So the start positions are tried in the order of their rank until one ends on the curve
+                // and on the surface; otherwise the best result is taken, ranked the same way.
+                List<(int rank, double value, GeoPoint2D uv)> starts = new List<(int, double, GeoPoint2D)>();
                 Plane pln = new Plane(axis.Location, axis.Direction);
                 for (int i = 0; i < ips.Length; i++)
                 {
+                    // the angle from the curve to p is v modulo 2*PI, the distance along the axis selects the turn
+                    GeoVector toCurve = ips[i] - Geometry.DropPL(ips[i], axis.Location, axis.Direction);
+                    double angle = Math.Atan2((toCurve ^ dirx) * axis.Direction, toCurve * dirx);
                     double dv = pln.Distance(p) - pln.Distance(ips[i]);
-                    double v = (dv / pitch) * 2.0 * Math.PI;
-                    double d = PointAt(new GeoPoint2D(u[i], v)) | p;
-                    if (d < bestDist)
+                    double vByAngle = angle + 2.0 * Math.PI * Math.Round(dv / pitch - angle / (2.0 * Math.PI));
+                    double vByDistance = (dv / pitch) * 2.0 * Math.PI;
+                    foreach (double v in new[] { vByAngle, vByDistance })
                     {
-                        bestDist = d;
-                        bestIndex = i;
-                        bestuv = new GeoPoint2D(u[i], v);
+                        GeoPoint2D start = new GeoPoint2D(u[i], v);
+                        (int rank, double value) = RankOfPosition(start, p);
+                        starts.Add((rank, value, start));
                     }
                 }
-                if (bestIndex >= 0)
+                starts.Sort((a, b) => a.rank != b.rank ? a.rank.CompareTo(b.rank) : a.value.CompareTo(b.value));
+                int bestRank = int.MaxValue;
+                double bestValue = double.MaxValue;
+                GeoPoint2D bestuv = GeoPoint2D.Origin;
+                for (int i = 0; i < starts.Count; i++)
                 {
-                    if (SurfaceIntersectionNewton.FootPoint(this, p, ref bestuv, out double _)
-                        || BoxedSurfaceExtension.PositionOfLM(this, p, ref bestuv, out double _)) // only where Newton fails
+                    if (i > 0 && (starts[i].uv | starts[i - 1].uv) < 1e-9) continue; // both kinds of v agree
+                    GeoPoint2D foot = starts[i].uv;
+                    if (SurfaceIntersectionNewton.FootPoint(this, p, ref foot, out double _)
+                        || BoxedSurfaceExtension.PositionOfLM(this, p, ref foot, out double _)) // only where Newton fails
                     {
-                        return bestuv;
+                        (int rank, double value) = RankOfPosition(foot, p);
+                        if (rank == 0) return foot; // on the curve and on the surface: the usual case, the first start position
+                        if (rank < bestRank || (rank == bestRank && value < bestValue))
+                        {
+                            bestRank = rank;
+                            bestValue = value;
+                            bestuv = foot;
+                        }
                     }
                 }
+                if (bestRank < int.MaxValue) return bestuv;
             }
 
             return base.PositionOf(p);
+        }
+        /// <summary>
+        /// Ranks a position <paramref name="uv"/> for the point <paramref name="p"/>: 0 on the surface and on the curve,
+        /// 1 on the surface extended beyond the curve, 2 beside the surface over the curve, 3 beside the extended surface.
+        /// The value decides between positions of the same rank: the distance over the curve, how far beyond it otherwise.
+        /// </summary>
+        private (int rank, double value) RankOfPosition(GeoPoint2D uv, GeoPoint p)
+        {
+            double d = PointAt(uv) | p;
+            double outside = Math.Max(0.0, Math.Max(-uv.x, uv.x - 1.0)); // how far on the extension of the curve
+            bool onCurve = outside < 1e-6;
+            int rank;
+            if (d < Precision.eps) rank = onCurve ? 0 : 1;
+            else rank = onCurve ? 2 : 3;
+            return (rank, onCurve ? d : outside);
         }
         public void GetObjectData(IJsonWriteData data)
         {

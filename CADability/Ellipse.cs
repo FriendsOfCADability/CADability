@@ -2501,8 +2501,9 @@ namespace CADability.GeoObject
             p2d.y /= minorRadius;
             Angle a = new Angle(p2d.x, p2d.y);
             double sp = startParameter;
-            if (sp > 2.0 * Math.PI) sp -= 2.0 * Math.PI;
-            if (sp < 0.0) sp += 2.0 * Math.PI;
+            // the start parameter may be several periods away, e.g. when it is the u parameter on a cylindrical face of a screw thread
+            while (sp > 2.0 * Math.PI) sp -= 2.0 * Math.PI;
+            while (sp < 0.0) sp += 2.0 * Math.PI;
             double a1 = (a.Radian - sp) / sweepParameter;
             double a2 = (a.Radian - sp + 2.0 * Math.PI) / sweepParameter;
             double a3 = (a.Radian - sp - 2.0 * Math.PI) / sweepParameter;

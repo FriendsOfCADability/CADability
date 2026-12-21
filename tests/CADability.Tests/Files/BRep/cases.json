@@ -288,13 +288,23 @@
     },
     {
       "Name": "UniteBug29",
-      "Status": "KnownFail",
-      "Comment": "added on 2026-12-14 from ShapeIt (d3cb992), which carries the file without a baseline or an entry here. Gives no shell, in ShapeIt as well. Until SweptCircleSurface.Clone kept the normal (2026-12-14) it threw NotImplementedException in SweptCircleSurface.GetModified here, and the input was measured with a wrong volume (2543.56 instead of 2513.27)"
+      "Status": "Ok",
+      "Comment": "added on 2026-12-14 from ShapeIt (d3cb992). Until SweptCircleSurface.Clone kept the normal (2026-12-14) it threw NotImplementedException in SweptCircleSurface.GetModified here, and the input was measured with a wrong volume (2543.56 instead of 2513.27). Gave no shell, in ShapeIt as well, until 2026-12-21: SweptCircleSurface.SameGeometry failed when the radii had the same value but different signs (ShapeIt a5e9e7b). Matches ShapeIt's baseline of d574291"
     },
     {
       "Name": "OffsetBug5",
       "Status": "Ok",
       "Comment": "added on 2026-12-04: offset 1 of a body with two concave pipe fillets that meet in a convex edge. Hung until 2026-12-04: TangentialPipeIntersection of two fillets offset the first pipe towards its spine by its radius, the generic OffsetSurface of that degenerate pipe had no bounds and its ParallelepipedHull grew an OctTree forever. Then the spherical patch was missing at three vertices: the end arcs of pipe fillets were rebuilt from a 2d line around a point of the approximated spine (2e-4 off the vertex), now the exact end arcs are used"
+    },
+    {
+      "Name": "ExpandBug1",
+      "Status": "Ok",
+      "Comment": "added on 2026-12-21 from ShapeIt (5c59a1e, converted from ShapeIt's file format): offset 0.2 of a body of revolution split at the plane y=0. Two tangential curves touch each other in a vertex on that plane and are both split there, so four edges with a fillet meet in that vertex. FilletChains connected edges only where exactly two of them meet, the four fillets ended there with pairwise identical end arcs and the spherical patch between them had no area, ConnectFaces then threw. Now edges are connected at such a vertex when all of them pair up tangentially"
+    },
+    {
+      "Name": "RoundEdgesBug2",
+      "Status": "Skip",
+      "Comment": "skipped here: after the ShapeIt fixes of 2026-12-21 master still runs 4 minutes and then throws EllipseException in Ellipse.set_EndPoint (Shell.RecalcEdges in the BooleanOperation of BlendEdges.createDeadEndExtension); ShapeIt gives the baseline in 19 s. Most of the time goes into AssertOutwardOrientation of the fillet shells, where master's ProjectedCurve.PointAt projects every point exactly onto the SweptCircleSurface (see TODO.md, ShapeIt comparison of 2026-12-21). The baseline is ShapeIt's. Added on 2026-12-21 from ShapeIt (da9c788): the 10 half turns of the helical edge of a screw thread (HelicalSweepSurface) rounded with radius 1. Did not finish within the timeout: HelicalSweepSurface.PositionOf found the foot points of the fillet spine on the extension of the profile on the opposite side of the axis, so the contact curves of the fillets were wrong. After that the difference had no resulting shell, because HelicalSweepSurface.SameGeometry ignored that ReverseOrientation reverses the profile. The volume must decrease by the 10 fillet tools of 174.90 each"
     }
   ]
 }

@@ -751,11 +751,9 @@ namespace CADability.Curve2D
         /// <see cref="PerpendicularFoot"/> work on these triangles. It is called automatically when the triangulation is needed;
         /// derived classes call <see cref="ClearTriangulation"/> when their geometry changes.
         /// </summary>
-        static internal int mtCount = 0; // number of calls of MakeTriangulation, for diagnostics
         protected void MakeTriangulation()
         {   // ACHTUNG: Probleme sind hier Singularitäten und doppelte Punkte. Das muss noch überprüft werden
             // am Besten mit bösartigen BSplines (mehrfach identische Pole)
-            ++mtCount;
             GeoPoint2D[] points;
             GeoVector2D[] directions;
             double[] parameters;

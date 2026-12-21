@@ -667,23 +667,6 @@ namespace CADability.Forms
 #endif
             int error = Gl.glGetError();
             if (error == 0) return;
-            // für Hilgers Debug:
-            //if (!dontDebug)
-            //{
-            //    using (StreamWriter w = File.AppendText(@"C:\Temp\" + Environment.UserName.ToUpper() + ".CADability.log"))
-            //    {
-            //        w.WriteLine(DateTime.Now.ToShortTimeString() + ": error in OpenGl (" + error.ToString("X") + ")");
-            //        System.Diagnostics.StackTrace st = new System.Diagnostics.StackTrace(true);
-            //        string str = "";
-            //        for (int i = 0; i < st.FrameCount; i++)
-            //        {
-            //            System.Diagnostics.StackFrame sf = st.GetFrame(i);
-            //            str += " Method: "+ sf.GetMethod().ToString() + ", " + sf.GetFileName() +", "+ sf.GetFileLineNumber().ToString();
-            //    }
-            //        w.WriteLine(str);
-            //    }
-            //}
-            // Ende Hilgers Debug 
             if (error == Gl.GL_OUT_OF_MEMORY)
             {
                 currentList = null; // die bleibt sonst offen

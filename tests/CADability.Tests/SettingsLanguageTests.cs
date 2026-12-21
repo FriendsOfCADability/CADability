@@ -154,6 +154,54 @@ namespace CADability.Tests
             Assert.AreEqual(IndexOf("english"), (Settings.GlobalSettings.GetValue("Language") as MultipleChoiceSetting).CurrentSelection);
         }
 
+        /// <summary>
+        /// The global settings are loaded by the first thread that uses them, also after they were released. Loading
+        /// publishes the object first and then adds the settings, so a second thread coming at that time used to get the
+        /// settings half filled (or, checking a moment earlier, loaded them a second time and got another object).
+        /// </summary>
+        [TestMethod]
+        [DoNotParallelize]
+        public void ThreadsUsingTheSettingsAtOnceGetTheSameCompleteSettings()
+        {
+            const int threadCount = 16;
+            for (int round = 0; round < 20; round++)
+            {
+                Settings[] seen = new Settings[threadCount];
+                bool[] complete = new bool[threadCount];
+                System.Exception[] failed = new System.Exception[threadCount];
+                using (System.Threading.Barrier barrier = new System.Threading.Barrier(threadCount))
+                {
+                    System.Threading.Thread[] threads = new System.Threading.Thread[threadCount];
+                    for (int i = 0; i < threadCount; i++)
+                    {
+                        int index = i;
+                        threads[i] = new System.Threading.Thread(() =>
+                        {
+                            try
+                            {
+                                barrier.SignalAndWait();
+                                seen[index] = Settings.GlobalSettings;
+                                // the first and the last setting that loading adds
+                                complete[index] = seen[index].ContainsSetting("ColorList")
+                                    && seen[index].ContainsSetting("Experimental.TestNewContextMenu");
+                            }
+                            catch (System.Exception ex)
+                            {
+                                failed[index] = ex;
+                            }
+                        });
+                        threads[i].Start();
+                    }
+                    foreach (System.Threading.Thread thread in threads) thread.Join();
+                }
+                Assert.IsTrue(failed.All(ex => ex == null), "round " + round + ": " + failed.FirstOrDefault(ex => ex != null));
+                Assert.IsNotNull(seen[0], "round " + round);
+                Assert.IsTrue(seen.All(s => ReferenceEquals(s, seen[0])), "one settings object for all threads, round " + round);
+                Assert.IsTrue(complete.All(c => c), "no thread sees settings that are still being loaded, round " + round);
+                Settings.GlobalSettings.Dispose(); // released: the next access loads them again
+            }
+        }
+
         [TestMethod]
         [DoNotParallelize]
         public void WithoutAFileNothingIsReadOrWritten()

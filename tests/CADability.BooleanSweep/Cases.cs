@@ -219,6 +219,7 @@ namespace CADability.BooleanSweep
             };
 
             foreach (Variant v in MoreVariants()) yield return v;
+            foreach (Variant v in CoincidentRevolvedVariants()) yield return v;
         }
 
         static Solid Cone(GeoPoint baseCentre, GeoVector height, double r1, double r2)
@@ -465,6 +466,113 @@ namespace CADability.BooleanSweep
                 B = d => Cylinder(new GeoPoint(5, 5, 0), (2 + d) * GeoVector.YAxis, 10 * GeoVector.ZAxis),
                 VolumeA = d => 1000 - 40 * Math.PI, VolumeB = d => 10 * Math.PI * (2 + d) * (2 + d), Common = d => 10 * Math.PI * (Math.Pow(2 + Math.Max(0, d), 2) - 4),
             };
+        }
+
+        /// <summary>The unit vector in the xy plane at <paramref name="degrees"/> from the x-axis: where the seam of a solid of revolution starts.</summary>
+        static GeoVector SeamAt(double degrees) => new GeoVector(Math.Cos(degrees * Math.PI / 180), Math.Sin(degrees * Math.PI / 180), 0);
+
+        /// <summary>The solid turned by 17° about the z-axis and, with <paramref name="upsideDown"/>, by 180° about the x-axis before.</summary>
+        static Solid SeamTurned(Solid solid, bool upsideDown = false)
+        {
+            if (upsideDown) solid.Modify(ModOp.Rotate(GeoPoint.Origin, GeoVector.XAxis, SweepAngle.Deg(180)));
+            solid.Modify(ModOp.Rotate(GeoPoint.Origin, GeoVector.ZAxis, SweepAngle.Deg(17)));
+            return solid;
+        }
+
+        /// <summary>
+        /// Solids of revolution whose surfaces coincide within the precision (they are |d| apart), with the seams of the two
+        /// surfaces in different places and the axes also opposite, and with opposite normals: a plug in a hole, a ring in a
+        /// groove. For spheres with the same orientation this is <c>sphere-sphere/same-centre-radius-5+d</c>.
+        /// </summary>
+        static IEnumerable<Variant> CoincidentRevolvedVariants()
+        {
+            Func<double, double> pos = d => Math.Max(0, d), neg = d => Math.Min(0, d);
+
+            // the same orientation: B is A with the radius changed by d
+            foreach (bool upsideDown in new[] { false, true })
+            {
+                string suffix = upsideDown ? "-upside-down" : "-seam-turned";
+                yield return new Variant
+                {
+                    Family = "cylinder-cylinder", Name = "same-axis-radius-5+d" + suffix, Disjoint = d => false,
+                    A = d => Cylinder(GeoPoint.Origin, 5 * GeoVector.XAxis, 10 * GeoVector.ZAxis),
+                    B = d => upsideDown ? Cylinder(new GeoPoint(0, 0, 15), (5 + d) * SeamAt(17), -20 * GeoVector.ZAxis) : Cylinder(new GeoPoint(0, 0, -5), (5 + d) * SeamAt(17), 20 * GeoVector.ZAxis),
+                    VolumeA = d => 250 * Math.PI, VolumeB = d => 20 * Math.PI * (5 + d) * (5 + d), Common = d => 10 * Math.PI * Math.Pow(5 + neg(d), 2),
+                };
+                yield return new Variant
+                {
+                    Family = "cone-cone", Name = "same-axis-radii+d" + suffix, Disjoint = d => false, NearCoincidentArea = 230,
+                    A = d => Cone(GeoPoint.Origin, 10 * GeoVector.ZAxis, 5, 2),
+                    B = d => upsideDown ? Make3D.MakeCone(new GeoPoint(0, 0, 10), SeamAt(17), -10 * GeoVector.ZAxis, 2 + d, 5 + d) : Make3D.MakeCone(GeoPoint.Origin, SeamAt(17), 10 * GeoVector.ZAxis, 5 + d, 2 + d),
+                    VolumeA = d => Frustum(5, 2, 10), VolumeB = d => Frustum(5 + d, 2 + d, 10), Common = d => Frustum(5 + neg(d), 2 + neg(d), 10),
+                };
+                // B is longer than A at both ends, on the same cone: no coincident planes
+                yield return new Variant
+                {
+                    Family = "cone-cone", Name = "longer-cone-radii+d" + suffix, Disjoint = d => false,
+                    A = d => Cone(GeoPoint.Origin, 10 * GeoVector.ZAxis, 5, 2),
+                    B = d => upsideDown ? Make3D.MakeCone(new GeoPoint(0, 0, 15), SeamAt(17), -20 * GeoVector.ZAxis, 0.5 + d, 6.5 + d) : Make3D.MakeCone(new GeoPoint(0, 0, -5), SeamAt(17), 20 * GeoVector.ZAxis, 6.5 + d, 0.5 + d),
+                    VolumeA = d => Frustum(5, 2, 10), VolumeB = d => Frustum(6.5 + d, 0.5 + d, 20), Common = d => Frustum(5 + neg(d), 2 + neg(d), 10),
+                };
+                yield return new Variant
+                {
+                    Family = "torus-torus", Name = "same-centre-line-radius-1+d" + suffix, Disjoint = d => false,
+                    A = d => Make3D.MakeTorus(GeoPoint.Origin, GeoVector.ZAxis, 3, 1), B = d => SeamTurned(Make3D.MakeTorus(GeoPoint.Origin, GeoVector.ZAxis, 3, 1 + d), upsideDown),
+                    VolumeA = d => 2 * Math.PI * Math.PI * 3, VolumeB = d => 2 * Math.PI * Math.PI * 3 * (1 + d) * (1 + d), Common = d => 2 * Math.PI * Math.PI * 3 * Math.Pow(1 + neg(d), 2),
+                };
+                // the seams of the spheres meet only in the poles
+                yield return new Variant
+                {
+                    Family = "sphere-sphere", Name = "same-centre-radius-5+d" + suffix, Disjoint = d => false,
+                    A = d => Make3D.MakeSphere(GeoPoint.Origin, 5), B = d => SeamTurned(Make3D.MakeSphere(GeoPoint.Origin, 5 + d), upsideDown),
+                    VolumeA = d => 4 * Math.PI / 3 * 125, VolumeB = d => 4 * Math.PI / 3 * Math.Pow(5 + d, 3), Common = d => 4 * Math.PI / 3 * Math.Pow(5 + neg(d), 3),
+                };
+            }
+
+            // opposite normals: B fills a hole, a groove or a cavity of A and is bigger by d. For d < 0 there is a gap.
+            foreach (bool upsideDown in new[] { false, true })
+            {
+                string suffix = upsideDown ? "-upside-down" : "";
+                // a pin of radius 2 + d in a hole of radius 2 through the cube, shorter than the hole and longer than it
+                yield return new Variant
+                {
+                    Family = "pin-in-hole", Name = "short-pin-radius-2+d" + suffix, Disjoint = d => d < 0.0, NearCoincidentArea = 76,
+                    A = d => Solid.Subtract(Box(0, 0, 0, 10, 10, 10), Cylinder(new GeoPoint(5, 5, -1), 2 * GeoVector.XAxis, 12 * GeoVector.ZAxis))[0],
+                    B = d => upsideDown ? Cylinder(new GeoPoint(5, 5, 8), (2 + d) * SeamAt(17), -6 * GeoVector.ZAxis) : Cylinder(new GeoPoint(5, 5, 2), (2 + d) * SeamAt(17), 6 * GeoVector.ZAxis),
+                    VolumeA = d => 1000 - 40 * Math.PI, VolumeB = d => 6 * Math.PI * (2 + d) * (2 + d), Common = d => 6 * Math.PI * (Math.Pow(2 + pos(d), 2) - 4),
+                };
+                yield return new Variant
+                {
+                    Family = "pin-in-hole", Name = "long-pin-radius-2+d" + suffix, Disjoint = d => d < 0.0, NearCoincidentArea = 126,
+                    A = d => Solid.Subtract(Box(0, 0, 0, 10, 10, 10), Cylinder(new GeoPoint(5, 5, -1), 2 * GeoVector.XAxis, 12 * GeoVector.ZAxis))[0],
+                    B = d => upsideDown ? Cylinder(new GeoPoint(5, 5, 13), (2 + d) * SeamAt(17), -16 * GeoVector.ZAxis) : Cylinder(new GeoPoint(5, 5, -3), (2 + d) * SeamAt(17), 16 * GeoVector.ZAxis),
+                    VolumeA = d => 1000 - 40 * Math.PI, VolumeB = d => 16 * Math.PI * (2 + d) * (2 + d), Common = d => 10 * Math.PI * (Math.Pow(2 + pos(d), 2) - 4),
+                };
+                // a conical hole through a plate, radius 5 at the bottom and 2 at the top, and a plug on the same cone with the
+                // radii bigger by d: shorter than the hole, flush with the plate, and longer than the hole
+                Func<double, Solid> plate = d => Solid.Subtract(Box(-10, -10, 0, 20, 20, 10), Cone(new GeoPoint(0, 0, -5), 20 * GeoVector.ZAxis, 6.5, 0.5))[0];
+                foreach ((string name, double z0, double z1, double area) in new[] { ("short", 2.0, 8.0, 138.0), ("flush", 0.0, 10.0, 230.0), ("long", -5.0, 15.0, 230.0) })
+                {
+                    double r0 = 5 - 0.3 * z0, r1 = 5 - 0.3 * z1; // the radii of the hole at the ends of the plug
+                    double c0 = Math.Max(z0, 0), c1 = Math.Min(z1, 10); // the part of the plug in the plate
+                    yield return new Variant
+                    {
+                        Family = "cone-in-hole", Name = name + "-plug-radii+d" + suffix, Disjoint = d => d < 0.0, NearCoincidentArea = area,
+                        A = plate,
+                        B = d => upsideDown ? Make3D.MakeCone(new GeoPoint(0, 0, z1), SeamAt(17), (z0 - z1) * GeoVector.ZAxis, r1 + d, r0 + d) : Make3D.MakeCone(new GeoPoint(0, 0, z0), SeamAt(17), (z1 - z0) * GeoVector.ZAxis, r0 + d, r1 + d),
+                        VolumeA = d => 4000 - Frustum(5, 2, 10), VolumeB = d => Frustum(r0 + d, r1 + d, z1 - z0),
+                        Common = d => Frustum(5 - 0.3 * c0 + pos(d), 5 - 0.3 * c1 + pos(d), c1 - c0) - Frustum(5 - 0.3 * c0, 5 - 0.3 * c1, c1 - c0),
+                    };
+                }
+                // a groove in the top of a plate, half of a torus, and a ring in it whose tube is thicker by d
+                yield return new Variant
+                {
+                    Family = "torus-in-groove", Name = "ring-radius-1+d" + suffix, Disjoint = d => d < 0.0, NearCoincidentArea = 60,
+                    A = d => Solid.Subtract(Box(-6, -6, -3, 12, 12, 3), Make3D.MakeTorus(GeoPoint.Origin, GeoVector.ZAxis, 3, 1))[0],
+                    B = d => SeamTurned(Make3D.MakeTorus(GeoPoint.Origin, GeoVector.ZAxis, 3, 1 + d), upsideDown),
+                    VolumeA = d => 432 - 3 * Math.PI * Math.PI, VolumeB = d => 6 * Math.PI * Math.PI * (1 + d) * (1 + d), Common = d => 3 * Math.PI * Math.PI * (Math.Pow(1 + pos(d), 2) - 1),
+                };
+            }
         }
 
         /// <summary>

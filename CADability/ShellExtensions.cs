@@ -1858,15 +1858,27 @@ namespace CADability.GeoObject
             // there is no offset (a shell without faces would have no open edges and pass as a closed shell below)
             if (faces.Length == 0) return [];
             if (allEdgesAreConnected)
-            {
+            {   // the offset is a closed shell, which needs no boolean operation, unless faces which are far apart on the
+                // shell run into each other (e.g. the two ends of a ring which is open on one side, #683)
                 Shell s = Shell.MakeShell(faces);
-                if (!s.HasOpenEdgesExceptPoles())
-                    return new Shell[] { s }; // the offset is a perfectly closed shell, no need to do a boolean operation
+                if (!s.HasOpenEdgesExceptPoles() && !OffsetSelfIntersection.NonNeighboursMeet(faces, OffsetMeshPrecision(faces)))
+                    return new Shell[] { s };
             }
             // this boolean operation is a "multipleFaces" operation, which is a special case of a "union" operation. 
             BooleanOperation bo = new BooleanOperation();
             bo.SetFaces(faces, offset > 0);
             return bo.Execute();
+        }
+
+        /// <summary>
+        /// The precision of the triangulations with which <see cref="OffsetSelfIntersection.NonNeighboursMeet"/> looks for
+        /// faces of an offset which run into each other: a thousandth of the size of the offset.
+        /// </summary>
+        private static double OffsetMeshPrecision(Face[] faces)
+        {
+            BoundingBox extent = BoundingBox.Empty;
+            foreach (Face face in faces) extent.MinMax(face.GetExtent(0.0));
+            return Math.Max(extent.Size * 1e-3, Precision.eps);
         }
 
         /// <summary>
@@ -3922,8 +3934,10 @@ namespace CADability.GeoObject
         /// (a face vanishes or turns inside out, like a cylinder moved to the inside by its radius or more), or the parts
         /// do not close to a solid. The latter is the case on the concave side of a sheet whose border is not cut square
         /// to the edge which ends there, so that the side faces of the two neighbouring faces do not meet in a common
-        /// line, and for a wall so thick that two faces pass each other on the concave side. As with
-        /// <see cref="GetOffset"/>, offsets of faces which are not neighbours and run into each other are not detected.</para>
+        /// line, for a wall so thick that two faces pass each other on the concave side, and where the offsets of faces
+        /// which are not neighbours run into each other at the border (e.g. the two ends of a band which is open on one
+        /// side): the side of the wall is trimmed there, but the faces which close the wall along the border would have
+        /// to be united as well.</para>
         /// </summary>
         /// <param name="shell">the shell to thicken, it is not changed</param>
         /// <param name="outerOffset">the distance of the one side of the wall along the normals of the shell</param>
@@ -4082,7 +4096,7 @@ namespace CADability.GeoObject
             foreach (Vertex vtx in border.SelectMany(e => new[] { e.Vertex1, e.Vertex2 }).Distinct()) FilletEndArcs(vtx, level, open, precision, expected);
             // Open edges inside the side: the parts of the offset are not connected everywhere, e.g. the spherical face at a
             // vertex of four or more faces with the fillets which end there. The trimming connects them, as in GetOffset.
-            if (!isConnected || open.Count > expected.Count)
+            if (!isConnected || open.Count > expected.Count || (level != 0.0 && OffsetSelfIntersection.NonNeighboursMeet(side, OffsetMeshPrecision(side))))
             {   // the faces stand out where they run into each other: trimmed like the offset of a solid (GetOffset), but the
                 // result stays open
                 BooleanOperation bo = new BooleanOperation();

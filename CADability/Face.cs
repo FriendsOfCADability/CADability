@@ -3914,11 +3914,7 @@ namespace CADability.GeoObject
                     }
                 }
             }
-            for (int i = 0; i < sortedCurves.Count; i++)
-            {
-                surface.ExtendDomainTo(sortedCurves[(i + startwith) % sortedCurves.Count].StartPoint);
-                surface.ExtendDomainTo(sortedCurves[(i + startwith) % sortedCurves.Count].PointAt(0.5));
-            }
+            ExtendDomainAlong(surface, sortedCurves, startwith);
             for (int i = 0; i < sortedCurves.Count; i++)
             {
                 if (sortedCurves[i] is InterpolatedDualSurfaceCurve idsc)
@@ -4007,6 +4003,72 @@ namespace CADability.GeoObject
             }
             res.Set(surface, [edges], false); // outline needs not to be checked
             return res;
+        }
+
+        /// <summary>
+        /// Extends the domain of <paramref name="surface"/> to the connected and sorted <paramref name="curves"/>, beginning
+        /// with the curve at <paramref name="startWith"/>. The curves are walked along, and in a periodic direction each point
+        /// is taken in the period closest to the point before it, so the domain follows the outline. Taking each point in
+        /// the period closest to the domain found so far is wrong for an outline which goes around more than half of the
+        /// period: the end of a cylinder face which is rotated by 330° lands at -30° instead of 330°, and the face is then
+        /// a different one, which also runs the wrong way around.
+        /// At a pole the other parameter jumps (the pole is a line in 2d), so the point after a pole does not follow the
+        /// point before it. The walk therefore begins after a pole, if there is one: with a single pole, as on a sphere
+        /// rotated by 270° around its axis, it then never crosses one. A part between two poles is taken in the period
+        /// closest to the domain found so far, as before.
+        /// </summary>
+        private static void ExtendDomainAlong(ISurface surface, List<ICurve> curves, int startWith)
+        {
+            const int samplesPerCurve = 4; // a curve extends less than a period, so two samples are less than half a period apart
+            double[] us = surface.GetUSingularities();
+            double[] vs = surface.GetVSingularities();
+            List<(GeoPoint2D uv, bool uPole, bool vPole)> samples = new List<(GeoPoint2D, bool, bool)>(curves.Count * samplesPerCurve);
+            for (int i = 0; i < curves.Count; i++)
+            {
+                ICurve curve = curves[(i + startWith) % curves.Count];
+                for (int j = 0; j < samplesPerCurve; j++)
+                {
+                    GeoPoint2D uv = surface.PositionOf(curve.PointAt(j / (double)samplesPerCurve));
+                    bool uPole = false, vPole = false;
+                    for (int k = 0; k < us.Length; k++) if (Math.Abs(uv.x - us[k]) < 1e-6) uPole = true;
+                    for (int k = 0; k < vs.Length; k++) if (Math.Abs(uv.y - vs[k]) < 1e-6) vPole = true;
+                    samples.Add((uv, uPole, vPole));
+                }
+            }
+            int first = 0;
+            for (int i = 0; i < samples.Count; i++)
+            {
+                var before = samples[(i + samples.Count - 1) % samples.Count];
+                if ((before.uPole || before.vPole) && !samples[i].uPole && !samples[i].vPole)
+                {
+                    first = i;
+                    break;
+                }
+            }
+            BoundingRect ext = surface.Domain;
+            if (ext.IsInfinite) ext = BoundingRect.EmptyBoundingRect;
+            bool hasPrevious = false;
+            GeoPoint2D previous = GeoPoint2D.Origin;
+            for (int i = 0; i < samples.Count; i++)
+            {
+                (GeoPoint2D uv, bool uPole, bool vPole) = samples[(i + first) % samples.Count];
+                if (hasPrevious) SurfaceHelper.AdjustPeriodicStartPoint(surface, previous, ref uv);
+                else if (!ext.IsEmpty()) SurfaceHelper.AdjustPeriodic(surface, ext, ref uv);
+                // at a pole only one of the parameters is defined (see SurfaceExtension.ExtendDomainTo)
+                if (uPole || vPole)
+                {
+                    if (uPole) ext.MinMaxWidth(uv.x);
+                    else ext.MinMaxHeight(uv.y);
+                    hasPrevious = false; // the next point does not follow this one
+                }
+                else
+                {
+                    ext.MinMax(uv);
+                    previous = uv;
+                    hasPrevious = true;
+                }
+            }
+            surface.Domain = ext;
         }
 
         public static Face MakeFace(ISurface surface, Edge[] outline)

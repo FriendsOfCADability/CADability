@@ -2753,8 +2753,18 @@ two new limitations are a sphere touching the bottom of a box from inside within
       changed the triangulation of the corners of a box slightly and broke the exact comparison in
       `CavityOffsetTests`.) Tests: `PyramidOffsetTests`, the volumes by the Steiner formula, also for an apex
       off the centre and a turned pyramid; 6 of the 8 failed before.
-  - [ ] A shell with more than one solid part (an island inside a cavity) or with cavities only is still offset as
-    a whole by `GetOffset`.
+  - [x] A shell with more than one solid part (an island inside a cavity) or with cavities only was still offset as
+    a whole by `GetOffset` (#682, 2026-12-21): an island in a cavity had no result to the outside and lost the
+    island or the cavity to the inside, of two cavities one was lost. `GetOffset` now nests the parts of any such
+    shell (`NestedParts`: a part is inside the smallest other part which contains a point of it; a cavity inside a
+    solid, an island inside a cavity) and combines their offsets (`OffsetOfNestedParts`): a solid is its offset
+    without the holes of its cavities, a hole is the offset of the solid which fills the cavity by the opposite
+    distance without the offsets of the islands inside it. This is the offset of the material for both signs, also
+    where offsets of different parts run into each other: an island which grows into the wall of its cavity becomes
+    a part of the hull, cavities which grow into each other become one. A solid with cavities is offset exactly as
+    before (`HullAndCavities` was this for one solid). Shells nested otherwise (a solid inside a solid, solids
+    beside cavities) are still offset as a whole. Tests: `CavityOffsetTests`, exact volumes; the 8 new cases
+    failed before.
 
 - [x] Regression of 1.10.0 fixed for 1.10.1 (2026-12-13): the 2d chamfer of ShapeIt's `CornerCurvesAction`, which
   replaced `ToolsCutOff` and `ToolsCutOffMultiple` in the menu, had only a symmetric chamfer with the length of the

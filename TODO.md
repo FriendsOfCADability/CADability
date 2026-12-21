@@ -2731,6 +2731,70 @@ operation yet (b34c416 adds it to ShapeIt's runner). Both are done since, see th
 - Not needed: the commented-out assertion in `Face.ReplaceEdge` (d3cb992, Debug only), the ShapeIt and Avalonia UI
   commits (SelectAction, ModellingPropertyEntries, Feedback, shortcuts, MainForm).
 
+### Compared again on 2026-12-21 (ShapeIt develop a422e9b, master 0270299)
+
+13 commits since 144a231, the last one from 2026-12-16. Six kernel changes in five files, all missing in master, and
+master has the same code before each fix. No speed changes. Checked in a scratch tree: ShapeIt's kernel diff
+(`CADability/` of 144a231..a422e9b) applies to master unchanged, and ShapeIt's new tests in
+`HelicalSweepSurfaceTests` and `MakeHelicalSolidTests` were taken over (both files exist in master with fewer tests).
+Release, net10.0: 18 of their 38 cases fail on master, all 38 pass with the diff. The full `CADability.Tests` run with
+the diff alone: 3424 passed, 15 skipped, 8 failed (four of master's helicoid cases, see the `PositionOf` item, and
+the new BRep cases before they were converted and their baselines set).
+
+- [x] Ported on 2026-12-21 (same branch), ShapeIt's diff of `CADability/` unchanged except for `PositionOf`, with
+  ShapeIt's new tests in `HelicalSweepSurfaceTests` and `MakeHelicalSolidTests`; fixes only, no public API added (2.0.2):
+  - `SweptCircleSurface.SameGeometry` compares the absolute radii (a5e9e7b). UniteBug29, `KnownFail` here since
+    2026-12-14, gives one closed shell now and is `Ok`, baseline regenerated: 72 faces, volume 2538.8097 against
+    2538.8085 in ShapeIt's baseline of d574291 (5e-7 relative).
+  - `Make3D.MakeHelicalSolid(Face, ...)` with a negative pitch, a negative height or `rightHanded == false`
+    (bfe3461), wrong or inverted shell before (`AllSignsOfPitchAndHeight_GiveTheExactSolid`,
+    `RightHandedFalse_IsTheSameAsTheNegativePitch`); a pitch or height of 0 returns null. Master's own UI does not
+    call it (`Constr3DScrewPath` uses the internal `Solid` overloads without `HelicalSweepSurface`).
+  - `HelicalSweepSurface.GetModified` scales the pitch and flips it for a reflection (2cd5b11), and `SameGeometry`
+    respects a reversed profile (da9c788).
+  - `Ellipse.PositionOf` normalizes a start parameter several periods away (c443959). No test of its own in ShapeIt;
+    covered by the helical tests.
+  - `FilletChains` connects edges where more than two tangential fillet edges meet in one vertex (5c59a1e).
+    ExpandBug1 converted from ShapeIt's file format (read once with a temporary read path for the plain array
+    `PeriodsBeyondStoredUv` of ShapeIt's `ProjectedCurve`, written with `Project.WriteToFile`; master reads the
+    converted file, input and result match ShapeIt's baseline). Throws without the fix, `Ok` with it.
+- [x] Ported with an adaptation: the `PositionOf` part of da9c788 (foot points of a point beside the surface, e.g. on
+  the spine of a fillet, preferring positions on the profile over its extension). Taken over as it is, it broke
+  master's `PiecewiseRuledTriangulationTests`: for "helicoidStraightPolyline" the point at (0.125, π) was found at
+  (0.8735, 0.0885), off the surface. The intersection of the cylinder through the point with a straight polyline
+  through the axis finds only one of the two points, and the start position ShapeIt computes from the angle then
+  leads the foot point astray, while the old start position (v from the distance along the axis alone) reaches the
+  point. Now both kinds of start positions are made for every intersection and tried in the order of ShapeIt's rank
+  until one ends on the profile and on the surface; otherwise the best result is taken, ranked the same way
+  (`RankOfPosition`). The usual case still needs one foot point. **Probably a bug in ShapeIt as well** (it has no such
+  test); worth reporting back.
+  The triangle counts of `APolylineIsTriangulatedLikeAPath("helicoidBent", ...)` (85 instead of 86) had another cause:
+  the helicoid touches itself in (50, 0, 20), which is both the corner (1, 0) and the corner (0, π) of the face.
+  `Edge.GetTriangulationBasis` found the corners of an edge whose 3d curve is a `Path` or `Polyline` with
+  `Surface.PositionOf`, and the old `PositionOf` returned the right corner only by the rounding noise. Now a corner
+  that `PositionOf` puts off the edge is taken from the parameter of the 3d curve.
+- [ ] Open: RoundEdgesBug2 (fillet of radius 1 on the ten half turns of a thread, from ShapeIt, `Skip` in
+  `cases.json` with ShapeIt's baseline). ShapeIt's kernel (develop a422e9b) gives the baseline in 19 s (measured
+  here with master's `BRepCase` compiled against ShapeIt's kernel). Master with all the ports above runs 4 min 14 s and
+  then throws `EllipseException` (`SetStartPointFailed`) in `Ellipse.set_EndPoint`, from `Shell.RecalcEdges` in the
+  `BooleanOperation` of `BlendEdges.createDeadEndExtension`. Most of the time goes into
+  `Make3D.SewFaces` -> `Shell.AssertOutwardOrientation` of the fillet shells (ray test -> `Face.Contains` -> 2d
+  intersections with `ProjectedCurve`s on the `SweptCircleSurface` around the helical spine): master's
+  `ProjectedCurve.PointAt` projects every point exactly onto the surface (`surface.PositionOf`), ShapeIt's returns the
+  point of the approximating `BSpline2D`. Find out why master projects exactly before changing it; the boolean
+  operations depend on it.
+- [x] `PropertyPage.Remove` in `CADability.Forms` removed `rootProperties[toRemove.Index]`, but `Index` is the index
+  among the visible entries: with an expanded root entry before it, the wrong root entry was removed (de56db1/d8f0a30).
+  Ported (master's only caller removes the single root entry of the action page, so master's own UI was not
+  affected). Builds; not tested, `CADability.Forms` runs on Windows only. Setting `Selected = null` (the other part
+  of those commits) needs no change here.
+- [x] Checked after the ports (Release, net10.0): `CADability.Tests` 3621 passed, 15 skipped, 0 failed. The boolean
+  sweep gives 3163 OK and 137 LIMITATION, 0 fixed, 0 broken, 0 changed against `baseline.csv`. Fixes only, no public
+  API added: a patch release (2.0.2).
+- Not needed: the ShapeIt and Avalonia UI commits (modelling property page, hotspot tooltips, subtracted solids
+  entry, a2449fc: master has no modelling page that extrudes a closed path), and the removal of UniteBug30 in ShapeIt
+  (26425b6): master keeps it, it is green here since the `Arc2D.HitTest` fix.
+
 ## CADability 1.11 (preparing 2.0)
 
 - [x] `[Obsolete]` markers (2026-12-14) on what 2.0 removes and what an

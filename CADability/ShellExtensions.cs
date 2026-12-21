@@ -908,9 +908,10 @@ namespace CADability.GeoObject
         }
         /// <summary>
         /// Groups the edges which get a fillet into chains: two edges belong to the same chain when they meet in a
-        /// vertex where no other edge gets a fillet, when they continue each other tangentially there and when the
-        /// offset edges on both sides meet there as well. The fillets of such a chain are parts of one and the same
-        /// pipe surface. Every other edge forms a chain of its own.
+        /// vertex, when they continue each other tangentially there and when the offset edges on both sides meet there
+        /// as well. Where more than two such edges meet, they are connected only when all of them pair up this way.
+        /// The fillets of such a chain are parts of one and the same pipe surface. Every other edge forms a chain of
+        /// its own.
         /// </summary>
         private static List<List<Edge>> FilletChains(Dictionary<Edge, (Edge forward, Edge backward)> filletEdges)
         {
@@ -923,11 +924,31 @@ namespace CADability.GeoObject
                     if (!edges.Contains(edge)) edges.Add(edge);
                 }
             }
-            Dictionary<Vertex, (Edge first, Edge second)> connections = new Dictionary<Vertex, (Edge, Edge)>();
+            // for every edge at a vertex the edge it continues into there. Usually exactly two edges meet in such a
+            // vertex. More edges are possible where two tangential curves touch each other in the vertex, e.g. a
+            // body of revolution split at a plane, where both curves are split at the same point: then every edge
+            // has exactly one partner, the fillets simply continue and no spherical face is needed. The end arcs of
+            // the fillets would otherwise coincide pairwise and the spherical face would have no area at all.
+            Dictionary<(Vertex, Edge), Edge> continuation = new Dictionary<(Vertex, Edge), Edge>();
             foreach (KeyValuePair<Vertex, List<Edge>> item in atVertex)
             {
-                if (item.Value.Count != 2) continue; // a vertex where more edges meet needs a spherical face
-                if (ContinuesTangentially(item.Value[0], item.Value[1], item.Key, filletEdges)) connections[item.Key] = (item.Value[0], item.Value[1]);
+                List<Edge> edges = item.Value;
+                if (edges.Count < 2 || edges.Count % 2 != 0) continue;
+                Edge[] partner = new Edge[edges.Count];
+                bool unique = true;
+                for (int i = 0; i < edges.Count && unique; i++)
+                {
+                    for (int j = i + 1; j < edges.Count && unique; j++)
+                    {
+                        if (!ContinuesTangentially(edges[i], edges[j], item.Key, filletEdges)) continue;
+                        if (partner[i] != null || partner[j] != null) unique = false;
+                        partner[i] = edges[j];
+                        partner[j] = edges[i];
+                    }
+                }
+                // only when all edges pair up: a vertex where a fillet ends needs a spherical face
+                if (!unique || partner.Any(p => p == null)) continue;
+                for (int i = 0; i < edges.Count; i++) continuation[(item.Key, edges[i])] = partner[i];
             }
             HashSet<Edge> used = new HashSet<Edge>();
             List<List<Edge>> res = new List<List<Edge>>();
@@ -937,18 +958,16 @@ namespace CADability.GeoObject
                 List<Edge> chain = new List<Edge> { edge };
                 used.Add(edge);
                 Vertex at = edge.Vertex2;
-                while (connections.TryGetValue(at, out (Edge first, Edge second) pair))
+                while (continuation.TryGetValue((at, chain[chain.Count - 1]), out Edge next))
                 {
-                    Edge next = pair.first == chain[chain.Count - 1] ? pair.second : pair.first;
                     if (used.Contains(next)) break; // the chain is closed
                     chain.Add(next);
                     used.Add(next);
                     at = next.Vertex1 == at ? next.Vertex2 : next.Vertex1;
                 }
                 at = edge.Vertex1;
-                while (connections.TryGetValue(at, out (Edge first, Edge second) pair))
+                while (continuation.TryGetValue((at, chain[0]), out Edge previous))
                 {
-                    Edge previous = pair.first == chain[0] ? pair.second : pair.first;
                     if (used.Contains(previous)) break;
                     chain.Insert(0, previous);
                     used.Add(previous);

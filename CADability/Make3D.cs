@@ -1333,8 +1333,26 @@ namespace CADability.GeoObject
             return MakeFace(path, project, true) as Face;
         }
 
+        /// <summary>
+        /// Creates the shell which is swept by the <paramref name="face"/> in a screw motion around the <paramref name="axis"/>.
+        /// </summary>
+        /// <param name="face">the profile</param>
+        /// <param name="axis">the axis of the screw motion, the length of its direction is irrelevant</param>
+        /// <param name="pitch">the advance along the axis for one full turn, a negative pitch yields a left-handed thread</param>
+        /// <param name="extrHeight">the distance along the axis, a negative height sweeps against the direction of the axis</param>
+        /// <param name="extrOffset">the distance along the axis by which the profile is screwed before the sweep starts</param>
+        /// <param name="rightHanded">false inverts the handedness given by the sign of the pitch</param>
+        /// <returns>the closed shell or null, if there is none, e.g. when the pitch or the height is 0</returns>
         public static Shell MakeHelicalSolid(Face face, Axis axis, double pitch, double extrHeight, double extrOffset, bool rightHanded)
         {
+            if (Math.Abs(pitch) < Precision.eps || Math.Abs(extrHeight) < Precision.eps) return null; // no screw motion or no volume
+            if (!rightHanded) pitch = -pitch;
+            if (extrHeight / pitch < 0.0)
+            {   // The angle of the sweep is negative: a left-handed thread in the direction of the axis or a right-handed one
+                // against it. The same solid is swept with a positive angle when starting at the other end.
+                extrOffset += extrHeight;
+                extrHeight = -extrHeight;
+            }
             // extrOffset and extrHeight are distances along the axis, so the direction must have the length 1.
             // (HelicalSweepSurface and ModOp.Rotate normalize themselves, but ModOp.Translate below does not.)
             axis = axis.Normalized;

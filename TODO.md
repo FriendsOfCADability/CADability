@@ -2720,9 +2720,30 @@ two new limitations are a sphere touching the bottom of a box from inside within
       on the concave side: a border which is not cut square to the edge that ends there (the mantle of a pyramid
       whose apex is not above the centre, thickened to the inside), or a wall thicker than a face is wide. The true
       wall is the union of the prisms over the faces there; it would need the side faces trimmed against each other
-      and against the offsets of the faces.
-    - [ ] Offsets of faces which are not neighbours and run into each other are not detected, as in `GetOffset`
-      when all edges are connected.
+      and against the offsets of the faces. The same holds where the offsets of faces which are not neighbours run
+      into each other at the border (see the next point): the side is trimmed, but the side faces along the border
+      would have to be united, e.g. into a ring with a hole where the two ends of a band close the gap between them.
+    - [x] Offsets of faces which are not neighbours and run into each other were not detected, in `Thicken` as in
+      `GetOffset` when all edges are connected (#683, 2026-12-21). Example: a ring open on one side (radius 8 to
+      12, height 4, 330°, all edges convex), offset by 3 or 4: the two ends run into each other across the gap,
+      and `GetOffset` returned the untrimmed closed shell, which intersected itself (volume 5749.91 and 8300.96
+      instead of 5705.82 and 8102.06, the overlap counted twice). The trimming (`BooleanOperation.SetFaces`) is
+      skipped for a closed offset because it takes about ten times as long (200 to 380 ms instead of 30 ms for a box,
+      a cylinder or the ring). Now `OffsetSelfIntersection.NonNeighboursMeet` checks the parts first, by their
+      triangulations with a thousandth of the size (10 to 20 ms for the triangulation, 2 to 3 ms for the test, about
+      1 ms for a box): faces which share a vertex are not compared; faces which share a vertex with a common third
+      face (the two faces of an edge with the fillet between them, the faces around a spherical patch) must not
+      intersect; all other faces must keep twice the precision apart. The second rule is needed because the
+      offsets of the two faces of an almost flat edge are very close across the fillet; requiring a distance of
+      them would trim every such offset. Only if the check finds something, the parts are trimmed. `ThickenSide`
+      uses the same check: the side of the wall is trimmed then, and the wall is empty (see the point above)
+      instead of a solid which intersects itself. Tests: `OffsetSelfIntersectionTests`, the ring for the offsets 1
+      to 4 (the volume by the formula without overlap, where the ends stay apart, and as the union of the offsets
+      of two overlapping halves of the ring, where they meet) and the band thickened. Not found: faces which share a
+      vertex and run into each other far from it, and an intersection of faces with a common neighbour which is
+      shallower than the deviation of the triangulations. Found on the way: the same ring made by `Make3D.Rotate`
+      by 330° has a wrong volume (-1069 instead of 921.5): its two cylindrical faces are triangulated with 393 and
+      807 instead of 184 and 276 square units; not followed up here.
     - [x] A border which runs through the apex of a cone or the pole of a sphere (half a cone, a quarter of a
       sphere) was not tested (#683, 2026-12-21). New cases in `ThickenOpenShellTests`: half and a quarter of the
       mantle of the cone, a quarter and an eighth of the sphere, each cut by planes through the axis, so the

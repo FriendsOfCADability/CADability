@@ -18,8 +18,8 @@ namespace CADability.GeoObject
     /// <para>
     /// Where two faces meet whose surfaces are the same within the precision, but apart, no point lies on both: one of them
     /// takes the surface of the other one first. This is done for parallel planes, for cylinders with the same axis and
-    /// radius, and for crossing cylinders of almost the same radius, which the operation intersects like cylinders of the same
-    /// radius.
+    /// radius, for cones with the same axis and opening angle, for tori with the same axis, centre and radii, and for crossing
+    /// cylinders of almost the same radius, which the operation intersects like cylinders of the same radius.
     /// </para>
     /// <para>
     /// The same happens without coincident faces, where a face touches a surface of the other shell in a line or a point within
@@ -102,9 +102,9 @@ namespace CADability.GeoObject
             // 0. A vertex where two faces meet whose planes are the same within the precision, but apart, cannot lie on both: a
             // box standing on a cube and reaching over its edge leaves a part of its bottom beside the top of the cube, and no
             // step between them. The smaller face is moved into the plane of the bigger one. The same for two cylinders, see
-            // UnifyCylinders.
+            // UnifyCylinders, and for two cones or two tori, see Unify.
             HashSet<Face> changedFaces = new HashSet<Face>();
-            HashSet<Face> resurfaced = new HashSet<Face>(); // cylindrical faces which got another cylinder
+            HashSet<Face> resurfaced = new HashSet<Face>(); // faces on a cylinder, a cone or a torus which got another one
             HashSet<Face> replaned = new HashSet<Face>(); // planar faces which got the plane of a face that is gone
             foreach (KeyValuePair<Vertex, HashSet<Face>> kv in facesOfVertex)
             {
@@ -123,6 +123,16 @@ namespace CADability.GeoObject
                             if (atVertex[i].Surface is CylindricalSurface c1 && atVertex[j].Surface is CylindricalSurface c2)
                             {
                                 UnifyCylinders(faces, c1, c2, precision, onSurface, changedFaces, resurfaced);
+                                continue;
+                            }
+                            if (atVertex[i].Surface is ConicalSurface k1 && atVertex[j].Surface is ConicalSurface k2)
+                            {
+                                Unify(faces, k1, k2, precision, onSurface, changedFaces, resurfaced, Apart, Leads, Adapted);
+                                continue;
+                            }
+                            if (atVertex[i].Surface is ToroidalSurface t1 && atVertex[j].Surface is ToroidalSurface t2)
+                            {
+                                Unify(faces, t1, t2, precision, onSurface, changedFaces, resurfaced, Apart, Leads, (torus, lead) => torus.AdaptedTo(lead));
                                 continue;
                             }
                             if (!(atVertex[i].Surface is PlaneSurface p1) || !(atVertex[j].Surface is PlaneSurface p2)) continue;
@@ -186,10 +196,12 @@ namespace CADability.GeoObject
                 {
                     double deviation = MaxDistance(kv.Value, kv.Key.Position);
                     if (deviation <= onSurface || deviation > maxMove) continue;
-                    if (CommonPoint(kv.Value, kv.Key.Position, onSurface, maxMove, out GeoPoint common)) moved[kv.Key] = common;
+                    if (CommonPoint(WithPlaneOfCircle(kv.Value, kv.Key.Position, onSurface), kv.Key.Position, onSurface, maxMove, out GeoPoint common)) moved[kv.Key] = common;
                 }
                 catch (Exception e) when (!(e is OutOfMemoryException)) { } // a surface that cannot be evaluated there: leave the vertex
             }
+
+            LevelCirclesOfCones(edges, candidates, moved, onSurface, maxMove);
 
             // 2. the new curves of the edges. A vertex with an edge which cannot follow stays where it is, which may in turn
             // change the edges at the other end of its edges, so this is repeated until nothing changes any more.
@@ -375,6 +387,133 @@ namespace CADability.GeoObject
         }
 
         /// <summary>
+        /// The same as <see cref="UnifyCylinders"/> for two cones or two tori which the boolean operation has taken as the same
+        /// surface: cones with the same axis and opening angle, tori with the same axis, centre and radii, less than
+        /// <paramref name="precision"/> apart. Such surfaces do not meet, so a face on one of them cannot be connected to a face on
+        /// the other one by an edge on both: a conical plug in a conical hole which is longer than the hole keeps its own
+        /// cone outside of the hole and gets the cone of the hole inside, and a ring lying in a groove keeps its upper half
+        /// and gets the groove as its lower half. The faces on the surface with the smaller extent get the other surface, in their
+        /// own parameter system.
+        /// </summary>
+        /// <param name="faces">the faces of the shell</param>
+        /// <param name="s1">the surface of one face at the vertex</param>
+        /// <param name="s2">the surface of another face at the vertex</param>
+        /// <param name="precision">the precision of the operation</param>
+        /// <param name="onSurface">closer than this is the same</param>
+        /// <param name="settled">the faces which must not change any more: those which got another surface, and those which gave theirs</param>
+        /// <param name="resurfaced">the faces which got another surface are added here</param>
+        /// <param name="apart">an upper bound for the distance of two such surfaces, infinite when they are not of the same kind</param>
+        /// <param name="leads">which of two surfaces with faces of the same extent the other one follows</param>
+        /// <param name="adapted">the second surface in the parameter system of the first one</param>
+        private static void Unify<T>(Face[] faces, T s1, T s2, double precision, double onSurface, HashSet<Face> settled, HashSet<Face> resurfaced,
+            Func<T, T, double> apart, Func<T, T, bool> leads, Func<T, T, T> adapted) where T : class, ISurface
+        {
+            double distance = apart(s1, s2);
+            if (distance >= precision || distance <= onSurface) return; // not the same, or nothing to do
+            List<Face> on1 = new List<Face>(), on2 = new List<Face>();
+            foreach (Face face in faces)
+            {
+                if (!(face.Surface is T surface)) continue;
+                if (apart(surface, s1) <= onSurface) on1.Add(face);
+                else if (apart(surface, s2) <= onSurface) on2.Add(face);
+            }
+            bool settled1 = settled.Overlaps(on1), settled2 = settled.Overlaps(on2);
+            if (settled1 && settled2) return;
+            bool firstFollows;
+            if (settled1 || settled2) firstFollows = settled2;
+            else
+            {   // the surface whose faces have the greater extent leads; faces of the same extent must not leave it to their order
+                double size1 = Extent(on1).Size, size2 = Extent(on2).Size;
+                if (Math.Abs(size1 - size2) > 1e-6 * (size1 + size2)) firstFollows = size2 > size1;
+                else firstFollows = leads(s2, s1);
+            }
+            List<Face> follow = firstFollows ? on1 : on2;
+            T lead = firstFollows ? s2 : s1;
+            foreach (Face face in follow)
+            {   // an interpolated curve refers to the surfaces it was made of
+                foreach (Edge edge in face.AllEdges) if (edge.Curve3D is InterpolatedDualSurfaceCurve) return;
+            }
+            foreach (Face face in follow)
+            {
+                face.Surface = adapted((T)face.Surface, lead);
+                resurfaced.Add(face);
+            }
+            settled.UnionWith(on1);
+            settled.UnionWith(on2);
+        }
+
+        /// <summary>Half of the opening angle of a cone with circular cross sections, NaN for another one.</summary>
+        private static double SemiAngle(ConicalSurface cone)
+        {
+            double x = cone.XAxis.Length, y = cone.YAxis.Length, z = cone.ZAxis.Length;
+            if (Math.Abs(x - y) > 1e-10 * (x + y) || Math.Abs(cone.XAxis * cone.YAxis) > 1e-10 * x * y) return double.NaN;
+            if ((cone.PointAt(GeoPoint2D.Origin) | cone.Location) > 1e-10 * z) return double.NaN; // the v parameter does not start at the apex
+            return Math.Atan2(x, z);
+        }
+
+        /// <summary>
+        /// An upper bound for the distance of two cones with parallel axes and the same opening angle, infinite for other
+        /// cones. The axes may be opposite: a cone is a double cone, the v parameter is negative on the half behind the apex
+        /// (<see cref="Make3D.MakeCone"/> makes such faces), so the same faces lie on a cone with either direction of the axis.
+        /// </summary>
+        private static double Apart(ConicalSurface first, ConicalSurface second)
+        {
+            double angle1 = SemiAngle(first), angle2 = SemiAngle(second);
+            if (double.IsNaN(angle1) || double.IsNaN(angle2) || Math.Abs(angle1 - angle2) > 1e-9) return double.PositiveInfinity;
+            if (!Precision.SameDirection(first.ZAxis, second.ZAxis, false)) return double.PositiveInfinity;
+            GeoVector axis = first.ZAxis.Normalized;
+            GeoVector apexes = second.Location - first.Location;
+            double along = apexes * axis;
+            return Math.Abs(along) * Math.Sin(angle1) + (apexes - along * axis).Length * Math.Cos(angle1);
+        }
+
+        /// <summary>Of two cones which are the same but for the position of the apex the one whose apex comes first leads.</summary>
+        private static bool Leads(ConicalSurface first, ConicalSurface second) => ComesFirst(first.Location, second.Location);
+
+        /// <summary>
+        /// The cone <paramref name="lead"/> in the parameter system of <paramref name="cone"/>, so that the 2d curves of a face on
+        /// it stay valid, but for the v parameter, which starts at the apex of <paramref name="lead"/>.
+        /// </summary>
+        private static ConicalSurface Adapted(ConicalSurface cone, ConicalSurface lead)
+        {
+            GeoVector axis = lead.ZAxis.Normalized;
+            if (axis * cone.ZAxis < 0) axis = -axis;
+            GeoVector x = (cone.XAxis - (cone.XAxis * axis) * axis).Normalized;
+            GeoVector y = cone.YAxis - (cone.YAxis * axis) * axis;
+            y = (y - (y * x) * x).Normalized;
+            double angle = SemiAngle(lead);
+            double scale = cone.ZAxis.Length / Math.Cos(SemiAngle(cone)); // 1 unless the cone has been scaled
+            return new ConicalSurface(lead.Location, scale * x, scale * y, scale * axis, angle);
+        }
+
+        /// <summary>An upper bound for the distance of two tori with the same axis, infinite for other tori.</summary>
+        private static double Apart(ToroidalSurface first, ToroidalSurface second)
+        {
+            foreach (ToroidalSurface torus in new[] { first, second })
+            {
+                double x = torus.XAxis.Length, y = torus.YAxis.Length, z = torus.ZAxis.Length;
+                if (Math.Abs(x - y) > 1e-10 * (x + y) || Math.Abs(x - z) > 1e-10 * (x + z)) return double.PositiveInfinity;
+            }
+            if (!Precision.SameDirection(first.ZAxis, second.ZAxis, false)) return double.PositiveInfinity;
+            return (first.Location | second.Location) + Math.Abs(first.MajorRadius - second.MajorRadius) + Math.Abs(first.MinorRadius - second.MinorRadius);
+        }
+
+        /// <summary>Of two tori the one with the thicker tube leads, then the bigger one, then the one whose centre comes first.</summary>
+        private static bool Leads(ToroidalSurface first, ToroidalSurface second)
+        {
+            if (first.MinorRadius != second.MinorRadius) return first.MinorRadius > second.MinorRadius;
+            if (first.MajorRadius != second.MajorRadius) return first.MajorRadius > second.MajorRadius;
+            return ComesFirst(first.Location, second.Location);
+        }
+
+        private static bool ComesFirst(GeoPoint first, GeoPoint second)
+        {
+            if (first.x != second.x) return first.x < second.x;
+            if (first.y != second.y) return first.y < second.y;
+            return first.z < second.z;
+        }
+
+        /// <summary>
         /// Whether the two surfaces are cylinders whose axes cross and whose radii differ, but by less than <paramref name="precision"/>:
         /// <see cref="CylindricalSurface.CrossingWithSameRadius"/> gives the intersection curves of cylinders of the same radius
         /// for them, which do not lie on both.
@@ -465,6 +604,100 @@ namespace CADability.GeoObject
             List<ISurface> surfaces = new List<ISurface>();
             foreach (Face face in faces) surfaces.Add(face.Surface);
             return CommonPoint(surfaces, from, onSurface, maxMove, out common);
+        }
+
+        /// <summary>
+        /// The surfaces of <paramref name="faces"/>, which meet at a vertex at <paramref name="position"/>. When these are all
+        /// the same cone (parts of a conical face, or faces which got the cone of another face), the closest point of the cone is
+        /// not where the vertex belongs: it is at another height, and by a different amount for each vertex of a circle of the
+        /// cone, which would be no circle any more. The plane perpendicular to the axis through the vertex is added then, so
+        /// that the vertex stays at its height.
+        /// </summary>
+        private static List<ISurface> WithPlaneOfCircle(IEnumerable<Face> faces, GeoPoint position, double onSurface)
+        {
+            List<ISurface> surfaces = new List<ISurface>();
+            foreach (Face face in faces) surfaces.Add(face.Surface);
+            if (!(surfaces[0] is ConicalSurface cone)) return surfaces;
+            for (int i = 1; i < surfaces.Count; i++)
+            {
+                if (!(surfaces[i] is ConicalSurface other) || !(Apart(cone, other) <= onSurface)) return surfaces;
+            }
+            if (double.IsNaN(SemiAngle(cone))) return surfaces;
+            surfaces.Add(new PlaneSurface(new Plane(position, cone.ZAxis)));
+            return surfaces;
+        }
+
+        /// <summary>
+        /// The vertices of a circle between two faces on the same cone must be at the same height of the cone, or the edges
+        /// between them are no circles. Where the operation has taken two cones as the same one, they are not: it has made
+        /// some of them at the foot of a point of one cone on the other one, which is at another height, others between the
+        /// cones, and the rest come from the circle of the other cone. All vertices of such a circle are moved to the height
+        /// of the one closest to the apex.
+        /// </summary>
+        private static void LevelCirclesOfCones(HashSet<Edge> edges, HashSet<Vertex> candidates, Dictionary<Vertex, GeoPoint> moved, double onSurface, double maxMove)
+        {
+            // the circles, and the vertices connected by them
+            Dictionary<Vertex, List<Vertex>> connected = new Dictionary<Vertex, List<Vertex>>();
+            Dictionary<Vertex, ConicalSurface> coneOf = new Dictionary<Vertex, ConicalSurface>();
+            Dictionary<Vertex, HashSet<Face>> facesOf = new Dictionary<Vertex, HashSet<Face>>();
+            foreach (Edge edge in edges)
+            {
+                if (edge.Vertex1 == null || edge.Vertex2 == null || !(edge.Curve3D is Ellipse) || edge.SecondaryFace == null || edge.SecondaryFace == edge.PrimaryFace) continue;
+                if (!candidates.Contains(edge.Vertex1) && !candidates.Contains(edge.Vertex2)) continue;
+                if (!(edge.PrimaryFace.Surface is ConicalSurface first) || !(edge.SecondaryFace.Surface is ConicalSurface second)) continue;
+                if (!(Apart(first, second) <= onSurface)) continue;
+                foreach ((Vertex vertex, Vertex other) in new[] { (edge.Vertex1, edge.Vertex2), (edge.Vertex2, edge.Vertex1) })
+                {
+                    if (!connected.TryGetValue(vertex, out List<Vertex> others)) connected[vertex] = others = new List<Vertex>();
+                    others.Add(other);
+                    coneOf[vertex] = first;
+                }
+            }
+            if (connected.Count == 0) return;
+            foreach (Edge edge in edges)
+            {
+                foreach (Vertex vertex in new[] { edge.Vertex1, edge.Vertex2 })
+                {
+                    if (vertex == null || !connected.ContainsKey(vertex)) continue;
+                    if (!facesOf.TryGetValue(vertex, out HashSet<Face> faces)) facesOf[vertex] = faces = new HashSet<Face>();
+                    faces.Add(edge.PrimaryFace);
+                    if (edge.SecondaryFace != null) faces.Add(edge.SecondaryFace);
+                }
+            }
+            HashSet<Vertex> done = new HashSet<Vertex>();
+            foreach (Vertex seed in connected.Keys)
+            {
+                if (!done.Add(seed)) continue;
+                List<Vertex> circle = new List<Vertex> { seed };
+                for (int i = 0; i < circle.Count; i++)
+                {
+                    foreach (Vertex next in connected[circle[i]]) if (done.Add(next)) circle.Add(next);
+                }
+                ConicalSurface cone = coneOf[seed];
+                GeoVector axis = cone.ZAxis.Normalized;
+                if ((seed.Position - cone.Location) * axis < 0) axis = -axis; // the circle is on the other half of the double cone
+                double lowest = double.MaxValue, highest = double.MinValue;
+                foreach (Vertex vertex in circle)
+                {
+                    double height = ((moved.TryGetValue(vertex, out GeoPoint target) ? target : vertex.Position) - cone.Location) * axis;
+                    lowest = Math.Min(lowest, height);
+                    highest = Math.Max(highest, height);
+                }
+                if (highest - lowest <= onSurface) continue;
+                PlaneSurface level = new PlaneSurface(new Plane(cone.Location + lowest * axis, axis));
+                foreach (Vertex vertex in circle)
+                {
+                    GeoPoint from = moved.TryGetValue(vertex, out GeoPoint target) ? target : vertex.Position;
+                    if ((from - cone.Location) * axis - lowest <= onSurface) continue;
+                    try
+                    {
+                        List<ISurface> surfaces = new List<ISurface> { level };
+                        foreach (Face face in facesOf[vertex]) surfaces.Add(face.Surface);
+                        if (CommonPoint(surfaces, from, onSurface, maxMove, out GeoPoint levelled) && (levelled | vertex.Position) <= maxMove) moved[vertex] = levelled;
+                    }
+                    catch (Exception e) when (!(e is OutOfMemoryException)) { }
+                }
+            }
         }
 
         /// <summary>The same for surfaces.</summary>

@@ -549,10 +549,89 @@ None left: all of them have been fixed.
     Now, below the precision (3e-5 for radius 5, between 2e-5 and 4e-5
     measured), both differences are empty, the intersection is the smaller
     sphere and the union the bigger one, with the seams in any position
-    (72 combinations of d and rotation probed). Not looked at: cones and tori
-    that coincide within the precision with reversed orientation
-    (`ToroidalSurface.SameGeometry` fits the mapping from points and is not
-    affected by the first cause; `ConicalSurface` not checked).
+    (72 combinations of d and rotation probed).
+  - [x] Cylinders, cones and tori that coincide within the precision, with the
+    seams of the two in different places, the axes also opposite, with the
+    same orientation and reversed (a pin in a hole, a conical plug in a
+    conical hole, a ring in a groove): 22 new variants of the sweep
+    (`Cases.CoincidentRevolvedVariants`, 968 cases) and
+    `BooleanCoincidentRevolvedTests`. `SameGeometry` of the three surfaces
+    calculates the mapping from points and has the right sign for a reversed
+    surface (tested); the reversed pairs were right at every offset of the
+    sweep except the unions below. 48 of the new cases were wrong, from three
+    causes in `BooleanOperation`, none of them in the surfaces (the two
+    sphere variants were added after the first fix and are right):
+    - Two tori on the same centre line, one turned about the axis: the
+      intersection was empty and the union both tori (twice the volume), for
+      every d below the precision including 0 (36 cases). All faces of both
+      overlap, and faces with the same surface are not intersected; an edge
+      of one ending on an edge of the other was skipped ("the vertex
+      exists"), which is right only where a neighbour with another surface
+      splits that edge. Such ends split the edge now
+      (`SplitAtEndsOfOtherEdge`).
+    - A pin or conical plug longer than its hole and 1e-6 to 1e-5 thicker,
+      and two frustums of the same height on cones 1e-5 apart, had no union
+      (10 cases): the circle where the plug meets the plane of the plate lies
+      d beside the edge of the hole, both connect the same vertices, but
+      `ConnectOpenEdges` took edges for the same only within `Precision.eps`.
+      It uses the precision of the operation now.
+    - Cylinders on the same axis with the seam turned, the longer one thinner
+      by 1e-5: the intersection was empty (2 cases). Each half overlaps both
+      halves of the other cylinder, which gives four common faces, but the
+      halves themselves (or their parts between the planes of the other
+      cylinder) were kept besides them unless they had the same vertices as a
+      common face, and no closed shell came out. The result was right at the
+      other offsets only because the short cylinder as a whole was found
+      inside the long one by a ray. Parts of an overlapping face which are
+      covered by its common faces are discarded now (`Result`).
+    - Edges off their faces (status SEAM of the sweep, 56 of the new cases,
+      volume and topology right): faces on two cones or two tori which are d
+      apart were connected by edges on one of them or between them, d·cos of
+      the half angle off for cones (9.58e-6 at d = 1e-5, growing with d), d
+      for tori. Such surfaces do not meet, so no vertex can lie on both. The
+      cone cases (a plug longer than its hole, plate minus a shorter plug, the
+      union of frustums on the same cone) were the same before the fixes
+      above; the ring in a groove was new with them, because ring − plate now
+      takes the lower half of the ring from the groove instead of leaving the
+      ring as it is. `SeamAlignment` did this for planes and cylinders only
+      and now makes the faces on the cone or torus with the smaller extent
+      take the other surface (`Unify`, `ToroidalSurface.AdaptedTo`), and
+      moves the vertices of a circle between two faces on the same cone to
+      one height (`LevelCirclesOfCones`): the operation makes some of them at
+      the foot of a point of one cone on the other one, which is at another
+      height, and a circle through them was no circle of the cone.
+- [ ] Left of the entry above, surfaces further apart than the precision
+  p of the operation (1e-6 of the size, 2e-5 to 4e-5 for the solids of the
+  sweep), which is beyond the offsets of the sweep (1e-5, then 2.5e-3). Probed
+  with 44 offsets from 2e-5 to 2e-4 for seven of the new variants; all of this
+  was wrong before the fixes above as well:
+  - A ring in a groove whose tube is thicker by d, p < d < 10 p (wrong from
+    3e-5 to 2e-4 at least, right at 2.5e-3): ring − plate is empty, with the
+    ring upside down there is no union either and plate − ring has an
+    inconsistent face. The equator of the ring is an edge which lies in the
+    plane of the plate, d beside the edge of the groove. An edge in the
+    surface of a face counts as overlapping its outline within 10 p
+    (`OverlapsOutline`, and the vertices on it in `GetFaceEdgeIntersection`
+    and `AddFaceFaceIntersection`), while vertices are merged and surfaces
+    are the same only within p: the edge of the groove is split at vertices
+    of the ring 1e-4 away from it and the outlines do not close. With p
+    instead of 10 p in these four places d > 0 is right and d < 0 (a gap,
+    right now) breaks, so it is not a matter of one tolerance: between p and
+    10 p an edge is neither on the outline nor clearly beside it. Needs a
+    decision what such an edge is, probably "beside it" with the strip
+    between as a face of its own.
+  - d equal to p within rounding (pin in a hole with a gap of 3e-5, frustums
+    on the same cone 3e-5 apart, a conical plug 5e-5 thicker than its hole):
+    the surfaces are not the same (`SameGeometry` tests `< p`), but the caps
+    of the pin still touch the hole within p, so the hole is cut along
+    circles and the results are wrong as a whole (the intersection is the
+    pin, plate − pin empty). One offset each in steps of 2.5e-6; 2.75e-5 and
+    3.25e-5 are right.
+  - Solids with a cavity as operands: only the outer shell takes part
+    (documented at `Solid.Unite`, `Intersect` and `Subtract`), so a ring in
+    a toroidal cavity of a block gives block − ring with the ring as the
+    only cavity, and block ∩ ring is the ring. Not a matter of coincident
+    surfaces; the sweep has no such variant.
 - [x] CADability had no "floating" layer 0 in blocks. The DXF import
   resolved block contents on layer 0 to the layer of the INSERT (#293), so
   they were displayed and hidden like in AutoCAD, but the information was
@@ -1470,6 +1549,38 @@ None left: all of them have been fixed.
   disc of `Border.MakeCircle` (two arcs) against the full circle of the
   face it leaves one of the arcs open. `Solid.Subtract` of a solid made
   from that shell threw an `EllipseException` in `Shell.RecalcEdges`.
+- [x] Left from the item above: `Make3D.SewFaces` (and `SewFacesAndShells`)
+  with a face all the way around a cylinder and discs of
+  `Border.MakeCircle`. Three faults, solved in `claude/sew-disc`. (1) A
+  closed edge starts and ends in one vertex, and
+  `Vertex.ConnectingEdges(v, v)` is every edge at that vertex: `SewFaces`
+  took an arc of the disc which starts there for an edge between "the same
+  two vertices", the test of the middle point passed (the arc is a part of
+  the circle), the arc replaced the full circle, and `Face.ReplaceEdge`
+  merged the vertex at the far end of the arc into the one at its start,
+  20 away. The shell was not consistent, the other arc stayed open, and
+  `Shell.RecalcEdges` threw the `EllipseException` where it had to move the
+  end of an arc onto its start: the exception came from this broken edge,
+  not from valid input, and `RecalcEdges` is unchanged. Now a closed edge
+  is only connected to a closed edge. (2) Edges were only connected one to
+  one: with the disc turned, so that none of its vertices is where the
+  circle starts, nothing was connected at all (three shells). Now the edges
+  which are still open after the first pass are split at the vertices of
+  open edges of other faces that lie on them (`SplitOpenEdgesAtVertices`,
+  with `Edge.Split`) and connected in a second pass; this is general (a
+  long line against two short ones) and costs nothing for a set of faces
+  that closes in the first pass. (3) The two edges where the face meets
+  itself became one seam edge (`PrimaryFace == SecondaryFace`), with an
+  `Area` of 0 and one uv position for a vertex that has two. Decided:
+  split, not two edges (two edges leave the shell open): `SewFaces`
+  replaces such a face by its halves (`Face.SplitAllAround`, found with
+  `ExportStep.IsSeamPair`, split at the middle of the period like
+  `SplitPeriodicFace`; four faces for the whole torus) with the attributes
+  of the face, so the face that was given is not in the shell. Faces whose
+  seam is not exactly one period apart in 2d are sewn as before. Tests:
+  `SewDiscTests` (cylinder with discs turned by five angles, cone, whole
+  torus and sphere, two cylinders turned against each other, booleans,
+  plate with two walls).
 - [x] The loops with a step that can be negative, zero or lost in the value
   (left open by the entry above) and what else of that kind was found on
   2026-12-20. `HatchStyleLines.GenerateContent` never returned with a
@@ -1695,7 +1806,7 @@ None left: all of them have been fixed.
   `StringTable.MissingStringsTemplate` (both internal, look at them in the debugger). A Release build is unchanged.
   Also removed: `JsonSerialize.DebugRead`/`DebugWrite` (Debug builds only, never called), which read and wrote
   `C:\Temp\json.json`. Nothing else in the kernel, CADability.Forms or CADability.Printing.Gdi writes to a fixed
-  path; two such lines are commented out (`PaintToOpenGL.cs`, `PrintToGDI.cs`). Tests:
+  path; the two such lines that were commented out (`PaintToOpenGL.cs`, `PrintToGDI.cs`) are deleted. Tests:
   `StringTableMissingStringTests`.
 
 ## ShapeIt fork: changes not yet ported
@@ -2245,6 +2356,33 @@ two new limitations are a sphere touching the bottom of a box from inside within
     `Solid.octTreeAlsoCheckInside`, `FontProvider.Current`, `Text.GlobalFontCache`, `StringTable`, `DebugBreak`,
     `Frame`/`MainFrame`, the `Constructor`/`Constructed`/`OnPaintTo3D` hooks of the geometric objects,
     `ConstrDefaults` and the values the construct actions keep from one use to the next.
+  - Follow-up (2026-12-20), the three notes above that were left open:
+    - [x] Dead code found here is removed, all of it private or internal, so no public API changes: the private
+      `Shell.OrientFace` with its Debug-only stack `Shell.orienting` (`OrientFaces` is what orients the faces), the
+      internal `ComplexPolynomialRootFinder` with its static scratch arrays, the Debug-only internal `PerfTimer` in
+      `OctTree.cs`, and the counter `GeneralCurve2D.mtCount`. `PerformanceTimer`/`PerformanceTick` stay: no compiled
+      code uses them, but the measurement in `ParallelepipedHull.PositionOf` under `#if DEBUGx` does, and they are
+      the tool for such measurements.
+    - [x] `Settings.GlobalSettings` is loaded under a lock. The getter loaded the settings when the field was null,
+      and loading assigns the field first and then adds some forty settings to it. That matters after the settings
+      were released (`Settings.Dispose` when a frame closes, `UseGlobalSettingsFile`, `ShutDown`); the first load
+      runs in the static constructor. A second thread coming meanwhile got the object half filled
+      (`GetValue` of a setting not yet added returns null), or loaded a second object. Now loading runs inside a lock
+      that the loading thread enters again (what it calls reads `GlobalSettings`), and the other threads see the
+      settings only when they are complete (`loadedGlobalSettings`); a completed object is still read without a
+      lock. `LoadGlobalSettings` and `UseGlobalSettingsFile` take the same lock. When and from which file the
+      settings are read is unchanged. Test:
+      `SettingsLanguageTests.ThreadsUsingTheSettingsAtOnceGetTheSameCompleteSettings` (16 threads, 20 rounds; it
+      failed in the first round before).
+    - [x] The commented-out lines that wrote to `C:\Temp` in `PaintToOpenGL.CheckError` and
+      `PrintToGDI.OnPrintPage` are deleted, and so are the lines of the Maxima scripts quoted in comments of
+      `GaussNewtonMinimizer.cs` and `TestsWithMathNet.cs` that wrote their results to `C:/Temp`
+      (`stringout`, `openw`); the one script that printed into such a file prints to the console now. The scripts
+      themselves stay, they document where the formulas come from. Left: the example paths in the documentation
+      of `DomainDiagnostics` and `DualSurfaceCurveDiagnostics`. No live code uses a fixed path.
+    Not done, seen in the same files: the parameter `dontDebug` of the private `PaintToOpenGL.CheckError` has no
+    effect any more; `OctTree.cs` has an unused `using System.Threading.Tasks`; `Settings.cs` has a commented-out
+    finalizer and `ShutDown` with commented-out lines.
   Tests: `KernelThreadSafetyTests`. `the_kernel_has_no_unguarded_static_collections` goes through the static fields
   of the assembly and fails for a collection that is neither thread-static nor listed there with the reason why it
   may be shared, in Debug and Release; `a_boolean_operation_keeps_no_faces_in_static_fields`;
@@ -2404,6 +2542,71 @@ two new limitations are a sphere touching the bottom of a box from inside within
     here.
   - The intersection curves themselves are up to 1e-5 off their faces between their base points (7e-5 on the torus
     cut by the plane, 3d curve against the torus), which is now more than the offset edges are.
+
+- [x] Cavities in the other entries which offset a shell (2026-12-20), left open by "the offset which makes a cavity
+  smaller" above, where only `Shell.GetOffset` of a single cavity was done. Checked with a box-shaped, a conical and a
+  spherical cavity, made larger and smaller: `GetOffsetParts`, `Thicken`, `GetOffset` and `MakeHollow` of a solid
+  which has a cavity already, the offset action (`ConstructShellOffset`, which calls `GetOffset`).
+  - `GetOffsetParts` of a cavity was right and is unchanged: its faces are those of the solid which fills the
+    cavity for the opposite distance, turned inside out. Only the trimming must not be left to
+    `BooleanOperation.SetFaces`, which is what `GetOffset` takes care of.
+  - `Thicken` of a closed shell, solid or cavity, was wrong for every input: a closed shell has no open edges at
+    which the two offsets could be connected, the two closed shells went to `BooleanOperation.SetFaces`, and one of
+    them came back as a solid (the box thickened by 2 to the outside was the offset 11187.49 instead of the wall
+    5187.49), or nothing, or a `NullReferenceException` at the pole edges of a cone or a sphere. Now the wall is the
+    difference of the two offsets (`ThickenClosed`): for a solid the outer offset with the inner one as its
+    cavity, for a cavity the larger cavity, filled, without the smaller one. Also: the two distances given in the
+    wrong order were exchanged as numbers, which mirrors the wall (-3 and -1 became the offsets -1 and 3 instead of 1
+    and -3).
+  - `GetOffset` of a solid with a cavity in one shell (hull and cavity as connected parts, as a boolean operation
+    returns it) handed all faces to one boolean operation: to the inside the cavity was lost (76³ instead of
+    76³ - 11187.49 for the cube of 80 with the box-shaped cavity), to the outside there was no result when the
+    cavity needs trimming (box, cone). Now each part is offset on its own, the hull as a solid and each cavity as a
+    cavity, and the cavities are subtracted from the offset of the hull, so that a cavity which reaches the hull opens
+    a pocket (`HullAndCavities`). A shell of several solids or of cavities only is offset as a whole, as before.
+  - `MakeHollow` of such a shell is unchanged in its result, now on purpose: the wall follows the hull only and the
+    existing cavity stays as it is, as the hollow action does with the further shells of a solid.
+  Tests: `CavityOffsetTests`, exact volumes. Left open:
+  - [x] `Thicken` of an open shell, which is what it was written for (2026-12-20). It did not work for most inputs
+    and had no tests: of the 62 cases of the new tests (13 sheets, distances on either or both sides) 33 had no
+    result or threw a `NullReferenceException` at a pole (`edg.Curve3D` in the loop over `shell.OpenEdges`): every
+    case of two faces at an angle, of a step and of the mantle of a cone, the tube and the cup to the inside, and
+    every wall whose two sides are on the same side of the sheet. Causes: the side
+    faces along the open edges were made from the untrimmed offsets and found by the positions of their vertices, so
+    on the concave side of an edge the side faces of two neighbouring faces overlapped in a common plane, which the
+    boolean operation that should trim everything at once cannot resolve; a wall with the sheet inside needs side
+    faces with a corner where one side is rounded and the other one trimmed, which were not made; the sector at the
+    end of a fillet was only made for some configurations; and trimming one side with `BooleanOperation.SetFaces` and
+    `AllowOpenEdges` lost the side whenever the open shell happened to have a negative "volume".
+    Now (`ThickenOpen`): each side is the offset by `GetOffsetParts`, trimmed on its own where faces run into each
+    other (`ThickenSide`, the same boolean operation as `GetOffset`, but the result stays open). Only then the sides
+    are connected along what is left of their open edges: for each open edge of the sheet the part of the ruled
+    surface between its two offsets, i.e. the surface which the normals sweep (`ThickenStrip`, a plane, cylinder or
+    cone where the offsets are lines or coaxial circles), with straight ends between the trimmed ends, and a sector of
+    a circle or a ring where a fillet ends at the border, in the plane perpendicular to its edge. A wall with the
+    sheet inside is made in two layers which meet in the border of the sheet. The open edges of a trimmed side are
+    recognised by their geometry (a point of the offset of an edge is at the distance along the normal from its
+    perpendicular foot on the edge). `BooleanOperation` keeps an open shell when it trims faces with `AllowOpenEdges`
+    (only `SetFaces`; operations on two shells and `ClipFace` are unchanged).
+    Tests: `ThickenOpenShellTests`, exact volumes for a rectangle, an L-shaped sheet, a sheet with a hole, an angle,
+    a step, the mantles of two pyramids, a box and a cylinder without the top, a tube, a single cylindrical face, the
+    mantle of a cone and half a sphere. Found on the way and fixed: the spherical face of `GetOffsetParts` at a vertex
+    of four or more faces (the apex of a pyramid) took the arcs of the fillets in the order they were found, not in
+    the order of its outline, and was not connected to them. Left open:
+    - [ ] No result (empty, by design) where the side faces of two neighbouring faces do not meet in a common line
+      on the concave side: a border which is not cut square to the edge that ends there (the mantle of a pyramid
+      whose apex is not above the centre, thickened to the inside), or a wall thicker than a face is wide. The true
+      wall is the union of the prisms over the faces there; it would need the side faces trimmed against each other
+      and against the offsets of the faces.
+    - [ ] Offsets of faces which are not neighbours and run into each other are not detected, as in `GetOffset`
+      when all edges are connected.
+    - [ ] A border which runs through the apex of a cone or the pole of a sphere (half a cone, a quarter of a
+      sphere) is not tested.
+    - [ ] `GetOffset` of the closed pyramid (square base 20, height 12) by 2 to the outside throws a
+      `GeoVectorException` in `BooleanOperation.FindLoops` (`GeneralCurve2D.GetTriangulationBasis`), with and
+      without the fix of the spherical face; its mantle alone is right.
+  - [ ] A shell with more than one solid part (an island inside a cavity) or with cavities only is still offset as
+    a whole by `GetOffset`.
 
 - [x] Regression of 1.10.0 fixed for 1.10.1 (2026-12-13): the 2d chamfer of ShapeIt's `CornerCurvesAction`, which
   replaced `ToolsCutOff` and `ToolsCutOffMultiple` in the menu, had only a symmetric chamfer with the length of the

@@ -788,10 +788,11 @@ namespace CADability.Forms
         }
         public void Remove(IPropertyEntry toRemove)
         {
-            if (rootProperties.Count > toRemove.Index)
+            int rootIndex = rootProperties.IndexOf(toRemove); // toRemove.Index is the index in the visible entries, not in rootProperties
+            if (rootIndex >= 0)
             {
                 if (selected >= 0 && selected < entries.Length) propertiesExplorer.UnSelected(entries[selected]); // to close the textbox (if any) and call EndEdit
-                rootProperties.RemoveAt(toRemove.Index);
+                rootProperties.RemoveAt(rootIndex);
                 RefreshEntries(-1, 0);
                 Invalidate();
             }

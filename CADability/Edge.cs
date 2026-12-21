@@ -2640,6 +2640,24 @@ namespace CADability
                         for (int i = 0; i < vert3d.Length; i++)
                         {
                             pars[i] = c2d.PositionOf(face.Surface.PositionOf(vert3d[i]));
+                            // Where the surface touches itself (e.g. a helicoid through its axis, where two corners of the
+                            // face are the same point), PositionOf may return the other position of the point, which is not
+                            // on this edge. Then the parameter of the 3d curve, in either direction, is the better guess.
+                            double dist = face.Surface.PointAt(c2d.PointAt(pars[i])) | vert3d[i];
+                            if (dist > precision)
+                            {
+                                double t = curve3d.PositionOf(vert3d[i]);
+                                foreach (double candidate in new[] { t, 1.0 - t })
+                                {
+                                    if (candidate < -1e-6 || candidate > 1.0 + 1e-6) continue;
+                                    double d = face.Surface.PointAt(c2d.PointAt(candidate)) | vert3d[i];
+                                    if (d < dist)
+                                    {
+                                        dist = d;
+                                        pars[i] = candidate;
+                                    }
+                                }
+                            }
                         }
                         Array.Sort(pars);   // hier noch überprüfen, ob nicht zu ungleichmäßig oder identische Punkte
                         GeoPoint2D[] res = new GeoPoint2D[pars.Length - 1];

@@ -155,5 +155,96 @@ namespace CADability.Tests
             double expected = 8.0 * (34.0 / 3.0) * 2 * Math.PI;
             Assert.AreEqual(expected, shell.Volume(0.05), 0.01 * expected);
         }
+
+        /// <summary>
+        /// The sign of the pitch is the handedness, the sign of the height is the direction along the axis. All
+        /// combinations must work: a left-handed thread going up and a right-handed thread going down both turn
+        /// by a negative angle, which used to fail with an arithmetic overflow.
+        /// </summary>
+        [TestMethod]
+        [DataRow(6.0, 9.0, 0.0)]
+        [DataRow(-6.0, 9.0, 0.0)]
+        [DataRow(6.0, -9.0, 0.0)]
+        [DataRow(-6.0, -9.0, 0.0)]
+        [DataRow(-6.0, 9.0, 2.5)]
+        [DataRow(6.0, -9.0, 2.5)]
+        [DataRow(-6.0, 9.0, -2.5)]
+        public void AllSignsOfPitchAndHeight_GiveTheExactSolid(double pitch, double extrHeight, double extrOffset)
+        {
+            Axis axis = new Axis(GeoPoint.Origin, GeoVector.ZAxis);
+            Shell shell = Make3D.MakeHelicalSolid(MakeTriangle(), axis, pitch, extrHeight, extrOffset, true);
+            Assert.IsNotNull(shell, "the faces must sew into a single shell");
+            Assert.AreEqual(0, shell.OpenEdges.Length, "the shell must be closed");
+            Assert.IsTrue(shell.CheckConsistency(), "the shell must be consistent");
+            AssertCylindricalFacesAreOnTheSweep(shell, axis, pitch, 3);
+            // the profile covers z in [0,4]
+            BoundingBox bb = shell.GetExtent(0.001);
+            Assert.AreEqual(extrOffset + Math.Min(0.0, extrHeight), bb.Zmin, 0.01);
+            Assert.AreEqual(extrOffset + Math.Max(0.0, extrHeight) + 4.0, bb.Zmax, 0.01);
+            // Pappus, see OneTurn_VolumeMatchesPappus. A positive volume also means that the faces are oriented outwards
+            double expected = 8.0 * (34.0 / 3.0) * 1.5 * 2 * Math.PI;
+            Assert.AreEqual(expected, shell.Volume(0.01), 0.001 * expected);
+        }
+
+        [TestMethod]
+        public void RightHandedFalse_IsTheSameAsTheNegativePitch()
+        {
+            Axis axis = new Axis(GeoPoint.Origin, GeoVector.ZAxis);
+            Shell shell = Make3D.MakeHelicalSolid(MakeTriangle(), axis, 6.0, 9.0, 0.0, false);
+            Assert.IsNotNull(shell);
+            Assert.AreEqual(0, shell.OpenEdges.Length);
+            AssertCylindricalFacesAreOnTheSweep(shell, axis, -6.0, 3);
+        }
+
+        [TestMethod]
+        [DataRow(6.0, 0.0, 0.0)]
+        [DataRow(-6.0, 0.0, 0.0)]
+        [DataRow(6.0, 0.0, 2.5)]
+        [DataRow(6.0, 1e-9, 0.0)]
+        [DataRow(0.0, 9.0, 0.0)]
+        public void NoHeightOrNoPitch_GivesNoShell(double pitch, double extrHeight, double extrOffset)
+        {   // a height of 0 used to yield a "solid" with the volume 0, consisting of the two coincident lids
+            Axis axis = new Axis(GeoPoint.Origin, GeoVector.ZAxis);
+            Assert.IsNull(Make3D.MakeHelicalSolid(MakeTriangle(), axis, pitch, extrHeight, extrOffset, true));
+        }
+
+        /// <summary>
+        /// Reflected and scaled solids used to be inconsistent and to have a completely wrong volume.
+        /// </summary>
+        [TestMethod]
+        [DataRow(6.0)]
+        [DataRow(-6.0)]
+        public void ModifiedSolid_IsConsistent(double pitch)
+        {
+            Axis axis = new Axis(GeoPoint.Origin, GeoVector.ZAxis);
+            double volume = 8.0 * (34.0 / 3.0) * 1.5 * 2 * Math.PI; // see OneTurn_VolumeMatchesPappus
+            foreach ((string name, ModOp m) in HelicalSweepSurfaceTests.Modifications())
+            {
+                Shell shell = Make3D.MakeHelicalSolid(MakeTriangle(), axis, pitch, 9.0, 0.0, true);
+                Solid solid = Solid.MakeSolid(shell);
+                solid.Modify(m); // keeps the faces oriented outwards, a shell would be turned inside out by a reflection
+                shell = solid.Shells[0];
+                string at = $"{name}, pitch {pitch}";
+                Assert.AreEqual(0, shell.OpenEdges.Length, at);
+                Assert.IsTrue(shell.CheckConsistency(), at + ": the shell must be consistent");
+                double expected = Math.Abs(m.Determinant) * volume;
+                Assert.AreEqual(expected, shell.Volume(0.01 * Math.Pow(Math.Abs(m.Determinant), 1.0 / 3.0)), 0.001 * expected, at);
+            }
+        }
+
+        [TestMethod]
+        public void ReflectedRightHandedThread_IsTheLeftHandedThread()
+        {   // the profile lies in the xz plane, so this reflection only changes the handedness
+            Axis axis = new Axis(GeoPoint.Origin, GeoVector.ZAxis);
+            Shell shell = Make3D.MakeHelicalSolid(MakeTriangle(), axis, 6.0, 9.0, 0.0, true);
+            shell.Modify(ModOp.ReflectPlane(new Plane(GeoPoint.Origin, GeoVector.XAxis, GeoVector.ZAxis)));
+            AssertCylindricalFacesAreOnTheSweep(shell, axis, -6.0, 3);
+            Shell leftHanded = Make3D.MakeHelicalSolid(MakeTriangle(), axis, -6.0, 9.0, 0.0, true);
+            foreach (Face f in leftHanded.Faces)
+            {
+                GeoPoint p = f.Surface.PointAt(f.Area.GetSomeInnerPoint());
+                Assert.IsTrue(Math.Abs(shell.Distance(p)) < 1e-6, $"{f.Surface.GetType().Name}: {p} is not on the reflected shell");
+            }
+        }
     }
 }

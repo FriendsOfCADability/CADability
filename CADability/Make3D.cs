@@ -1937,6 +1937,16 @@ namespace CADability.GeoObject
         /// outward. A shell without open edges (<see cref="Shell.OpenEdges"/>) bounds a volume and can be turned into a
         /// solid with <see cref="Solid.MakeSolid(Shell)"/>. This is how the primitives of this class and the STL import build their
         /// solids.
+        /// <para>
+        /// An open edge which runs along two or more edges of another face is split at their vertices and connected piece by
+        /// piece: the full circle at the end of a cylinder with the two arcs of a disc, a long line with two short ones.
+        /// </para>
+        /// <para>
+        /// A face which goes all the way around a periodic surface and meets itself in two edges on the same curve, as
+        /// <see cref="Face.MakeFace(ISurface, BoundingRect)"/> over the whole period makes it, is not connected to itself:
+        /// the shell gets two faces instead, each over half the period (four for a whole torus), with the attributes of
+        /// the face. The face that was given is not in the shell then; the array is left as it was.
+        /// </para>
         /// </summary>
         /// <param name="faces">the faces to sew</param>
         /// <param name="edgesArUnambiguous">currently unused</param>
@@ -1980,6 +1990,23 @@ namespace CADability.GeoObject
             //    { }
             //}
 #endif
+            // A face all the way around a periodic surface (Face.MakeFace(surface, BoundingRect) over the whole period) has two
+            // edges on the same curve where it meets itself. Connecting them would make a seam edge, the same face on both
+            // sides, which Face.Area and Face.Clone do not support. Such a face is replaced by its halves, like everywhere
+            // else in the kernel (the primitives of this class, the STEP import, Shell.SplitPeriodicFaces).
+            List<Face> withoutSeams = new List<Face>(faces.Length);
+            bool anySplit = false;
+            for (int i = 0; i < faces.Length; i++)
+            {
+                List<Face> parts = faces[i].SplitAllAround();
+                if (parts == null) withoutSeams.Add(faces[i]);
+                else
+                {
+                    withoutSeams.AddRange(parts);
+                    anySplit = true;
+                }
+            }
+            if (anySplit) faces = withoutSeams.ToArray(); // the array of the caller stays as it is
             // make all the vertices to only know the edges of faces (from parameter)
             for (int i = 0; i < faces.Length; i++)
             {
@@ -2044,7 +2071,34 @@ namespace CADability.GeoObject
                     vtxs.AddObject(allVertices[i]);
                 }
             }
-            // der OctTree enthält jetzt alle zu verwendenden Vertices
+            // the OctTree now contains all vertices to use
+            ConnectOpenEdges(faces, precision);
+            // What is still open may be an edge against two or more edges of the other face: a full circle against the two
+            // arcs of a disc, a long line against two short ones. Split the open edges at the vertices of the other open
+            // edges and connect the pieces.
+            if (SplitOpenEdgesAtVertices(faces, vtxs, precision)) ConnectOpenEdges(faces, precision);
+            HashSet<Face> allFaces = new HashSet<Face>(faces);
+            List<Shell> res = new List<Shell>();
+            while (allFaces.Count > 0)
+            {
+                HashSet<Face> sf = new HashSet<Face>();
+                extractConnectedFaces(allFaces, allFaces.First(), sf);
+                Shell shell = Shell.MakeShell(sf.ToArray());
+                // An open shell has no outside: the ray test of AssertOutwardOrientation would guess, e.g. turn a
+                // dented surface around when the ray along its normal hits the surface again. Keep the orientation of the
+                // first given face of the shell and orient the other faces like it.
+                if (shell.HasOpenEdgesExceptPoles()) shell.OrientConsistently(faces.First(sf.Contains));
+                else shell.AssertOutwardOrientation();
+                res.Add(shell);
+            }
+            return res.ToArray();
+        }
+        /// <summary>
+        /// Connects the open edges of <paramref name="faces"/> which have the same two vertices and the same geometry: one
+        /// of the two edges is replaced by the other one, which then has both faces.
+        /// </summary>
+        private static void ConnectOpenEdges(Face[] faces, double precision)
+        {
             for (int i = 0; i < faces.Length; i++)
             {
                 foreach (Edge edg in faces[i].AllEdges)
@@ -2053,7 +2107,11 @@ namespace CADability.GeoObject
                     {
                         foreach (Edge ce in Vertex.ConnectingEdges(edg.Vertex1, edg.Vertex2))
                         {
-                            if (edg != ce && ce.SecondaryFace == null)
+                            // A closed edge starts and ends in the same vertex, and ConnectingEdges of a vertex with itself
+                            // is every edge at that vertex: only another closed edge connects "the same two vertices".
+                            // A half arc of the same circle passed the test of the middle point below, replaced the
+                            // full circle and had the vertex at its far end merged into the one at its start.
+                            if (edg != ce && ce.SecondaryFace == null && (edg.Vertex1 != edg.Vertex2 || ce.Vertex1 == ce.Vertex2))
                             {
                                 // zwei verschiedene edges verbinden die selben vertices
                                 if (edg.Curve3D != null && ce.Curve3D != null)
@@ -2085,30 +2143,47 @@ namespace CADability.GeoObject
                     }
                 }
             }
-            HashSet<Face> allFaces = new HashSet<Face>(faces);
-            List<Shell> res = new List<Shell>();
-            while (allFaces.Count > 0)
+        }
+        /// <summary>
+        /// Splits the open edges of <paramref name="faces"/> at the vertices of open edges of other faces, which lie on them
+        /// between their ends, so that <see cref="ConnectOpenEdges"/> finds the pieces. <paramref name="vertices"/> are
+        /// all vertices of the faces. Returns true if an edge was split.
+        /// </summary>
+        private static bool SplitOpenEdgesAtVertices(Face[] faces, OctTree<Vertex> vertices, double precision)
+        {
+            bool split = false;
+            for (int i = 0; i < faces.Length; i++)
             {
-                HashSet<Face> sf = new HashSet<Face>();
-                extractConnectedFaces(allFaces, allFaces.First(), sf);
-#if DEBUG
-                //foreach (Face fc in sf)
-                //{
-                //    bool ok = fc.CheckConsistency();
-                //}
-#endif
-                Shell shell = Shell.MakeShell(sf.ToArray());
-                // An open shell has no outside: the ray test of AssertOutwardOrientation would guess, e.g. turn a
-                // dented surface around when the ray along its normal hits the surface again. Keep the orientation of the
-                // first given face of the shell and orient the other faces like it.
-                if (shell.HasOpenEdgesExceptPoles()) shell.OrientConsistently(faces.First(sf.Contains));
-                else shell.AssertOutwardOrientation();
-                res.Add(shell);
-#if DEBUG
-                // System.Diagnostics.Debug.Assert(shell.OpenEdges.Length == 0);
-#endif
+                foreach (Edge edg in faces[i].AllEdges)
+                {
+                    if (edg.SecondaryFace != null || edg.Curve3D == null) continue;
+                    BoundingBox box = edg.Curve3D.GetExtent();
+                    box.Expand(precision);
+                    SortedList<double, Vertex> splitAt = null;
+                    foreach (Vertex vtx in vertices.GetObjectsFromBox(box))
+                    {
+                        if (vtx == edg.Vertex1 || vtx == edg.Vertex2) continue;
+                        if ((vtx.Position | edg.Vertex1.Position) < precision || (vtx.Position | edg.Vertex2.Position) < precision) continue;
+                        bool openOnOtherFace = false;
+                        foreach (Edge other in vtx.Edges)
+                        {
+                            if (other.SecondaryFace == null && other.PrimaryFace != faces[i]) { openOnOtherFace = true; break; }
+                        }
+                        if (!openOnOtherFace) continue;
+                        double pos = edg.Curve3D.PositionOf(vtx.Position);
+                        if (pos <= 0.0 || pos >= 1.0) continue;
+                        if ((edg.Curve3D.PointAt(pos) | vtx.Position) >= precision) continue;
+                        if (splitAt == null) splitAt = new SortedList<double, Vertex>();
+                        splitAt[pos] = vtx;
+                    }
+                    if (splitAt != null)
+                    {
+                        edg.Split(splitAt, precision); // replaces the edge in its face
+                        split = true;
+                    }
+                }
             }
-            return res.ToArray();
+            return split;
         }
         private static void extractConnectedFaces(HashSet<Face> allFaces, Face startWith, HashSet<Face> result)
         {

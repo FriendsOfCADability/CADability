@@ -131,7 +131,6 @@ namespace CADability.Tests
             ["ParallelHelper.debug"] = "lock (debug)",
             ["JsonSerialize.registeredTypes"] = "lock (allowedSync)",
             ["JsonSerialize.registeredAssemblies"] = "lock (allowedSync)",
-            ["PerfTimer.Timers"] = "lock (Timers)",
             ["PerformanceTimer.AllTimers"] = "lock (AllTimers)",
             // filled once, in the static constructor or the field initializer, and only read afterwards
             ["ImportSVG.CssNamedColors"] = "read only",

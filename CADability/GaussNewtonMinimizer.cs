@@ -401,20 +401,18 @@ namespace CADability
             // s(p):=[(p[1] - cx) * cos(-w) - (p[2] - cy) * sin(-w), (p[1] - cx) * sin(-w) + (p[2] - cy) * cos(-w)]; /* from offset (cx,cy) and rotation (w) to origin and horizontal */
             // u(p):= atan2(s(p)[2] / b, s(p)[1] / a); /* parameter for point u */
             // d(p):= (e(u(p))[1] - s(p)[1]) ^ 2 + (e(u(p))[2] - s(p)[2]) ^ 2;
-            // fo: openw("C:/Temp/ellipse.txt");
-            // printf(fo, "d=~a;", d(p));
-            // newline(fo);
-            // printf(fo, "dcx=~a;", diff(d(p), cx, 1));
-            // newline(fo);
-            // printf(fo, "dcy=~a;", diff(d(p), cy, 1));
-            // newline(fo);
-            // printf(fo, "dw=~a;", diff(d(p), w, 1));
-            // newline(fo);
-            // printf(fo, "da=~a;", diff(d(p), a, 1));
-            // newline(fo);
-            // printf(fo, "db=~a;", diff(d(p), b, 1));
-            // newline(fo);
-            // close(fo);
+            // printf(true, "d=~a;", d(p));
+            // newline();
+            // printf(true, "dcx=~a;", diff(d(p), cx, 1));
+            // newline();
+            // printf(true, "dcy=~a;", diff(d(p), cy, 1));
+            // newline();
+            // printf(true, "dw=~a;", diff(d(p), w, 1));
+            // newline();
+            // printf(true, "da=~a;", diff(d(p), a, 1));
+            // newline();
+            // printf(true, "db=~a;", diff(d(p), b, 1));
+            // newline();
 
             // The result was passed through CommonSubExpr to make it a little more readable.
 
@@ -778,7 +776,6 @@ namespace CADability
             //dfdny: diff(f, ny, 1);
             //dfdnz: diff(f, nz, 1);
             //dfdr: diff(f, r, 1);
-            //stringout("C:/Temp/torusapprox.txt", values);
             void efunc(double[] parameters, out double[] values)
             {
                 values = new double[points.Length];
@@ -1665,7 +1662,6 @@ namespace CADability
             // fco(xo,yo):= xo^2 + yo^2 - r^2; /* cylinder around z-axis, radius r */
             // fco(x+dx,c*y-s*z); /* moved dx to right and rotated around x-axis */
             // solve([cy1x,cy1y,fco(x+dx,c*y-s*z)],[x,y,z]); /* x,y,z depending on u */
-            //stringout("C:/Temp/cylcyl.txt", values);
 
             // it turns out that the general form of a quadrant of a cylinder/cylinder intersection should be something like
             // x = (sqrt(a*u4 + b*u³ + c*u² +d) + e*u² + f*u +g)/(h*u²+i*u+j);

@@ -134,8 +134,10 @@ namespace CADability.DXF
             {
                 try
                 {
-                    using (ICadReader reader = isDwg ? new DwgReader(stream) : new DxfReader(stream))
+                    using (ICadReader reader = isDwg ? (ICadReader)new DwgReader(stream) : NewDxfReader(stream))
                     {
+                        // ACadSharp leaves out an entity it cannot read and only reports it here
+                        reader.OnNotification += TraceReaderError;
                         doc = reader.Read();
                     }
                 }
@@ -198,7 +200,28 @@ namespace CADability.DXF
             Array.Copy(eof, 0, truncated, cutAt, eof.Length);
 
             using (MemoryStream ms = new MemoryStream(truncated))
-                return new DxfReader(ms).Read();
+            using (DxfReader reader = NewDxfReader(ms))
+                return reader.Read();
+        }
+
+        private static void TraceReaderError(object sender, NotificationEventArgs e)
+        {
+            if (e.NotificationType != NotificationType.Error) return;
+            System.Diagnostics.Trace.WriteLine("dxf: " + e.Message + (e.Exception != null ? ": " + e.Exception.Message : ""));
+        }
+
+        /// <summary>
+        /// A DXF reader that keeps ACadSharp's cache of DXF maps when it is disposed. By default every reader empties
+        /// that cache, which all readers and writers of the process share, and a reader or writer that is just then
+        /// fetching a map on another thread gets none: it fails with a NullReferenceException, which the reader
+        /// takes for a broken entity and leaves the entity out. So of two files imported at the same time, one could
+        /// lose an entity or fail altogether. The cache holds one map per type of entity and table entry.
+        /// </summary>
+        internal static DxfReader NewDxfReader(Stream stream)
+        {
+            DxfReader reader = new DxfReader(stream);
+            reader.Configuration.ClearCache = false;
+            return reader;
         }
 
         private static int IndexOf(byte[] haystack, byte[] needle)

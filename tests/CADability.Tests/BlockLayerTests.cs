@@ -181,7 +181,13 @@ namespace CADability.Tests
 
             CadDocument written;
             if (format == "dwg") using (DwgReader reader = new DwgReader(file)) written = reader.Read();
-            else using (DxfReader reader = new DxfReader(file)) written = reader.Read();
+            else using (DxfReader reader = new DxfReader(file))
+            {
+                // otherwise the reader empties ACadSharp's cache of DXF maps when it is disposed, and a DXF import or
+                // export of a test running at the same time fails or loses an entity (see DxfParallelImportTests)
+                reader.Configuration.ClearCache = false;
+                written = reader.Read();
+            }
             AcadInsert insert = written.Entities.OfType<AcadInsert>().Single();
             Assert.AreEqual("walls", insert.Layer.Name);
             List<AcadLine> lines = insert.Block.Entities.OfType<AcadLine>().ToList();

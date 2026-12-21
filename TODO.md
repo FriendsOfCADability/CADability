@@ -2725,9 +2725,17 @@ two new limitations are a sphere touching the bottom of a box from inside within
       when all edges are connected.
     - [ ] A border which runs through the apex of a cone or the pole of a sphere (half a cone, a quarter of a
       sphere) is not tested.
-    - [ ] `GetOffset` of the closed pyramid (square base 20, height 12) by 2 to the outside throws a
+    - [x] `GetOffset` of the closed pyramid (square base 20, height 12) by 2 to the outside threw a
       `GeoVectorException` in `BooleanOperation.FindLoops` (`GeneralCurve2D.GetTriangulationBasis`), with and
-      without the fix of the spherical face; its mantle alone is right.
+      without the fix of the spherical face; its mantle alone was right. Later it returned nothing (#681). The
+      spherical face at a corner of the base reaches 104° from its middle, and its poles, laid out perpendicular to
+      the middle in an arbitrary direction (`ArbitraryNormals`), lay on one of its arcs at the two corners with
+      y = 10: the arc through the pole has no continuous curve in (u,v), its projection started and ended in the
+      same point, two of the three arcs were not taken as edges of the face, and the boolean operation got
+      edges with one vertex at both ends (an assertion in `SplitEdges` on a debug build). `GetOffsetParts` now
+      lays out every spherical face with `SphereForPatch`, which puts the poles as far from the arcs as
+      possible (it did so only at the apex of a cone before). Tests: `PyramidOffsetTests`, the volumes by the
+      Steiner formula, also for an apex off the centre and a turned pyramid; 6 of the 8 failed before.
   - [ ] A shell with more than one solid part (an island inside a cavity) or with cavities only is still offset as
     a whole by `GetOffset`.
 

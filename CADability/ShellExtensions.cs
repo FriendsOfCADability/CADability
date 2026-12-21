@@ -2021,8 +2021,15 @@ namespace CADability.GeoObject
                     if (n.IsNullVector()) continue;
                     toOutside += n.Normalized;
                 }
-                toOutside.ArbitraryNormals(out GeoVector dirx, out GeoVector diry);
-                SphericalSurface sphericalSurface = new SphericalSurface(vtx.Position, offset * toOutside.Normalized, offset * dirx.Normalized, offset * diry.Normalized);
+                // The poles of the sphere must be far from the arcs: an arc through a pole has no continuous curve in (u,v). The
+                // patch at a sharp corner reaches further than 90° from its middle (104° at a corner of the base of a pyramid),
+                // so a pole perpendicular to the middle in an arbitrary direction may lie on an arc (#681)
+                SphericalSurface sphericalSurface = SphereForPatch(vtx.Position, arcs, offset);
+                if (sphericalSurface == null)
+                {
+                    toOutside.ArbitraryNormals(out GeoVector dirx, out GeoVector diry);
+                    sphericalSurface = new SphericalSurface(vtx.Position, offset * toOutside.Normalized, offset * dirx.Normalized, offset * diry.Normalized);
+                }
                 if (poleArcsHere != null && !fullPoleCircle.Contains(vtx))
                 {   // the normals at an apex spread widely (by 153° for half a cone of radius 10 and height 20), and their sum
                     // is no good centre: the sphere is laid out by the arcs themselves, which are sorted to a loop
@@ -2046,7 +2053,6 @@ namespace CADability.GeoObject
                 }
                 Border bdr = Border.FromUnorientedList(curvesOnSphere.ToArray(), true); // we would need to sort the curves when more than 3
                 Face sphere = Face.MakeFace(sphericalSurface, new SimpleShape(bdr));
-                for (int i = 0; i < arcs.Count; i++) sphere.UseEdge(arcs[i]);
 
                 //sphere.ReverseOrientation();
                 sphercalWegdes.Add(sphere);

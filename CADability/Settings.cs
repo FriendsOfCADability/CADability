@@ -180,7 +180,24 @@ namespace CADability
         /// <see cref="SettingChangedEvent"/> ("mainkey.subkey").
         /// </summary>
         protected string myName; // Name dieses Settings, wenn in einem anderen Setting anthalten
-        private static Settings globalSettings;
+        // The global settings are loaded when they are first used, and again after they were released, by whichever
+        // thread comes first: a background task of a construct action as well as the thread of the user interface. Loading
+        // assigns globalSettings at its start and then fills it, and what it calls reads the settings through
+        // GlobalSettings again. So globalSettings may be incomplete and is used only inside lock (globalSettingsSync), which
+        // the loading thread holds (it enters it again); the other threads read loadedGlobalSettings, which is set when the
+        // settings are complete.
+        private static readonly object globalSettingsSync = new object();
+        private static Settings globalSettings; // possibly still being loaded, guarded by globalSettingsSync
+        private static Settings loadedGlobalSettings; // globalSettings once it is complete, read without the lock
+        private static int loadingGlobalSettings; // > 0 while globalSettings is being loaded, guarded by globalSettingsSync
+        /// <summary>
+        /// Called inside lock (globalSettingsSync) when loading the global settings ends: makes them visible to the other
+        /// threads, unless this was a nested step of loading.
+        /// </summary>
+        private static void EndLoadingGlobalSettings()
+        {
+            if (--loadingGlobalSettings == 0) Volatile.Write(ref loadedGlobalSettings, globalSettings);
+        }
         /// <summary>
         /// The global settings contain many different settings or configurations for the program execution.
         /// The settings are displayed in the "global" tab of the controlcenter. User code may add or remove settings.
@@ -194,12 +211,21 @@ namespace CADability
         {
             get
             {
-                if (globalSettings == null) Reload();
-                return globalSettings;
+                Settings res = Volatile.Read(ref loadedGlobalSettings);
+                if (res != null) return res;
+                lock (globalSettingsSync)
+                {   // a second thread waits here until the first one has loaded the settings completely
+                    if (globalSettings == null) Reload();
+                    return globalSettings;
+                }
             }
             set
             {
-                globalSettings = value;
+                lock (globalSettingsSync)
+                {
+                    globalSettings = value;
+                    if (loadingGlobalSettings == 0) Volatile.Write(ref loadedGlobalSettings, value);
+                }
             }
         }
         /// <summary>
@@ -261,10 +287,13 @@ namespace CADability
         /// <param name="fileName">The full path of the file, or null</param>
         public static void UseGlobalSettingsFile(string fileName)
         {
-            GlobalSettingsFileChosen = true;
-            GlobalSettingsFileName = string.IsNullOrWhiteSpace(fileName) ? null : fileName;
-            globalSettings?.Dispose();
-            globalSettings = null;
+            lock (globalSettingsSync)
+            {
+                GlobalSettingsFileChosen = true;
+                GlobalSettingsFileName = string.IsNullOrWhiteSpace(fileName) ? null : fileName;
+                globalSettings?.Dispose();
+                GlobalSettings = null;
+            }
         }
         /// <summary>
         /// Reads the global settings from the given JSON file and makes them the <see cref="GlobalSettings"/>, disposing the
@@ -278,6 +307,21 @@ namespace CADability
         /// </summary>
         /// <param name="FileName">The name of the file to read</param>
         public static void LoadGlobalSettings(string FileName)
+        {
+            lock (globalSettingsSync)
+            {
+                ++loadingGlobalSettings; // the other threads keep the previous settings until the new ones are read
+                try
+                {
+                    ReadGlobalSettings(FileName);
+                }
+                finally
+                {
+                    EndLoadingGlobalSettings();
+                }
+            }
+        }
+        private static void ReadGlobalSettings(string FileName)
         {
             Stream stream = null;
             try
@@ -319,6 +363,21 @@ namespace CADability
             }
         }
         internal static void Reload()
+        {
+            lock (globalSettingsSync)
+            {
+                ++loadingGlobalSettings; // the settings are incomplete until all missing ones are added
+                try
+                {
+                    LoadOrCreateGlobalSettings();
+                }
+                finally
+                {
+                    EndLoadingGlobalSettings();
+                }
+            }
+        }
+        private static void LoadOrCreateGlobalSettings()
         {
             try
             {

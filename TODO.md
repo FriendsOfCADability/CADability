@@ -1695,7 +1695,7 @@ None left: all of them have been fixed.
   `StringTable.MissingStringsTemplate` (both internal, look at them in the debugger). A Release build is unchanged.
   Also removed: `JsonSerialize.DebugRead`/`DebugWrite` (Debug builds only, never called), which read and wrote
   `C:\Temp\json.json`. Nothing else in the kernel, CADability.Forms or CADability.Printing.Gdi writes to a fixed
-  path; two such lines are commented out (`PaintToOpenGL.cs`, `PrintToGDI.cs`). Tests:
+  path; the two such lines that were commented out (`PaintToOpenGL.cs`, `PrintToGDI.cs`) are deleted. Tests:
   `StringTableMissingStringTests`.
 
 ## ShapeIt fork: changes not yet ported
@@ -2245,6 +2245,33 @@ two new limitations are a sphere touching the bottom of a box from inside within
     `Solid.octTreeAlsoCheckInside`, `FontProvider.Current`, `Text.GlobalFontCache`, `StringTable`, `DebugBreak`,
     `Frame`/`MainFrame`, the `Constructor`/`Constructed`/`OnPaintTo3D` hooks of the geometric objects,
     `ConstrDefaults` and the values the construct actions keep from one use to the next.
+  - Follow-up (2026-12-20), the three notes above that were left open:
+    - [x] Dead code found here is removed, all of it private or internal, so no public API changes: the private
+      `Shell.OrientFace` with its Debug-only stack `Shell.orienting` (`OrientFaces` is what orients the faces), the
+      internal `ComplexPolynomialRootFinder` with its static scratch arrays, the Debug-only internal `PerfTimer` in
+      `OctTree.cs`, and the counter `GeneralCurve2D.mtCount`. `PerformanceTimer`/`PerformanceTick` stay: no compiled
+      code uses them, but the measurement in `ParallelepipedHull.PositionOf` under `#if DEBUGx` does, and they are
+      the tool for such measurements.
+    - [x] `Settings.GlobalSettings` is loaded under a lock. The getter loaded the settings when the field was null,
+      and loading assigns the field first and then adds some forty settings to it. That matters after the settings
+      were released (`Settings.Dispose` when a frame closes, `UseGlobalSettingsFile`, `ShutDown`); the first load
+      runs in the static constructor. A second thread coming meanwhile got the object half filled
+      (`GetValue` of a setting not yet added returns null), or loaded a second object. Now loading runs inside a lock
+      that the loading thread enters again (what it calls reads `GlobalSettings`), and the other threads see the
+      settings only when they are complete (`loadedGlobalSettings`); a completed object is still read without a
+      lock. `LoadGlobalSettings` and `UseGlobalSettingsFile` take the same lock. When and from which file the
+      settings are read is unchanged. Test:
+      `SettingsLanguageTests.ThreadsUsingTheSettingsAtOnceGetTheSameCompleteSettings` (16 threads, 20 rounds; it
+      failed in the first round before).
+    - [x] The commented-out lines that wrote to `C:\Temp` in `PaintToOpenGL.CheckError` and
+      `PrintToGDI.OnPrintPage` are deleted, and so are the lines of the Maxima scripts quoted in comments of
+      `GaussNewtonMinimizer.cs` and `TestsWithMathNet.cs` that wrote their results to `C:/Temp`
+      (`stringout`, `openw`); the one script that printed into such a file prints to the console now. The scripts
+      themselves stay, they document where the formulas come from. Left: the example paths in the documentation
+      of `DomainDiagnostics` and `DualSurfaceCurveDiagnostics`. No live code uses a fixed path.
+    Not done, seen in the same files: the parameter `dontDebug` of the private `PaintToOpenGL.CheckError` has no
+    effect any more; `OctTree.cs` has an unused `using System.Threading.Tasks`; `Settings.cs` has a commented-out
+    finalizer and `ShutDown` with commented-out lines.
   Tests: `KernelThreadSafetyTests`. `the_kernel_has_no_unguarded_static_collections` goes through the static fields
   of the assembly and fails for a collection that is neither thread-static nor listed there with the reason why it
   may be shared, in Debug and Release; `a_boolean_operation_keeps_no_faces_in_static_fields`;

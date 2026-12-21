@@ -1715,8 +1715,6 @@ namespace CADability.Printing.Gdi
             {
                 // MessageBox.Show(ex.StackTrace, "Exception in OnPrintPage");
             }
-            // DEBUG:
-            // bmp.Save(@"C:\Temp\Debug.jpg", System.Drawing.Imaging.ImageFormat.Jpeg);
         }
         /// <summary>
         /// The factor applied to the widths of lines, 1.0 by default.

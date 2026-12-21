@@ -2264,10 +2264,11 @@ two new limitations are a sphere touching the bottom of a box from inside within
       `SettingsLanguageTests.ThreadsUsingTheSettingsAtOnceGetTheSameCompleteSettings` (16 threads, 20 rounds; it
       failed in the first round before).
     - [x] The commented-out lines that wrote to `C:\Temp` in `PaintToOpenGL.CheckError` and
-      `PrintToGDI.OnPrintPage` are deleted. Left: the Maxima scripts quoted in comments of `GaussNewtonMinimizer.cs`
-      and `TestsWithMathNet.cs` (`stringout("C:/Temp/…")`), which document where the formulas come from, and the
-      example paths in the documentation of `DomainDiagnostics` and `DualSurfaceCurveDiagnostics`. No live code
-      uses a fixed path.
+      `PrintToGDI.OnPrintPage` are deleted, and so are the lines of the Maxima scripts quoted in comments of
+      `GaussNewtonMinimizer.cs` and `TestsWithMathNet.cs` that wrote their results to `C:/Temp`
+      (`stringout`, `openw`); the one script that printed into such a file prints to the console now. The scripts
+      themselves stay, they document where the formulas come from. Left: the example paths in the documentation
+      of `DomainDiagnostics` and `DualSurfaceCurveDiagnostics`. No live code uses a fixed path.
     Not done, seen in the same files: the parameter `dontDebug` of the private `PaintToOpenGL.CheckError` has no
     effect any more; `OctTree.cs` has an unused `using System.Threading.Tasks`; `Settings.cs` has a commented-out
     finalizer and `ShutDown` with commented-out lines.

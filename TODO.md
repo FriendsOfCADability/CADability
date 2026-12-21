@@ -2045,9 +2045,10 @@ Compared again on 2026-12-07 with ShapeIt 9036b1e (34 commits since
   since #578), the product structure of the import (fd8c81c, 9f8a724) and
   the single-part export (dc50dbd). Large, overlapping with master's own
   STEP fixes; worth it only with a STEP corpus comparison.
-- [ ] Wait: the offset of the inner part of a spindle torus
-  (`ToroidalSurface.GetOffsetSurface`, 727d583) is wrong in master too, but
-  the fix needs the face domain, which master's `ToroidalSurface` has not.
+- [x] The offset of the inner part of a spindle torus
+  (`ToroidalSurface.GetOffsetSurface`, 727d583): came with the merge of the
+  ShapeIt kernel, whose `ToroidalSurface` has the face domain. The BRep case
+  OffsetBug2 runs with every test run (checked 2026-12-21).
 - Not needed: trimming closed circles across the start point (04fd6c2,
   master's `Ellipse.Trim` already runs in curve direction), the
   `RuledSurface` plane intersection (a5f9fd3, master already uses `SameDirection`

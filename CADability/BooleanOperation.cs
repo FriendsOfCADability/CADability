@@ -513,11 +513,17 @@ namespace CADability
                         for (int i = 0; i < ip.Length; i++)
                         {
                             Vertex v = CreateOrFindVertex(ip[i]);
-                            if (par1[i] > Precision.eps && par1[i] < 1 - Precision.eps && par2[i] > -Precision.eps && par2[i] < 1 + Precision.eps)
+                            // v may be an existing vertex up to the precision away from ip: an edge is only split at a vertex which
+                            // lies on it. The curves in the surface of a face take the same criterion for the vertices of the face
+                            // on them (see AddFaceFaceIntersection), otherwise an original edge would be split at a vertex where
+                            // the intersection edge along it is not split, and the two do not match any more (#688)
+                            if (par1[i] > Precision.eps && par1[i] < 1 - Precision.eps && par2[i] > -Precision.eps && par2[i] < 1 + Precision.eps
+                                && edga.Curve3D.DistanceTo(v.Position) < precision)
                             {
                                 AddEdgeSplitVertex(edga, v);
                             }
-                            if (par2[i] > Precision.eps && par2[i] < 1 - Precision.eps && par1[i] > -Precision.eps && par1[i] < 1 + Precision.eps)
+                            if (par2[i] > Precision.eps && par2[i] < 1 - Precision.eps && par1[i] > -Precision.eps && par1[i] < 1 + Precision.eps
+                                && edgb.Curve3D.DistanceTo(v.Position) < precision)
                             {
                                 AddEdgeSplitVertex(edgb, v);
                             }
@@ -985,10 +991,24 @@ namespace CADability
                 usedVertices.Add(v);
                 points.Add(v.Position);
             }
-            if (vertexTolerance.Count > 0 && usedVertices.Any(v => vertexTolerance.ContainsKey(v)))
+            // A vertex within the precision of both surfaces is a point of their intersection, but where the surfaces meet at an
+            // angle, it may be further from the exact intersection curve than the precision: deviation / sin(angle). A vertex of
+            // a cone, whose surface is 4.8e-5 away from a coincident cone (the same surface for the precision of 5e-5), lies 5e-5
+            // away from the intersection of the other cone with a plane through the vertex. The curve must end in such a vertex,
+            // otherwise it does not match the curves of the coincident cone (#688)
+            for (int i = 0; i < usedVertices.Count; i++)
             {
-                pointPrecision = new List<double>(usedVertices.Count);
-                foreach (Vertex v in usedVertices) pointPrecision.Add(vertexTolerance.TryGetValue(v, out double deviation) ? Math.Max(precision, DistanceToIntersection(fc1, fc2, v.Position, deviation)) : precision);
+                Vertex v = usedVertices[i];
+                double tolerance = precision;
+                if (vertexTolerance.TryGetValue(v, out double deviation)) tolerance = Math.Max(tolerance, DistanceToIntersection(fc1, fc2, v.Position, deviation));
+                double onSurfaces = Math.Max(Math.Abs(fc1.Surface.GetDistance(v.Position)), Math.Abs(fc2.Surface.GetDistance(v.Position)));
+                if (onSurfaces < precision) tolerance = Math.Max(tolerance, DistanceToIntersection(fc1, fc2, v.Position, onSurfaces));
+                if (tolerance > precision && pointPrecision == null)
+                {
+                    pointPrecision = new List<double>(usedVertices.Count);
+                    for (int j = 0; j < i; j++) pointPrecision.Add(precision);
+                }
+                pointPrecision?.Add(tolerance);
             }
 
             ICurve[] c3ds = null; // the intersection curves in 3d

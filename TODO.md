@@ -605,16 +605,6 @@ None left: all of them have been fixed.
   sweep), which is beyond the offsets of the sweep (1e-5, then 2.5e-3). Probed
   with 44 offsets from 2e-5 to 2e-4 for seven of the new variants; all of this
   was wrong before the fixes above as well:
-  - d equal to p within rounding, where the surfaces are taken as the same
-    (their distance along the normal is below p) but their edges are p apart
-    in the face between them: the frustums on the same cone 3e-5 apart, with
-    the seams turned (A ∩ B empty, no union), and the short conical plug 5e-5
-    thicker than its hole, where p is 5e-5 (no union, also upside down). For
-    the frustums: a vertex of one solid lies on an edge of the other one (on
-    both of its surfaces within p, see `BooleanOperation.OnEdge`) and splits
-    it, but it is not merged with the vertex next to it, which is p away.
-    The plug is not traced yet. Found with the probe of the entries below,
-    on master before them the same.
   - Solids with a cavity as operands: only the outer shell takes part
     (documented at `Solid.Unite`, `Intersect` and `Subtract`), so a ring in
     a toroidal cavity of a block gives block − ring with the ring as the
@@ -661,7 +651,31 @@ None left: all of them have been fixed.
   of solids with a gap, which are rightly `null`. The sweep is unchanged.
   Tests: `BooleanNearlyCoincidentTests.a_ring_in_a_groove_with_a_tube_thicker_or_thinner_than_the_groove`,
   `a_short_pin_in_a_hole_with_a_gap_of_the_precision`. Left: d equal to p
-  within rounding for two variants, in the open entry above.
+  within rounding for two variants, see the next entry.
+- [x] d equal to p within rounding (#688): surfaces at an angle α to the
+  face between them are the same for p when their normal distance is below
+  p, but their edges in that face are then up to p / cos α apart, so for
+  p ≤ d < p / cos α the decisions disagreed. The frustums on the same cone
+  3e-5 apart with the seams turned (A ∩ B empty, no union): a vertex on the
+  seam of one cone, 3.00000000004e-5 beside a circle of the other one,
+  split that circle (`IntersectEdgesOfCoincidentFaces` in
+  `AddFaceFaceIntersection`, no distance test), while the intersection edge
+  along the circle took only vertices within p of it and was not split
+  there; the two did not match. An edge of coincident faces is now split
+  only at a vertex within p. The short conical plug 5e-5 thicker than its
+  hole, p = 5e-5 (no union, also upside down, and the same for 5.1e-5,
+  while 4.9e-5 and 6e-5 were right): the circle where the top of the plug
+  cuts the wall of the hole was not split at the vertex on the seam of the
+  plug, 5e-5 radially beside it, while the circle of the plug in the same
+  face was split at the vertices of the hole. A vertex within p of both
+  surfaces is a point of their intersection, but up to deviation / sin of
+  their angle away from the exact curve; `CreateIntersectionEdges` now
+  takes that as the tolerance of such a vertex (`DistanceToIntersection`,
+  as for the vertices of imprecise edges, `vertexTolerance`). Probe: 24 of
+  560 not right instead of 28, all of them unions of solids with a gap,
+  which are rightly not one solid. Tests:
+  `BooleanNearlyCoincidentTests.two_frustums_on_the_same_cone_the_precision_apart`,
+  `a_short_conical_plug_thicker_than_its_hole_by_the_precision`.
 - [x] CADability had no "floating" layer 0 in blocks. The DXF import
   resolved block contents on layer 0 to the layer of the INSERT (#293), so
   they were displayed and hidden like in AutoCAD, but the information was

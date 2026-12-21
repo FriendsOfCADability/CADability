@@ -628,5 +628,67 @@ namespace CADability.Tests
             Assert.AreEqual(plate, VolumeOf(Solid.Subtract(Plate(), Pin()), "plate - pin"), tolerance, "plate - pin");
             Assert.AreEqual(pin, VolumeOf(Solid.Subtract(Pin(), Plate()), "pin - plate"), tolerance, "pin - plate");
         }
+
+        private static GeoVector SeamAt(double degrees) => new GeoVector(Math.Cos(degrees * Math.PI / 180), Math.Sin(degrees * Math.PI / 180), 0);
+        private static double Frustum(double r0, double r1, double h) => Math.PI * h / 3 * (r0 * r0 + r0 * r1 + r1 * r1);
+
+        /// <summary>
+        /// Two frustums on the same cone (radius 5 at the bottom, 2 at the top, height 10), the second one <paramref name="d"/> wider,
+        /// with its seam turned by 17 degrees and optionally upside down (issue #688). The precision of the operation is 3e-5 here. For
+        /// d == -3e-5 the cones are the same surface (their normal distance is 2.9e-5), but the vertices on the seam of the first cone are
+        /// a little more than 3e-5 away from the circles at the ends of the second one. The circles were split at these vertices all the
+        /// same, the intersection edges along them were not, and they did not match any more: the intersection was empty and there was no
+        /// union. An edge is now only split at a vertex within the precision, like the intersection edges.
+        /// </summary>
+        [TestMethod]
+        [DataRow(-3e-5, false)]
+        [DataRow(-3e-5, true)]
+        [DataRow(3e-5, false)]
+        [DataRow(3e-5, true)]
+        public void two_frustums_on_the_same_cone_the_precision_apart(double d, bool upsideDown)
+        {
+            Solid A() => Make3D.MakeCone(GeoPoint.Origin, GeoVector.XAxis, 10 * GeoVector.ZAxis, 5, 2);
+            Solid B() => upsideDown ? Make3D.MakeCone(new GeoPoint(0, 0, 10), SeamAt(17), -10 * GeoVector.ZAxis, 2 + d, 5 + d)
+                : Make3D.MakeCone(GeoPoint.Origin, SeamAt(17), 10 * GeoVector.ZAxis, 5 + d, 2 + d);
+            double a = Frustum(5, 2, 10), b = Frustum(5 + d, 2 + d, 10), common = Frustum(5 + Math.Min(0, d), 2 + Math.Min(0, d), 10);
+            double tolerance = 1e-3 + 230 * Math.Abs(d); // a mantle d thick
+            Assert.AreEqual(common, VolumeOf(Solid.Intersect(A(), B()), "A * B"), tolerance, "A * B");
+            Assert.AreEqual(a - common, VolumeOf(Solid.Subtract(A(), B()), "A - B"), tolerance, "A - B");
+            Assert.AreEqual(b - common, VolumeOf(Solid.Subtract(B(), A()), "B - A"), tolerance, "B - A");
+            Solid union = Solid.Unite(A(), B());
+            Assert.IsNotNull(union, "A + B");
+            Assert.AreEqual(a + b - common, union.Volume(1e-4), tolerance, "A + B");
+        }
+
+        /// <summary>
+        /// A conical plug (radius 4.4 + <paramref name="d"/> at z == 2, 2.6 + <paramref name="d"/> at z == 8, seam turned by 17
+        /// degrees, optionally upside down) in a conical hole through a plate 10 thick (radius 5 at the bottom, 2 at the top), issue
+        /// #688. The precision of the operation is 5e-5 here, and the cone of the plug is 0.958 <paramref name="d"/> away from the cone
+        /// of the hole. From d == 5e-5 to 5.2e-5 the cones are the same surface, but the circles at the ends of the plug are further than
+        /// the precision from the circles where the top and bottom of the plug cut the wall of the hole, deviation / sin(angle of the
+        /// surfaces). The two circles were split at different vertices, and there was no union. A vertex within the precision of two
+        /// surfaces is now taken as on their intersection curve up to that distance.
+        /// </summary>
+        [TestMethod]
+        [DataRow(4.9e-5, false)]
+        [DataRow(5e-5, false)]
+        [DataRow(5.1e-5, false)]
+        [DataRow(6e-5, false)]
+        [DataRow(5e-5, true)]
+        [DataRow(5.1e-5, true)]
+        public void a_short_conical_plug_thicker_than_its_hole_by_the_precision(double d, bool upsideDown)
+        {
+            Solid Plate() => Solid.Subtract(Box(-10, -10, 0, 20, 20, 10), Make3D.MakeCone(new GeoPoint(0, 0, -5), GeoVector.XAxis, 20 * GeoVector.ZAxis, 6.5, 0.5))[0];
+            Solid Plug() => upsideDown ? Make3D.MakeCone(new GeoPoint(0, 0, 8), SeamAt(17), -6 * GeoVector.ZAxis, 2.6 + d, 4.4 + d)
+                : Make3D.MakeCone(new GeoPoint(0, 0, 2), SeamAt(17), 6 * GeoVector.ZAxis, 4.4 + d, 2.6 + d);
+            double plate = 4000 - Frustum(5, 2, 10), plug = Frustum(4.4 + d, 2.6 + d, 6), common = Frustum(4.4 + d, 2.6 + d, 6) - Frustum(4.4, 2.6, 6);
+            double tolerance = 1e-3 + 138 * Math.Abs(d); // a mantle d thick
+            Assert.AreEqual(common, VolumeOf(Solid.Intersect(Plate(), Plug()), "plate * plug"), tolerance, "plate * plug");
+            Assert.AreEqual(plate - common, VolumeOf(Solid.Subtract(Plate(), Plug()), "plate - plug"), tolerance, "plate - plug");
+            Assert.AreEqual(plug - common, VolumeOf(Solid.Subtract(Plug(), Plate()), "plug - plate"), tolerance, "plug - plate");
+            Solid union = Solid.Unite(Plate(), Plug());
+            Assert.IsNotNull(union, "plate + plug");
+            Assert.AreEqual(plate + plug - common, union.Volume(1e-4), tolerance, "plate + plug");
+        }
     }
 }

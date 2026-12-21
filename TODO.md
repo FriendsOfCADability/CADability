@@ -2728,14 +2728,18 @@ two new limitations are a sphere touching the bottom of a box from inside within
     - [x] `GetOffset` of the closed pyramid (square base 20, height 12) by 2 to the outside threw a
       `GeoVectorException` in `BooleanOperation.FindLoops` (`GeneralCurve2D.GetTriangulationBasis`), with and
       without the fix of the spherical face; its mantle alone was right. Later it returned nothing (#681). The
-      spherical face at a corner of the base reaches 104° from its middle, and its poles, laid out perpendicular to
-      the middle in an arbitrary direction (`ArbitraryNormals`), lay on one of its arcs at the two corners with
-      y = 10: the arc through the pole has no continuous curve in (u,v), its projection started and ended in the
-      same point, two of the three arcs were not taken as edges of the face, and the boolean operation got
-      edges with one vertex at both ends (an assertion in `SplitEdges` on a debug build). `GetOffsetParts` now
-      lays out every spherical face with `SphereForPatch`, which puts the poles as far from the arcs as
-      possible (it did so only at the apex of a cone before). Tests: `PyramidOffsetTests`, the volumes by the
-      Steiner formula, also for an apex off the centre and a turned pyramid; 6 of the 8 failed before.
+      spherical face at a corner of the base reaches 104° from its middle, and one of its poles, laid out
+      perpendicular to the middle in an arbitrary direction (`ArbitraryNormals`), lay inside the face, about 10°
+      from its nearest arc, at all four corners. At the two corners with y = 10 the outline in (u,v) did not
+      close: a projected arc started and ended in the same point, two of the three arcs were not taken as edges
+      of the face, and the boolean operation got edges with one vertex at both ends (an assertion in
+      `SplitEdges` on a debug build). `GetOffsetParts` now lays out a spherical face with `SphereForPatch`, which
+      puts the poles as far from the arcs as possible (it did so only at the apex of a cone before), when one of
+      its arcs is further than 80° from its middle (`ReachesPoleCircle`); otherwise a pole can be neither inside
+      the face nor close to an arc, and the face stays as it was. (Laying out every spherical face that way
+      changed the triangulation of the corners of a box slightly and broke the exact comparison in
+      `CavityOffsetTests`.) Tests: `PyramidOffsetTests`, the volumes by the Steiner formula, also for an apex
+      off the centre and a turned pyramid; 6 of the 8 failed before.
   - [ ] A shell with more than one solid part (an island inside a cavity) or with cavities only is still offset as
     a whole by `GetOffset`.
 

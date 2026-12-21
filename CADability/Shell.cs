@@ -3181,9 +3181,12 @@ namespace CADability.GeoObject
                 }
             }
             if (correctOriented == null)
-            {   // Alle falschrum
+            {   // No ray decided it: e.g. a flat ring, which the rays from the corners of its extent pass by, and whose faces
+                // all see another face along their normals. Assuming that all faces point inward was a guess, which turned a
+                // ring rotated by 359° inside out. Orient the faces like the first one, the sign of the volume then tells.
+                OrientLike(faces[0]);
                 correctOriented = faces[0];
-                correctOriented.MakeInverseOrientation();
+                if (Volume(GetExtent(0.0).Size * 1e-2) < 0.0) correctOriented.MakeInverseOrientation();
             }
             if (correctOriented != null) OrientLike(correctOriented);
             foreach (Face fc in faces) fc.OrientedOutward = true; // die sind jetzt alle richtig, egal was vorher drinstand

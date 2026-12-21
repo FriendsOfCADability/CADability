@@ -162,6 +162,24 @@ None left: all of them have been fixed.
 
 ## Found while fixing (not yet addressed)
 
+- [x] `Make3D.Rotate` by more than half a turn (found 2026-12-21 with #683, fixed the same day). Every rotation by
+  more than 180° and less than 360° was broken, for every profile tried: of 5 profiles (rectangle, trapezoid,
+  triangle with its apex on the axis, circle, half circle on the axis), 9 angles (45° to 359°, -90°, -270°) and 3
+  start angles, 66 of 135 solids had a wrong volume, open edges or faces pointing inward. Three causes:
+  - `Face.MakeFace(ISurface, IEnumerable<ICurve>)` took each point of the outline (the start and middle of each
+    curve) in the period closest to the middle of the domain found so far. On a cylinder rotated by 330° the
+    domain was 0° to 165° after the first arc, and the line at 330° was taken at -30°. It now walks along the
+    outline (four points on each curve) and takes each point in the period closest to the point before it
+    (`Face.ExtendDomainAlong`).
+  - At a pole the parameter around the axis jumps, so the point after a pole must not follow the point before it:
+    the walk begins after a pole. A part between two poles (a lune of a sphere, which `Rotate` does not make, as
+    it splits an arc from pole to pole) is taken in the period closest to the domain as before.
+  - `Shell.AssertOutwardOrientation` inverted the first face when no ray decided the orientation, a guess. A flat
+    ring rotated by 359° is such a case: its faces all see another face along their normals, and the rays from the
+    corners of its extent pass through the hole. The sign of the volume decides now.
+
+  All 135 solids are right now. Tests: `RotatePartialTests`.
+
 - [x] Port the printing fixes of 2.0.1 to `release/1.x` (wrong results since
   1.x, see *Maintenance of 1.x* in `CLAUDE.md`): the layout moved by the
   hard margins of the printer, and lines without line width printed 1 mm
@@ -2743,7 +2761,8 @@ two new limitations are a sphere touching the bottom of a box from inside within
       vertex and run into each other far from it, and an intersection of faces with a common neighbour which is
       shallower than the deviation of the triangulations. Found on the way: the same ring made by `Make3D.Rotate`
       by 330° has a wrong volume (-1069 instead of 921.5): its two cylindrical faces are triangulated with 393 and
-      807 instead of 184 and 276 square units; not followed up here.
+      807 instead of 184 and 276 square units. Fixed afterwards, see "`Make3D.Rotate` by more than half a turn"
+      under "Found while fixing".
     - [x] A border which runs through the apex of a cone or the pole of a sphere (half a cone, a quarter of a
       sphere) was not tested (#683, 2026-12-21). New cases in `ThickenOpenShellTests`: half and a quarter of the
       mantle of the cone, a quarter and an eighth of the sphere, each cut by planes through the axis, so the

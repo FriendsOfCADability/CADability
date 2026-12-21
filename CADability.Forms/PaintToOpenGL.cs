@@ -213,15 +213,8 @@ namespace CADability.Forms
         }
         public PaintToOpenGL(double precision = 1e-6)
         {
-            // having a CheckError here leads to an AccessViolationException,
-            // if two threads call PaintToBitmap at the same time
-            // 
-            //try
-            //{   // hier gab es noch keinen OpenGL Aufruf, einmal CheckError nullt diesen
-
-            //    CheckError(true);
-            //}
-            //catch { }
+            // no CheckError here: it leads to an AccessViolationException
+            // when two threads call PaintToBitmap at the same time
 
             if (MainThread == null) MainThread = Thread.CurrentThread;
             this.precision = precision;
@@ -657,7 +650,7 @@ namespace CADability.Forms
             }
         }
 
-        private void CheckError(bool dontDebug = false)
+        private void CheckError()
         {
 #if DEBUG_OPENGL
             if (MainThread != Thread.CurrentThread)
@@ -669,23 +662,7 @@ namespace CADability.Forms
             if (error == 0) return;
             if (error == Gl.GL_OUT_OF_MEMORY)
             {
-                currentList = null; // die bleibt sonst offen
-                                    // System.Diagnostics.Trace.WriteLine("GL_OUT_OF_MEMORY");
-                                    //System.Diagnostics.StackTrace st = new System.Diagnostics.StackTrace(true);
-                                    //string stackIndent = "";
-                                    //for (int i = 0; i < st.FrameCount; i++)
-                                    //{
-                                    //    System.Diagnostics.StackFrame sf = st.GetFrame(i);
-                                    //    Console.WriteLine();
-                                    //    Console.WriteLine(stackIndent + " Method: {0}",
-                                    //        sf.GetMethod());
-                                    //    Console.WriteLine(stackIndent + " File: {0}",
-                                    //        sf.GetFileName());
-                                    //    Console.WriteLine(stackIndent + " Line Number: {0}",
-                                    //        sf.GetFileLineNumber());
-                                    //    stackIndent += "  ";
-                                    //}
-                                    //throw new PaintTo3DOutOfMemory();
+                currentList = null; // otherwise the display list stays open
             }
             else
             {

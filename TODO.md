@@ -2741,6 +2741,22 @@ two new limitations are a sphere touching the bottom of a box from inside within
       and against the offsets of the faces. The same holds where the offsets of faces which are not neighbours run
       into each other at the border (see the next point): the side is trimmed, but the side faces along the border
       would have to be united, e.g. into a ring with a hole where the two ends of a band close the gap between them.
+      Tried on 2026-12-21 and left as it is (decision of the maintainer): the wall as the union of simpler walls
+      which `ThickenOpen` can make, used only where it finds no wall: the wall of each face on its own (a prism over
+      the face), of the two faces of each edge which is rounded on one side, made on that side only, and of the faces
+      around each vertex where two or more rounded edges meet. It gave the walls which are empty today: the angle
+      thickened by 12 into the angle 3600, the box without top thickened by 6 to the inside 6000 (both exact: the
+      faces pass each other, the union of the prisms is the only sensible wall), the skew pyramid thickened by 2 to
+      the inside 1080.55. But the union of the prisms is not the wall which `ThickenOpen` makes where it works: at a
+      vertex of the border on the concave side of an edge, the prism of each face ends square to its own face, while
+      `ThickenOpen` trims the two sides at the line where their offsets meet. Forced on the regular pyramid thickened
+      by 2 to the inside, the union has 1071.73 instead of the 1067.47 of `ThickenOpen` (and of the test). Used only
+      as a fallback, the result jumps by 0.4% as soon as the apex moves off the centre. A wall which continues the
+      results of `ThickenOpen` would need each prism trimmed at the bisector with its concave neighbour: a plane
+      between two planar faces, but no surface of the kernel between curved faces. Where the faces pass each other
+      (the angle by 12, the box by 6) the trimmed definition does not exist and the union is the answer. The draft
+      also had no wall where wedges or vertex stars were needed (the box thickened by 2 and 1, the pyramid by 2 and 1,
+      when forced), which would have needed more work.
     - [x] Offsets of faces which are not neighbours and run into each other were not detected, in `Thicken` as in
       `GetOffset` when all edges are connected (#683, 2026-12-21). Example: a ring open on one side (radius 8 to
       12, height 4, 330°, all edges convex), offset by 3 or 4: the two ends run into each other across the gap,

@@ -1384,6 +1384,36 @@ None left: all of them have been fixed.
   each of L1 to L6 (10^6 lines when expanded) took 5.7 GB to write a file
   of 21 KB. Not investigated yet; it probably evaluates the nested inserts
   recursively. The DXF export of CADability uses this writer.
+- [x] DXF files imported at the same time lost entities or failed.
+  `ProjectTest.import_dxf_Z273_succeeds` found 32 instead of 33 objects in
+  one of a dozen runs of all tests. ACadSharp keeps the DXF maps of entities
+  and table entries in a static cache (`DxfMap`), and every `DxfReader`
+  empties it in `Dispose` (`DxfReaderConfiguration.ClearCache`, on by
+  default). `DxfMap.Create` adds its map and reads it back with a second
+  lookup; when another reader is disposed in between it returns null, and
+  the reader or writer that asked fails with a `NullReferenceException`. In
+  the tables that ends the import, in the entities ACadSharp reports a
+  broken entity and leaves it out. Reproduced with ACadSharp alone: 8
+  threads reading `Z273.dxf` lose an entity or fail about once in 10000
+  reads. The import now reads with `ClearCache = false` (`Import.NewDxfReader`)
+  and traces the errors ACadSharp reports (`DxfParallelImportTests`; the
+  reader of `BlockLayerTests` does the same).
+- [ ] The same in ACadSharp itself: an application, or a test, that reads
+  DXF with a `DxfReader` of its own and the default configuration still
+  empties the cache under the import and the export of CADability
+  (`DxfTextHeightTest`, `DxfShxFontTest` and `DxfDimensionTest` of
+  `CADability.ImportTests` read that way). `DxfMap.Create` should return a
+  copy of what `_cache.GetOrAdd` gives instead of looking the map up again;
+  with that change the 8 threads read for three times 20 s without a
+  failure, where there were about two in every 20 s before. To be done in
+  the fork, then the submodule moves.
+- [ ] `StepAssemblyTests` and `StepRepresentationRelationshipTests` set the
+  global setting "StepImport.Parallel" without `[DoNotParallelize]`. The
+  first of them adds "StepImport" to the settings while other tests run, and
+  a `Project` created at that moment fails with "Collection was modified"
+  (`Settings` as `IAttributeListContainer` enumerates its entries). Seen
+  once with an import running in a loop beside the tests, never in a run of
+  the tests as they are.
 - [ ] The DXF writer of ACadSharp writes every handle reference of XData,
   a layer reference (1003) included, as a database handle (1005), see
   `DxfSectionWriterBase.writeExtendedData`. The export therefore writes a

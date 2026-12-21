@@ -30,7 +30,8 @@ namespace CADability.Tests
 
         private static List<Solid> ImportSolids(string file, bool parallel)
         {
-            object old = Settings.GlobalSettings.GetValue("StepImport.Parallel");
+            // SetValue changes the BooleanProperty of the setting in place, so it is the value that has to be kept, not the object
+            bool old = Settings.GlobalSettings.GetBoolValue("StepImport.Parallel", true);
             Settings.GlobalSettings.SetValue("StepImport.Parallel", parallel);
             try
             {
@@ -41,7 +42,7 @@ namespace CADability.Tests
             }
             finally
             {
-                if (old != null) Settings.GlobalSettings.SetValue("StepImport.Parallel", old);
+                Settings.GlobalSettings.SetValue("StepImport.Parallel", old);
             }
         }
 
@@ -54,6 +55,7 @@ namespace CADability.Tests
         [TestMethod]
         [DataRow(false)]
         [DataRow(true)]
+        [DoNotParallelize] // changes a global setting
         public void solid_in_two_relationships_is_imported_once(bool parallel)
         {
             // a second relationship of the representation of the solid, to supplemental geometry in the same context
@@ -73,6 +75,7 @@ namespace CADability.Tests
         }
 
         [TestMethod]
+        [DoNotParallelize] // changes a global setting
         public void original_file_has_one_solid()
         {
             List<Solid> solids = ImportSolids(StepFile("issue101.stp"), false);

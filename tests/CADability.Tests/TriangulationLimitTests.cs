@@ -26,6 +26,20 @@ namespace CADability.Tests
             Assert.AreEqual(SphereVolume, sphere.Volume(precision), 1e-6 * SphereVolume, $"volume at {precision}");
         }
 
+        /// <summary>
+        /// The faces of the sphere stop at the maximum number of triangles at 1e-6 and 1e-5, so the volume is the one at 1e-4,
+        /// exactly: all faces are triangulated with that precision.
+        /// <see cref="Shell.Volume(double)"/> goes to the coarser precision as soon as one face is incomplete, without
+        /// triangulating the others with the precision that cannot be reached (#689).
+        /// </summary>
+        [TestMethod]
+        public void VolumeBeyondTheLimitIsTheVolumeAtTheCoarserPrecision()
+        {
+            double coarse = Make3D.MakeSphere(GeoPoint.Origin, Radius).Volume(1e-4);
+            Solid sphere = Make3D.MakeSphere(GeoPoint.Origin, Radius);
+            Assert.AreEqual(coarse, sphere.Volume(1e-6), 0.0, "1e-6 falls back to 1e-4");
+        }
+
         [TestMethod]
         public void VolumeDoesNotDependOnATooFineTriangulationBefore()
         {

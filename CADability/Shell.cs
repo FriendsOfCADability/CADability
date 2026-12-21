@@ -377,14 +377,31 @@ namespace CADability.GeoObject
             // as 1.5e-5. Otherwise the origin is kept: the meshes of neighbouring faces do not always meet exactly, and the
             // small gaps make the volume depend slightly on the reference point (up to 2e-8 relative in the boolean sweep).
             GeoPoint reference = VolumeReference();
-            double volume = SignedVolume(shellFaces, precision, reference);
-            for (int attempt = 0; attempt < 6 && shellFaces.Any(f => f.TriangulationIncomplete); attempt++)
-            {   // all faces with the same precision, so that their meshes fit along the edges
+            for (int attempt = 0; attempt < 6; attempt++)
+            {
+                // The faces one after the other, and as soon as one of them cannot be triangulated that finely, the next coarser
+                // precision: such a face takes long until it stops at the maximum number of triangles, and before, all faces were
+                // triangulated with the precision that could not be reached (a ruled solid of 6 faces: 43 of the 57 s of
+                // Volume(1e-6) were spent on 4 faces stopping at the maximum, whose triangulations were thrown away).
+                Face incomplete = null;
+                foreach (Face face in shellFaces)
+                {   // all faces with the same precision, so that their meshes fit along the edges
+                    if (attempt == 0) face.AssureTriangles(precision);
+                    else face.Retriangulate(precision);
+                    if (face.TriangulationIncomplete)
+                    {
+                        incomplete = face;
+                        break;
+                    }
+                }
+                if (incomplete == null) break;
                 precision *= 10.0;
-                foreach (Face face in shellFaces) face.Retriangulate(precision);
-                volume = SignedVolume(shellFaces, precision, reference);
+                if (attempt == 5)
+                {   // as before: the coarsest precision is used, whether complete or not
+                    foreach (Face face in shellFaces) face.Retriangulate(precision);
+                }
             }
-            return volume;
+            return SignedVolume(shellFaces, precision, reference);
         }
         /// <summary>
         /// The point the volume tetrahedra are spanned from: the centre of the box around the vertices of this shell when it is

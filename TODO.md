@@ -2342,7 +2342,19 @@ two new limitations are a sphere touching the bottom of a box from inside within
   `approxLin`, and the result is within the precision).
 - [ ] Minor: an intersection 2d curve moved by a period or trimmed reaches 1.9.2 as a plain projection, a plane
   projection with a non-isometric modification as a BSpline2D; the binary (BinaryFormatter) writer does not
-  substitute. `Shell.GetOffset` of ruled solids and solids of revolution returns nothing or takes minutes.
+  substitute.
+
+- [x] `Shell.GetOffset` of ruled solids and solids of revolution "takes from several seconds to over a minute" (#689,
+  also noted above as "returns nothing or takes minutes"). Measured, it was not `GetOffset`: that takes 0.05 to 1.4 s in
+  Release for the four solids of the issue, to both sides, and every result is a closed shell with the right volume (the
+  trapezoid offset by -1: 701.125, exactly 701.1246; the 701.118 in the issue was miscalculated). The seconds and
+  minutes were `Shell.Volume(1e-6)` of the solid and of the result, as with `MakeHollow` of a sphere below: at 1e-6 each
+  ruled face of a solid of size 10 takes about 10 s until its triangulation stops at the maximum number of triangles
+  (here after 922442 of them), and `Volume` triangulated all faces like that before it went to the coarser precision. It goes to the coarser
+  precision as soon as one face is incomplete now; the volumes are the same to the last bit, and `Volume(1e-6)` takes
+  a seventh to a half of the time (the ruled solid of a square and a circle 23 s instead of 57 s, its offset by 1 7 s
+  instead of 51 s, the trapezoid offset by 1 8 s instead of 24 s). What is left is the time the first incomplete face
+  takes; `Volume(1e-3)` of these solids takes 0.04 to 0.7 s and gives the same volume to three decimals.
 
 - [x] Seven menu ids of context menus had no text in the string tables, also in 1.9.x, and showed "missing string".
   `MenuId.GeoObjectList.Remove` and `.Show` (context menu of an object in the list of moved objects of a drive, the

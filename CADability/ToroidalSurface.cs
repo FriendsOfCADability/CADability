@@ -49,6 +49,23 @@ namespace CADability.GeoObject
             toUnit = toTorus.GetInverse();
         }
         /// <summary>
+        /// The torus <paramref name="lead"/>, which has the same axis as this one, in the parameter system of this one: the
+        /// directions where u = 0 and u = π/2 and the side of the tube where v = π/2 are those of this torus (also when it is
+        /// reversed), so that the 2d curves of a face on this torus stay valid on the result.
+        /// </summary>
+        internal ToroidalSurface AdaptedTo(ToroidalSurface lead)
+        {
+            GeoVector axis = lead.ZAxis.Normalized;
+            if (axis * ZAxis < 0) axis = -axis;
+            GeoVector x = (XAxis - (XAxis * axis) * axis).Normalized;
+            GeoVector y = YAxis - (YAxis * axis) * axis;
+            y = (y - (y * x) * x).Normalized;
+            double major = lead.MajorRadius;
+            ModOp linear = ModOp.Fit(new GeoVector[] { GeoVector.XAxis, GeoVector.YAxis, GeoVector.ZAxis }, new GeoVector[] { major * x, major * y, major * axis });
+            double minor = lead.MinorRadius / major;
+            return new ToroidalSurface(ModOp.Translate(lead.Location - GeoPoint.Origin) * linear, minorRadius < 0 ? -minor : minor);
+        }
+        /// <summary>
         /// The center of the torus: the center of the circle returned by <see cref="GetAxisEllipse"/>. Read only; use
         /// <see cref="ISurface.Modify(ModOp)"/> to move the surface.
         /// </summary>

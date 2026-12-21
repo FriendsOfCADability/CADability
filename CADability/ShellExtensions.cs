@@ -1,4 +1,4 @@
-using CADability.Curve2D;
+﻿using CADability.Curve2D;
 using CADability.Shapes;
 using MathNet.Numerics.LinearAlgebra;
 using MathNet.Numerics.LinearAlgebra.Factorization;
@@ -3952,7 +3952,7 @@ namespace CADability.GeoObject
             if (!shell.HasOpenEdgesExceptPoles()) return ThickenClosed(shell, outerOffset, innerOffset);
             try
             {
-                return ThickenOpen(shell, -innerOffset, outerOffset);
+                return ThickenOpenAsUnion(shell, -innerOffset, outerOffset);
             }
             catch (ApplicationException)
             {   // a degenerate face or curve of an offset which does not exist that way
@@ -4062,6 +4062,236 @@ namespace CADability.GeoObject
                 res.Add(solid);
             }
             return [.. res];
+        }
+
+        /// <summary>
+        /// <see cref="Thicken"/> of an open shell: the space which the normals of the shell sweep between the distances
+        /// <paramref name="lower"/> and <paramref name="upper"/>. That is the union of a prism over each face, which ends
+        /// square to its face, and of the roundings at the edges and vertices on the side where the faces move apart; on
+        /// the side where two faces run into each other their prisms overlap, and what passes through the shell to its
+        /// other side is not part of the wall (where two faces meet at an angle below 90°, or near a pointed vertex). When
+        /// both distances are on the same side, the wall is bounded by the two offsets: what the farther one sweeps
+        /// without what the nearer one sweeps.
+        /// <para><see cref="ThickenOpen"/> makes this wall from the two trimmed offsets and the faces along the border, and
+        /// gives the same, as long as no edge where the offsets are trimmed reaches the border. Where one does, the two
+        /// offsets are trimmed at the line where they meet, but the prisms of the two faces end square to their own face,
+        /// so that one of them reaches beyond that line (the mantle of a pyramid thickened to the inside, at the corners of
+        /// the base), or the side faces along the border do not meet at all (the border is not cut square to the edge).
+        /// <see cref="ThickenOpen"/> finds no wall either where two faces pass each other because the wall is thicker than a
+        /// face is wide, or where the offsets of faces which are not neighbours run into each other at the border. In
+        /// these cases the wall is the union of its parts (<see cref="PartsOfSide"/>).</para>
+        /// </summary>
+        private static Shell[] ThickenOpenAsUnion(Shell shell, double lower, double upper)
+        {
+            Shell[] wall = ThickenOpen(shell, lower, upper);
+            if (shell.Faces.Length < 2) return wall;
+            double precision = Math.Max(Precision.eps, shell.GetExtent(0.0).Size * 1e-6);
+            if (wall.Length > 0 && !TrimmedAtBorder(shell, lower, upper, precision, 1) && !TrimmedAtBorder(shell, lower, upper, precision, -1)) return wall;
+            List<Shell> parts = [];
+            foreach (int side in new[] { 1, -1 })
+            {
+                if (!RangeOfSide(lower, upper, side, precision, out double from, out double to)) continue;
+                double near = side > 0 ? from : to; // the distance of the offset nearer to the shell
+                if (Math.Abs(near) > precision && TrimmedAtBorder(shell, from, to, precision, side))
+                {   // the wall between two offsets on the same side, bounded by them: what the farther offset sweeps without what the nearer one sweeps
+                    List<Shell> farther = UnionOfSide(shell, side, Math.Min(side > 0 ? to : from, 0.0), Math.Max(side > 0 ? to : from, 0.0), precision, true);
+                    List<Shell> nearer = UnionOfSide(shell, side, Math.Min(near, 0.0), Math.Max(near, 0.0), precision, false);
+                    List<Shell> between = farther == null || nearer == null ? null : Subtract(farther, nearer);
+                    if (between == null) return wall;
+                    parts.AddRange(between);
+                }
+                else
+                {
+                    List<Shell> ofSide = UnionOfSide(shell, side, from, to, precision, true);
+                    if (ofSide == null) return wall;
+                    parts.AddRange(ofSide);
+                }
+            }
+            List<Shell> united = UniteAll(parts);
+            return united == null || united.Count == 0 ? wall : [.. united];
+        }
+
+        /// <summary>
+        /// The wall on one <paramref name="side"/> of the shell between the distances, as the union of its parts
+        /// (<see cref="PartsOfSide"/>), null when that fails. With <paramref name="notThroughTheShell"/> without what
+        /// reaches through the shell to its other side: where two faces meet at an angle below 90°, or near a pointed
+        /// vertex, the prism of one face, square to it, passes through the other face. What lies there within the
+        /// thickness of the wall on the other side of the shell is removed from each part. Removing it from the united
+        /// wall instead fails: the boolean difference of two solids which share the faces of the shell keeps all of
+        /// the first one.
+        /// </summary>
+        private static List<Shell> UnionOfSide(Shell shell, int side, double from, double to, double precision, bool notThroughTheShell)
+        {
+            List<Shell> parts = PartsOfSide(shell, side, from, to, precision);
+            if (parts == null) return null;
+            double thickness = Math.Max(Math.Abs(from), Math.Abs(to));
+            if (notThroughTheShell && TrimmedAtBorder(shell, from, to, precision, side) // else the parts are the wall of ThickenOpen, made from the trimmed offsets
+                && RangeOfSide(-thickness, thickness, -side, precision, out double otherFrom, out double otherTo))
+            {
+                List<Shell> other = UnionOfSide(shell, -side, otherFrom, otherTo, precision, false);
+                if (other == null) return null;
+                List<Shell> clipped = [];
+                foreach (Shell part in parts)
+                {
+                    List<Shell> rest = Subtract([part], other);
+                    if (rest == null) return null;
+                    clipped.AddRange(rest);
+                }
+                parts = clipped;
+            }
+            return UniteAll(parts);
+        }
+
+        /// <summary>The closed shells <paramref name="from"/> without the closed shells <paramref name="without"/>, null when a boolean operation fails.</summary>
+        private static List<Shell> Subtract(List<Shell> from, List<Shell> without)
+        {
+            List<Shell> res = [.. from];
+            foreach (Shell cut in without)
+            {
+                List<Shell> next = [];
+                foreach (Shell solid in res)
+                {
+                    if (BoundingBox.Disjoint(solid.GetExtent(0.0), cut.GetExtent(0.0)))
+                    {
+                        next.Add(solid);
+                        continue;
+                    }
+                    BooleanOperation bo = new BooleanOperation();
+                    bo.SetShells(solid, cut, BooleanOperation.Operation.difference);
+                    Shell[] rest = bo.Execute();
+                    if (rest == null) return null;
+                    next.AddRange(rest);
+                }
+                res = next;
+            }
+            return res;
+        }
+
+        /// <summary>
+        /// Whether the wall on the <paramref name="side"/> of the shell has an edge where the offsets are trimmed (the faces
+        /// run into each other) and which reaches the border of the shell.
+        /// </summary>
+        private static bool TrimmedAtBorder(Shell shell, double lower, double upper, double precision, int side)
+        {
+            if (!RangeOfSide(lower, upper, side, precision, out _, out _)) return false;
+            HashSet<Vertex> borderVertices = [.. shell.OpenEdgesExceptPoles.SelectMany(e => new[] { e.Vertex1, e.Vertex2 })];
+            return EdgesOfSide(shell, side, false).Any(e => borderVertices.Contains(e.Vertex1) || borderVertices.Contains(e.Vertex2));
+        }
+
+        /// <summary>The range of the distances of the wall on one side of the shell: along the normals (side 1) or against them (side -1).</summary>
+        private static bool RangeOfSide(double lower, double upper, int side, double precision, out double from, out double to)
+        {
+            from = side > 0 ? Math.Max(lower, 0.0) : lower;
+            to = side > 0 ? upper : Math.Min(upper, 0.0);
+            return to - from > precision;
+        }
+
+        /// <summary>
+        /// The edges between two faces of <paramref name="shell"/> which are rounded (<paramref name="rounded"/>) or trimmed
+        /// (not <paramref name="rounded"/>) in the offset to the <paramref name="side"/> of the shell, decided as in
+        /// <see cref="GetOffsetParts"/>. Tangential edges and edges on the same surface are neither.
+        /// </summary>
+        private static List<Edge> EdgesOfSide(Shell shell, int side, bool rounded)
+        {
+            AdjacencyType wanted = (side > 0) == rounded ? AdjacencyType.Convex : AdjacencyType.Concave;
+            List<Edge> res = [];
+            foreach (Edge edge in shell.Edges)
+            {
+                if (edge.SecondaryFace == null || IsPoleEdge(edge) || edge.Curve3D == null) continue;
+                AdjacencyType adjacency = edge.AdjacencyAlongEdge();
+                if (adjacency == AdjacencyType.Mixed) adjacency = edge.Adjacency();
+                if (adjacency == wanted) res.Add(edge);
+            }
+            return res;
+        }
+
+        /// <summary>Copies of <paramref name="faces"/> as an open shell of their own, null when they are not connected.</summary>
+        private static Shell SheetOf(IEnumerable<Face> faces)
+        {
+            Shell[] sewn = Make3D.SewFaces(faces.Select(f => f.Clone() as Face).ToArray());
+            return sewn.Length == 1 ? sewn[0] : null;
+        }
+
+        /// <summary>The wall of a single face: the prism over it between the distances, null when its offset does not exist.</summary>
+        private static Shell PrismOfFace(Face face, double lower, double upper)
+        {
+            Shell sheet = SheetOf([face]);
+            if (sheet == null) return null;
+            Shell[] prism = ThickenOpen(sheet, lower, upper);
+            return prism.Length == 1 ? prism[0] : null;
+        }
+
+        /// <summary>
+        /// The parts whose union is the wall on one <paramref name="side"/> of an open shell (see
+        /// <see cref="ThickenOpenAsUnion"/>), between the distances <paramref name="from"/> and <paramref name="to"/>, which
+        /// lie on that side. Without an edge which is trimmed at the border it is the wall of <see cref="ThickenOpen"/>
+        /// between these distances, if that exists. Otherwise it is the prism over each face and, for the roundings, the
+        /// wall of the two faces of each edge which is rounded on that side and of the faces around each vertex where two
+        /// or more rounded edges meet. Null when one of them does not exist.
+        /// <para>A side is not made of the parts of both sides, and a prism over the whole range of distances is not used:
+        /// the boolean union fails where a part lies inside a solid and shares faces with it (a prism inside the wall
+        /// of <see cref="ThickenOpen"/>, see TODO.md).</para>
+        /// </summary>
+        private static List<Shell> PartsOfSide(Shell shell, int side, double from, double to, double precision)
+        {
+            if (!TrimmedAtBorder(shell, from, to, precision, side))
+            {
+                Shell[] sideWall = ThickenOpen(shell, from, to);
+                if (sideWall.Length > 0) return [.. sideWall];
+            }
+            List<Shell> parts = [];
+            foreach (Face face in shell.Faces)
+            {
+                Shell prism = PrismOfFace(face, from, to);
+                if (prism == null) return null;
+                parts.Add(prism);
+            }
+            List<Edge> rounded = EdgesOfSide(shell, side, true);
+            foreach (Edge edge in rounded)
+            {
+                Shell pair = SheetOf([edge.PrimaryFace, edge.SecondaryFace]);
+                if (pair == null) return null;
+                Shell[] wedge = ThickenOpen(pair, from, to);
+                if (wedge.Length != 1) return null;
+                parts.Add(wedge[0]);
+            }
+            HashSet<Face> faces = [.. shell.Faces];
+            foreach (Vertex vertex in rounded.SelectMany(e => new[] { e.Vertex1, e.Vertex2 }).Distinct())
+            {
+                if (rounded.Count(e => e.Vertex1 == vertex || e.Vertex2 == vertex) < 2) continue;
+                Shell star = SheetOf(vertex.InvolvedFaces.Where(faces.Contains));
+                if (star == null) return null;
+                Shell[] corner = ThickenOpen(star, from, to);
+                if (corner.Length != 1) return null;
+                parts.Add(corner[0]);
+            }
+            return parts;
+        }
+
+        /// <summary>
+        /// The union of the closed shells <paramref name="parts"/>, as few solids as possible: each part is united with the
+        /// solids it overlaps or touches. Null when a boolean operation fails.
+        /// </summary>
+        private static List<Shell> UniteAll(List<Shell> parts)
+        {
+            List<Shell> res = [];
+            foreach (Shell part in parts)
+            {
+                Shell united = part;
+                for (int i = res.Count - 1; i >= 0; i--)
+                {
+                    if (BoundingBox.Disjoint(res[i].GetExtent(0.0), united.GetExtent(0.0))) continue;
+                    BooleanOperation bo = new BooleanOperation();
+                    bo.SetShells(res[i], united, BooleanOperation.Operation.union);
+                    Shell[] both = bo.Execute();
+                    if (both == null || both.Length == 0) return null;
+                    if (both.Length > 1) continue; // apart
+                    united = both[0];
+                    res.RemoveAt(i);
+                }
+                res.Add(united);
+            }
+            return res;
         }
 
         /// <summary>The open edges of faces which are connected, without poles.</summary>

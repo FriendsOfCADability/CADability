@@ -51,6 +51,7 @@ namespace CADability.Tests
         /// <item>L: an L-shaped planar sheet (a concave corner in its outline), area 300</item>
         /// <item>holed: a rectangle 30 x 20 with a circular hole of radius 5</item>
         /// <item>angle: two rectangles 10 x 20 and 15 x 20 which meet at a right angle, normals into the angle</item>
+        /// <item>vee: two rectangles 10 x 20 which meet at an angle of 45°, normals into the angle</item>
         /// <item>step: three rectangles 10 x 20 as a step, so that each side has a convex and a concave edge</item>
         /// <item>pyramid: the four sides of a pyramid with a square base, without the base, normals to the outside</item>
         /// <item>skew pyramid: the same with the apex not above the centre of the base</item>
@@ -86,6 +87,18 @@ namespace CADability.Tests
                         Shell angle = Without(box, f => !IsPlaneWithNormal(f, -GeoVector.ZAxis) && !IsPlaneWithNormal(f, -GeoVector.XAxis));
                         angle.ReverseOrientation(); // the normals point into the angle
                         return angle;
+                    }
+                case "vee":
+                    {
+                        Face Rectangle(GeoVector u, GeoVector v, double width, double height) => Face.MakeFace(new PlaneSurface(new Plane(GeoPoint.Origin, u, v)),
+                            new SimpleShape(Polygon(new GeoPoint2D(0, 0), new GeoPoint2D(width, 0), new GeoPoint2D(width, height), new GeoPoint2D(0, height))));
+                        // the normals x × y = +z and y × (1, 0, 1) = (1, 0, -1) point into the angle
+                        Shell[] vee = Make3D.SewFaces(new[] { Rectangle(GeoVector.XAxis, GeoVector.YAxis, 10, 20), Rectangle(GeoVector.YAxis, new GeoVector(1, 0, 1).Normalized, 20, 10) });
+                        Assert.AreEqual(1, vee.Length, "the test shell");
+                        Face first = vee[0].Faces[0];
+                        GeoPoint2D uv = first.Domain.GetCenter();
+                        if (first.Surface.GetNormal(uv) * (new GeoPoint(5, 10, 2) - first.Surface.PointAt(uv)) < 0) vee[0].ReverseOrientation();
+                        return vee[0];
                     }
                 case "step":
                     {
@@ -192,15 +205,27 @@ namespace CADability.Tests
             return volume + (angles - 2 * Math.PI) / 3 * s * s * s;
         }
         /// <summary>
-        /// The volume which the mantle of the regular pyramid sweeps when it moves by <paramref name="d"/> to the inside:
-        /// under each face the triangle at the depth t keeps its base (the wall ends square to the face there) and loses a
-        /// band of the width t tan(θ/2) along the two other edges, θ being the angle between the normals of two faces.
+        /// The volume which the mantle of a pyramid sweeps when it moves by <paramref name="d"/> to the inside: the union
+        /// of a prism under each face, which ends square to its face, without what reaches through the opposite faces
+        /// near the apex. Where two faces run into each other the prisms overlap; at the corners of the base the prism
+        /// of one face reaches beyond the line where the offsets of the two faces meet, because each ends square to its
+        /// own face, and along the base the prisms reach below it. So it is the union of the prisms in the solid pyramid
+        /// and below its base.
         /// </summary>
-        private static double PyramidSweptInside(double d)
+        private static double PyramidSweptInside(string kind, double d)
         {
-            double a = 10, height = 12, slant = Math.Sqrt(a * a + height * height); // half the base, the heights of the pyramid and of a face
-            double lost = Math.Tan(Math.Acos(a * a / (slant * slant)) / 2) / (slant * Math.Sin(Math.Atan(a / slant))); // of the height of a face, per depth and relative
-            return 4 * a * slant * (d - lost * d * d + lost * lost * d * d * d / 3);
+            GeoPoint[] p = Pyramid(kind);
+            List<ConvexVolume.HalfSpace> solid = new List<ConvexVolume.HalfSpace> { new ConvexVolume.HalfSpace(-GeoVector.ZAxis, 0.0) };
+            for (int i = 0; i < 4; i++)
+            {
+                GeoVector n = (p[(i + 1) % 4] - p[i]) ^ (p[4] - p[i]); // to the outside
+                solid.Add(new ConvexVolume.HalfSpace(n, n * (p[i] - GeoPoint.Origin)));
+            }
+            ConvexVolume.HalfSpace[] belowBase = { new ConvexVolume.HalfSpace(GeoVector.ZAxis, 0.0) };
+            ConvexVolume.HalfSpace[][] prisms = Enumerable.Range(0, 4).Select(i => ConvexVolume.Prism(p[i], p[(i + 1) % 4], p[4], -d, 0.0)).ToArray();
+            double inside = ConvexVolume.UnionVolume(prisms.Select(prism => prism.Concat(solid).ToArray()).ToList());
+            double below = ConvexVolume.UnionVolume(prisms.Select(prism => prism.Concat(belowBase).ToArray()).ToList());
+            return inside + below;
         }
         /// <summary>The volume of the solid of revolution of a polygon in the (r, z) half plane around the z axis.</summary>
         private static double Revolved(params (double r, double z)[] polygon)
@@ -216,8 +241,10 @@ namespace CADability.Tests
         }
         /// <summary>
         /// The signed volume which the sheet sweeps when it moves by <paramref name="s"/> along its normals (negative:
-        /// against them), where the offsets of neighbouring faces are rounded on the convex side and trimmed on the
-        /// concave side. The wall between two offsets is the difference of two of these.
+        /// against them): the union of a prism over each face, which ends square to its face, and of the roundings along the
+        /// edges and at the vertices on the convex side, without what passes through the sheet to its other side (the
+        /// prism of a face of the vee or near the apex of a pyramid). The wall between two offsets is the difference of
+        /// two of these.
         /// </summary>
         private static double Swept(string kind, double s)
         {
@@ -227,13 +254,16 @@ namespace CADability.Tests
                 case "rectangle": return 200.0 * s;
                 case "L": return 300.0 * s;
                 case "holed": return (600.0 - 25.0 * Math.PI) * s;
-                case "angle": // along the normals into the angle, against them around the edge of the length 20
-                    return s >= 0 ? 500.0 * s - 20.0 * s * s : -(500.0 * d + Math.PI / 4 * d * d * 20.0);
+                case "angle": // along the normals into the angle, where the prisms over the faces of the widths 10 and 15 overlap, against them around the edge of the length 20
+                    return s >= 0 ? 500.0 * s - 20.0 * Math.Min(s, 10.0) * Math.Min(s, 15.0) : -(500.0 * d + Math.PI / 4 * d * d * 20.0);
+                case "vee": // into the angle the prisms, each without a triangle d²/2 beyond the other face, overlap in a parallelogram √2 d²; outside around the edge a sector of 135°
+                    return s >= 0 ? 20.0 * (20.0 * s - (1 + Math.Sqrt(2)) * s * s) : -(400.0 * d + 3 * Math.PI / 8 * d * d * 20.0);
                 case "step": return 600.0 * s + (s >= 0 ? 1 : -1) * (Math.PI / 4 - 1) * 20.0 * s * s;
-                case "pyramid": return s >= 0 ? PyramidSweptOutside(kind, s) : -PyramidSweptInside(d);
-                case "skew pyramid": return s >= 0 ? PyramidSweptOutside(kind, s) : throw new ArgumentException(kind);
+                case "pyramid":
+                case "skew pyramid": return s >= 0 ? PyramidSweptOutside(kind, s) : -PyramidSweptInside(kind, d);
                 case "box": // 5 faces, 4 edges of the length 30 and 4 of the total length 60, 4 corners
-                    return s >= 0 ? 2000.0 * s + Math.PI / 4 * s * s * 180.0 + 2.0 / 3.0 * Math.PI * s * s * s : -(6000.0 - (10 - 2 * d) * (20 - 2 * d) * (30 - d));
+                    return s >= 0 ? 2000.0 * s + Math.PI / 4 * s * s * 180.0 + 2.0 / 3.0 * Math.PI * s * s * s
+                        : -(6000.0 - Math.Max(10 - 2 * d, 0.0) * Math.Max(20 - 2 * d, 0.0) * Math.Max(30 - d, 0.0)); // what is left of the inside
                 case "cup": // the bottom, the mantle and a quarter of a torus (Pappus)
                     return s >= 0 ? Math.PI * R * R * s + Math.PI * ((R + s) * (R + s) - R * R) * H + 2 * Math.PI * (R + 4 * s / (3 * Math.PI)) * Math.PI * s * s / 4
                         : -(Math.PI * R * R * H - Math.PI * (R - d) * (R - d) * (H - d));
@@ -275,7 +305,11 @@ namespace CADability.Tests
 
         /// <summary>
         /// The wall of an open shell. Before, only the cup thickened to the outside was right: the other shells had no
-        /// result, several small solids, or a <see cref="NullReferenceException"/> at the pole of the cone.
+        /// result, several small solids, or a <see cref="NullReferenceException"/> at the pole of the cone. Where the
+        /// offsets are trimmed at an edge which reaches the border, the wall ended at the line where the two offsets
+        /// meet instead of square to each face (#683): too small inside the pyramid, no result inside the skew pyramid,
+        /// where the side faces of two faces did not meet, and none for a wall thicker than a face is wide (the angle
+        /// and the box at 12 and 6).
         /// </summary>
         [TestMethod]
         [DataRow("rectangle", 2.0, 0.0)]
@@ -293,21 +327,37 @@ namespace CADability.Tests
         [DataRow("angle", 2.0, 1.0)]
         [DataRow("angle", 3.0, -1.0)]
         [DataRow("angle", -1.0, 3.0)]
+        [DataRow("angle", 12.0, 0.0)]
+        [DataRow("angle", 12.0, 3.0)]
+        [DataRow("vee", 2.0, 0.0)]
+        [DataRow("vee", 4.0, 0.0)]
+        [DataRow("vee", 0.0, 2.0)]
+        [DataRow("vee", 2.0, 1.0)]
+        [DataRow("vee", 3.0, -1.0)]
         [DataRow("step", 2.0, 0.0)]
         [DataRow("step", 0.0, 2.0)]
         [DataRow("step", 2.0, 1.0)]
         [DataRow("step", 3.0, -1.0)]
         [DataRow("pyramid", 2.0, 0.0)]
+        [DataRow("pyramid", 0.0, 1.0)]
         [DataRow("pyramid", 0.0, 2.0)]
         [DataRow("pyramid", 2.0, 1.0)]
+        [DataRow("pyramid", 1.0, 2.0)]
         [DataRow("pyramid", 3.0, -1.0)]
+        [DataRow("pyramid", -1.0, 3.0)]
         [DataRow("skew pyramid", 2.0, 0.0)]
+        [DataRow("skew pyramid", 0.0, 1.0)]
+        [DataRow("skew pyramid", 0.0, 2.0)]
+        [DataRow("skew pyramid", 2.0, 1.0)]
         [DataRow("skew pyramid", 3.0, -1.0)]
+        [DataRow("skew pyramid", -1.0, 3.0)]
         [DataRow("box", 2.0, 0.0)]
         [DataRow("box", 0.0, 2.0)]
         [DataRow("box", 2.0, 1.0)]
         [DataRow("box", 3.0, -1.0)]
         [DataRow("box", -1.0, 3.0)]
+        [DataRow("box", 0.0, 6.0)]
+        [DataRow("box", 2.0, 6.0)]
         [DataRow("cup", 2.0, 0.0)]
         [DataRow("cup", 0.0, 2.0)]
         [DataRow("cup", 2.0, 1.0)]
@@ -356,6 +406,24 @@ namespace CADability.Tests
             Assert.AreEqual(openEdges, sheet.OpenEdgesExceptPoles.Length, "the sheet has changed " + message);
         }
 
+        /// <summary>The exact volumes of the reference: a box, two overlapping boxes, the prism over a triangle.</summary>
+        [TestMethod]
+        public void the_reference_volumes_of_convex_polyhedra_are_right()
+        {
+            ConvexVolume.HalfSpace[] Box(double x0, double x1, double y0, double y1, double z0, double z1) => new[]
+            {
+                new ConvexVolume.HalfSpace(GeoVector.XAxis, x1), new ConvexVolume.HalfSpace(-GeoVector.XAxis, -x0),
+                new ConvexVolume.HalfSpace(GeoVector.YAxis, y1), new ConvexVolume.HalfSpace(-GeoVector.YAxis, -y0),
+                new ConvexVolume.HalfSpace(GeoVector.ZAxis, z1), new ConvexVolume.HalfSpace(-GeoVector.ZAxis, -z0),
+            };
+            Assert.AreEqual(6.0, ConvexVolume.Volume(Box(0, 1, 0, 2, 0, 3)), 1e-9);
+            // a plane given twice counts once
+            Assert.AreEqual(6.0, ConvexVolume.Volume(Box(0, 1, 0, 2, 0, 3).Concat(Box(0, 1, 0, 2, 0, 3))), 1e-9);
+            Assert.AreEqual(8.0 + 8.0 - 1.0, ConvexVolume.UnionVolume(new[] { Box(0, 2, 0, 2, 0, 2), Box(1, 3, 1, 3, 1, 3) }), 1e-9);
+            // the right triangle with the legs 3 and 4, 2 deep, on either side of it
+            Assert.AreEqual(12.0, ConvexVolume.Volume(ConvexVolume.Prism(GeoPoint.Origin, new GeoPoint(3, 0, 0), new GeoPoint(0, 4, 0), -1.0, 1.0)), 1e-9);
+        }
+
         /// <summary>The two distances may be given in any order: the wall is between the same two offsets.</summary>
         [TestMethod]
         [DataRow("box")]
@@ -370,10 +438,7 @@ namespace CADability.Tests
 
         /// <summary>
         /// No wall: both distances name the same offset, or the offset does not exist because the faces vanish (a
-        /// cylinder or a sphere moved to the inside by its radius or more), or the side faces do not meet: on the
-        /// concave side of the skew pyramid the side faces of two neighbouring faces, each square to its face, cross the
-        /// two offset faces at different points of the trimmed edge between them. The same holds for a wall which is
-        /// thicker than a face is wide on the concave side (the angle, the box). There is no result and no exception.
+        /// cylinder or a sphere moved to the inside by its radius or more). There is no result and no exception.
         /// </summary>
         [TestMethod]
         [DataRow("rectangle", 2.0, -2.0)]
@@ -383,10 +448,7 @@ namespace CADability.Tests
         [DataRow("tube", 2.0, 15.0)]
         [DataRow("hemisphere", 0.0, 10.0)]
         [DataRow("hemisphere", 1.0, 12.0)]
-        [DataRow("skew pyramid", 0.0, 2.0)]
         [DataRow("cup", 0.0, 12.0)]
-        [DataRow("angle", 12.0, 0.0)]
-        [DataRow("box", 0.0, 6.0)]
         public void no_wall_is_no_result(string kind, double outer, double inner)
         {
             Shell[] walls = Sheet(kind).Thicken(outer, inner);

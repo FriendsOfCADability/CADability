@@ -94,15 +94,16 @@ namespace CADability.Tests
         /// <summary>
         /// The ring without its top and bottom, an open band, thickened to the outside. The wall is the region within
         /// <paramref name="d"/> of the ring in the planes between z = 0 and z = 4, without the ring: the offset of the ring
-        /// (made from the halves) cut there. While the ends stay apart, it is made. Where they meet, the side of the wall is trimmed now, but the
-        /// faces which close the wall at the top and bottom would have to be united as well (the first point of #683), so
-        /// there is no wall; it used to be a solid which intersected itself.
+        /// (made from the halves) cut there. Where the ends meet (from d = 2.07 on), the side of the wall is trimmed, and
+        /// the faces which close the wall at the top and bottom are united with it (the first point of #683); before, there
+        /// was no wall, and earlier a solid which intersected itself.
         /// </summary>
         [TestMethod]
         [DataRow(1.0)]
         [DataRow(2.0)]
+        [DataRow(2.5)]
         [DataRow(3.0)]
-        public void a_band_whose_ends_meet_is_not_thickened_into_itself(double d)
+        public void a_band_whose_ends_meet_is_thickened_into_one_wall(double d)
         {
             Shell ring = Ring(330);
             Face[] mantle = ring.Faces.Where(f => !(f.Surface is PlaneSurface plane && Math.Abs(plane.Normal.Normalized.z) > 0.5))
@@ -113,9 +114,9 @@ namespace CADability.Tests
             Solid slab = Make3D.MakeBox(new GeoPoint(-20, -20, 0), 40 * GeoVector.XAxis, 40 * GeoVector.YAxis, Height * GeoVector.ZAxis);
             Solid[] cut = Make3D.Intersection(OffsetOfTheHalves(d), slab);
             double expected = cut.Sum(s => s.Volume(1e-4)) - ring.Volume(1e-4);
-            if (d < 2.07) Assert.AreEqual(1, walls.Length, $"the wall {d}");
-            else Assert.IsTrue(walls.Length <= 1, $"the wall {d}");
-            if (walls.Length == 1) Assert.AreEqual(expected, walls[0].Volume(1e-4), 1e-2, $"the volume of the wall {d}");
+            Assert.AreEqual(1, walls.Length, $"the wall {d}");
+            Assert.AreEqual(0, walls[0].OpenEdgesExceptPoles.Length, $"the wall is closed {d}");
+            Assert.AreEqual(expected, walls[0].Volume(1e-4), 1e-2, $"the volume of the wall {d}");
         }
     }
 }

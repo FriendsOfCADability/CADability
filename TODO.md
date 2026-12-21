@@ -632,6 +632,29 @@ None left: all of them have been fixed.
     a toroidal cavity of a block gives block − ring with the ring as the
     only cavity, and block ∩ ring is the ring. Not a matter of coincident
     surfaces; the sweep has no such variant.
+- [x] A pin slightly thicker than its hole, the reproduction of #688 (a pin
+  of radius 2 + d through a hole of radius 2 in a cube of 10, both seams at
+  the x-axis): for 1e-5 < d < p (p is 3.6e-5 here) the intersection was the
+  whole pin. The intersection edges which the plate cuts on the pin and those
+  which the wall of the hole leaves on it are reverse duplicates of each
+  other and cancel, so the pin was left whole and taken for an untouched
+  part of its shell. Whether such a part belongs to the result is decided by
+  a ray from an inner point of one of its faces (`IsInsideShell`), here the
+  side of the pin, d outside the wall: the ray started in the material of
+  the plate and found the pin inside. Below 1e-5 the ray met the wall within
+  `Precision.eps` and decided nothing, so the caps decided, right. A ray
+  which meets the other shell within the precision of the operation decides
+  nothing now (`IsInsideShell(faces, shell, precision)` for the untouched
+  parts). With the seam of the pin turned by 17°, as in the sweep, master
+  was right already. Test:
+  `BooleanNearlyCoincidentTests.a_pin_thicker_than_its_hole_by_less_than_the_precision`.
+  Still wrong, probed with the variants of the sweep (seams turned by 17°)
+  at ±2e-5, ±3e-5, ±5e-5, ±1e-4 and ±2e-4, the same on master: the short pin
+  with a gap of 3e-5 (A − B empty, A ∩ B the pin), the frustums on the same
+  cone 3e-5 apart (A ∩ B empty), the short conical plug 5e-5 thicker than
+  its hole (no union, also upside down) and the ring in the groove for d > 0
+  (ring − plate empty, upside down no union). These are the open entry
+  above: an edge between p and 10 p beside a face.
 - [x] CADability had no "floating" layer 0 in blocks. The DXF import
   resolved block contents on layer 0 to the layer of the INSERT (#293), so
   they were displayed and hidden like in AutoCAD, but the information was

@@ -3320,7 +3320,7 @@ namespace CADability
         /// have been trimmed or which are covered by an opposite face are excluded. This decides which faces belong to the result,
         /// only by topology, without any geometric test.</item>
         /// <item>The collected faces are assembled into shells. Untouched parts of the two shells are added, if the material behind them
-        /// is inside the other shell (<see cref="IsInsideShell(IEnumerable{Face}, Shell)"/>).</item>
+        /// is inside the other shell (<see cref="IsInsideShell(IEnumerable{Face}, Shell, double)"/>).</item>
         /// <item>The orientation is restored (union), inward oriented shells become cavities of the shell which contains them, shells
         /// with a negative volume are removed.</item>
         /// </list>
@@ -4208,7 +4208,8 @@ namespace CADability
                         if (part.Any(fc => usedFaces.Contains(fc))) continue; // this part has been cut, it is already contained in res
                         if (!IsClosedPart(part)) continue; // all parts should be closed
                         if (LiesOnOverlappingFaces(part)) continue; // it is a part of the other shell as well: the common faces are the result
-                        if (!IsInsideShell(part, other)) continue; // the material behind this part is not inside the other shell
+                        // a face which lies on the other shell within the precision cannot tell, the other faces of the part decide
+                        if (!IsInsideShell(part, other, precision)) continue; // the material behind this part is not inside the other shell
                         Shell untouchedShell = Shell.MakeShell(part.ToArray());
                         untouchedShell.CombineConnectedFaces(false, false);
                         res.Add(untouchedShell);
@@ -4331,7 +4332,7 @@ namespace CADability
         /// precision and the same orientation (faceToOverlappingFaces). Such a part is a part of the other shell as well, and
         /// what the two have in common are the common faces made by <see cref="ProcessOverlappingFaces"/>. It is neither inside
         /// nor outside the other shell, and a ray cannot tell: for two spheres on the same centre whose radii differ by 1e-5,
-        /// the same sphere for an operation with a precision of 3e-5, <see cref="IsInsideShell(IEnumerable{Face}, Shell)"/>
+        /// the same sphere for an operation with a precision of 3e-5, <see cref="IsInsideShell(IEnumerable{Face}, Shell, double)"/>
         /// found the smaller one inside the bigger one, and the intersection contained it twice.
         /// </summary>
         private bool LiesOnOverlappingFaces(HashSet<Face> part)
@@ -4396,13 +4397,15 @@ namespace CADability
         /// </summary>
         /// <param name="faces">Faces which don't intersect <paramref name="shell"/></param>
         /// <param name="shell">The shell to test against, its orientation defines what "inside" means</param>
+        /// <param name="tolerance">A ray which meets <paramref name="shell"/> closer than this to its start decides nothing: the
+        /// point lies on the shell within the precision of the operation, see <see cref="IsInsideShell(GeoPoint, GeoVector, Shell, double, out bool)"/></param>
         /// <returns>true, if the faces are inside the shell</returns>
-        private static bool IsInsideShell(IEnumerable<Face> faces, Shell shell)
+        private static bool IsInsideShell(IEnumerable<Face> faces, Shell shell, double tolerance = 0.0)
         {
             foreach (Face fc in faces)
             {
                 GeoPoint2D uv = fc.Area.GetSomeInnerPoint();
-                bool inside = IsInsideShell(fc.Surface.PointAt(uv), fc.Surface.GetNormal(uv), shell, out bool decided);
+                bool inside = IsInsideShell(fc.Surface.PointAt(uv), fc.Surface.GetNormal(uv), shell, tolerance, out bool decided);
                 if (decided) return inside;
             }
             // No ray along a normal decided: each of them meets the other shell at a border of a face or tangentially. E.g. a torus
@@ -4422,7 +4425,7 @@ namespace CADability
                 dv.Norm();
                 foreach ((double a, double b) in new[] { (0.31, 0.17), (-0.23, 0.41), (0.13, -0.37), (-0.43, -0.29) })
                 {
-                    bool inside = IsInsideShell(point, normal + a * du + b * dv, shell, out bool decided);
+                    bool inside = IsInsideShell(point, normal + a * du + b * dv, shell, tolerance, out bool decided);
                     if (decided) return inside;
                 }
             }
@@ -4438,13 +4441,18 @@ namespace CADability
         /// <param name="point">The point to test, it must not be located on the shell</param>
         /// <param name="direction">The direction of the ray</param>
         /// <param name="shell">The shell to test against, its orientation defines what "inside" means</param>
+        /// <param name="tolerance">An intersection closer than this to the point, ahead or behind, makes the ray undecided: the point lies on
+        /// the shell within the precision of the operation. A pin of radius 2 + 2e-5 in a hole of radius 2, with a precision of 3.6e-5, lies on the
+        /// wall of the hole, and its faces are not cut by the plate: their intersection edges and those of the wall cancel each other. A ray
+        /// from its side face found the pin inside the plate, the material of which begins 2e-5 behind the point, and the intersection
+        /// was the whole pin (issue 688). Below 1e-5 the ray was taken as starting on the shell and said nothing.</param>
         /// <param name="decided">false, if the ray is tangential to the shell or hits an edge, then the result is meaningless</param>
         /// <returns>true, if the point is inside the shell</returns>
-        private static bool IsInsideShell(GeoPoint point, GeoVector direction, Shell shell, out bool decided)
+        private static bool IsInsideShell(GeoPoint point, GeoVector direction, Shell shell, double tolerance, out bool decided)
         {
             List<(double par, bool outward)> ip = shell.GetOrientedLineIntersection(point, direction.Normalized, out bool isBoundaryCase);
-            decided = !isBoundaryCase;
-            if (isBoundaryCase) return false;
+            decided = !isBoundaryCase && !ip.Exists(i => Math.Abs(i.par) <= tolerance);
+            if (!decided) return false;
             ip.Sort((a, b) => a.par.CompareTo(b.par));
             for (int i = 0; i < ip.Count; i++)
             {   // at the first intersection ahead of the point the ray either leaves the material (then the point was inside) or enters it

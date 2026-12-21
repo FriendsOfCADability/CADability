@@ -534,5 +534,35 @@ namespace CADability.Tests
             Assert.AreEqual(1000 - common, Single(Solid.Subtract(Cube(), Cylinder()), "cube - cylinder").Volume(1e-4), tolerance, "cube - cylinder");
             Assert.AreEqual(180 * Math.PI - common, VolumeOf(Solid.Subtract(Cylinder(), Cube()), "cylinder - cube"), tolerance, "cylinder - cube");
         }
+
+        /// <summary>
+        /// A pin of radius 2 + <paramref name="d"/> through a hole of radius 2 in a cube of 10 (issue #688). The precision of the
+        /// operation is 3.6e-5 here, so within it the pin fits the hole: the intersection is a ring <paramref name="d"/> thick or
+        /// nothing. The edges which the top and bottom of the plate cut on the pin and those which the wall of the hole leaves on
+        /// it cancel each other, and the pin was left whole. Whether it belonged to the intersection was then decided by a ray from
+        /// its side face, which starts <paramref name="d"/> outside the wall: for <paramref name="d"/> above 1e-5 the intersection
+        /// was the whole pin, 201 instead of 0.003.
+        /// </summary>
+        [TestMethod]
+        [DataRow(1e-5)]
+        [DataRow(1.01e-5)]
+        [DataRow(2e-5)]
+        [DataRow(3.5e-5)]
+        [DataRow(5e-5)]
+        [DataRow(-2e-5)]
+        public void a_pin_thicker_than_its_hole_by_less_than_the_precision(double d)
+        {
+            Solid Plate() => Solid.Subtract(Box(0, 0, 0, 10, 10, 10), Make3D.MakeCylinder(new GeoPoint(5, 5, -1), 2 * GeoVector.XAxis, 12 * GeoVector.ZAxis))[0];
+            Solid Pin() => Make3D.MakeCylinder(new GeoPoint(5, 5, -3), (2 + d) * GeoVector.XAxis, 16 * GeoVector.ZAxis);
+            double ring = 10 * Math.PI * Math.Max(0, (2 + d) * (2 + d) - 4);
+            double plate = 1000 - 40 * Math.PI, pin = 16 * Math.PI * (2 + d) * (2 + d);
+            double tolerance = 1e-3 + 2 * Math.PI * 2 * 16 * Math.Abs(d); // a mantle d thick
+            Assert.AreEqual(ring, VolumeOf(Solid.Intersect(Plate(), Pin()), "plate * pin"), tolerance, "plate * pin");
+            Assert.AreEqual(plate - ring, VolumeOf(Solid.Subtract(Plate(), Pin()), "plate - pin"), tolerance, "plate - pin");
+            Assert.AreEqual(pin - ring, VolumeOf(Solid.Subtract(Pin(), Plate()), "pin - plate"), tolerance, "pin - plate");
+            Solid union = Solid.Unite(Plate(), Pin());
+            Assert.IsNotNull(union, "plate + pin");
+            Assert.AreEqual(plate + pin - ring, union.Volume(1e-4), tolerance, "plate + pin");
+        }
     }
 }

@@ -1659,23 +1659,11 @@ namespace CADability.GeoObject
         }
         public static Shell[] GetOffset(this Shell shell, double offset)
         {
-            // A solid with cavities in a single shell (the hull and one closed part for each cavity, as a boolean operation
-            // returns it, see Shell.AddInnerHole): each part has an offset of its own, the hull as a solid and the cavities
-            // as cavities, and where they meet the cavity opens a pocket. All faces handed to the boolean operation below
-            // at once lost the cavities (they are shells with a negative volume), or everything.
-            if (HullAndCavities(shell, out Shell hull, out List<Shell> cavities))
-            {
-                List<Shell> material = [.. GetOffset(hull, offset)];
-                foreach (Shell cavity in cavities)
-                {
-                    foreach (Shell part in GetOffset(cavity, offset))
-                    {
-                        part.ReverseOrientation(); // the solid which fills the cavity
-                        material = SubtractFromEach(material, part);
-                    }
-                }
-                return [.. material];
-            }
+            // A shell of several closed parts (a solid with cavities as a boolean operation returns it, see
+            // Shell.AddInnerHole, an island inside a cavity, several cavities): each part has an offset of its own, a solid
+            // as a solid and a cavity as a cavity, and they are combined by how they are nested. All faces handed to the
+            // boolean operation below at once lost the cavities (they are shells with a negative volume), or everything.
+            if (NestedParts(shell, out List<NestedPart> topLevel)) return OffsetOfNestedParts(topLevel, offset);
             // A cavity (a closed shell which encloses a negative volume, its normals point into the hollow): its offset is
             // a cavity again. The boolean operation below assembles the result as a solid and drops every shell with a
             // negative volume, which is what the overhanging parts of the offset of a solid form when they close. So the
@@ -1705,33 +1693,139 @@ namespace CADability.GeoObject
             // the ray of IsOutwardOriented may have met only edges and tangents: the volume decides
             return filling.Volume(Math.Max(Precision.eps, filling.GetExtent(0.0).Size * 1e-3)) > 0.0;
         }
-        /// <summary>
-        /// Splits a closed shell which consists of a hull and of cavities inside it (several connected parts, see
-        /// <see cref="Shell.GetConnectedFaceSets"/>) into copies of these parts: the hull as a shell oriented outwards, each
-        /// cavity as a shell whose normals point into the cavity, as they are in <paramref name="shell"/>. False when the
-        /// shell is open, is a single part, or is not exactly one solid with cavities (several solids, cavities only):
-        /// such a shell is offset as a whole.
-        /// </summary>
-        private static bool HullAndCavities(Shell shell, out Shell hull, out List<Shell> cavities)
+        /// <summary>A closed part of a shell (see <see cref="NestedParts"/>) and the parts directly inside of it.</summary>
+        private class NestedPart
         {
-            hull = null;
-            cavities = null;
+            public Shell Shell; // a copy of the part, oriented as in the shell
+            public bool IsCavity;
+            public Shell Solid; // the solid of the part: the part itself, or for a cavity the solid which fills it
+            public List<NestedPart> Inside = [];
+        }
+        /// <summary>
+        /// Splits a closed shell which consists of several parts (see <see cref="Shell.GetConnectedFaceSets"/>) into copies
+        /// of these parts and nests them: the cavities of a solid are inside of it, an island is inside of a cavity. A
+        /// part is inside of the smallest other part which contains one of its points. <paramref name="topLevel"/> gets the
+        /// parts which are inside of no other part, either solids only or cavities only. False when the shell is open, is
+        /// a single part, or the parts are not nested that way (a solid inside of a solid, a cavity inside of a cavity,
+        /// solids beside cavities): such a shell is offset as a whole.
+        /// </summary>
+        private static bool NestedParts(Shell shell, out List<NestedPart> topLevel)
+        {
+            topLevel = null;
             if (shell.Faces.Length == 0 || shell.HasOpenEdgesExceptPoles()) return false;
             if (shell.GetConnectedFaceSets().Count < 2) return false;
             Shell copy = shell.Clone() as Shell; // the parts become shells of their own, which the faces of the caller must not
-            List<Shell> parts = copy.GetConnectedFaceSets().Select(part => Shell.MakeShell(part.ToArray())).ToList();
-            List<Shell> solids = parts.Where(part => !IsCavity(part)).ToList();
-            if (solids.Count != 1) return false;
-            hull = solids[0];
-            BoundingBox hullExtent = hull.GetExtent(0.0);
-            parts.Remove(hull);
-            foreach (Shell part in parts)
-            {   // a cavity outside of the hull belongs to nothing
-                BoundingBox extent = part.GetExtent(0.0);
-                if (!hullExtent.Contains(extent.GetCenter())) return false;
+            List<NestedPart> parts = [];
+            foreach (HashSet<Face> faces in copy.GetConnectedFaceSets())
+            {
+                NestedPart part = new NestedPart() { Shell = Shell.MakeShell(faces.ToArray()) };
+                part.IsCavity = IsCavity(part.Shell);
+                part.Solid = part.Shell;
+                if (part.IsCavity)
+                {
+                    part.Solid = part.Shell.Clone() as Shell;
+                    part.Solid.ReverseOrientation();
+                }
+                parts.Add(part);
             }
-            cavities = parts;
+            topLevel = [];
+            foreach (NestedPart part in parts)
+            {
+                GeoPoint onPart = PointOnShell(part.Shell);
+                NestedPart outside = null;
+                double outsideSize = double.MaxValue;
+                foreach (NestedPart other in parts)
+                {
+                    if (other == part) continue;
+                    BoundingBox extent = other.Solid.GetExtent(0.0);
+                    if (!extent.Contains(onPart) || extent.Size >= outsideSize || !other.Solid.Contains(onPart)) continue;
+                    outside = other;
+                    outsideSize = extent.Size;
+                }
+                if (outside == null) topLevel.Add(part);
+                else if (outside.IsCavity == part.IsCavity) return false; // a solid inside of a solid, a cavity inside of a cavity
+                else outside.Inside.Add(part);
+            }
+            if (topLevel.Select(part => part.IsCavity).Distinct().Count() != 1) return false; // solids beside cavities
             return true;
+        }
+        /// <summary>A point on one of the faces of <paramref name="shell"/>, not on an edge.</summary>
+        private static GeoPoint PointOnShell(Shell shell)
+        {
+            foreach (Face face in shell.Faces)
+            {
+                GeoPoint2D center = face.Domain.GetCenter();
+                if (face.Area.Contains(center, false)) return face.Surface.PointAt(center);
+            }
+            return shell.Vertices[0].Position;
+        }
+        /// <summary>
+        /// The offset of a shell of nested parts (see <see cref="NestedParts"/>). A solid is its offset without the holes of
+        /// its cavities, a hole is the offset of the solid which fills the cavity by the opposite distance without the
+        /// offsets of the islands inside of it. This holds to the outside and to the inside alike, also where offsets of
+        /// different parts run into each other. Solids which grow into each other are united, holes which grow into each
+        /// other as well; the holes of a shell of cavities only are cavities again.
+        /// </summary>
+        private static Shell[] OffsetOfNestedParts(List<NestedPart> topLevel, double offset)
+        {
+            List<Shell> res = [];
+            if (topLevel[0].IsCavity)
+            {
+                foreach (NestedPart cavity in topLevel) res = UniteWithEach(res, HoleOfOffset(cavity, offset));
+                foreach (Shell hole in res) hole.ReverseOrientation();
+            }
+            else
+            {
+                foreach (NestedPart solid in topLevel) res = UniteWithEach(res, SolidOfOffset(solid, offset));
+            }
+            return [.. res];
+        }
+        /// <summary>The offset of the solid <paramref name="solid"/> of a shell of nested parts, without its cavities.</summary>
+        private static List<Shell> SolidOfOffset(NestedPart solid, double offset)
+        {
+            List<Shell> material = [.. GetOffset(solid.Shell, offset)];
+            foreach (NestedPart cavity in solid.Inside)
+            {
+                foreach (Shell hole in HoleOfOffset(cavity, offset)) material = SubtractFromEach(material, hole);
+            }
+            return material;
+        }
+        /// <summary>
+        /// The hole which the offset of the cavity <paramref name="cavity"/> of a shell of nested parts makes: the offset
+        /// of the solid which fills it by the opposite distance, without the offsets of the islands inside of it.
+        /// </summary>
+        private static List<Shell> HoleOfOffset(NestedPart cavity, double offset)
+        {
+            List<Shell> hole = [.. OffsetOfSolid(cavity.Solid.Clone() as Shell, -offset)];
+            foreach (NestedPart island in cavity.Inside)
+            {
+                foreach (Shell material in SolidOfOffset(island, offset)) hole = SubtractFromEach(hole, material);
+            }
+            return hole;
+        }
+        /// <summary>
+        /// Adds the solids <paramref name="added"/> to the solids <paramref name="parts"/>, which do not overlap: a solid
+        /// which overlaps some of them is united with them.
+        /// </summary>
+        private static List<Shell> UniteWithEach(List<Shell> parts, List<Shell> added)
+        {
+            List<Shell> res = [.. parts];
+            foreach (Shell solid in added)
+            {
+                Shell united = solid;
+                foreach (Shell part in res.ToArray())
+                {
+                    if (BoundingBox.Disjoint(part.GetExtent(0.0), united.GetExtent(0.0))) continue;
+                    BooleanOperation bo = new BooleanOperation();
+                    bo.SetShells(part, united, BooleanOperation.Operation.union);
+                    Shell[] both = bo.Execute();
+                    if (both == null || both.Length != 1) continue; // they do not overlap after all
+                    res.Remove(part);
+                    united = both[0];
+                }
+                res.Add(united);
+            }
+            return res;
         }
         /// <summary>
         /// Subtracts the solid <paramref name="tool"/> from each of the solids in <paramref name="parts"/> and returns what

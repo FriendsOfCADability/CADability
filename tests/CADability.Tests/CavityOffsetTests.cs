@@ -273,5 +273,112 @@ namespace CADability.Tests
                 AssertVolume(-OffsetVolume(kind, -offset), shell);
             }
         }
+
+        /// <summary>The volume of the offset of a cube with the edge <paramref name="a"/> by <paramref name="d"/> (Steiner).</summary>
+        private static double CubeOffsetVolume(double a, double d)
+        {
+            if (d <= 0) return Math.Pow(a + 2 * d, 3);
+            return a * a * a + 6 * a * a * d + 3 * Math.PI * a * d * d + 4 * Math.PI / 3 * d * d * d;
+        }
+
+        /// <summary>
+        /// A shell with more than one solid part: the cube (-40, 40)³ with the cavity (-35, 35)³ and in it the solid
+        /// <see cref="Body"/> as an island, all in one shell. The material outside the cavity and the island are offset on
+        /// their own: the offset is the offset of the hull without the offset of the cavity, and the offset of the island
+        /// inside it (#682).
+        /// </summary>
+        [TestMethod]
+        [DataRow("cone", 2.0)]
+        [DataRow("cone", -2.0)]
+        [DataRow("sphere", 2.0)]
+        [DataRow("sphere", -2.0)]
+        public void the_offset_of_an_island_in_a_cavity_is_an_island_in_the_offset_of_the_cavity(string kind, double offset)
+        {
+            Shell hull = Make3D.MakeBox(new GeoPoint(-40, -40, -40), 80 * GeoVector.XAxis, 80 * GeoVector.YAxis, 80 * GeoVector.ZAxis).Shells[0];
+            Shell cavity = Make3D.MakeBox(new GeoPoint(-35, -35, -35), 70 * GeoVector.XAxis, 70 * GeoVector.YAxis, 70 * GeoVector.ZAxis).Shells[0];
+            cavity.ReverseOrientation();
+            Shell shell = Shell.MakeShell(hull.Faces.Concat(cavity.Faces).Concat(Body(kind).Faces).ToArray());
+            double before = shell.Volume(0.001);
+            Shell[] result = shell.GetOffset(offset);
+            Assert.AreEqual(2, result.Length, "the hull with its cavity and the island");
+            foreach (Shell part in result)
+            {
+                Assert.AreEqual(0, part.OpenEdgesExceptPoles.Length, "a part has open edges");
+                Assert.IsTrue(part.CheckConsistency(), "a part is not consistent");
+            }
+            Shell[] bySize = result.OrderBy(s => s.GetExtent(0.0).Size).ToArray();
+            AssertVolume(OffsetVolume(kind, offset), bySize[0], "the island");
+            AssertVolume(CubeOffsetVolume(80, offset) - CubeOffsetVolume(70, -offset), bySize[1], "the hull with its cavity");
+            Assert.AreEqual(2, bySize[1].GetConnectedFaceSets().Count, "the hull and the cavity");
+            Assert.AreEqual(before, shell.Volume(0.001), Math.Abs(before) * 1e-9, "the shell itself has changed");
+            Assert.AreEqual(3, shell.GetConnectedFaceSets().Count, "the shell itself has changed");
+        }
+
+        /// <summary>
+        /// A shell which consists of cavities only: each one is offset as a cavity, i.e. the solid which fills it by the
+        /// opposite distance, turned inside out. The box and the sphere, 30 apart (#682).
+        /// </summary>
+        [TestMethod]
+        [DataRow(2.0)]
+        [DataRow(-2.0)]
+        public void the_offset_of_a_shell_of_cavities_only_is_the_offset_of_each_cavity(double offset)
+        {
+            Shell sphere = Make3D.MakeSphere(new GeoPoint(45, 0, 0), Radius).Shells[0];
+            sphere.ReverseOrientation();
+            Shell shell = Shell.MakeShell(Cavity("box").Faces.Concat(sphere.Faces).ToArray());
+            Shell[] result = shell.GetOffset(offset);
+            Assert.AreEqual(2, result.Length, "two cavities");
+            foreach (Shell part in result)
+            {
+                Assert.AreEqual(0, part.OpenEdgesExceptPoles.Length, "a part has open edges");
+                Assert.IsTrue(part.CheckConsistency(), "a part is not consistent");
+            }
+            Shell[] byX = result.OrderBy(s => s.GetExtent(0.0).GetCenter().x).ToArray();
+            AssertVolume(-OffsetVolume("box", -offset), byX[0], "the box");
+            AssertVolume(-OffsetVolume("sphere", -offset), byX[1], "the sphere");
+        }
+        /// <summary>
+        /// An island which grows into the wall of its cavity becomes a part of the hull. The sphere of radius 10 at
+        /// (0, 0, 23) in the cavity (-35, 35)³, offset by 2: the cavity ends at z = 33, the sphere of radius 12 reaches z = 35,
+        /// and the cap of the height 2 above z = 33 is in the material of the hull (#682).
+        /// </summary>
+        [TestMethod]
+        public void an_island_which_grows_into_the_wall_of_its_cavity_becomes_a_part_of_the_hull()
+        {
+            Shell hull = Make3D.MakeBox(new GeoPoint(-40, -40, -40), 80 * GeoVector.XAxis, 80 * GeoVector.YAxis, 80 * GeoVector.ZAxis).Shells[0];
+            Shell cavity = Make3D.MakeBox(new GeoPoint(-35, -35, -35), 70 * GeoVector.XAxis, 70 * GeoVector.YAxis, 70 * GeoVector.ZAxis).Shells[0];
+            cavity.ReverseOrientation();
+            Shell island = Make3D.MakeSphere(new GeoPoint(0, 0, 23), Radius).Shells[0];
+            Shell shell = Shell.MakeShell(hull.Faces.Concat(cavity.Faces).Concat(island.Faces).ToArray());
+            Shell result = SingleClosedShell(shell.GetOffset(2.0));
+            double islandInCavity = 4 * Math.PI / 3 * 12 * 12 * 12 - Math.PI * 2 * 2 * (3 * 12 - 2) / 3;
+            AssertVolume(CubeOffsetVolume(80, 2.0) - CubeOffsetVolume(70, -2.0) + islandInCavity, result);
+            Assert.AreEqual(2, result.GetConnectedFaceSets().Count, "the hull and the cavity with the island on its wall");
+        }
+
+        /// <summary>
+        /// Cavities which grow into each other become one cavity. Two cubes 10³ 2 apart, as cavities, offset by -2: their
+        /// fillings grow by 2 and overlap between them. At the distance t from the face of the first cube the overlap is
+        /// the square 10 x 10 widened by the smaller of sqrt(4 - t²) and sqrt(4 - (2 - t)²), with rounded corners (#682).
+        /// </summary>
+        [TestMethod]
+        public void cavities_which_grow_into_each_other_become_one_cavity()
+        {
+            Shell first = Make3D.MakeBox(GeoPoint.Origin, 10 * GeoVector.XAxis, 10 * GeoVector.YAxis, 10 * GeoVector.ZAxis).Shells[0];
+            Shell second = Make3D.MakeBox(new GeoPoint(12, 0, 0), 10 * GeoVector.XAxis, 10 * GeoVector.YAxis, 10 * GeoVector.ZAxis).Shells[0];
+            first.ReverseOrientation();
+            second.ReverseOrientation();
+            Shell shell = Shell.MakeShell(first.Faces.Concat(second.Faces).ToArray());
+            Shell result = SingleClosedShell(shell.GetOffset(-2.0));
+            double overlap = 0.0;
+            const int steps = 200000;
+            for (int i = 0; i < steps; i++)
+            {   // the midpoint rule: the integrand is continuous, its steep ends are at t = 0 and t = 2 only
+                double t = (i + 0.5) * 2.0 / steps;
+                double r = Math.Min(Math.Sqrt(4 - t * t), Math.Sqrt(4 - (2 - t) * (2 - t)));
+                overlap += (100 + 40 * r + Math.PI * r * r) * 2.0 / steps;
+            }
+            AssertVolume(-(2 * CubeOffsetVolume(10, 2.0) - overlap), result);
+        }
     }
 }

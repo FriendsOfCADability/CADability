@@ -888,8 +888,6 @@ namespace CADability
         /// </summary>
         public static void ShutDown()
         {
-            // GlobalSettings.OnApplicationExit(null, null);
-            // Application.ApplicationExit -= new EventHandler(GlobalSettings.OnApplicationExit);
             GlobalSettings = null;
         }
         /// <summary>
@@ -902,14 +900,6 @@ namespace CADability
             sortedEntries = new ArrayList();
             modified = false;
         }
-
-        //~Settings()
-        //{
-        //    if (this == GlobalSettings)
-        //    {
-        //        GlobalSettings.Dispose();
-        //    }
-        //}
 
         /// <summary>
         /// Creates an empty settings object with the given resource id, which determines the label and the tooltip when the

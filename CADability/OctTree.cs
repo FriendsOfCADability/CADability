@@ -1,7 +1,6 @@
 ﻿using CADability.GeoObject;
 using System;
 using System.Collections.Generic;
-using System.Threading.Tasks;
 
 namespace CADability
 {
@@ -278,7 +277,6 @@ namespace CADability
                     // the overhead of doing this parallel may be greater than what we would gain (still to test)
                     if (toInsert != null)
                     {
-                        //Parallel.For(0, toInsert.Count, i =>
                         foreach (TT item in toInsert)
                         {
                             ppp.AddObjectAsync(item);
@@ -290,7 +288,6 @@ namespace CADability
                             pmm.AddObjectAsync(item);
                             mmm.AddObjectAsync(item);
                         }
-                        // );
                     }
                     ppp.AddObjectAsync(objectToAdd);
                     mpp.AddObjectAsync(objectToAdd);

@@ -2045,9 +2045,10 @@ Compared again on 2026-12-07 with ShapeIt 9036b1e (34 commits since
   since #578), the product structure of the import (fd8c81c, 9f8a724) and
   the single-part export (dc50dbd). Large, overlapping with master's own
   STEP fixes; worth it only with a STEP corpus comparison.
-- [ ] Wait: the offset of the inner part of a spindle torus
-  (`ToroidalSurface.GetOffsetSurface`, 727d583) is wrong in master too, but
-  the fix needs the face domain, which master's `ToroidalSurface` has not.
+- [x] The offset of the inner part of a spindle torus
+  (`ToroidalSurface.GetOffsetSurface`, 727d583): came with the merge of the
+  ShapeIt kernel, whose `ToroidalSurface` has the face domain. The BRep case
+  OffsetBug2 runs with every test run (checked 2026-12-21).
 - Not needed: trimming closed circles across the start point (04fd6c2,
   master's `Ellipse.Trim` already runs in curve direction), the
   `RuledSurface` plane intersection (a5f9fd3, master already uses `SameDirection`
@@ -2410,9 +2411,11 @@ two new limitations are a sphere touching the bottom of a box from inside within
       (`stringout`, `openw`); the one script that printed into such a file prints to the console now. The scripts
       themselves stay, they document where the formulas come from. Left: the example paths in the documentation
       of `DomainDiagnostics` and `DualSurfaceCurveDiagnostics`. No live code uses a fixed path.
-    Not done, seen in the same files: the parameter `dontDebug` of the private `PaintToOpenGL.CheckError` has no
-    effect any more; `OctTree.cs` has an unused `using System.Threading.Tasks`; `Settings.cs` has a commented-out
-    finalizer and `ShutDown` with commented-out lines.
+    - [x] Seen in the same files and removed afterwards (2026-12-21): the parameter `dontDebug` of the private
+      `PaintToOpenGL.CheckError`, which had no effect any more, with the commented-out call that passed it and the
+      commented-out stack trace dump in the method; the unused `using System.Threading.Tasks` in `OctTree.cs` with the
+      commented-out `Parallel.For` around the loop; the commented-out finalizer of `Settings` and the commented-out
+      lines in `Settings.ShutDown`.
   Tests: `KernelThreadSafetyTests`. `the_kernel_has_no_unguarded_static_collections` goes through the static fields
   of the assembly and fails for a collection that is neither thread-static nor listed there with the reason why it
   may be shared, in Debug and Release; `a_boolean_operation_keeps_no_faces_in_static_fields`;

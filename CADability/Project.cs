@@ -239,10 +239,10 @@ namespace CADability
             projectedModels = new List<ProjectedModel>();
             animatedViews = new List<AnimatedView>();
 
-            for (int i = 0; i < (Settings.GlobalSettings as IAttributeListContainer).ListCount; ++i)
+            // the lists in one step: another thread may change the global settings meanwhile
+            foreach (KeyValuePair<string, IAttributeList> list in Settings.GlobalSettings.AttributeLists())
             {
-                IAttributeList atrlist = (Settings.GlobalSettings as IAttributeListContainer).List(i);
-                (this as IAttributeListContainer).Add((Settings.GlobalSettings as IAttributeListContainer).ListKeyName(i), atrlist.Clone());
+                (this as IAttributeListContainer).Add(list.Key, list.Value.Clone());
             }
             // wird von der Schleife vorher erledigt, auch fremde Attributlisten gehen diesen Weg
             //AttributeListContainer.CloneAttributeList(Settings.GlobalSettings,this,"ColorList",true);

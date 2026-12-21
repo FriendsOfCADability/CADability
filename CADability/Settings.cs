@@ -172,6 +172,15 @@ namespace CADability
             }
         }
         private ArrayList sortedEntries; // enthält (Name,Value)-Paare, MasterDaten
+        // Guards every change of entries and sortedEntries and every enumeration of them. The global settings are read by
+        // background threads (a project created in a task clones the attribute lists, an import reads its settings) while
+        // the user interface or the application changes them. Hashtable allows reading by key beside a single writer, so
+        // GetValue and ContainsSetting do without the lock; but enumerating while another thread adds, removes or replaces
+        // a value throws "Collection was modified", two writers at the same time can corrupt the table, and ArrayList allows
+        // neither. One lock for all settings objects: changes are rare, and sub settings never wait for each other in a
+        // different order. No event is raised and no value is changed while it is held, because handlers may wait for
+        // other threads.
+        private static readonly object entriesSync = new object();
         private bool modified;
         private bool deserialized; // leider notwendig um das deserialisieren und den callback in eine vernünftige ordnung zu bringen
         /// <summary>
@@ -937,27 +946,28 @@ namespace CADability
                 // überschreibt bestehenden. Vollständigkeitshalber müsste der bestehende 
                 // die events abmelden
                 RemoveSetting(Name);
-                entries[Name] = Value;
-                sortedEntries.Add(new Pair(Name, Value));
-                ISettingChanged sc = Value as ISettingChanged;
-                if (sc != null) sc.SettingChangedEvent += new SettingChangedDelegate(OnSettingChanged);
-
-                IAttributeList al = Value as IAttributeList;
-                if (al != null) al.Owner = this;
-
-                INotifyModification nm = Value as INotifyModification;
-                if (nm != null) nm.DidModifyEvent += new DidModifyDelegate(OnDidModify);
+                lock (entriesSync)
+                {   // another thread may have added the same name since RemoveSetting
+                    RemoveEntry(Name);
+                    entries[Name] = Value;
+                    sortedEntries.Add(new Pair(Name, Value));
+                }
+                Observe(Value);
             }
             else if (Parts.Length == 2)
             {
-                Settings SubSettings = entries[Parts[0]] as Settings;
-                if (SubSettings == null)
+                Settings SubSettings;
+                lock (entriesSync)
                 {
-                    SubSettings = new Settings();
-                    SubSettings.myName = Parts[0];
-                    entries[Parts[0]] = SubSettings;
-                    sortedEntries.Add(new Pair(Parts[0], SubSettings));
-
+                    SubSettings = entries[Parts[0]] as Settings;
+                    if (SubSettings == null)
+                    {
+                        SubSettings = new Settings();
+                        SubSettings.myName = Parts[0];
+                        RemoveEntry(Parts[0]);
+                        entries[Parts[0]] = SubSettings;
+                        sortedEntries.Add(new Pair(Parts[0], SubSettings));
+                    }
                 }
                 SubSettings.AddSetting(Parts[1], Value);
             }
@@ -979,16 +989,7 @@ namespace CADability
                 if (entries.Contains(Name))
                 {
                     OnSettingChanged(Name, null);
-                    entries.Remove(Name);
-                    for (int i = 0; i < sortedEntries.Count; ++i)
-                    {
-                        Pair p = sortedEntries[i] as Pair;
-                        if (p.Name == Name)
-                        {
-                            sortedEntries.RemoveAt(i);
-                            break;
-                        }
-                    }
+                    lock (entriesSync) RemoveEntry(Name);
                 }
             }
             else
@@ -999,6 +1000,62 @@ namespace CADability
                     SubSettings.RemoveSetting(Parts[1]);
                 }
             }
+        }
+        /// <summary>
+        /// Adds the direct entry <paramref name="name"/> like <see cref="AddSetting(string, object)"/>, but only if there is
+        /// no entry of that name: when two threads add the same missing entry at the same time, both use the one added
+        /// first. Returns false if there already was one.
+        /// </summary>
+        private bool AddSettingIfMissing(string name, object value)
+        {
+            lock (entriesSync)
+            {
+                if (entries.ContainsKey(name)) return false;
+                entries[name] = value;
+                sortedEntries.Add(new Pair(name, value));
+            }
+            modified = true;
+            Observe(value);
+            SettingChangedEvent?.Invoke(name, value);
+            return true;
+        }
+        /// <summary>
+        /// Subscribes to the change events of a value that was just added and makes this object the owner of an attribute list.
+        /// </summary>
+        private void Observe(object value)
+        {
+            ISettingChanged sc = value as ISettingChanged;
+            if (sc != null) sc.SettingChangedEvent += new SettingChangedDelegate(OnSettingChanged);
+
+            IAttributeList al = value as IAttributeList;
+            if (al != null) al.Owner = this;
+
+            INotifyModification nm = value as INotifyModification;
+            if (nm != null) nm.DidModifyEvent += new DidModifyDelegate(OnDidModify);
+        }
+        /// <summary>
+        /// Removes the direct entry <paramref name="name"/> from <see cref="entries"/> and <see cref="sortedEntries"/>, if
+        /// there is one. Called inside lock (entriesSync).
+        /// </summary>
+        private void RemoveEntry(string name)
+        {
+            entries.Remove(name);
+            for (int i = 0; i < sortedEntries.Count; ++i)
+            {
+                Pair p = sortedEntries[i] as Pair;
+                if (p.Name == name)
+                {
+                    sortedEntries.RemoveAt(i);
+                    break;
+                }
+            }
+        }
+        /// <summary>
+        /// Returns a copy of <see cref="sortedEntries"/>, so that it can be enumerated while other threads change the settings.
+        /// </summary>
+        private Pair[] SortedEntriesSnapshot()
+        {
+            lock (entriesSync) return (Pair[])sortedEntries.ToArray(typeof(Pair));
         }
         /// <summary>
         /// Checks whether a setting with the given name exists (dotted names address sub settings).
@@ -1036,32 +1093,35 @@ namespace CADability
         /// <param name="setBefore">true to place it before <paramref name="moveTo"/>, false to place it after</param>
         public void RearrangeSetting(string toMove, string moveTo, bool setBefore)
         {
-            Pair sourcePair = null;
-            Pair targetPair = null;
-            foreach (Pair p in sortedEntries)
+            lock (entriesSync)
             {
-                if (p.Name == toMove)
+                Pair sourcePair = null;
+                Pair targetPair = null;
+                foreach (Pair p in sortedEntries)
                 {
-                    sourcePair = p;
+                    if (p.Name == toMove)
+                    {
+                        sourcePair = p;
+                    }
+                    else if (p.Name == moveTo)
+                    {
+                        targetPair = p;
+                    }
                 }
-                else if (p.Name == moveTo)
+                if (sourcePair != null && targetPair != null)
                 {
-                    targetPair = p;
+                    sortedEntries.Remove(sourcePair);
+                    int ind = sortedEntries.IndexOf(targetPair);
+                    if (!setBefore) ++ind;
+                    sortedEntries.Insert(ind, sourcePair);
                 }
-            }
-            if (sourcePair != null && targetPair != null)
-            {
-                sortedEntries.Remove(sourcePair);
-                int ind = sortedEntries.IndexOf(targetPair);
-                if (!setBefore) ++ind;
-                sortedEntries.Insert(ind, sourcePair);
             }
         }
         internal int GetLanguageId()
         {   // das wird aufgerufen wenn das Objekt noch nicht DeserializationDone bekommen hat. Aber
             // sortedEntries sollte schon existieren
             if (sortedEntries == null) return -1;
-            foreach (Pair p in sortedEntries)
+            foreach (Pair p in SortedEntriesSnapshot())
             {
                 if (p.Name == "Language")
                 {
@@ -1181,9 +1241,8 @@ namespace CADability
         public string[] GetAllKeys()
         {
             List<string> res = new List<string>();
-            for (int i = 0; i < sortedEntries.Count; i++)
+            foreach (Pair p in SortedEntriesSnapshot())
             {
-                Pair p = sortedEntries[i] as Pair;
                 res.Add(p.Name);
                 if (p.Value is Settings settings)
                 {
@@ -1218,54 +1277,57 @@ namespace CADability
             string[] Parts = name.Split(new Char[] { '.' }, 2); // beim 1. Punkt auftrennen
             if (Parts.Length == 2)
             {
+                object existing = entries[Parts[0]];
+                if (existing == null) AddSettingIfMissing(Parts[0], new Settings());
+                else if (!(existing is Settings)) AddSetting(Parts[0], new Settings()); // replaces a plain value of that name
                 Settings SubSettings = entries[Parts[0]] as Settings;
-                if (SubSettings == null) AddSetting(Parts[0], new Settings());
-                SubSettings = entries[Parts[0]] as Settings;
                 if (SubSettings != null) SubSettings.SetValue(Parts[1], NewValue, false);
             }
             else if (Parts.Length == 1)
             {
+                object existing = entries[name];
                 if (NewValue == null)
                 {
                 }
-                else if (entries.ContainsKey(name))
+                else if (existing != null)
                 {
-                    if (NewValue.GetType() == entries[name].GetType())
+                    if (NewValue.GetType() == existing.GetType())
                     {
-                        entries[name] = NewValue; // damit sind die primitiven Typen abgedeckt
+                        ReplaceEntry(name, NewValue); // damit sind die primitiven Typen abgedeckt
                     }
                     else
                     {	// der Key existiert, aber hat einen anderen Typ. Das sind die Fälle
                         // in denen ein IPropertyEntry Typ existiert. Wenn der cast von NewValue
                         // nicht klappt, dann gibt es halt eine exception, aber das ist explizit
                         // so gewollt
-                        if (entries[name].GetType() == typeof(BooleanProperty))
+                        // The property objects are changed in place, outside the lock: they raise their events.
+                        if (existing.GetType() == typeof(BooleanProperty))
                         {
-                            ((BooleanProperty)(entries[name])).BooleanValue = (bool)NewValue;
+                            ((BooleanProperty)existing).BooleanValue = (bool)NewValue;
                         }
-                        else if (entries[name].GetType() == typeof(IntegerProperty) && NewValue is int value)
+                        else if (existing.GetType() == typeof(IntegerProperty) && NewValue is int value)
                         {
-                            ((IntegerProperty)(entries[name])).SetInt(value);
+                            ((IntegerProperty)existing).SetInt(value);
                         }
-                        else if (entries[name].GetType() == typeof(DoubleProperty) && NewValue is double newValue)
+                        else if (existing.GetType() == typeof(DoubleProperty) && NewValue is double newValue)
                         {
-                            ((DoubleProperty)(entries[name])).SetDouble(newValue);
+                            ((DoubleProperty)existing).SetDouble(newValue);
                         }
-                        else if (entries[name].GetType() == typeof(ColorSetting))
+                        else if (existing.GetType() == typeof(ColorSetting))
                         {
-                            ((ColorSetting)(entries[name])).Color = (Color)NewValue;
+                            ((ColorSetting)existing).Color = (Color)NewValue;
                         }
-                        else if (entries[name].GetType() == typeof(MultipleChoiceSetting))
+                        else if (existing.GetType() == typeof(MultipleChoiceSetting))
                         {
-                            ((MultipleChoiceSetting)(entries[name])).SetSelection((int)NewValue);
+                            ((MultipleChoiceSetting)existing).SetSelection((int)NewValue);
                         }
-                        else if (entries[name].GetType() == typeof(bool) && NewValue is BooleanProperty)
+                        else if (existing.GetType() == typeof(bool) && NewValue is BooleanProperty)
                         {
-                            entries[name] = NewValue;
+                            ReplaceEntry(name, NewValue);
                         }
-                        else if (entries[name].GetType() == typeof(double) && NewValue is int)
+                        else if (existing.GetType() == typeof(double) && NewValue is int)
                         {   // maybe was read as a double from global settings
-                            entries[name] = NewValue;
+                            ReplaceEntry(name, NewValue);
                         }
                         // TODO: andere PropertyTypen implementieren
                         else
@@ -1273,17 +1335,6 @@ namespace CADability
                             throw new SettingsException("SetValue: invalid value type");
                         }
                     }
-                    // Update der sortedEntries fehlte (26.08.16)
-                    for (int i = 0; i < sortedEntries.Count; ++i)
-                    {
-                        Pair p = sortedEntries[i] as Pair;
-                        if (p.Name == name)
-                        {
-                            p.Value = entries[name];
-                            break;
-                        }
-                    }
-
                 }
                 else
                 {
@@ -1293,6 +1344,27 @@ namespace CADability
             else
             {
                 throw new SettingsException("SetValue: parameter Name is invalid");
+            }
+        }
+        /// <summary>
+        /// Replaces the value of the existing direct entry <paramref name="name"/> in <see cref="entries"/> and in its pair
+        /// of <see cref="sortedEntries"/>. If another thread has removed the entry in the meantime, it is added again.
+        /// </summary>
+        private void ReplaceEntry(string name, object value)
+        {
+            lock (entriesSync)
+            {
+                entries[name] = value;
+                for (int i = 0; i < sortedEntries.Count; ++i)
+                {
+                    Pair p = sortedEntries[i] as Pair;
+                    if (p.Name == name)
+                    {
+                        p.Value = value;
+                        return;
+                    }
+                }
+                sortedEntries.Add(new Pair(name, value));
             }
         }
         /// <summary>
@@ -1400,7 +1472,7 @@ namespace CADability
                 if (ShowProperties == null)
                 {
                     ArrayList al = new ArrayList();
-                    foreach (Pair p in sortedEntries)
+                    foreach (Pair p in SortedEntriesSnapshot())
                     {
                         if (p.Value is IPropertyEntry value)
                         {
@@ -1515,7 +1587,9 @@ namespace CADability
         /// <param name="context">the destination of the serialization</param>
         public void GetObjectData(SerializationInfo info, StreamingContext context)
         {
-            info.AddValue("SortedEntries", sortedEntries, sortedEntries.GetType());
+            ArrayList copy;
+            lock (entriesSync) copy = new ArrayList(sortedEntries); // the serializer enumerates it later
+            info.AddValue("SortedEntries", copy, copy.GetType());
             info.AddValue("ResourceId", resourceIdInternal, typeof(string));
             info.AddValue("Name", myName, typeof(string));
             modified = false;
@@ -1528,7 +1602,9 @@ namespace CADability
         /// <param name="data">Receives the data</param>
         public virtual void GetObjectData(IJsonWriteData data)
         {
-            data.AddProperty("SortedEntries", sortedEntries);
+            ArrayList copy;
+            lock (entriesSync) copy = new ArrayList(sortedEntries); // the serializer enumerates it later
+            data.AddProperty("SortedEntries", copy);
             data.AddProperty("ResourceId", resourceIdInternal);
             data.AddProperty("Name", myName);
             modified = false;
@@ -1658,71 +1734,62 @@ namespace CADability
         {
             get
             {
-                int res = 0;
-                foreach (DictionaryEntry list in entries)
-                {
-                    if (list.Value is IAttributeList)
-                        res++;
-                }
-                return res;
+                return AttributeLists().Length;
             }
         }
         IAttributeList IAttributeListContainer.List(int keyIndex)
         {
-            int i = 0;
-            foreach (DictionaryEntry list in entries)
-            {
-                if (list.Value is IAttributeList value)
-                {
-                    if (i == keyIndex)
-                        return value;
-                    i++;
-                }
-            }
-            return null;
+            KeyValuePair<string, IAttributeList>[] lists = AttributeLists();
+            return keyIndex >= 0 && keyIndex < lists.Length ? lists[keyIndex].Value : null;
         }
         string IAttributeListContainer.ListKeyName(int keyIndex)
         {
-            int i = 0;
-            foreach (DictionaryEntry list in entries)
+            KeyValuePair<string, IAttributeList>[] lists = AttributeLists();
+            return keyIndex >= 0 && keyIndex < lists.Length ? lists[keyIndex].Key : null;
+        }
+        /// <summary>
+        /// Returns the attribute lists of these settings with their keys, in the order of <see cref="IAttributeListContainer.List(int)"/>.
+        /// The lists are taken in one step: a caller that goes through them with <see cref="IAttributeListContainer.ListCount"/>,
+        /// <see cref="IAttributeListContainer.List(int)"/> and <see cref="IAttributeListContainer.ListKeyName(int)"/> while
+        /// another thread adds a setting can get a list and the key of another one, because adding may reorder the table.
+        /// </summary>
+        internal KeyValuePair<string, IAttributeList>[] AttributeLists()
+        {
+            List<KeyValuePair<string, IAttributeList>> res = new List<KeyValuePair<string, IAttributeList>>();
+            lock (entriesSync)
             {
-                if (list.Value is IAttributeList)
+                foreach (DictionaryEntry list in entries)
                 {
-                    if (i == keyIndex)
-                        return list.Key as string;
-                    i++;
+                    if (list.Value is IAttributeList value) res.Add(new KeyValuePair<string, IAttributeList>(list.Key as string, value));
                 }
             }
-            return null;
+            return res.ToArray();
         }
         void IAttributeListContainer.Add(string KeyName, IAttributeList ToAdd)
         {
-            if (entries.ContainsKey(KeyName))
-                throw new AttributeException("KeyName already exists in Settings", AttributeException.AttributeExceptionType.InvalidArg);
-            if (ToAdd != null)
+            if (ToAdd == null)
             {
+                if (entries.ContainsKey(KeyName))
+                    throw new AttributeException("KeyName already exists in Settings", AttributeException.AttributeExceptionType.InvalidArg);
+                return;
+            }
+            lock (entriesSync)
+            {
+                if (entries.ContainsKey(KeyName))
+                    throw new AttributeException("KeyName already exists in Settings", AttributeException.AttributeExceptionType.InvalidArg);
                 entries.Add(KeyName, ToAdd);
                 sortedEntries.Add(new Pair(KeyName, ToAdd));
-                ToAdd.Owner = this;
-                if (propertyPage != null)
-                {
-                    ShowProperties = null;
-                    propertyPage.Refresh(this);
-                }
+            }
+            ToAdd.Owner = this;
+            if (propertyPage != null)
+            {
+                ShowProperties = null;
+                propertyPage.Refresh(this);
             }
         }
         void IAttributeListContainer.Remove(string KeyName)
         {
-            entries.Remove(KeyName);
-            for (int i = 0; i < sortedEntries.Count; ++i)
-            {
-                Pair p = sortedEntries[i] as Pair;
-                if (p.Name == KeyName)
-                {
-                    sortedEntries.RemoveAt(i);
-                    break;
-                }
-            }
+            lock (entriesSync) RemoveEntry(KeyName);
         }
         /// <summary>
         /// The colours (<see cref="CADability.Attribute.ColorList"/>) stored in these settings under the key "ColorList", or null if

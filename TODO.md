@@ -1425,7 +1425,7 @@ None left: all of them have been fixed.
   `CADability.ImportTests`, which runs its tests one after the other) had
   the same restore. All of them keep the `bool` now, as `WithChoice` in
   `DxfDimensionTest` keeps the selection.
-- [ ] `Settings` is not safe against a change of a top level entry of
+- [x] `Settings` is not safe against a change of a top level entry of
   `Settings.GlobalSettings` while another thread creates a `Project`: the
   constructor of `Project` enumerates the global settings
   (`IAttributeListContainer.ListCount`, `List`, `ListKeyName`), and every
@@ -1436,7 +1436,18 @@ None left: all of them have been fixed.
   with "Collection was modified" (found while checking #691). No test does
   that; an application could, when its user interface changes a setting
   while a background task creates a project. #673 locked only the loading
-  of the global settings.
+  of the global settings. Fixed: every change of the entries of a
+  `Settings` object and every enumeration of them holds one lock
+  (`entriesSync`); reading a value by its name does without it, because
+  `Hashtable` allows readers beside a single writer. No event is raised and
+  no property object is changed under the lock. The constructor of
+  `Project` takes the attribute lists with their keys in one step
+  (`Settings.AttributeLists`): with `ListCount`, `List(i)` and
+  `ListKeyName(i)` a setting added in between, which may reorder the
+  table, could give it a list under the key of another one. `SetValue` of
+  a dotted name adds missing sub settings only if no other thread did, so
+  that two threads do not each make their own and lose the value of one.
+  `SettingsThreadSafetyTests`.
 - [ ] The DXF writer of ACadSharp writes every handle reference of XData,
   a layer reference (1003) included, as a database handle (1005), see
   `DxfSectionWriterBase.writeExtendedData`. The export therefore writes a

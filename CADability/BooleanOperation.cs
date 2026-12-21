@@ -513,11 +513,17 @@ namespace CADability
                         for (int i = 0; i < ip.Length; i++)
                         {
                             Vertex v = CreateOrFindVertex(ip[i]);
-                            if (par1[i] > Precision.eps && par1[i] < 1 - Precision.eps && par2[i] > -Precision.eps && par2[i] < 1 + Precision.eps)
+                            // v may be an existing vertex up to the precision away from ip: an edge is only split at a vertex which
+                            // lies on it. The curves in the surface of a face take the same criterion for the vertices of the face
+                            // on them (see AddFaceFaceIntersection), otherwise an original edge would be split at a vertex where
+                            // the intersection edge along it is not split, and the two do not match any more (#688)
+                            if (par1[i] > Precision.eps && par1[i] < 1 - Precision.eps && par2[i] > -Precision.eps && par2[i] < 1 + Precision.eps
+                                && edga.Curve3D.DistanceTo(v.Position) < precision)
                             {
                                 AddEdgeSplitVertex(edga, v);
                             }
-                            if (par2[i] > Precision.eps && par2[i] < 1 - Precision.eps && par1[i] > -Precision.eps && par1[i] < 1 + Precision.eps)
+                            if (par2[i] > Precision.eps && par2[i] < 1 - Precision.eps && par1[i] > -Precision.eps && par1[i] < 1 + Precision.eps
+                                && edgb.Curve3D.DistanceTo(v.Position) < precision)
                             {
                                 AddEdgeSplitVertex(edgb, v);
                             }
@@ -668,7 +674,7 @@ namespace CADability
                                         foreach (Vertex va in fca.Vertices)
                                         {
                                             double d = va.Position | p;
-                                            if (d < closestDistance && edge.Curve3D.DistanceTo(va.Position) < 10 * precision)
+                                            if (d < closestDistance && edge.Curve3D.DistanceTo(va.Position) < 10 * precision && NearOutline(fca, p))
                                             {
                                                 closestVertex = va;
                                                 closestDistance = d;
@@ -679,7 +685,7 @@ namespace CADability
                                         bool found = false;
                                         foreach (Edge edga in fca.Edges)
                                         {
-                                            if (edga.Curve3D != null && edga.Curve3D.DistanceTo(p) < 10 * precision)
+                                            if (edga.Curve3D != null && edga.Curve3D.DistanceTo(p) < 10 * precision && OnNeighbour(fca, edga, p))
                                             {
                                                 AddEdgeSplitVertex(edga, vv);
                                                 found = true;
@@ -759,7 +765,7 @@ namespace CADability
                                     {
                                         // the part lies on the outline of fca: the faces touch along an edge. Common edges are
                                         // handled separately, the generic intersection excludes them too
-                                        if (fca.DistanceToEdges(pm) < 10 * precision) continue;
+                                        if (NearOutline(fca, pm)) continue;
                                         // the surfaces touch tangentially along this curve, it is no intersection
                                         GeoVector na = fca.Surface.GetNormal(fca.Surface.PositionOf(pm)).Normalized;
                                         GeoVector nb = fcb.Surface.GetNormal(fcb.Surface.PositionOf(pm)).Normalized;
@@ -785,7 +791,7 @@ namespace CADability
                                 {   // this intersection curve lies in the surface of a face. It might also lie on an edge of the face. In this case, we have to split the edge as well
                                     // if (e == edge) continue; why? we need to split this edge as well!
                                     if (e.Vertex1 == vtx || e.Vertex2 == vtx) continue; // the vertex is already on the edge
-                                    if (e.Curve3D != null && e.Curve3D.DistanceTo(vtx.Position) < 10 * precision)
+                                    if (e.Curve3D != null && OnEdge(e, vtx.Position))
                                     {
                                         double pos = e.Curve3D.PositionOf(vtx.Position);
                                         if (pos > 0 && pos < 1) AddEdgeSplitVertex(e, vtx);
@@ -985,10 +991,24 @@ namespace CADability
                 usedVertices.Add(v);
                 points.Add(v.Position);
             }
-            if (vertexTolerance.Count > 0 && usedVertices.Any(v => vertexTolerance.ContainsKey(v)))
+            // A vertex within the precision of both surfaces is a point of their intersection, but where the surfaces meet at an
+            // angle, it may be further from the exact intersection curve than the precision: deviation / sin(angle). A vertex of
+            // a cone, whose surface is 4.8e-5 away from a coincident cone (the same surface for the precision of 5e-5), lies 5e-5
+            // away from the intersection of the other cone with a plane through the vertex. The curve must end in such a vertex,
+            // otherwise it does not match the curves of the coincident cone (#688)
+            for (int i = 0; i < usedVertices.Count; i++)
             {
-                pointPrecision = new List<double>(usedVertices.Count);
-                foreach (Vertex v in usedVertices) pointPrecision.Add(vertexTolerance.TryGetValue(v, out double deviation) ? Math.Max(precision, DistanceToIntersection(fc1, fc2, v.Position, deviation)) : precision);
+                Vertex v = usedVertices[i];
+                double tolerance = precision;
+                if (vertexTolerance.TryGetValue(v, out double deviation)) tolerance = Math.Max(tolerance, DistanceToIntersection(fc1, fc2, v.Position, deviation));
+                double onSurfaces = Math.Max(Math.Abs(fc1.Surface.GetDistance(v.Position)), Math.Abs(fc2.Surface.GetDistance(v.Position)));
+                if (onSurfaces < precision) tolerance = Math.Max(tolerance, DistanceToIntersection(fc1, fc2, v.Position, onSurfaces));
+                if (tolerance > precision && pointPrecision == null)
+                {
+                    pointPrecision = new List<double>(usedVertices.Count);
+                    for (int j = 0; j < i; j++) pointPrecision.Add(precision);
+                }
+                pointPrecision?.Add(tolerance);
             }
 
             ICurve[] c3ds = null; // the intersection curves in 3d
@@ -1155,7 +1175,7 @@ namespace CADability
                                 uv = fc1.Surface.PositionOf(c3ds[i].PointAt((u1 + u2) / 2.0));
                                 if (!fc1.Contains(ref uv, true))
                                 {   // still too strong condition, we only need to exclude e.g. wrong halves of a circle
-                                    if (fc1.Area.GetPosition(uv, fc1.Domain.Size * 1e-5) == Border.Position.Outside) continue;
+                                    if (IsOutside(fc1, uv, c3ds[i].PointAt((u1 + u2) / 2.0))) continue;
                                 }
                             }
                             uv = crvsOnSurface2[i].PointAt((params2dFace2[i, j1] + params2dFace2[i, j2]) / 2.0);
@@ -1164,7 +1184,7 @@ namespace CADability
                                 uv = fc2.Surface.PositionOf(c3ds[i].PointAt((u1 + u2) / 2.0));
                                 if (!fc2.Contains(ref uv, true))
                                 {
-                                    if (fc2.Area.GetPosition(uv, fc2.Domain.Size * 1e-5) == Border.Position.Outside) continue;
+                                    if (IsOutside(fc2, uv, c3ds[i].PointAt((u1 + u2) / 2.0))) continue;
                                 }
                             }
                             if (j1IsOnBorder && j2IsOnBorder)
@@ -1189,12 +1209,12 @@ namespace CADability
                             GeoPoint2D uv = fc1.Surface.PositionOf(tr.PointAt(0.5));
                             if (!fc1.Contains(ref uv, true))
                             {   // still too strong condition, we only need to exclude e.g. wrong halves of a circle
-                                if (fc1.Area.GetPosition(uv, fc1.Domain.Size * 1e-5) == Border.Position.Outside) continue;
+                                if (IsOutside(fc1, uv, tr.PointAt(0.5))) continue;
                             }
                             uv = fc2.Surface.PositionOf(tr.PointAt(0.5));
                             if (!fc2.Contains(ref uv, true))
                             {   // still too strong condition, we only need to exclude e.g. wrong halves of a circle
-                                if (fc2.Area.GetPosition(uv, fc2.Domain.Size * 1e-5) == Border.Position.Outside) continue;
+                                if (IsOutside(fc2, uv, tr.PointAt(0.5))) continue;
                             }
                         }
                         // An idea: turn InterpolatedDualSurfaceCurves into BSplines here (2d and 3d) and back into InterpolatedDualSurfaceCurves
@@ -1617,6 +1637,68 @@ namespace CADability
         }
 
         /// <summary>
+        /// Whether <paramref name="p"/> lies on the surface of the face on the other side of <paramref name="edge"/> of <paramref name="face"/>
+        /// within the precision of the operation. True where there is no such face.
+        /// <para>
+        /// A point of a curve in the surface of <paramref name="face"/> may lie up to 10 times the precision beside an edge of the face and
+        /// still count as on it: where the curve meets the outline at a small angle or touches it, its position along the outline is ill
+        /// conditioned. But two surfaces are the same only within the precision (<see cref="ISurface.SameGeometry"/>), so a curve which is
+        /// further than that from the surface on the other side of the edge lies beside the edge, and the strip between the two is a face
+        /// of its own. A ring in a groove with a tube thicker by 1e-4 cuts the top of the plate in a circle 1e-4 beside the edge of the
+        /// groove, and with the edge taken as the circle the ring minus the plate was empty (issue 688). Where the two faces at the edge
+        /// meet at an angle, this is about the distance to the edge itself; where they are tangential, the 10 times the precision remain.
+        /// </para>
+        /// </summary>
+        private bool OnNeighbour(Face face, Edge edge, GeoPoint p)
+        {
+            Face neighbour = edge.OtherFace(face);
+            if (neighbour == null || neighbour.Surface == null) return true;
+            return neighbour.Surface.GetDistance(p) < precision;
+        }
+
+        /// <summary>
+        /// Whether <paramref name="p"/>, a point on the surface of <paramref name="face"/>, lies on the outline of the face within the precision
+        /// of the operation: up to 10 times the precision from one of its edges and on the surface on the other side of that edge, see
+        /// <see cref="OnNeighbour"/>.
+        /// </summary>
+        private bool NearOutline(Face face, GeoPoint p)
+        {
+            foreach (Edge edge in face.Edges)
+            {
+                if (edge.Curve3D == null || edge.Curve3D.DistanceTo(p) >= 10 * precision) continue;
+                if (OnNeighbour(face, edge, p)) return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Whether <paramref name="p"/> lies on <paramref name="edge"/>: up to 10 times the precision from its curve and on the surfaces of
+        /// both its faces within the precision, see <see cref="OnNeighbour"/>.
+        /// </summary>
+        private bool OnEdge(Edge edge, GeoPoint p)
+        {
+            if (edge.Curve3D == null || edge.Curve3D.DistanceTo(p) >= 10 * precision) return false;
+            if (edge.PrimaryFace?.Surface != null && edge.PrimaryFace.Surface.GetDistance(p) >= precision) return false;
+            if (edge.SecondaryFace?.Surface != null && edge.SecondaryFace.Surface.GetDistance(p) >= precision) return false;
+            return true;
+        }
+
+        /// <summary>
+        /// For a point of an intersection curve which <see cref="Face.Contains(ref GeoPoint2D, bool)"/> found outside of <paramref name="face"/>:
+        /// whether it is outside indeed, not on the outline within the precision of the operation (<see cref="NearOutline"/>). The 2d test
+        /// with a tolerance of 1e-5 of the size of the domain alone is meant for imprecise 2d curves (e.g. the wrong half of a circle), but it
+        /// kept curves up to some 1e-4 beside a face, much further than the precision.
+        /// </summary>
+        /// <param name="face">the face</param>
+        /// <param name="uv">the point in the parameter space of the face</param>
+        /// <param name="p">the point in 3d</param>
+        private bool IsOutside(Face face, GeoPoint2D uv, GeoPoint p)
+        {
+            if (face.Area.GetPosition(uv, face.Domain.Size * 1e-5) == Border.Position.Outside) return true;
+            return !NearOutline(face, p);
+        }
+
+        /// <summary>
         /// Whether the curve of <paramref name="edge"/> has a common piece with the curve of an edge of <paramref name="face"/>.
         /// ICurve.SameGeometry only finds identical curves, not overlapping ones. The ends of a common piece are ends of one of
         /// the two curves, so two of the four ends lie on both curves, and so does the point between them.
@@ -1639,7 +1721,8 @@ namespace CADability
                     {
                         if ((common[i] | common[j]) < tolerance) continue;
                         GeoPoint between = curve.PointAt((curve.PositionOf(common[i]) + curve.PositionOf(common[j])) / 2.0);
-                        if (other.DistanceTo(between) < tolerance) return true;
+                        // and the common piece lies on the surface beyond the edge of the face as well, see OnNeighbour
+                        if (other.DistanceTo(between) < tolerance && OnNeighbour(face, faceEdge, between)) return true;
                     }
                 }
             }
@@ -3320,7 +3403,7 @@ namespace CADability
         /// have been trimmed or which are covered by an opposite face are excluded. This decides which faces belong to the result,
         /// only by topology, without any geometric test.</item>
         /// <item>The collected faces are assembled into shells. Untouched parts of the two shells are added, if the material behind them
-        /// is inside the other shell (<see cref="IsInsideShell(IEnumerable{Face}, Shell)"/>).</item>
+        /// is inside the other shell (<see cref="IsInsideShell(IEnumerable{Face}, Shell, double)"/>).</item>
         /// <item>The orientation is restored (union), inward oriented shells become cavities of the shell which contains them, shells
         /// with a negative volume are removed.</item>
         /// </list>
@@ -4208,7 +4291,8 @@ namespace CADability
                         if (part.Any(fc => usedFaces.Contains(fc))) continue; // this part has been cut, it is already contained in res
                         if (!IsClosedPart(part)) continue; // all parts should be closed
                         if (LiesOnOverlappingFaces(part)) continue; // it is a part of the other shell as well: the common faces are the result
-                        if (!IsInsideShell(part, other)) continue; // the material behind this part is not inside the other shell
+                        // a face which lies on the other shell within the precision cannot tell, the other faces of the part decide
+                        if (!IsInsideShell(part, other, precision)) continue; // the material behind this part is not inside the other shell
                         Shell untouchedShell = Shell.MakeShell(part.ToArray());
                         untouchedShell.CombineConnectedFaces(false, false);
                         res.Add(untouchedShell);
@@ -4331,7 +4415,7 @@ namespace CADability
         /// precision and the same orientation (faceToOverlappingFaces). Such a part is a part of the other shell as well, and
         /// what the two have in common are the common faces made by <see cref="ProcessOverlappingFaces"/>. It is neither inside
         /// nor outside the other shell, and a ray cannot tell: for two spheres on the same centre whose radii differ by 1e-5,
-        /// the same sphere for an operation with a precision of 3e-5, <see cref="IsInsideShell(IEnumerable{Face}, Shell)"/>
+        /// the same sphere for an operation with a precision of 3e-5, <see cref="IsInsideShell(IEnumerable{Face}, Shell, double)"/>
         /// found the smaller one inside the bigger one, and the intersection contained it twice.
         /// </summary>
         private bool LiesOnOverlappingFaces(HashSet<Face> part)
@@ -4396,13 +4480,15 @@ namespace CADability
         /// </summary>
         /// <param name="faces">Faces which don't intersect <paramref name="shell"/></param>
         /// <param name="shell">The shell to test against, its orientation defines what "inside" means</param>
+        /// <param name="tolerance">A ray which meets <paramref name="shell"/> closer than this to its start decides nothing: the
+        /// point lies on the shell within the precision of the operation, see <see cref="IsInsideShell(GeoPoint, GeoVector, Shell, double, out bool)"/></param>
         /// <returns>true, if the faces are inside the shell</returns>
-        private static bool IsInsideShell(IEnumerable<Face> faces, Shell shell)
+        private static bool IsInsideShell(IEnumerable<Face> faces, Shell shell, double tolerance = 0.0)
         {
             foreach (Face fc in faces)
             {
                 GeoPoint2D uv = fc.Area.GetSomeInnerPoint();
-                bool inside = IsInsideShell(fc.Surface.PointAt(uv), fc.Surface.GetNormal(uv), shell, out bool decided);
+                bool inside = IsInsideShell(fc.Surface.PointAt(uv), fc.Surface.GetNormal(uv), shell, tolerance, out bool decided);
                 if (decided) return inside;
             }
             // No ray along a normal decided: each of them meets the other shell at a border of a face or tangentially. E.g. a torus
@@ -4422,7 +4508,7 @@ namespace CADability
                 dv.Norm();
                 foreach ((double a, double b) in new[] { (0.31, 0.17), (-0.23, 0.41), (0.13, -0.37), (-0.43, -0.29) })
                 {
-                    bool inside = IsInsideShell(point, normal + a * du + b * dv, shell, out bool decided);
+                    bool inside = IsInsideShell(point, normal + a * du + b * dv, shell, tolerance, out bool decided);
                     if (decided) return inside;
                 }
             }
@@ -4438,13 +4524,18 @@ namespace CADability
         /// <param name="point">The point to test, it must not be located on the shell</param>
         /// <param name="direction">The direction of the ray</param>
         /// <param name="shell">The shell to test against, its orientation defines what "inside" means</param>
+        /// <param name="tolerance">An intersection closer than this to the point, ahead or behind, makes the ray undecided: the point lies on
+        /// the shell within the precision of the operation. A pin of radius 2 + 2e-5 in a hole of radius 2, with a precision of 3.6e-5, lies on the
+        /// wall of the hole, and its faces are not cut by the plate: their intersection edges and those of the wall cancel each other. A ray
+        /// from its side face found the pin inside the plate, the material of which begins 2e-5 behind the point, and the intersection
+        /// was the whole pin (issue 688). Below 1e-5 the ray was taken as starting on the shell and said nothing.</param>
         /// <param name="decided">false, if the ray is tangential to the shell or hits an edge, then the result is meaningless</param>
         /// <returns>true, if the point is inside the shell</returns>
-        private static bool IsInsideShell(GeoPoint point, GeoVector direction, Shell shell, out bool decided)
+        private static bool IsInsideShell(GeoPoint point, GeoVector direction, Shell shell, double tolerance, out bool decided)
         {
             List<(double par, bool outward)> ip = shell.GetOrientedLineIntersection(point, direction.Normalized, out bool isBoundaryCase);
-            decided = !isBoundaryCase;
-            if (isBoundaryCase) return false;
+            decided = !isBoundaryCase && !ip.Exists(i => Math.Abs(i.par) <= tolerance);
+            if (!decided) return false;
             ip.Sort((a, b) => a.par.CompareTo(b.par));
             for (int i = 0; i < ip.Count; i++)
             {   // at the first intersection ahead of the point the ray either leaves the material (then the point was inside) or enters it

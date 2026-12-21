@@ -605,33 +605,77 @@ None left: all of them have been fixed.
   sweep), which is beyond the offsets of the sweep (1e-5, then 2.5e-3). Probed
   with 44 offsets from 2e-5 to 2e-4 for seven of the new variants; all of this
   was wrong before the fixes above as well:
-  - A ring in a groove whose tube is thicker by d, p < d < 10 p (wrong from
-    3e-5 to 2e-4 at least, right at 2.5e-3): ring − plate is empty, with the
-    ring upside down there is no union either and plate − ring has an
-    inconsistent face. The equator of the ring is an edge which lies in the
-    plane of the plate, d beside the edge of the groove. An edge in the
-    surface of a face counts as overlapping its outline within 10 p
-    (`OverlapsOutline`, and the vertices on it in `GetFaceEdgeIntersection`
-    and `AddFaceFaceIntersection`), while vertices are merged and surfaces
-    are the same only within p: the edge of the groove is split at vertices
-    of the ring 1e-4 away from it and the outlines do not close. With p
-    instead of 10 p in these four places d > 0 is right and d < 0 (a gap,
-    right now) breaks, so it is not a matter of one tolerance: between p and
-    10 p an edge is neither on the outline nor clearly beside it. Needs a
-    decision what such an edge is, probably "beside it" with the strip
-    between as a face of its own.
-  - d equal to p within rounding (pin in a hole with a gap of 3e-5, frustums
-    on the same cone 3e-5 apart, a conical plug 5e-5 thicker than its hole):
-    the surfaces are not the same (`SameGeometry` tests `< p`), but the caps
-    of the pin still touch the hole within p, so the hole is cut along
-    circles and the results are wrong as a whole (the intersection is the
-    pin, plate − pin empty). One offset each in steps of 2.5e-6; 2.75e-5 and
-    3.25e-5 are right.
   - Solids with a cavity as operands: only the outer shell takes part
     (documented at `Solid.Unite`, `Intersect` and `Subtract`), so a ring in
     a toroidal cavity of a block gives block − ring with the ring as the
     only cavity, and block ∩ ring is the ring. Not a matter of coincident
     surfaces; the sweep has no such variant.
+- [x] A pin slightly thicker than its hole, the reproduction of #688 (a pin
+  of radius 2 + d through a hole of radius 2 in a cube of 10, both seams at
+  the x-axis): for 1e-5 < d < p (p is 3.6e-5 here) the intersection was the
+  whole pin. The intersection edges which the plate cuts on the pin and those
+  which the wall of the hole leaves on it are reverse duplicates of each
+  other and cancel, so the pin was left whole and taken for an untouched
+  part of its shell. Whether such a part belongs to the result is decided by
+  a ray from an inner point of one of its faces (`IsInsideShell`), here the
+  side of the pin, d outside the wall: the ray started in the material of
+  the plate and found the pin inside. Below 1e-5 the ray met the wall within
+  `Precision.eps` and decided nothing, so the caps decided, right. A ray
+  which meets the other shell within the precision of the operation decides
+  nothing now (`IsInsideShell(faces, shell, precision)` for the untouched
+  parts). With the seam of the pin turned by 17°, as in the sweep, master
+  was right already. Test:
+  `BooleanNearlyCoincidentTests.a_pin_thicker_than_its_hole_by_less_than_the_precision`.
+- [x] Surfaces between p and 10 p apart (#688): an edge in the surface of
+  a face counted as on its outline up to 10 p away (`OverlapsOutline`, the
+  vertices snapped to the outline in `AddFaceFaceIntersection` and the edges
+  split there), and a piece of an intersection curve as inside a face up to
+  1e-5 of the size of its domain beside it (`CreateIntersectionEdges`,
+  some 1e-4 for the solids of the sweep), while surfaces are the same only
+  within p. A ring in a groove whose tube is thicker by d (ring − plate
+  empty, upside down no union) and a short pin in a hole with a gap of p
+  (plate − pin empty, the intersection the pin) were wrong. The decision:
+  a point is on the outline of a face, or on an edge, only where it also
+  lies on the surface on the other side of the outline within p
+  (`OnNeighbour`, `NearOutline`, `OnEdge`, `IsOutside`); up to 10 p from
+  the edge remain, for faces which meet tangentially, where the position
+  along the outline is ill conditioned. So an edge between p and 10 p
+  beside a face that meets it at an angle is beside it, and the strip
+  between is a face of its own. With p instead of 10 p everywhere, as
+  probed before, a gap broke: the 2d test in `CreateIntersectionEdges` kept
+  the equator of the ring in the opening of the groove as a curve on the
+  plate. Probed with the opposite-normal variants of the sweep (pins,
+  conical plugs, ring in a groove, upside down too) and the frustums on the
+  same cone at ±2e-5, ±3e-5, ±5e-5, ±1e-4 and ±2e-4: 28 of 560 results not
+  right instead of 42, nothing broken, and of these 28 all but 4 are unions
+  of solids with a gap, which are rightly `null`. The sweep is unchanged.
+  Tests: `BooleanNearlyCoincidentTests.a_ring_in_a_groove_with_a_tube_thicker_or_thinner_than_the_groove`,
+  `a_short_pin_in_a_hole_with_a_gap_of_the_precision`. Left: d equal to p
+  within rounding for two variants, see the next entry.
+- [x] d equal to p within rounding (#688): surfaces at an angle α to the
+  face between them are the same for p when their normal distance is below
+  p, but their edges in that face are then up to p / cos α apart, so for
+  p ≤ d < p / cos α the decisions disagreed. The frustums on the same cone
+  3e-5 apart with the seams turned (A ∩ B empty, no union): a vertex on the
+  seam of one cone, 3.00000000004e-5 beside a circle of the other one,
+  split that circle (`IntersectEdgesOfCoincidentFaces` in
+  `AddFaceFaceIntersection`, no distance test), while the intersection edge
+  along the circle took only vertices within p of it and was not split
+  there; the two did not match. An edge of coincident faces is now split
+  only at a vertex within p. The short conical plug 5e-5 thicker than its
+  hole, p = 5e-5 (no union, also upside down, and the same for 5.1e-5,
+  while 4.9e-5 and 6e-5 were right): the circle where the top of the plug
+  cuts the wall of the hole was not split at the vertex on the seam of the
+  plug, 5e-5 radially beside it, while the circle of the plug in the same
+  face was split at the vertices of the hole. A vertex within p of both
+  surfaces is a point of their intersection, but up to deviation / sin of
+  their angle away from the exact curve; `CreateIntersectionEdges` now
+  takes that as the tolerance of such a vertex (`DistanceToIntersection`,
+  as for the vertices of imprecise edges, `vertexTolerance`). Probe: 24 of
+  560 not right instead of 28, all of them unions of solids with a gap,
+  which are rightly not one solid. Tests:
+  `BooleanNearlyCoincidentTests.two_frustums_on_the_same_cone_the_precision_apart`,
+  `a_short_conical_plug_thicker_than_its_hole_by_the_precision`.
 - [x] CADability had no "floating" layer 0 in blocks. The DXF import
   resolved block contents on layer 0 to the layer of the INSERT (#293), so
   they were displayed and hidden like in AutoCAD, but the information was

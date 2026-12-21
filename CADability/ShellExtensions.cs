@@ -345,6 +345,27 @@ namespace CADability.GeoObject
             return new SphericalSurface(center, radius * dirx, radius * diry, radius * dirz);
         }
         /// <summary>
+        /// Whether one of <paramref name="arcs"/> around <paramref name="center"/> is further than 80° from
+        /// <paramref name="middle"/>. A sphere with its poles perpendicular to <paramref name="middle"/> then may have a pole
+        /// inside the patch bounded by the arcs or closer to an arc than 10°; otherwise not.
+        /// </summary>
+        private static bool ReachesPoleCircle(GeoPoint center, GeoVector middle, List<Edge> arcs)
+        {
+            if (middle.IsNullVector()) return true;
+            GeoVector m = middle.Normalized;
+            double cosLimit = Math.Cos(80.0 * Math.PI / 180.0);
+            foreach (Edge arc in arcs)
+            {
+                for (int i = 0; i <= 32; i++)
+                {   // an arc on the sphere is less than 180° long: one point every 5.6° or closer
+                    GeoVector direction = arc.Curve3D.PointAt(i / 32.0) - center;
+                    if (direction.IsNullVector()) continue;
+                    if (direction.Normalized * m < cosLimit) return true;
+                }
+            }
+            return false;
+        }
+        /// <summary>
         /// Whether <paramref name="vtx"/> is a pole of one of the faces of <paramref name="edge"/>, e.g. the apex of a cone,
         /// in which a seam of its mantle or an edge of a cut through the apex ends.
         /// </summary>
@@ -2023,6 +2044,13 @@ namespace CADability.GeoObject
                 }
                 toOutside.ArbitraryNormals(out GeoVector dirx, out GeoVector diry);
                 SphericalSurface sphericalSurface = new SphericalSurface(vtx.Position, offset * toOutside.Normalized, offset * dirx.Normalized, offset * diry.Normalized);
+                if (ReachesPoleCircle(vtx.Position, offset * toOutside, arcs))
+                {   // the poles are perpendicular to the middle of the patch. The patch at a sharp corner reaches further than 90°
+                    // from its middle (104° at a corner of the base of a pyramid), so it may contain a pole or pass close to it,
+                    // and its outline is no closed curve in (u,v): the sphere is laid out with its poles as far from the arcs as
+                    // possible (#681)
+                    sphericalSurface = SphereForPatch(vtx.Position, arcs, offset) ?? sphericalSurface;
+                }
                 if (poleArcsHere != null && !fullPoleCircle.Contains(vtx))
                 {   // the normals at an apex spread widely (by 153° for half a cone of radius 10 and height 20), and their sum
                     // is no good centre: the sphere is laid out by the arcs themselves, which are sorted to a loop

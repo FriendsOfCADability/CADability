@@ -10683,6 +10683,60 @@ namespace CADability.GeoObject
         }
 
         /// <summary>
+        /// Splits a face which goes all the way around a periodic surface without a seam edge, as
+        /// <see cref="MakeFace(ISurface, BoundingRect)"/> makes it: where it meets itself, it has two open outline edges on
+        /// the same curve (see <see cref="ExportStep.IsSeamPair"/>). The face is split across the middle of its domain,
+        /// perpendicular to these edges (in both directions for a whole torus), so that the two edges belong to different
+        /// faces and can be connected like any other pair of edges. Connecting them on the face itself makes a seam edge,
+        /// an edge with this face on both sides, which <see cref="Area"/> and <see cref="Clone()"/> do not support and which
+        /// leaves the vertices on it with a single position in the parameter space where they have two.
+        /// The resulting faces are new objects with their own edges and the attributes of this face; this face is not
+        /// modified. Returns null when there is no such pair of edges.
+        /// </summary>
+        /// <returns>the parts of the face, or null when there is nothing to split</returns>
+        internal List<Face> SplitAllAround()
+        {
+            if (surface == null || (!surface.IsUPeriodic && !surface.IsVPeriodic)) return null;
+            bool splitU = false, splitV = false;
+            List<ICurve2D> open = new List<ICurve2D>(); // the 2d curves of the open outline edges
+            for (int i = 0; i < outline.Length; i++)
+            {
+                if (outline[i].SecondaryFace == null && outline[i].Curve3D != null) open.Add(outline[i].Curve2D(this));
+            }
+            for (int i = 0; i < open.Count; i++)
+            {
+                for (int k = i + 1; k < open.Count; k++)
+                {
+                    if (!ExportStep.IsSeamPair(surface, open[i], open[k], out bool acrossU)) continue;
+                    if (acrossU) splitU = true;
+                    else splitV = true;
+                }
+            }
+            if (!splitU && !splitV) return null;
+            BoundingRect ext = Area.GetExtent();
+            CompoundShape parts = new CompoundShape(Area.Clone());
+            if (splitU)
+            {
+                double u = (ext.Left + ext.Right) / 2.0;
+                parts = parts.Split(new Border(new Line2D(new GeoPoint2D(u, ext.Bottom - ext.Size), new GeoPoint2D(u, ext.Top + ext.Size))));
+            }
+            if (splitV)
+            {
+                double v = (ext.Bottom + ext.Top) / 2.0;
+                parts = parts.Split(new Border(new Line2D(new GeoPoint2D(ext.Left - ext.Size, v), new GeoPoint2D(ext.Right + ext.Size, v))));
+            }
+            if (parts.SimpleShapes.Length < 2) return null;
+            List<Face> res = new List<Face>();
+            for (int i = 0; i < parts.SimpleShapes.Length; i++)
+            {
+                Face part = Face.MakeFace(surface.Clone(), parts.SimpleShapes[i]); // each face has a surface of its own
+                part.CopyAttributes(this);
+                res.Add(part);
+            }
+            return res;
+        }
+
+        /// <summary>
         /// Splits a face whose surface has a singularity (a pole, like the apex of a cone or the poles of a sphere) inside its
         /// domain along the parameter lines through the singularity, so that the singularity lies on the border of each
         /// resulting face. The resulting faces are new objects with their own edges; this face is not modified. Returns null

@@ -125,6 +125,7 @@ namespace CADability
         Dictionary<(Edge edge, Face face), (bool curveIsOnSurface, GeoPoint[] ips, GeoPoint2D[] uvOnFaces, double[] uOnCurve3Ds)> precalculatedEdgeIntersections;
 
         HashSet<Face> commonOverlappingFaces; // Faces, which have been newly created as common parts of overlapping faces
+        Dictionary<Face, (Face, Face)> commonFacePairs; // the two overlapping faces of each face in commonOverlappingFaces
         Dictionary<Face, HashSet<Edge>> faceToIntersectionEdges; // faces of both shells with their intersection edges
         HashSet<Face> totalyCoveredByOppositeFace = new HashSet<Face>(); // faces which are totally covered by an opposite oriented face
         Dictionary<(Face, Face), ModOp2D> sameGeometry; // the pairs of faces of CreateFaceIntersections with the same surface, see there
@@ -252,6 +253,32 @@ namespace CADability
             par1 = (swapped ? lpar2 : lpar1).ToArray();
             par2 = (swapped ? lpar1 : lpar2).ToArray();
             ip = lip.ToArray();
+        }
+
+        /// <summary>
+        /// Whether an end of <paramref name="other"/> lies on <paramref name="edge"/>, both edges of faces of the two shells with
+        /// the same surface. An end in the inside of the edge splits it. Usually the faces next to the two faces do that
+        /// when they are intersected with them, but faces with the same surface are not intersected, and when the neighbours
+        /// have the same surface too, nothing else finds the vertex: two tori on the same centre line, one turned about the
+        /// axis, consist of four faces each which all overlap faces of the other torus, the equators of both are the same
+        /// circles divided in different places, and the circles around the tube of one torus end on the equators of the
+        /// other one. Without the vertices the faces were not split, the intersection of the tori was empty and their union
+        /// consisted of both.
+        /// </summary>
+        private bool SplitAtEndsOfOtherEdge(Edge edge, Edge other)
+        {
+            bool found = false;
+            foreach (Vertex end in new[] { other.Vertex1, other.Vertex2 })
+            {
+                if (edge.Curve3D.DistanceTo(end.Position) >= precision) continue;
+                found = true;
+                if ((end.Position | edge.Vertex1.Position) < precision || (end.Position | edge.Vertex2.Position) < precision) continue;
+                double pos = edge.Curve3D.PositionOf(end.Position);
+                if (pos <= Precision.eps || pos >= 1 - Precision.eps) continue;
+                Vertex v = CreateOrFindVertex(end.Position);
+                if (v != edge.Vertex1 && v != edge.Vertex2) AddEdgeSplitVertex(edge, v);
+            }
+            return found;
         }
 
         /// <summary>
@@ -479,10 +506,9 @@ namespace CADability
                         if (edgb.Curve3D == null) continue;
                         if (edga == edgb) continue; // same edge, no intersection
                         if (edga.Curve3D.SameGeometry(edgb.Curve3D, precision)) continue; // same curve, no intersection
-                        if (edga.Curve3D.DistanceTo(edgb.Curve3D.StartPoint) < precision) continue; // the intersectionpoint already exists:
-                        if (edga.Curve3D.DistanceTo(edgb.Curve3D.EndPoint) < precision) continue; // necessary for tangential intersections as in DifferenzBug10
-                        if (edgb.Curve3D.DistanceTo(edga.Curve3D.StartPoint) < precision) continue;
-                        if (edgb.Curve3D.DistanceTo(edga.Curve3D.EndPoint) < precision) continue;
+                        // An end of one edge on the other edge: the intersection point already exists (necessary for tangential
+                        // intersections as in DifferenzBug10), but the other edge must be split there
+                        if (SplitAtEndsOfOtherEdge(edga, edgb) | SplitAtEndsOfOtherEdge(edgb, edga)) continue;
                         IntersectEdgesOfCoincidentFaces(edga.Curve3D, edgb.Curve3D, out double[] par1, out double[] par2, out GeoPoint[] ip);
                         for (int i = 0; i < ip.Length; i++)
                         {
@@ -2877,6 +2903,8 @@ namespace CADability
                 }
             }
             commonOverlappingFaces = commonFaces.Values.ToHashSet();
+            commonFacePairs = new Dictionary<Face, (Face, Face)>();
+            foreach (KeyValuePair<(Face, Face), Face> kv in commonFaces) commonFacePairs[kv.Value] = kv.Key;
         }
 
         /// <summary>
@@ -3601,7 +3629,10 @@ namespace CADability
                     // removes that edge (see above), and what is left of the outline may be an open chain, e.g. the strip
                     // around the open face of a hollow, whose offset lies back to back on its neighbour. A face like that is not
                     // part of the result. But if the edges still contain a closed path, FindLoops must have found it.
-                    System.Diagnostics.Debug.Assert(!ContainsClosedPath(faceToSplit, intersectionEdges.Union(originalEdges)), "no loops found, although the edges contain a closed path");
+                    // Faces which are trimmed to an open shell are the exception: where one of two faces ends, the curve of
+                    // their intersection ends inside the other one, and that face cannot be trimmed (ShellExtensions.Thicken
+                    // has no result then).
+                    System.Diagnostics.Debug.Assert((multipleFaces != null && allowOpenEdges) || !ContainsClosedPath(faceToSplit, intersectionEdges.Union(originalEdges)), "no loops found, although the edges contain a closed path");
                 }
 #endif
                 if (loops.Count == 0) continue;
@@ -3822,6 +3853,34 @@ namespace CADability
                             {
                                 trimmedFaces.Remove(list[i]);
                                 discardedFaces.Add(list[i]);
+                            }
+                        }
+                    }
+                }
+                // The common faces replace the parts of the two overlapping faces which they cover, also where these have other
+                // vertices: the seam of the other shell divides the common faces, but not the overlapping face itself, because
+                // faces with the same surface are not intersected. Two cylinders on the same axis, the seam of one turned
+                // against the other: each half of one overlaps both halves of the other one, which makes four common faces, while
+                // the halves themselves stay whole or are only cut by the planes at the ends of the other cylinder. They were
+                // kept besides the common faces, and no closed shell came out of both.
+                // A part of an overlapping face is either covered by common faces as a whole or not at all: the common area ends
+                // at edges of the other face, where its neighbours either cross this face (an intersection edge, the part ends
+                // there) or have the same surface as well (and their common face goes on).
+                foreach (KeyValuePair<Face, (Face, Face)> kv in commonFacePairs)
+                {
+                    if (!splittedFaces.TryGetValue(kv.Key, out List<Face> commonParts)) continue;
+                    foreach (Face overlapping in new[] { kv.Value.Item1, kv.Value.Item2 })
+                    {
+                        List<Face> parts = splittedFaces.TryGetValue(overlapping, out List<Face> trimmed) ? trimmed : [overlapping];
+                        foreach (Face part in parts)
+                        {
+                            if (discardedFaces.Contains(part) || !(trimmedFaces.Contains(part) || availableFaces.Contains(part))) continue;
+                            GeoPoint inner = part.Surface.PointAt(part.Area.GetSomeInnerPoint());
+                            if (commonParts.Any(common => common.Contains(inner, false)))
+                            {
+                                trimmedFaces.Remove(part);
+                                availableFaces.Remove(part);
+                                discardedFaces.Add(part);
                             }
                         }
                     }
@@ -4197,7 +4256,11 @@ namespace CADability
             {
                 if (operation == Operation.union || operation == Operation.connectMultipleReversed) res[i].ReverseOrientation(); // both had been reversed and the intersection had been calculated
             }
-            if (res.Count > 1)
+            // Faces which are trimmed to an open shell (SetFaces with AllowOpenEdges, the sides of ShellExtensions.Thicken): an
+            // open shell encloses no volume, the sign of what Shell.Volume or a ray returns for it depends on where it happens to
+            // be and says nothing about it. It is neither a cavity nor turned inside out.
+            bool keepOpenShells = multipleFaces != null && allowOpenEdges;
+            if (res.Count > 1 && !keepOpenShells)
             {   // an inward oriented shell (it encloses a negative volume) is a cavity and has to be added as a hole to the shell which contains
                 // it. An outward oriented shell which resides inside a cavity is not a hole but a separate part of the result.
                 List<Shell> combinedShells = new List<Shell>(); // outward oriented shells, enclosing a positive volume
@@ -4242,6 +4305,7 @@ namespace CADability
             }
             for (int i = res.Count - 1; i >= 0; --i)
             {
+                if (keepOpenShells && res[i].HasOpenEdgesExceptPoles()) continue;
                 if (EnclosesNegativeVolume(res[i])) res.RemoveAt(i);
             }
             return res.ToArray();
@@ -4795,7 +4859,10 @@ namespace CADability
 
         /// <summary>
         /// Connects pairs of open edges which connect the same vertices and have the same geometry, with opposite orientation, into a
-        /// single edge. Removes pole edges of length 0.
+        /// single edge. Removes pole edges of length 0. The same geometry within the precision of the operation, not within
+        /// <see cref="Precision.eps"/>: a pin 1e-5 thicker than the hole it sticks in (the same cylinder for an operation with a
+        /// precision of 3e-5) meets the plane around the hole in a circle 1e-5 beside the edge of the hole. Both connect the same
+        /// vertices, and left unconnected, the plane and the pin made no closed shell and there was no union.
         /// </summary>
         internal void ConnectOpenEdges(HashSet<Edge> openEdges)
         {
@@ -4814,13 +4881,13 @@ namespace CADability
                 {
                     if (edg == openEdge) continue;
                     if (!openEdges.Contains(edg)) continue;
-                    if ((edg.PrimaryFace == openEdge.PrimaryFace || edg.SecondaryFace == openEdge.PrimaryFace) && BooleanOperation.SameEdge(edg, openEdge, Precision.eps))
+                    if ((edg.PrimaryFace == openEdge.PrimaryFace || edg.SecondaryFace == openEdge.PrimaryFace) && BooleanOperation.SameEdge(edg, openEdge, Math.Max(precision, Precision.eps)))
                     {
                         edg.RemoveFace(openEdge.PrimaryFace);
                         openEdge.PrimaryFace.ReplaceEdge(openEdge, edg);
                         break;
                     }
-                    else if (edg.SecondaryFace == null && openEdge.SecondaryFace == null && BooleanOperation.SameEdge(edg, openEdge, Precision.eps))
+                    else if (edg.SecondaryFace == null && openEdge.SecondaryFace == null && BooleanOperation.SameEdge(edg, openEdge, Math.Max(precision, Precision.eps)))
                     {
                         if (openEdge.StartVertex(openEdge.PrimaryFace) != edg.StartVertex(edg.PrimaryFace))
                         {   // only correct oriented connections

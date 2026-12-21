@@ -1060,7 +1060,6 @@ namespace CADability
             //dfdnx: diff(f, a, 1);
             //dfdny: diff(f, b, 1);
             //dfdt: diff(f, t, 1);
-            //stringout("C:/Temp/coneapprox.txt", values);
             // yields:
             //f: (dz * (pz - cz) + dy * (py - cy) + dx * (px - cx)) ^ 2 - (dz ^ 2 + dy ^ 2 + dx ^ 2) * ((pz - cz) ^ 2 + (py - cy) ^ 2 + (px - cx) ^ 2) * cos(t) ^ 2;
             //dfdcx: 2 * (dz ^ 2 + dy ^ 2 + dx ^ 2) * (px - cx) * cos(t) ^ 2 - 2 * dx * (dz * (pz - cz) + dy * (py - cy) + dx * (px - cx));
@@ -1176,7 +1175,6 @@ namespace CADability
             //dfdny: diff(f, ny, 1);
             //dfdnz: diff(f, nz, 1);
             //dfdr: diff(f, r, 1);
-            //stringout("C:/Temp/torusapprox.txt", values);
 
             // parameters: { cx,cy,cz,nx,ny,nz,r} wher xc,cy,cz is the center of the torus, nx,ny,nz the normal, length of (nx,ny,nz) the major radius, r the minor radius
             Vector<double> observedX = new DenseVector(points.Length); // there is no need to set values
@@ -1279,7 +1277,6 @@ namespace CADability
             //dfda: diff(f, a, 1);
             //dfdb: diff(f, b, 1);
             //dfdr: diff(f, r, 1);
-            //stringout("C:/Temp/cylapprox.txt", values);
             /*
                 f:r^2+sin(b)^2*(pz-cz)^2-(pz-cz)^2+sin(a)^2*cos(b)^2*(py-cy)^2-(py-cy)^2+cos(a)^2*cos(b)^2*(px-cx)^2-(px-cx)^2;
                 dfdcx:2*(px-cx)-2*cos(a)^2*cos(b)^2*(px-cx);
@@ -1377,7 +1374,6 @@ namespace CADability
             // q: a*x^2 + b*y^2 + c*x*y + d*x + e*y -f;
             // solve ([q,diff(q,x)],[x,y]);
             // solve ([q,diff(q,y)],[x,y]);
-            // stringout("C:/Temp/quadric2d.txt", values);
             // dx: [[x = -(c * sqrt((4 * a ^ 2 * b - a * c ^ 2) * f + a ^ 2 * e ^ 2 - a * c * d * e + a * b * d ^ 2) + a * c * e - 2 * a * b * d) / (a * c ^ 2 - 4 * a ^ 2 * b),y = (2 * sqrt((4 * a ^ 2 * b - a * c ^ 2) * f + a ^ 2 * e ^ 2 - a * c * d * e + a * b * d ^ 2) + 2 * a * e - c * d) / (c ^ 2 - 4 * a * b)],[x = (c * sqrt((4 * a ^ 2 * b - a * c ^ 2) * f + a ^ 2 * e ^ 2 - a * c * d * e + a * b * d ^ 2) - a * c * e + 2 * a * b * d) / (a * c ^ 2 - 4 * a ^ 2 * b),y = -(2 * sqrt((4 * a ^ 2 * b - a * c ^ 2) * f + a ^ 2 * e ^ 2 - a * c * d * e + a * b * d ^ 2) - 2 * a * e + c * d) / (c ^ 2 - 4 * a * b)]];
             // dy: [[x = -(2 * sqrt((4 * a * b ^ 2 - b * c ^ 2) * f + a * b * e ^ 2 - b * c * d * e + b ^ 2 * d ^ 2) + c * e - 2 * b * d) / (c ^ 2 - 4 * a * b),y = (c * sqrt((4 * a * b ^ 2 - b * c ^ 2) * f + a * b * e ^ 2 - b * c * d * e + b ^ 2 * d ^ 2) + 2 * a * b * e - b * c * d) / (b * c ^ 2 - 4 * a * b ^ 2)],[x = (2 * sqrt((4 * a * b ^ 2 - b * c ^ 2) * f + a * b * e ^ 2 - b * c * d * e + b ^ 2 * d ^ 2) - c * e + 2 * b * d) / (c ^ 2 - 4 * a * b),y = -(c * sqrt((4 * a * b ^ 2 - b * c ^ 2) * f + a * b * e ^ 2 - b * c * d * e + b ^ 2 * d ^ 2) - 2 * a * b * e + b * c * d) / (b * c ^ 2 - 4 * a * b ^ 2)]];
 

@@ -1979,6 +1979,12 @@ namespace CADability.GeoObject
                     }
                 }
                 if (arcs.Count < 3) continue; // this is not a valid spherical face
+                if (arcs.Count > 3)
+                {   // three arcs follow each other in any order, more of them (a vertex of four or more faces, the apex of a
+                    // pyramid) have to be in the order of the outline: Border.FromUnorientedList connects each to the next one
+                    List<Edge> sorted = SortedToLoop(arcs, connectPrecision);
+                    if (sorted != null) arcs = sorted;
+                }
                 GeoVector toOutside = GeoVector.NullVector;
                 foreach (Face face in vtx.Faces.Intersect(shell.Faces)) // only use faces of this shell
                 {
@@ -3751,211 +3757,289 @@ namespace CADability.GeoObject
         }
         /// <summary>
         /// The wall between two offsets of the shell: the one by <paramref name="outerOffset"/> along its normals and the
-        /// one by <paramref name="innerOffset"/> against them (either may be 0 or negative). A closed shell, a solid or a
-        /// cavity, yields solids with the offset on the inner side as their cavity; a solid whose cavities are parts of
-        /// the shell gets a wall at its hull and one around each cavity. For an open shell the two offsets are connected
-        /// along its open edges.
+        /// one by <paramref name="innerOffset"/> against them. Either distance may be 0 (the shell itself is that side of
+        /// the wall) or negative (both sides of the wall are on the same side of the shell), and the two may be given in
+        /// any order.
+        /// <para>A closed shell, a solid or a cavity, yields solids with the offset on the inner side as their cavity; a
+        /// solid whose cavities are parts of the shell gets a wall at its hull and one around each cavity.</para>
+        /// <para>An open shell (a sheet) yields a solid. Its two sides are the offsets of the sheet as
+        /// <see cref="GetOffset"/> makes them: rounded where the faces move apart (the convex side of an edge) and trimmed
+        /// where they run into each other (the concave side). Along the open edges the wall ends square: it is closed by
+        /// the surface which the normals of the sheet sweep along the edge, i.e. the ruled surface between the two offsets
+        /// of that edge, perpendicular to the sheet. Where the rounding of an edge of the sheet reaches the border, it
+        /// ends in a plane perpendicular to that edge (a sector of a circle or of a ring).</para>
+        /// <para>The result is empty when there is no wall: both distances name the same offset, an offset does not exist
+        /// (a face vanishes or turns inside out, like a cylinder moved to the inside by its radius or more), or the parts
+        /// do not close to a solid. The latter is the case on the concave side of a sheet whose border is not cut square
+        /// to the edge which ends there, so that the side faces of the two neighbouring faces do not meet in a common
+        /// line, and for a wall so thick that two faces pass each other on the concave side. As with
+        /// <see cref="GetOffset"/>, offsets of faces which are not neighbours and run into each other are not detected.</para>
         /// </summary>
+        /// <param name="shell">the shell to thicken, it is not changed</param>
+        /// <param name="outerOffset">the distance of the one side of the wall along the normals of the shell</param>
+        /// <param name="innerOffset">the distance of the other side against the normals of the shell</param>
+        /// <returns>the solids as closed shells, empty when there is no wall</returns>
         public static Shell[] Thicken(this Shell shell, double outerOffset, double innerOffset)
         {
-            // the outer offset must be on the outer side: the inner offset is just a negative offset, but providad as a positive value
-            // both offsets may also be negative: negative inner offset: the inner wall is still outside the shell, the outer offset must
-            // be even bigger
-            bool outerIsConnected = true, innerIsConnected = true;
             // the two offsets are at the distances outerOffset and -innerOffset along the normals: when they are given the
             // other way round, each takes the place of the other (exchanging the two numbers would mirror the wall instead)
             if (outerOffset < -innerOffset) (outerOffset, innerOffset) = (-innerOffset, -outerOffset);
-            if (shell.Faces.Length > 0 && !shell.HasOpenEdgesExceptPoles()) return ThickenClosed(shell, outerOffset, innerOffset);
-            // the shell may be open or closed
-            Face[] outerPart = outerOffset == 0.0 ? (shell.Clone() as Shell).Faces : GetOffsetParts(shell, outerOffset, out outerIsConnected);
-            Face[] innerPart = innerOffset == 0.0 ? (shell.Clone() as Shell).Faces : GetOffsetParts(shell, -innerOffset, out innerIsConnected);
-            foreach (Face face in outerPart) face.ReverseOrientation(); // orientation is for BooleanOperation, will be reversed at the end
-            // close the open edges of the outer and inner parts with side faces
-            BoundingBox outerBB = BoundingBox.Empty;
-            foreach (Face face in outerPart) outerBB.MinMax(face.GetExtent(0.0));
-            //OctTree<Edge> outeropenEdges = new OctTree<Edge>(outerBB, outerBB.Size * 1e-6);
-            //outeropenEdges.AddMany(outerPart.SelectMany(f => f.Edges).Where(e => e.SecondaryFace == null).ToHashSet());
-            //OctTree<Edge> inneropenEdges = new OctTree<Edge>(outerBB, outerBB.Size * 1e-6);
-            //inneropenEdges.AddMany(innerPart.SelectMany(f => f.Edges).Where(e => e.SecondaryFace == null).ToHashSet());
-            // OctTree of vertices of open edges for the inner and outer offset
-            OctTree<Vertex> outeropenVertices = new OctTree<Vertex>(outerBB, outerBB.Size * 1e-6);
-            outeropenVertices.AddMany(outerPart.SelectMany(f => f.Vertices).Where(v => v.Edges.Any(e => e.SecondaryFace == null)).ToHashSet());
-            OctTree<Vertex> inneropenVertices = new OctTree<Vertex>(outerBB, outerBB.Size * 1e-6);
-            inneropenVertices.AddMany(innerPart.SelectMany(f => f.Vertices).Where(v => v.Edges.Any(e => e.SecondaryFace == null)).ToHashSet());
-            // create connections to close the gap between the two offset shells. For each open edge of the outer part,
-            // find the corresponding open edge of the inner part and create a face between them
-            List<Face> connectingFaces = [];
-            Dictionary<Vertex, List<Edge>> gapAtVertex = new Dictionary<Vertex, List<Edge>>();
-            foreach (Edge edg in shell.OpenEdges)
+            if (shell.Faces.Length == 0 || outerOffset == -innerOffset) return []; // a wall without thickness
+            if (!shell.HasOpenEdgesExceptPoles()) return ThickenClosed(shell, outerOffset, innerOffset);
+            try
             {
-                GeoPoint2D uv1 = edg.Vertex1.GetPositionOnFace(edg.PrimaryFace);
-                GeoPoint2D uv2 = edg.Vertex2.GetPositionOnFace(edg.PrimaryFace);
-                GeoPoint p1 = edg.Vertex1.Position + outerOffset * edg.PrimaryFace.Surface.GetNormal(uv1);
-                GeoPoint p2 = edg.Vertex2.Position + outerOffset * edg.PrimaryFace.Surface.GetNormal(uv2);
-                Vertex v1 = outeropenVertices.GetObjectsFromPoint(p1).FirstOrDefault(v => Precision.IsEqual(v.Position, p1));
-                Vertex v2 = outeropenVertices.GetObjectsFromPoint(p2).FirstOrDefault(v => Precision.IsEqual(v.Position, p2));
-                if (v1 == null || v2 == null) continue;
-                Edge outerEdge = Vertex.ConnectingEdges(v1, v2).FirstOrDefault(e => Math.Abs(outerOffset - edg.Curve3D.DistanceTo(e.Curve3D.PointAt(0.5))) < Precision.eps);
-                if (outerEdge == null) continue;
-                p1 = edg.Vertex1.Position - innerOffset * edg.PrimaryFace.Surface.GetNormal(uv1);
-                p2 = edg.Vertex2.Position - innerOffset * edg.PrimaryFace.Surface.GetNormal(uv2);
-                v1 = inneropenVertices.GetObjectsFromPoint(p1).FirstOrDefault(v => Precision.IsEqual(v.Position, p1));
-                v2 = inneropenVertices.GetObjectsFromPoint(p2).FirstOrDefault(v => Precision.IsEqual(v.Position, p2));
-                if (v1 == null || v2 == null) continue;
-                Edge innerEdge = Vertex.ConnectingEdges(v1, v2).FirstOrDefault(e => Math.Abs(innerOffset - edg.Curve3D.DistanceTo(e.Curve3D.PointAt(0.5))) < Precision.eps);
-                if (innerEdge == null) continue;
-                ICurve outerCurve = outerEdge.Curve3D.Clone();
-                ICurve innerCurve = innerEdge.Curve3D.Clone();
-                ISurface surface = Make3D.MakeRuledSurface(outerCurve, innerCurve);
-                if (innerEdge.Forward(innerEdge.PrimaryFace) != outerEdge.Forward(outerEdge.PrimaryFace)) innerCurve.Reverse();
-                ICurve2D c1 = surface.GetProjectedCurve(outerCurve, 0.0);
-                ICurve2D c3 = surface.GetProjectedCurve(innerCurve, 0.0);
-                ICurve2D c2 = new Line2D(c1.EndPoint, c3.StartPoint);
-                ICurve2D c4 = new Line2D(c3.EndPoint, c1.StartPoint);
-
-                Face connecting = Face.MakeFace(surface, new SimpleShape(new Border(new ICurve2D[] { c1, c2, c3, c4 })));
-                HashSet<Edge> edgesAtVertex = connecting.OutlineEdges.Where(e => e.PrimaryCurve2D == c4 || e.PrimaryCurve2D == c2).ToHashSet();
-                if (!gapAtVertex.ContainsKey(edg.Vertex1)) gapAtVertex[edg.Vertex1] = new List<Edge>();
-                if (!gapAtVertex.ContainsKey(edg.Vertex2)) gapAtVertex[edg.Vertex2] = new List<Edge>();
-                gapAtVertex[edg.Vertex1].AddIfNotNull(edgesAtVertex.MinBy(e => (e.Vertex1.Position | edg.Vertex1.Position) + (e.Vertex2.Position | edg.Vertex1.Position)));
-                gapAtVertex[edg.Vertex2].AddIfNotNull(edgesAtVertex.MinBy(e => (e.Vertex1.Position | edg.Vertex2.Position) + (e.Vertex2.Position | edg.Vertex2.Position)));
-                GeoVector dir = innerEdge.ForwardOnPrimaryFace ? innerEdge.Curve3D.StartDirection : -innerEdge.Curve3D.EndDirection;
-                GeoVector nor = innerEdge.PrimaryFace.Surface.GetNormal(innerEdge.Vertex1.GetPositionOnFace(innerEdge.PrimaryFace));
-                GeoVector snor = connecting.Surface.GetNormal(connecting.Surface.PositionOf(innerEdge.Vertex1.Position));
-                if ((dir ^ nor) * snor > 0) connecting.ReverseOrientation();
-                connectingFaces.Add(connecting);
+                return ThickenOpen(shell, -innerOffset, outerOffset);
             }
-            // gapAtVertex sholud contain 2 edges for each vertex. These edges should be lines and intersect at the vertex.
-            // Now with these two lines we either make a segment of a circle or a segment of a ring, which should close the gap
-            // the two lines are in opposite direction
-            foreach (KeyValuePair<Vertex, List<Edge>> kv in gapAtVertex)
-            {
-                if (kv.Value.Count != 2) continue;
-                Vertex v1 = outeropenVertices.GetObjectsFromPoint(kv.Value[0].Vertex2.Position).FirstOrDefault(v => Precision.IsEqual(v.Position, kv.Value[0].Vertex2.Position));
-                Vertex v2 = outeropenVertices.GetObjectsFromPoint(kv.Value[1].Vertex1.Position).FirstOrDefault(v => Precision.IsEqual(v.Position, kv.Value[1].Vertex1.Position));
-                if (v1 == null && v2 == null)
-                {
-                    v1 = outeropenVertices.GetObjectsFromPoint(kv.Value[0].Vertex1.Position).FirstOrDefault(v => Precision.IsEqual(v.Position, kv.Value[0].Vertex1.Position));
-                    v2 = outeropenVertices.GetObjectsFromPoint(kv.Value[1].Vertex2.Position).FirstOrDefault(v => Precision.IsEqual(v.Position, kv.Value[1].Vertex2.Position));
-                }
-                Edge outerRoundEdge = (v1 != null && v2 != null && v1 != v2) ? Vertex.ConnectingEdges(v1, v2).FirstOrDefault(e => e.SecondaryFace == null) : null;
-                v1 = inneropenVertices.GetObjectsFromPoint(kv.Value[0].Vertex1.Position).FirstOrDefault(v => Precision.IsEqual(v.Position, kv.Value[0].Vertex1.Position));
-                v2 = inneropenVertices.GetObjectsFromPoint(kv.Value[1].Vertex2.Position).FirstOrDefault(v => Precision.IsEqual(v.Position, kv.Value[1].Vertex2.Position));
-                if (v1 == null && v2 == null)
-                {
-                    v1 = inneropenVertices.GetObjectsFromPoint(kv.Value[0].Vertex2.Position).FirstOrDefault(v => Precision.IsEqual(v.Position, kv.Value[0].Vertex2.Position));
-                    v2 = inneropenVertices.GetObjectsFromPoint(kv.Value[1].Vertex1.Position).FirstOrDefault(v => Precision.IsEqual(v.Position, kv.Value[1].Vertex1.Position));
-                }
-                Edge innerRoundEdge = (v1 != null && v2 != null && v1 != v2) ? Vertex.ConnectingEdges(v1, v2).FirstOrDefault(e => e.SecondaryFace == null) : null;
-                if (outerRoundEdge != null && innerRoundEdge != null)
-                {
-                    // segment of a ring
-                }
-                else
-                {
-                    double[] ippars = Curves.Intersect(kv.Value[0].Curve3D, kv.Value[1].Curve3D, true);
-                    if (ippars.Length == 1)
-                    {
-                        GeoPoint cnt = kv.Value[0].Curve3D.PointAt(ippars[0]);
-                        ICurve c1 = null;
-                        if (outerRoundEdge != null)
-                        {
-                            c1 = outerRoundEdge.Curve3D.Clone();
-                        }
-                        else if (innerRoundEdge != null)
-                        {
-                            c1 = innerRoundEdge.Curve3D.Clone();
-                        }
-                        else continue; // should never happen
-                        ICurve c2 = Line.TwoPoints(cnt, c1.StartPoint);
-                        ICurve c3 = Line.TwoPoints(c1.EndPoint, cnt);
-                        Face fc = Face.MakeFace(new GeoObjectList(c1 as IGeoObject, c2 as IGeoObject, c3 as IGeoObject));
-                        Edge tst = kv.Value[0];
-                        GeoVector nor1 = tst.PrimaryFace.Surface.GetNormal(tst.PrimaryFace.Area.GetSomeInnerPoint());
-                        GeoVector nor2 = fc.Surface.GetNormal(fc.Area.GetSomeInnerPoint());
-                        if (nor1 * nor2 < 0) fc.ReverseOrientation();
-                        connectingFaces.Add(fc);
-                    }
-                }
+            catch (ApplicationException)
+            {   // a degenerate face or curve of an offset which does not exist that way
+                return [];
             }
-            CombineOverlappingFaces(connectingFaces);
-
-            if (innerIsConnected) connectingFaces.AddRange(innerPart);
-            else
-            {
-                BooleanOperation bo = new BooleanOperation();
-                bo.SetFaces(innerPart, false);
-                bo.AllowOpenEdges = true;
-                Shell[] innerShells = bo.Execute();
-                for (int i = 0; i < innerShells.Length; i++)
-                {
-                    connectingFaces.AddRange(innerShells[i].Faces);
-                }
-            }
-            if (outerIsConnected) connectingFaces.AddRange(outerPart);
-            else
-            {
-                BooleanOperation bo = new BooleanOperation();
-                bo.SetFaces(outerPart, false);
-                bo.AllowOpenEdges = true;
-                Shell[] outerShells = bo.Execute();
-                for (int i = 0; i < outerShells.Length; i++)
-                {
-                    connectingFaces.AddRange(outerShells[i].Faces);
-                }
-            }
-
-            // TODO: check why sewfaces fails with the non-cloned faces!
-            for (int i = 0; i < connectingFaces.Count; i++)
-            {
-                connectingFaces[i] = connectingFaces[i].Clone() as Face;
-                connectingFaces[i].ReverseOrientation();
-            }
-            Shell[] parts = Make3D.SewFaces(connectingFaces.ToArray());
-            if (parts.Length == 1 && parts[0].OpenEdgesExceptPoles.Length == 0) return parts;
-
-            for (int i = 0; i < connectingFaces.Count; i++)
-            {
-                connectingFaces[i].CheckConsistency();
-            }
-
-            BooleanOperation boc = new BooleanOperation();
-            boc.SetFaces(connectingFaces, false);
-            return boc.Execute();
         }
 
-        private static void CombineOverlappingFaces(List<Face> connectingFaces)
+        /// <summary>
+        /// <see cref="Thicken"/> of an open shell: the wall between its offsets by <paramref name="lower"/> and by
+        /// <paramref name="upper"/> along the normals, <paramref name="lower"/> &lt; <paramref name="upper"/>.
+        /// <para>The two sides are made and trimmed independently (<see cref="ThickenSide"/>), and only then they are
+        /// connected along what is left of their open edges: a strip for each open edge of the shell
+        /// (<see cref="ThickenStrip"/>) and a sector where a fillet ends at the border. Side faces made before the
+        /// trimming would overlap in a common plane wherever two faces of the shell run into each other at the border,
+        /// which no trimming can resolve.</para>
+        /// <para>A wall which has the shell inside (lower &lt; 0 &lt; upper) is made in two layers which meet in the
+        /// border of the shell: at a vertex of the border the one side may be rounded and the other one trimmed, so the
+        /// side faces have a corner there.</para>
+        /// </summary>
+        private static Shell[] ThickenOpen(Shell shell, double lower, double upper)
         {
-            HashSet<Face> allFaces = new HashSet<Face>(connectingFaces);
-            bool found = true;
-            while (found)
+            double precision = Math.Max(Precision.eps, shell.GetExtent(0.0).Size * 1e-6);
+            List<Edge> border = shell.OpenEdgesExceptPoles.Where(e => e.Curve3D != null).ToList();
+            List<Face> wall = [];
+            // for each level the open edges of the (trimmed) side and the complete offset curve of each edge of the border
+            Dictionary<double, (List<Edge> open, Dictionary<Edge, ICurve> complete)> sides = [];
+            foreach (double level in new[] { lower, upper })
             {
-                found = false;
-                foreach ((Face fc1, Face fc2) in allFaces.Pairs())
+                if (!ThickenSide(shell, level, border, precision, out Face[] side, out Dictionary<Edge, ICurve> complete)) return [];
+                sides[level] = (OpenEdgesOf(side), complete);
+                wall.AddRange(side);
+            }
+            List<(double from, double to)> layers = [];
+            if (lower < 0.0 && upper > 0.0)
+            {
+                sides[0.0] = (border, border.ToDictionary(e => e, e => e.Curve3D.Clone()));
+                layers.Add((lower, 0.0));
+                layers.Add((0.0, upper));
+            }
+            else layers.Add((lower, upper));
+            HashSet<Vertex> borderVertices = [.. border.SelectMany(e => new[] { e.Vertex1, e.Vertex2 })];
+            foreach ((double from, double to) in layers)
+            {
+                foreach (Edge edge in border)
                 {
-                    if (fc1.Surface.SameGeometry(fc1.Domain, fc2.Surface, fc2.Domain, Precision.eps, out ModOp2D fc1ToFc2))
+                    List<ICurve> piecesFrom = PiecesOfOffsetEdge(edge, from, sides[from].open, precision, true);
+                    List<ICurve> piecesTo = PiecesOfOffsetEdge(edge, to, sides[to].open, precision, true);
+                    if (piecesFrom.Count != piecesTo.Count) return []; // the two sides are trimmed differently along this edge
+                    ICurve completeFrom = sides[from].complete[edge], completeTo = sides[to].complete[edge];
+                    for (int i = 0; i < piecesFrom.Count; i++)
                     {
-                        if (fc1ToFc2.Determinant > 0)
+                        Face strip = completeFrom != null && completeTo != null
+                            ? ThickenStrip(completeFrom, completeTo, piecesFrom[i], piecesTo[i], precision)
+                            : ThickenStrip(piecesFrom[i], piecesTo[i], piecesFrom[i], piecesTo[i], precision);
+                        if (strip == null) return [];
+                        wall.Add(strip);
+                    }
+                }
+                // where a fillet ends at a vertex of the border: the face between its last arc and the vertex, in the
+                // plane perpendicular to the edge which got the fillet
+                foreach (Vertex vtx in borderVertices)
+                {
+                    List<Ellipse> arcsFrom = FilletEndArcs(vtx, from, sides[from].open, precision);
+                    List<Ellipse> arcsTo = FilletEndArcs(vtx, to, sides[to].open, precision);
+                    if (from != 0.0 && to != 0.0)
+                    {   // both sides are rounded: a sector of a ring between the two arcs in the same plane
+                        if (arcsFrom.Count != arcsTo.Count) return [];
+                        foreach (Ellipse arcTo in arcsTo)
                         {
-                            SimpleShape a1 = fc1.Area.GetModified(fc1ToFc2);
-                            SimpleShape a2 = fc2.Area;
-                            CompoundShape cs = CompoundShape.Union(new CompoundShape(a1), new CompoundShape(a2));
-                            if (cs.SimpleShapes.Length == 1)
-                            {
-                                Face combined = Face.MakeFace(fc2.Surface, cs.SimpleShapes[0]);
-                                allFaces.Remove(fc1);
-                                allFaces.Remove(fc2);
-                                allFaces.Add(combined);
-                                found = true;
-                                break;
-                            }
+                            Ellipse arcFrom = arcsFrom.FirstOrDefault(a => Precision.SameDirection(a.Plane.Normal, arcTo.Plane.Normal, false)
+                                && (a.PointAt(0.5) - vtx.Position) * (arcTo.PointAt(0.5) - vtx.Position) > 0.0);
+                            if (arcFrom == null) return [];
+                            arcFrom = arcFrom.Clone() as Ellipse;
+                            if ((arcFrom.StartPoint - vtx.Position) * (arcTo.StartPoint - vtx.Position) < (arcFrom.EndPoint - vtx.Position) * (arcTo.StartPoint - vtx.Position)) (arcFrom as ICurve).Reverse();
+                            Face ring = ThickenStrip(arcFrom, arcTo, arcFrom, arcTo, precision);
+                            if (ring == null) return [];
+                            wall.Add(ring);
+                        }
+                    }
+                    else
+                    {   // the shell itself is the other side: a sector of a circle around the vertex
+                        foreach (Ellipse arc in from == 0.0 ? arcsTo : arcsFrom)
+                        {
+                            Face sector = Face.MakeFace(new PlaneSurface(arc.Plane), new ICurve[] { arc.Clone() as ICurve, Line.TwoPoints(arc.EndPoint, vtx.Position), Line.TwoPoints(vtx.Position, arc.StartPoint) });
+                            if (sector == null) return [];
+                            wall.Add(sector);
                         }
                     }
                 }
             }
-            connectingFaces.Clear();
-            connectingFaces.AddRange(allFaces);
+            Face[] faces = [.. wall];
+            Shell.ConnectFaces(faces, precision);
+            Shell all = Shell.MakeShell(faces);
+            if (all.HasOpenEdgesExceptPoles()) all.TryConnectOpenEdges(precision);
+            if (all.HasOpenEdgesExceptPoles()) return []; // the parts do not close
+            List<Shell> res = [];
+            foreach (HashSet<Face> part in all.GetConnectedFaceSets())
+            {   // more than one where a side has fallen apart
+                Shell solid = Shell.MakeShell(part.ToArray());
+                solid.OrientConsistently(part.First());
+                double volume = solid.Volume(Math.Max(Precision.eps, solid.GetExtent(0.0).Size * 1e-3));
+                if (volume < 0.0) solid.ReverseOrientation();
+                solid.CombineConnectedFaces(); // the side faces of two layers, the side faces of two faces on the same surface
+                res.Add(solid);
+            }
+            return [.. res];
         }
+
+        /// <summary>The open edges of faces which are connected, without poles.</summary>
+        private static List<Edge> OpenEdgesOf(Face[] faces)
+        {
+            return faces.SelectMany(f => f.AllEdges).Where(e => e.SecondaryFace == null && e.Curve3D != null).Distinct().ToList();
+        }
+
+        /// <summary>
+        /// One side of the wall of an open shell (see <see cref="ThickenOpen"/>): the offset of the shell by
+        /// <paramref name="level"/> as faces which are connected and trimmed, but still open where the shell is open; a
+        /// copy of the shell for the level 0. <paramref name="complete"/> gets, for each edge of the border, the curve
+        /// of its offset before any trimming and in the direction of the edge (null where it is in several pieces
+        /// already): the side face along that edge is the ruled surface between two of them.
+        /// False when there is no such side: the offset does not exist for a part of the border (the face there has
+        /// vanished or is turned inside out) or the trimming fails.
+        /// </summary>
+        private static bool ThickenSide(Shell shell, double level, List<Edge> border, double precision, out Face[] side, out Dictionary<Edge, ICurve> complete)
+        {
+            complete = [];
+            bool isConnected = true;
+            side = level == 0.0 ? (shell.Clone() as Shell).Faces : GetOffsetParts(shell, level, out isConnected);
+            if (side.Length == 0) return false;
+            List<Edge> open = OpenEdgesOf(side);
+            HashSet<Edge> expected = [];
+            foreach (Edge edge in border)
+            {
+                List<ICurve> pieces = PiecesOfOffsetEdge(edge, level, open, precision, false, expected);
+                if (pieces.Count == 0) return false;
+                complete[edge] = pieces.Count == 1 ? pieces[0] : null;
+            }
+            foreach (Vertex vtx in border.SelectMany(e => new[] { e.Vertex1, e.Vertex2 }).Distinct()) FilletEndArcs(vtx, level, open, precision, expected);
+            // Open edges inside the side: the parts of the offset are not connected everywhere, e.g. the spherical face at a
+            // vertex of four or more faces with the fillets which end there. The trimming connects them, as in GetOffset.
+            if (!isConnected || open.Count > expected.Count)
+            {   // the faces stand out where they run into each other: trimmed like the offset of a solid (GetOffset), but the
+                // result stays open
+                BooleanOperation bo = new BooleanOperation();
+                bo.SetFaces(side, level > 0.0);
+                bo.AllowOpenEdges = true;
+                Shell[] trimmed = bo.Execute();
+                if (trimmed == null || trimmed.Length == 0) return false;
+                side = trimmed.SelectMany(part => part.Faces).ToArray();
+            }
+            // a closed open edge (a full circle) in two halves: the side face along it does not have to close on itself then
+            foreach (Edge closed in OpenEdgesOf(side).Where(e => e.Vertex1 == e.Vertex2)) closed.Split(0.5);
+            return true;
+        }
+
+        /// <summary>The point of the offset of an edge of the border of an open shell at the position <paramref name="t"/> of the edge.</summary>
+        private static GeoPoint OffsetPointOfEdge(Edge edge, double level, double t)
+        {
+            GeoPoint onEdge = edge.Curve3D.PointAt(t);
+            if (level == 0.0) return onEdge;
+            ISurface surface = edge.PrimaryFace.Surface;
+            return onEdge + level * surface.GetNormal(surface.PositionOf(onEdge)).Normalized;
+        }
+
+        /// <summary>
+        /// The parts of the offset of the edge <paramref name="edge"/> of the border of an open shell which are among the
+        /// open edges <paramref name="open"/> of the side at <paramref name="level"/>: an open edge is such a part when its
+        /// points are at the distance <paramref name="level"/> along the normal of the shell from their perpendicular feet
+        /// on the edge. The curves are copies, in the direction of the edge and sorted along it. With
+        /// <paramref name="splitClosed"/> a closed curve (the offset of a full circle) is returned in the two halves which
+        /// belong to the two halves of the edge, so that the side face between two of them does not close on itself.
+        /// </summary>
+        private static List<ICurve> PiecesOfOffsetEdge(Edge edge, double level, List<Edge> open, double precision, bool splitClosed, HashSet<Edge> used = null)
+        {
+            ICurve curve = edge.Curve3D;
+            List<(double position, ICurve piece)> found = [];
+            foreach (Edge candidate in open)
+            {
+                bool matches = true;
+                double position = 0.0;
+                for (int i = 1; i <= 3 && matches; i++)
+                {
+                    GeoPoint p = candidate.Curve3D.PointAt(i * 0.25);
+                    double t = curve.PositionOf(p);
+                    matches = t > -1e-6 && t < 1.0 + 1e-6 && (OffsetPointOfEdge(edge, level, t) | p) < precision;
+                    if (i == 2) position = t;
+                }
+                if (!matches) continue;
+                used?.Add(candidate);
+                ICurve piece = candidate.Curve3D.Clone();
+                if (piece.DirectionAt(0.5) * curve.DirectionAt(position) < 0.0) piece.Reverse();
+                if (splitClosed && piece.IsClosed)
+                {
+                    double start = piece.PositionOf(OffsetPointOfEdge(edge, level, 0.0)), middle = piece.PositionOf(OffsetPointOfEdge(edge, level, 0.5));
+                    ICurve[] halves = piece.Split(start, middle);
+                    if (halves == null || halves.Length != 2) return [];
+                    foreach (ICurve half in halves)
+                    {
+                        double t = curve.PositionOf(half.PointAt(0.5));
+                        if (half.DirectionAt(0.5) * curve.DirectionAt(t) < 0.0) half.Reverse();
+                        found.Add((t, half));
+                    }
+                }
+                else found.Add((position, piece));
+            }
+            found.Sort((a, b) => a.position.CompareTo(b.position));
+            return found.Select(f => f.piece).ToList();
+        }
+
+        /// <summary>
+        /// The arcs among the open edges <paramref name="open"/> of the side at <paramref name="level"/> in which a fillet
+        /// ends at the vertex <paramref name="vtx"/> of the border: arcs around the vertex with the radius of the offset.
+        /// </summary>
+        private static List<Ellipse> FilletEndArcs(Vertex vtx, double level, List<Edge> open, double precision, HashSet<Edge> used = null)
+        {
+            List<Ellipse> res = [];
+            if (level == 0.0) return res;
+            foreach (Edge candidate in open)
+            {
+                if (candidate.Curve3D is Ellipse arc && arc.IsCircle && Math.Abs(arc.Radius - Math.Abs(level)) < precision && (arc.Center | vtx.Position) < precision)
+                {
+                    res.Add(arc);
+                    used?.Add(candidate);
+                }
+            }
+            return res;
+        }
+
+        /// <summary>
+        /// A side face of the wall of an open shell: the part of the ruled surface between the offsets
+        /// <paramref name="completeFrom"/> and <paramref name="completeTo"/> of an edge of the border which is between
+        /// <paramref name="pieceFrom"/> and <paramref name="pieceTo"/>, the parts of these offsets which are left after
+        /// the trimming (all in the same direction). The ends are straight lines; null when such a line is not on the
+        /// surface, i.e. when the two sides are trimmed at different positions of the edge and the surface is not a plane.
+        /// </summary>
+        private static Face ThickenStrip(ICurve completeFrom, ICurve completeTo, ICurve pieceFrom, ICurve pieceTo, double precision)
+        {
+            ISurface surface = Make3D.MakeRuledSurface(completeFrom.Clone(), completeTo.Clone());
+            if (surface == null) return null;
+            List<ICurve> outline = [pieceFrom.Clone(), pieceTo.Clone()];
+            foreach ((GeoPoint p1, GeoPoint p2) in new[] { (pieceFrom.StartPoint, pieceTo.StartPoint), (pieceFrom.EndPoint, pieceTo.EndPoint) })
+            {
+                if ((p1 | p2) < precision) continue; // the strip ends in a point
+                Line end = Line.TwoPoints(p1, p2);
+                GeoPoint middle = end.PointAt(0.5);
+                if ((surface.PointAt(surface.PositionOf(middle)) | middle) > precision) return null;
+                outline.Add(end);
+            }
+            return Face.MakeFace(surface, outline);
+        }
+
         private static void ReplaceFace(Dictionary<Face, List<Face>> patchToFillets, Face fillet1, Face fillet1Clipped)
         {
             foreach (var ptf in patchToFillets)

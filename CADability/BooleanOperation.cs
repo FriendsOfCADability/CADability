@@ -3629,7 +3629,10 @@ namespace CADability
                     // removes that edge (see above), and what is left of the outline may be an open chain, e.g. the strip
                     // around the open face of a hollow, whose offset lies back to back on its neighbour. A face like that is not
                     // part of the result. But if the edges still contain a closed path, FindLoops must have found it.
-                    System.Diagnostics.Debug.Assert(!ContainsClosedPath(faceToSplit, intersectionEdges.Union(originalEdges)), "no loops found, although the edges contain a closed path");
+                    // Faces which are trimmed to an open shell are the exception: where one of two faces ends, the curve of
+                    // their intersection ends inside the other one, and that face cannot be trimmed (ShellExtensions.Thicken
+                    // has no result then).
+                    System.Diagnostics.Debug.Assert((multipleFaces != null && allowOpenEdges) || !ContainsClosedPath(faceToSplit, intersectionEdges.Union(originalEdges)), "no loops found, although the edges contain a closed path");
                 }
 #endif
                 if (loops.Count == 0) continue;
@@ -4253,7 +4256,11 @@ namespace CADability
             {
                 if (operation == Operation.union || operation == Operation.connectMultipleReversed) res[i].ReverseOrientation(); // both had been reversed and the intersection had been calculated
             }
-            if (res.Count > 1)
+            // Faces which are trimmed to an open shell (SetFaces with AllowOpenEdges, the sides of ShellExtensions.Thicken): an
+            // open shell encloses no volume, the sign of what Shell.Volume or a ray returns for it depends on where it happens to
+            // be and says nothing about it. It is neither a cavity nor turned inside out.
+            bool keepOpenShells = multipleFaces != null && allowOpenEdges;
+            if (res.Count > 1 && !keepOpenShells)
             {   // an inward oriented shell (it encloses a negative volume) is a cavity and has to be added as a hole to the shell which contains
                 // it. An outward oriented shell which resides inside a cavity is not a hole but a separate part of the result.
                 List<Shell> combinedShells = new List<Shell>(); // outward oriented shells, enclosing a positive volume
@@ -4298,6 +4305,7 @@ namespace CADability
             }
             for (int i = res.Count - 1; i >= 0; --i)
             {
+                if (keepOpenShells && res[i].HasOpenEdgesExceptPoles()) continue;
                 if (EnclosesNegativeVolume(res[i])) res.RemoveAt(i);
             }
             return res.ToArray();

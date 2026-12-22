@@ -3589,19 +3589,21 @@ marked "proposed" are candidates found on the way and still need a decision.
   against preview.4 (see above). LogiCAL moved from preview.4 to 2.0.0 the
   same day: the public API is unchanged since preview.4, its tests pass on
   Windows (unit tests 3478 passed / 0 failed / 11 skipped).
-- [ ] Release 2.1.0: `Layer.FromParent` (#402, #619, new public API) and all
-  fixes on master since 2.0.1, which had been collected for a patch release
-  2.0.2 in `RELEASE-NOTES-2.0.2.md`. A patch release was not possible any
-  more: #619 added public API on master on 2026-12-19, and `ApiCompat` in
-  strict mode (2.0.1 against master, 2026-12-22) lists exactly
-  `Layer.FromParent` and `IGeoObjectImpl.IsLayerFromParent` as added, nothing
-  removed or changed, nothing in CADability.LegacyBinary and
+- [x] Release 2.1.0: published 2026-12-22, `Layer.FromParent` (#402, #619,
+  new public API) and all fixes on master since 2.0.1, which had been
+  collected for a patch release 2.0.2 in `RELEASE-NOTES-2.0.2.md`. A patch
+  release was not possible any more: #619 added public API on master on
+  2026-12-19, and `ApiCompat` in strict mode (2.0.1 against master) lists
+  exactly `Layer.FromParent` and `IGeoObjectImpl.IsLayerFromParent` as
+  added, nothing removed or changed, nothing in CADability.LegacyBinary and
   CADability.Printing.Gdi. The 2.0.2 notes are merged into
-  `RELEASE-NOTES-2.1.0.md`; the assembly version stays 2.0.0.0. After the
-  merge start *Publish NuGet Package* by hand on `master`, check `Your
-  package was pushed.` for all three packages and their symbols, tag
-  `v2.1.0` from a normal clone and create the GitHub release "CADability
-  2.1.0" with `RELEASE-NOTES-2.1.0.md`.
+  `RELEASE-NOTES-2.1.0.md`; the assembly version stays 2.0.0.0. #706 merged
+  into `master` as a2f51b02; tag `v2.1.0` on it, pushed from a normal clone,
+  which started *Publish NuGet Package* (run 51015406548): all three
+  packages and their symbols logged `Your package was pushed.`; GitHub
+  release "CADability 2.1.0" with `RELEASE-NOTES-2.1.0.md`, marked as
+  latest. Tested before: the full suite on Windows on the code of #705
+  (3795 passed, 0 failed).
 - [x] Release 2.0.1: published 2026-12-19, the printing fixes of #611 (hard
   margins, thin lines, bitmaps with 0.05 mm and the printer resolution).
   #612 merged into `master` as b0124313; tag `v2.0.1` on it, pushed from a

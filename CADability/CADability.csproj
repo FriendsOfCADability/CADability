@@ -3,7 +3,7 @@
   <PropertyGroup>
     <TargetFramework>netstandard2.0</TargetFramework>
     <PackageId>CADability</PackageId>
-    <Version>2.0.1</Version>
+    <Version>2.1.0</Version>
     <!-- Update this for each publish -->
     <!-- The assembly version changes only with the major version, so that an application on .NET Framework needs no new
          binding redirect for a minor or patch release. The file version and the package version follow Version. -->

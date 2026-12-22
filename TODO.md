@@ -218,7 +218,7 @@ None left: all of them have been fixed.
   thick (`RELEASE-NOTES-2.0.1.md`). In 1.x the code is
   `CADability/PrintToGDI.cs` and the printing of `LayoutView`. Found
   2026-12-19 with a test page on a Canon GX6500 (hard margins 3.3/4.8 mm).
-  Port the fix of 2.0.2 as well: a curve without line width or pattern kept
+  Port the fix of 2.1.0 as well: a curve without line width or pattern kept
   those of the object painted before (`Line`, `Polyline`, `Ellipse`,
   `BSpline`, `GeneralCurve.PaintTo3D`; the same code in 1.x).
   Ported in #615, together with the precision and resolution of bitmap
@@ -3019,7 +3019,7 @@ the diff alone: 3424 passed, 15 skipped, 8 failed (four of master's helicoid cas
 the new BRep cases before they were converted and their baselines set).
 
 - [x] Ported on 2026-12-21 (same branch), ShapeIt's diff of `CADability/` unchanged except for `PositionOf`, with
-  ShapeIt's new tests in `HelicalSweepSurfaceTests` and `MakeHelicalSolidTests`; fixes only, no public API added (2.0.2):
+  ShapeIt's new tests in `HelicalSweepSurfaceTests` and `MakeHelicalSolidTests`; fixes only, no public API added (released with 2.1.0, see the release entry):
   - `SweptCircleSurface.SameGeometry` compares the absolute radii (a5e9e7b). UniteBug29, `KnownFail` here since
     2026-12-14, gives one closed shell now and is `Ok`, baseline regenerated: 72 faces, volume 2538.8097 against
     2538.8085 in ShapeIt's baseline of d574291 (5e-7 relative).
@@ -3076,7 +3076,7 @@ the new BRep cases before they were converted and their baselines set).
   of those commits) needs no change here.
 - [x] Checked after the ports (Release, net10.0): `CADability.Tests` 3621 passed, 15 skipped, 0 failed. The boolean
   sweep gives 3163 OK and 137 LIMITATION, 0 fixed, 0 broken, 0 changed against `baseline.csv`. Fixes only, no public
-  API added: a patch release (2.0.2).
+  API added: meant for a patch release 2.0.2, released with 2.1.0 instead because master had new public API from #619.
 - Not needed: the ShapeIt and Avalonia UI commits (modelling property page, hotspot tooltips, subtracted solids
   entry, a2449fc: master has no modelling page that extrudes a closed path), and the removal of UniteBug30 in ShapeIt
   (26425b6): master keeps it, it is green here since the `Arc2D.HitTest` fix.
@@ -3589,6 +3589,19 @@ marked "proposed" are candidates found on the way and still need a decision.
   against preview.4 (see above). LogiCAL moved from preview.4 to 2.0.0 the
   same day: the public API is unchanged since preview.4, its tests pass on
   Windows (unit tests 3478 passed / 0 failed / 11 skipped).
+- [ ] Release 2.1.0: `Layer.FromParent` (#402, #619, new public API) and all
+  fixes on master since 2.0.1, which had been collected for a patch release
+  2.0.2 in `RELEASE-NOTES-2.0.2.md`. A patch release was not possible any
+  more: #619 added public API on master on 2026-12-19, and `ApiCompat` in
+  strict mode (2.0.1 against master, 2026-12-22) lists exactly
+  `Layer.FromParent` and `IGeoObjectImpl.IsLayerFromParent` as added, nothing
+  removed or changed, nothing in CADability.LegacyBinary and
+  CADability.Printing.Gdi. The 2.0.2 notes are merged into
+  `RELEASE-NOTES-2.1.0.md`; the assembly version stays 2.0.0.0. After the
+  merge start *Publish NuGet Package* by hand on `master`, check `Your
+  package was pushed.` for all three packages and their symbols, tag
+  `v2.1.0` from a normal clone and create the GitHub release "CADability
+  2.1.0" with `RELEASE-NOTES-2.1.0.md`.
 - [x] Release 2.0.1: published 2026-12-19, the printing fixes of #611 (hard
   margins, thin lines, bitmaps with 0.05 mm and the printer resolution).
   #612 merged into `master` as b0124313; tag `v2.0.1` on it, pushed from a

@@ -30,24 +30,29 @@ namespace CADability.Actions
         /// <summary>
         /// Constructor for the "autorepeat" mechanism (see <see cref="ActionStack"/>), which recreates the action by
         /// reflection and only accepts a parameterless constructor or one taking the same action type. A constructor
-        /// with optional parameters does not qualify. Keeps the mode the user was working with.
+        /// with optional parameters does not qualify. Keeps the mode and the stop curve the user was working with, as the
+        /// trim tool before 1.10 did; a stop curve which is no longer in a model is dropped.
         /// </summary>
-        public TrimObjectsAction(TrimObjectsAction autorepeat) : this(autorepeat.mode) { }
+        public TrimObjectsAction(TrimObjectsAction autorepeat) : this(autorepeat.mode)
+        {
+            if ((autorepeat.stopCurve as IGeoObject)?.Owner != null) stopCurve = autorepeat.stopCurve;
+        }
 
         // The optional stop curve: if set, the picked curves are trimmed at their intersections with this curve
-        // (whether the intersection is inside the stop curve or not). If null, each curve is trimmed at its next inner
-        // intersection(s) with any nearby curve in the model.
+        // (whether the intersection is inside the stop curve or on its extension). If null, each curve is trimmed at its
+        // next inner intersection(s) with any nearby curve in the model or with itself.
         private ICurve stopCurve;
         private CurveInput stopObject; // the input field for stopCurve
 
         // Describes which part of a single curve has to be removed.
-        private class TrimInfo
+        internal class TrimInfo
         {
             public ICurve curve;       // the curve to be trimmed
             public double startParam;  // lower boundary parameter of the part to remove
             public double endParam;    // upper boundary parameter of the part to remove
             public bool closed;        // true if the curve is closed
             public bool keepSeamPiece; // for a closed curve: keep the arc crossing the seam (true) or the inner arc (false)
+            public bool whole;         // the curve has no intersection to trim at: trimming removes all of it
         }
 
         public override void OnSetAction()
@@ -187,46 +192,72 @@ namespace CADability.Actions
             {   // should not happen
                 return null;
             }
+            List<ICurve> others = new List<ICurve>();
+            if (stopCurve == null)
+            {   // all curves in the model close to toTrim; layer visibility is controlled by the view, so a curve on a
+                // layer hidden in the current view must not take part in the trimming
+                foreach (IGeoObject go in CurrentMouseView.Model.GetObjectsCloseTo(toTrim as IOctTreeInsertable))
+                {
+                    if (go.Layer != null && !CurrentMouseView.ProjectedModel.IsLayerVisible(go.Layer)) continue;
+                    if (go is ICurve curve) others.Add(curve);
+                }
+            }
+            return ComputeTrimInfo(toTrim, parCurve, stopCurve, others, mode == Mode.Trim);
+        }
+
+        /// <summary>
+        /// Determines which part of <paramref name="toTrim"/> has to be removed when it is picked at the parameter
+        /// <paramref name="parCurve"/>. With a <paramref name="stopCurve"/> it is cut at its intersections with that curve,
+        /// inside the stop curve or on its extension; otherwise at its intersections with <paramref name="others"/>, inside
+        /// both curves, and at its self intersections. Intersections on the extension of <paramref name="toTrim"/> itself
+        /// never count, an intersection at the seam of a closed curve does. A curve without any intersection is removed as
+        /// a whole when <paramref name="removeWhole"/> is set, as the trim tool before 1.10 did with a stray stub; otherwise
+        /// (splitting) null is returned.
+        /// </summary>
+        internal static TrimInfo ComputeTrimInfo(ICurve toTrim, double parCurve, ICurve stopCurve, IEnumerable<ICurve> others, bool removeWhole)
+        {
+            if (toTrim == null) return null;
             if (parCurve < 0) parCurve = 0;
             if (parCurve > 1) parCurve = 1;
+            bool closed = toTrim.IsClosed;
+            HashSet<double> intersectionParameters = new HashSet<double>();
+            void Add(double par)
+            {   // only parameters inside toTrim; the seam of a closed curve is one point, taken as 0
+                if (closed)
+                {
+                    if (par < -1e-10 || par > 1 + 1e-10) return;
+                    if (par < 1e-10 || par > 1 - 1e-10) par = 0.0;
+                }
+                else if (par <= 1e-10 || par >= 1 - 1e-10) return;
+                foreach (double known in intersectionParameters)
+                    if (Math.Abs(known - par) < 1e-10) return; // the same point found twice
+                intersectionParameters.Add(par);
+            }
             if (stopCurve != null)
             {
-                // The user explicitly chose a stop curve, so trim at its intersections regardless of whether they lie
-                // inside or outside the stop curve.
                 int num = Curves.Intersect(toTrim, stopCurve, out double[] trimPos, out double[] onStopCurve, out GeoPoint[] intersectionPoints);
-                if (num > 0)
-                {
-                    return BuildTrimInfo(toTrim, new List<double>(trimPos), parCurve);
-                }
-                return null;
+                for (int i = 0; i < num; i++) Add(trimPos[i]);
             }
             else
             {
-                // No stop curve: use the inner intersections with all curves in the model close to toTrim.
-                GeoObjectList closeObjects = CurrentMouseView.Model.GetObjectsCloseTo(toTrim as IOctTreeInsertable);
-                HashSet<double> intersectionParameters = new HashSet<double>();
-                foreach (IGeoObject go in closeObjects)
+                foreach (ICurve curve in others)
                 {
-                    // layer visibility is controlled by the view, so a curve on a layer hidden in the current view must
-                    // not take part in the trimming
-                    if (go.Layer != null && !CurrentMouseView.ProjectedModel.IsLayerVisible(go.Layer)) continue;
-                    if (go is ICurve curve)
-                    {
-                        int num = Curves.Intersect(toTrim, curve, out double[] trimPos, out double[] curvePos, out GeoPoint[] intersectionPoints);
-                        for (int i = 0; i < num; i++)
-                        {   // only consider inner intersections: inside the other curve (including its ends) and inside toTrim
-                            if (curvePos[i] > -1e-6 && curvePos[i] < 1 + 1e-6 && trimPos[i] > 0 && trimPos[i] < 1)
-                            {
-                                intersectionParameters.Add(trimPos[i]);
-                            }
-                        }
+                    if (curve == toTrim) continue;
+                    int num = Curves.Intersect(toTrim, curve, out double[] trimPos, out double[] curvePos, out GeoPoint[] intersectionPoints);
+                    for (int i = 0; i < num; i++)
+                    {   // only intersections inside the other curve (including its ends)
+                        if (curvePos[i] > -1e-6 && curvePos[i] < 1 + 1e-6) Add(trimPos[i]);
                     }
                 }
-                if (intersectionParameters.Any())
-                {
-                    return BuildTrimInfo(toTrim, intersectionParameters.ToList(), parCurve);
-                }
+                foreach (double par in toTrim.GetSelfIntersections()) Add(par);
             }
+            if (intersectionParameters.Count > 0)
+            {
+                TrimInfo trimInfo = BuildTrimInfo(toTrim, intersectionParameters.ToList(), parCurve);
+                if (trimInfo != null) return trimInfo;
+            }
+            if (removeWhole && intersectionParameters.Count == 0)
+                return new TrimInfo() { curve = toTrim, closed = closed, startParam = 0.0, endParam = 1.0, whole = true };
             return null;
         }
 
@@ -235,7 +266,7 @@ namespace CADability.Actions
         /// (unsorted) parameters on toTrim where it is cut, <paramref name="parCurve"/> is the parameter under the
         /// cursor, i.e. inside the part the user wants to remove. Returns null if the curve cannot be trimmed.
         /// </summary>
-        private TrimInfo BuildTrimInfo(ICurve toTrim, List<double> trimPos, double parCurve)
+        private static TrimInfo BuildTrimInfo(ICurve toTrim, List<double> trimPos, double parCurve)
         {
             trimPos.Sort();
             TrimInfo trimInfo = new TrimInfo() { curve = toTrim, closed = toTrim.IsClosed };
@@ -284,8 +315,9 @@ namespace CADability.Actions
         /// <summary>
         /// Returns the part of the curve that will be removed (used for the feedback preview).
         /// </summary>
-        private ICurve GetRemovedPart(TrimInfo trimInfo)
+        internal static ICurve GetRemovedPart(TrimInfo trimInfo)
         {
+            if (trimInfo.whole) return trimInfo.curve.Clone();
             if (trimInfo.closed)
             {
                 // parts[0] is the inner arc between the two parameters, parts[1] is the complement crossing the seam
@@ -305,9 +337,10 @@ namespace CADability.Actions
         /// Returns the parts of the curve that remain after trimming; they replace the original curve. The original
         /// attributes are copied onto the remaining parts.
         /// </summary>
-        private List<ICurve> GetRemainingParts(TrimInfo trimInfo)
+        internal static List<ICurve> GetRemainingParts(TrimInfo trimInfo)
         {
             List<ICurve> remaining = new List<ICurve>();
+            if (trimInfo.whole) return remaining;
             if (trimInfo.closed)
             {
                 // parts[0] is the inner arc between the two parameters, parts[1] is the complement crossing the seam
@@ -347,7 +380,7 @@ namespace CADability.Actions
         /// Returns all parts of the curve after splitting it at the boundaries (used for the split modes). The parts are
         /// ordered so that they can be joined into a path. The original attributes are copied onto every part.
         /// </summary>
-        private List<ICurve> GetAllParts(TrimInfo trimInfo)
+        internal static List<ICurve> GetAllParts(TrimInfo trimInfo)
         {
             List<ICurve> parts = new List<ICurve>();
             if (trimInfo.closed)

@@ -2897,8 +2897,10 @@ two new limitations are a sphere touching the bottom of a box from inside within
     - [ ] Left as designed, unless the maintainer decides otherwise: several curves under the cursor are all
       trimmed, split or extended (the old tools offered a choice); every part of a corner gets the attributes of the
       first curve; a vertex where a third curve ends gets no corner (picking both curves will cover it).
-  - [ ] `ToolsCutOff`, `ToolsCutOffMultiple`, `ToolsRoundOff`, `ToolsRoundMultiple`, `ToolsTrim`, `ToolsTrimSplit` and
-    `ToolsExpand` are internal and no longer started from the menu; remove them once nothing else is missing.
+  - [x] `ToolsCutOff`, `ToolsCutOffMultiple`, `ToolsRoundOff`, `ToolsRoundMultiple`, `ToolsTrim`, `ToolsTrimSplit` and
+    `ToolsExpand` (internal, no longer started from the menu since 1.10) are removed (2026-12-22), after their
+    functions came back in the actions above. Their texts stay in the string tables; of them only
+    `ToolsCutOff.Object` and `ToolsTrimSplit.Object` are no longer used.
 
 ### Compared again on 2026-12-14 (ShapeIt develop 144a231, master b18aaf2)
 

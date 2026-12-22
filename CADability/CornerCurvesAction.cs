@@ -364,8 +364,7 @@ namespace CADability.Actions
         }
 
         /// <summary>
-        /// Corners where a path or polyline crosses itself, as the corner tools before 1.10 offered them
-        /// (<c>ToolsRoundOff.pathTestIntersection</c>). The crossing divides the path into the part before it, the loop
+        /// Corners where a path or polyline crosses itself, as the corner tools before 1.10 offered them. The crossing divides the path into the part before it, the loop
         /// and the part after it. Two corners are possible there: between the parts before and after the loop, which cuts
         /// the loop off, and between the end and the start of the loop, which keeps only the loop and closes it. The one
         /// whose corner curve is closer to the pick is taken.

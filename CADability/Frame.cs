@@ -1809,7 +1809,6 @@ namespace CADability
                     SetAction(new ConstrHatchInside(ConstrHatchInside.HatchMode.hull));
                     return true;
                 case "MenuId.Trim":
-                    // SetAction(new ToolsTrim());
                     SetAction(new TrimObjectsAction());
                     return true;
                 case "MenuId.Trim.Split":

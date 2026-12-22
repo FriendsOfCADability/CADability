@@ -162,14 +162,37 @@ None left: all of them have been fixed.
 
 ## Found while fixing (not yet addressed)
 
-- [ ] Boolean operations of solids which share faces (found 2026-12-21 with #683). Two cases, both avoided in
-  `ShellExtensions.ThickenOpenAsUnion` by the order of the operations:
+- [x] Boolean operations of solids which share faces (found 2026-12-21 with #683, fixed 2026-12-22). Two cases,
+  both avoided in `ShellExtensions.ThickenOpenAsUnion` by the order of the operations, which stays as it is:
   - The union of a solid with a part which lies inside it and shares faces with it returned no solid: the wall of the
-    pyramid thickened by 2 to the outside (from `ThickenOpen`) with the prism of one face between 0 and 2.
+    pyramid thickened by 2 to the outside (from `ThickenOpen`) with the prism of one face between 0 and 2. The same
+    for the wall of an open box with the slab over its bottom, the wall of a cup with half the ring between its
+    cylinders, a tube with its half; a cone with its half gave the half as union and an empty intersection. Causes:
+    - Two faces on the same surface which only touch along an edge or a seam (the halves of a cylinder, the side of
+      the slab and the inner side of the wall next to it) were taken as overlapping. On a periodic surface, faces which
+      lie on different sides of each of their common edges are now only overlapping when their areas overlap
+      (`BooleanOperation.AreasOverlap`). Without the condition of the common edges, tori and cylinders on the same
+      axis with their seams turned or a little apart were no longer taken as overlapping (46 cases of the boolean
+      sweep and 13 tests); planes are left out, since neighbours in a plane taken as touching lost the result of
+      UniteBug14, and the planar cases are solved by the next point.
+    - Where faces of both solids meet along the same edge, the result continued into an arbitrary one of them, or
+      into none. Now the face reached first when turning around the edge through the material is taken
+      (`InnermostContinuation`), both for an open edge and for an edge that a common face took over.
+    - Faces with the same vertices were taken as the same face when one contains an inner point of the other: the two
+      halves of a cylinder or a cone (only sphere halves, with two vertices, were checked), and the triangle through
+      the axis of a half cone, whose inner point projected onto the cone lies inside the half mantle. The point must
+      now lie on the surface too, and `IdenticalFaces` compares the geometry of every edge, not only where several
+      edges connect the same vertices.
   - The difference of the wall of the pyramid thickened by 1 to the inside and the wall thickened by 1 to the outside,
     which share the faces of the sheet and overlap in four small pieces near the apex, returned the first wall
-    unchanged (578.581570); the intersection returned the four pieces (4 x 0.007172), and the difference of each
-    prism with the outer wall is right (156.204994 - 0.007172).
+    unchanged; the union as well. Simplest case: a cube on a slab with a pin into the cube. Where an edge of the hole
+    in the shared face (which removes the covered part) and the intersection edge of the pin lay reverse on each
+    other, both were removed and the face looked untouched; it is now discarded, since neither side of the two edges
+    belongs to the result. With the pin inside the face nothing is trimmed at all, and the union, made of the faces
+    which are left, was dropped because the top of the pin had open edges; the closed parts are taken now, for a
+    union only (for a difference they took a cylinder inside another one, touching it in a line, for the result).
+
+  Tests: `BooleanSharedFacesTests`.
 
 - [x] `Make3D.Rotate` by more than half a turn (found 2026-12-21 with #683, fixed the same day). Every rotation by
   more than 180° and less than 360° was broken, for every profile tried: of 5 profiles (rectangle, trapezoid,

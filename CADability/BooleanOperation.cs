@@ -212,6 +212,68 @@ namespace CADability
         }
 
         /// <summary>
+        /// Whether two faces on the same periodic surface share a part of their area, and do not only touch along an edge or a
+        /// seam, like the two halves of a cylinder or of a cone. Such halves must not be taken as overlapping: the common face
+        /// of the two is empty, and they would replace each other. Only faces with a common edge (an edge of each, between the
+        /// same vertices and with the same curve) which lie on different sides of each of their common edges can only touch;
+        /// for them the outline of <paramref name="fc2"/> is taken into the parameter space of <paramref name="fc1"/>, also
+        /// shifted by the periods, and the common area must be more than a millionth of the smaller face. All other pairs
+        /// are taken as overlapping as before, and so is a pair for which this cannot be decided, and faces on a plane (taking
+        /// neighbours in a plane as touching lost the result of UniteBug14; where they meet, <see cref="InnermostContinuation"/>
+        /// decides).
+        /// </summary>
+        private bool AreasOverlap(Face fc1, Face fc2, ModOp2D firstToSecond)
+        {
+            if (firstToSecond.IsNull || !(fc1.Surface.IsUPeriodic || fc1.Surface.IsVPeriodic) || !OnDifferentSidesOfCommonEdges(fc1, fc2)) return true;
+            try
+            {
+                SimpleShape area1 = fc1.Area;
+                SimpleShape area2 = fc2.Area.GetModified(firstToSecond.GetInverse());
+                double smaller = Math.Min(Math.Abs(area1.Area), Math.Abs(area2.Area));
+                if (!(smaller > 0.0)) return true;
+                ISurface surface = fc1.Surface;
+                double[] uShifts = surface.IsUPeriodic ? [0.0, surface.UPeriod, -surface.UPeriod] : [0.0];
+                double[] vShifts = surface.IsVPeriodic ? [0.0, surface.VPeriod, -surface.VPeriod] : [0.0];
+                foreach (double du in uShifts)
+                {
+                    foreach (double dv in vShifts)
+                    {
+                        SimpleShape shifted = (du == 0.0 && dv == 0.0) ? area2 : area2.GetModified(ModOp2D.Translate(du, dv));
+                        if (Math.Abs(SimpleShape.Intersect(area1, shifted).Area) > 1e-6 * smaller) return true;
+                    }
+                }
+                return false;
+            }
+            catch (Exception ex) when (ex is not ThreadAbortException && ex is not OutOfMemoryException)
+            {
+                return true;
+            }
+        }
+
+        /// <summary>
+        /// Whether <paramref name="fc1"/> and <paramref name="fc2"/> have at least one common edge (an edge of each between the
+        /// same vertices with the same curve), and lie on different sides of each of them: the directions into the two faces,
+        /// perpendicular to the edge, are opposite. The direction into a face does not depend on its orientation.
+        /// </summary>
+        private bool OnDifferentSidesOfCommonEdges(Face fc1, Face fc2)
+        {
+            bool found = false;
+            foreach (Edge edge in fc1.AllEdges)
+            {
+                if (edge.Curve3D == null) continue;
+                foreach (Edge other in Vertex.ConnectingEdges(edge.Vertex1, edge.Vertex2))
+                {
+                    if (other == edge || other.Curve3D == null || !(other.PrimaryFace == fc2 || other.SecondaryFace == fc2) || !SameEdge(other, edge, precision)) continue;
+                    GeoPoint p = edge.Curve3D.PointAt(0.5);
+                    if (!DirectionsAt(edge, fc1, p, out _, out _, out GeoVector into1) || !DirectionsAt(other, fc2, p, out _, out _, out GeoVector into2)) return false;
+                    if (into1.Normalized * into2.Normalized > -0.5) return false; // on the same side of this edge
+                    found = true;
+                }
+            }
+            return found;
+        }
+
+        /// <summary>
         /// The intersection points of two edges of faces which have the same surface within the <see cref="precision"/>.
         /// <see cref="Curves.Intersect(ICurve, ICurve, out double[], out double[], out GeoPoint[])"/> finds the points where two
         /// curves in different planes meet within <see cref="Precision.eps"/> only. The surfaces of the two faces may be further
@@ -462,7 +524,9 @@ namespace CADability
                 {
                     sameOrientation = firstToSecond.Determinant > 0;
                 }
-                if (sameOrientation)
+                // faces which only touch along an edge or a seam have nothing to remove or to share
+                bool overlap = multipleFaces != null || AreasOverlap(fc1, fc2, firstToSecond);
+                if (overlap && sameOrientation)
                 {
                     if (multipleFaces == null || !fc1.AllEdgesSet.Intersect(fc2.AllEdgesSet).Any())
                     {   // in case of multipleFaces, this might be splitted cylical faces
@@ -480,7 +544,7 @@ namespace CADability
                         overlapping[fc1] = firstToSecond.GetInverse();
                     }
                 }
-                else
+                else if (overlap)
                 {
                     if (!faceToOppositeFaces.TryGetValue(fc1, out var opposite))
                     {
@@ -3604,6 +3668,7 @@ namespace CADability
                 bool hasNonManifoldEdge = false;
                 // some intersection edges are created twice (e.g. when an edge of shell2 is contained in a face of shell1)
                 // if the duplicates have the same orientation, discard one of the edges, if they have opposite direction, discard both
+                bool cancelledAgainstOppositeFace = false;
                 Dictionary<(Vertex, Vertex), Edge> avoidDuplicates = new Dictionary<(Vertex, Vertex), Edge>();
                 Dictionary<(Vertex, Vertex), Edge> avoidOriginalEdges = new Dictionary<(Vertex, Vertex), Edge>();
                 foreach (Edge edg in faceToSplit.Edges)
@@ -3623,6 +3688,7 @@ namespace CADability
                     }
                     else if (avoidDuplicates.ContainsKey(k1) && SameEdge(avoidDuplicates[k1], edg, precision))
                     {   // Reverse duplicates: remove both intersection edges
+                        if (IsOppositeFaceEdge(faceToSplit, edg) != IsOppositeFaceEdge(faceToSplit, avoidDuplicates[k1])) cancelledAgainstOppositeFace = true;
                         intersectionEdges.Remove(edg);
                         intersectionEdges.Remove(avoidDuplicates[k1]);
                         edg.DisconnectFromFace(faceToSplit);
@@ -3679,8 +3745,12 @@ namespace CADability
 #endif
                 if (intersectionEdges.Count == 0)
                 {
-                    // all intersection edges are identical or reverse to original edges. If they ware all identical, we can still use this face
-                    if (originalEdges.Count == faceToSplit.AllEdgesCount)
+                    // all intersection edges are identical or reverse to original edges. If they ware all identical, we can still use this face.
+                    // Not so when an edge, which removes the part covered by an opposite face, and an intersection edge with a face that
+                    // crosses this face lay reverse on each other: on one side of them the face is covered, on the other side it is inside
+                    // the other solid, so neither side is a part of the result. Without both edges the face looked untouched, e.g. the
+                    // face of a solid against which the face of another solid lies, which passes through it near a corner.
+                    if (originalEdges.Count == faceToSplit.AllEdgesCount && !cancelledAgainstOppositeFace)
                     {
                         if (hasNonManifoldEdge)
                         {
@@ -3932,7 +4002,7 @@ namespace CADability
                         for (int i = 0; i < list.Count; i++)
                         {
                             GeoPoint somePointOnFace = list[i].Surface.PointAt(list[i].Area.GetSomeInnerPoint());
-                            if (ofc.Contains(somePointOnFace, false))
+                            if (ContainsOnSurface(ofc, somePointOnFace))
                             {
                                 trimmedFaces.Remove(list[i]);
                                 discardedFaces.Add(list[i]);
@@ -3977,8 +4047,9 @@ namespace CADability
                 {
                     if (!discardedFaces.Contains(fc1) && fcv.SetEquals(fc1.Vertices))
                     {
-                        // the same vertices do not make the same face: both halves of a sphere have only the two poles
-                        if (fc1.Vertices.Length < 3 && !fc.Contains(fc1.Surface.PointAt(fc1.Area.GetSomeInnerPoint()), false)) continue;
+                        // the same vertices do not make the same face: both halves of a sphere have only the two poles, both halves
+                        // of a cylinder or a cone the four ends of their seams
+                        if (!ContainsOnSurface(fc, fc1.Surface.PointAt(fc1.Area.GetSomeInnerPoint()))) continue;
                         discardedFaces.Add(fc1);
                         break;
                     }
@@ -4031,6 +4102,31 @@ namespace CADability
                         }
                         HashSet<Edge> connecting = new HashSet<Edge>(Vertex.ConnectingEdges(edg.Vertex1, edg.Vertex2));
                         connecting.Remove(edg);
+                        if (multipleFaces == null && edg.SecondaryFace != null)
+                        {   // the edge connects fce with a face which is not yet in the result, but an open edge of another face lies on
+                            // it as well: a face of one shell which shares the surface of a face of the other shell along this edge only
+                            // (the common face of two overlapping faces took over the edge of one of them). The geometry decides.
+                            Face other = edg.PrimaryFace == fce ? edg.SecondaryFace : edg.PrimaryFace;
+                            if (other != fce && !allFaces.Contains(other))
+                            {
+                                List<(Edge edge, Face face)> rivals = connecting.Where(ce => ce.SecondaryFace == null && ce.PrimaryFace != fce && ce.PrimaryFace != other
+                                    && !discardedFaces.Contains(ce.PrimaryFace) && SameEdge(ce, edg, precision)).Select(ce => (ce, ce.PrimaryFace)).ToList();
+                                if (rivals.Count > 0)
+                                {
+                                    (Edge edge, Face face)? con = InnermostContinuation(edg, fce, rivals.Prepend((edg, other)));
+                                    if (con != null && con.Value.face != other)
+                                    {   // a rival continues the result: the edge is taken from the face it connected
+                                        edg.DisconnectFromFace(other);
+                                        if (!allFaces.Contains(con.Value.face))
+                                        {
+                                            allFaces.Add(con.Value.face);
+                                            added = true;
+                                        }
+                                        continue;
+                                    }
+                                }
+                            }
+                        }
                         if (!allFaces.Contains(edg.PrimaryFace))
                         {
                             // the following seems to be not necessary, it cannot be used with "UniteBug25.cdb.json"
@@ -4104,7 +4200,19 @@ namespace CADability
                                     }
                                 }
                             }
-                            if (connecting.Count == 1) // if we have more than one possibility to connect, there is no criterion to decide which would be thr correct face
+                            if (connecting.Count > 1 && multipleFaces == null)
+                            {   // more than one face of the two shells could continue the result here: faces of both shells which meet
+                                // along the same edge (a face of one shell touches a face of the other one which lies in the same surface
+                                // only along this edge, so they are not intersected). The geometry decides.
+                                (Edge edge, Face face)? con = InnermostContinuation(edg, fce, connecting
+                                    .Where(ce => ce.SecondaryFace == null && !discardedFaces.Contains(ce.PrimaryFace)).Select(ce => (ce, ce.PrimaryFace)));
+                                if (con != null && !allFaces.Contains(con.Value.face))
+                                {
+                                    allFaces.Add(con.Value.face);
+                                    added = true;
+                                }
+                            }
+                            else if (connecting.Count == 1) // if we have more than one possibility to connect, there is no criterion to decide which would be thr correct face
                                                        // so we hope to find the correct face with an other path.
                             {
                                 Edge con = connecting.First();
@@ -4312,12 +4420,25 @@ namespace CADability
                     // MakeShell connects edges only within Precision.eps: the bottom edges of a box reaching 1e-5 into a cube with flush
                     // sides and the top edges of the cube connect the same (merged) vertices, but are 1e-5 apart
                     if (connectedShell.HasOpenEdgesExceptPoles()) connectedShell.TryConnectOpenEdges(precision);
-                    if (!connectedShell.HasOpenEdgesExceptPoles())
+                    List<Shell> closedParts = new List<Shell>();
+                    if (!connectedShell.HasOpenEdgesExceptPoles()) closedParts.Add(connectedShell);
+                    else if (this.operation == Operation.union)
+                    {   // a face of one shell which is cut off from the rest by discarded faces, like the top of a pin which passes through the
+                        // shared face into the other solid, with its sides inside the other solid discarded: it is not part of the union,
+                        // the closed parts are. Not for a difference: the faces of shell2 which are left there are inside shell1 and
+                        // must not become a part of their own (a cylinder inside another one, touching it in a line)
+                        foreach (HashSet<Face> part in connectedShell.GetConnectedFaceSets())
+                        {
+                            Shell partShell = Shell.MakeShell(part.ToArray(), true);
+                            if (!partShell.HasOpenEdgesExceptPoles()) closedParts.Add(partShell);
+                        }
+                    }
+                    foreach (Shell closedPart in closedParts)
                     {
-                        connectedShell.CombineConnectedFaces(false, false);
+                        closedPart.CombineConnectedFaces(false, false);
                         // two identical shells yield a solid whose cavity is its own outside: it encloses no
                         // volume at all and must not become part of the result
-                        if (Math.Abs(connectedShell.Volume(triangulationPrecision)) > triangulationPrecision) res.Add(connectedShell);
+                        if (Math.Abs(closedPart.Volume(triangulationPrecision)) > triangulationPrecision) res.Add(closedPart);
                     }
                 }
                 if (res.Count == 0 && this.operation == Operation.difference)
@@ -4393,6 +4514,85 @@ namespace CADability
                 if (EnclosesNegativeVolume(res[i])) res.RemoveAt(i);
             }
             return res.ToArray();
+        }
+
+        /// <summary>
+        /// Whether the point <paramref name="p"/> lies on <paramref name="face"/>: inside its outline and on its surface.
+        /// <see cref="Face.Contains(GeoPoint, bool)"/> only checks the outline of the point projected onto the surface, so
+        /// the inner point of the triangle through the axis of a half cone is inside the half mantle, which has the same
+        /// vertices.
+        /// </summary>
+        private bool ContainsOnSurface(Face face, GeoPoint p)
+        {
+            GeoPoint2D uv = face.Surface.PositionOf(p);
+            return (face.Surface.PointAt(uv) | p) < 10 * precision && face.Contains(ref uv, false);
+        }
+
+        /// <summary>
+        /// Whether the intersection edge <paramref name="edge"/> on <paramref name="face"/> was made by <see cref="ProcessOverlappingFaces"/>
+        /// from an edge of a face with the same surface and the opposite orientation, to remove the part covered by that face.
+        /// </summary>
+        private bool IsOppositeFaceEdge(Face face, Edge edge)
+        {
+            Face other = edge.PrimaryFace == face ? edge.SecondaryFace : edge.PrimaryFace;
+            return other != null && faceToOppositeFaces.TryGetValue(face, out Dictionary<Face, ModOp2D> opposite) && opposite.ContainsKey(other);
+        }
+
+        /// <summary>
+        /// Of the <paramref name="candidates"/>, pairs of an edge on the edge <paramref name="edge"/> of the face
+        /// <paramref name="face"/> of the result and the face of that edge, the one whose face continues the result there,
+        /// null when none can be decided. All operations are computed as an intersection (for a union of the reversed
+        /// shells, for a difference with the second shell reversed), so the result is bounded by the face which is reached
+        /// first when turning from <paramref name="face"/> around the edge through the material: the material lies behind
+        /// the face, against its normal. A candidate must run against <paramref name="edge"/> on its face, as the two sides
+        /// of an edge of a closed shell do, and a face which lies on <paramref name="face"/> itself, back to back with it,
+        /// is not taken.
+        /// </summary>
+        private static (Edge edge, Face face)? InnermostContinuation(Edge edge, Face face, IEnumerable<(Edge edge, Face face)> candidates)
+        {
+            if (edge.Curve3D == null) return null;
+            GeoPoint p = edge.Curve3D.PointAt(0.5);
+            if (!DirectionsAt(edge, face, p, out GeoVector tangent, out GeoVector normal, out GeoVector into)) return null;
+            GeoVector material = -normal;
+            (Edge edge, Face face)? best = null;
+            double bestAngle = double.MaxValue, secondAngle = double.MaxValue;
+            foreach ((Edge candidateEdge, Face candidateFace) in candidates)
+            {
+                if (candidateEdge.Curve3D == null) continue;
+                if (!DirectionsAt(candidateEdge, candidateFace, p, out GeoVector candidateTangent, out _, out GeoVector candidateInto)) continue;
+                if (candidateTangent * tangent >= 0.0) continue; // must run the other way
+                double angle = Math.Atan2(candidateInto * material, candidateInto * into);
+                if (angle < 0.0) angle += 2.0 * Math.PI;
+                if (angle < 1e-6 || angle > 2.0 * Math.PI - 1e-6) continue; // back to back with the face
+                if (angle < bestAngle)
+                {
+                    secondAngle = bestAngle;
+                    bestAngle = angle;
+                    best = (candidateEdge, candidateFace);
+                }
+                else if (angle < secondAngle) secondAngle = angle;
+            }
+            if (best == null || secondAngle - bestAngle < 1e-6) return null; // two candidates in the same direction: undecided
+            return best;
+        }
+
+        /// <summary>
+        /// At the point <paramref name="p"/> of <paramref name="edge"/>: the direction of the edge as the loop of
+        /// <paramref name="face"/> runs, the normal of the face, and the direction into the face, perpendicular to the edge.
+        /// </summary>
+        private static bool DirectionsAt(Edge edge, Face face, GeoPoint p, out GeoVector tangent, out GeoVector normal, out GeoVector into)
+        {
+            tangent = normal = into = GeoVector.NullVector;
+            double u = edge.Curve3D.PositionOf(p);
+            tangent = edge.Curve3D.DirectionAt(u);
+            if (tangent.IsNullVector()) return false;
+            tangent = tangent.Normalized;
+            if (!edge.Forward(face)) tangent = -tangent;
+            normal = face.Surface.GetNormal(face.Surface.PositionOf(p));
+            if (normal.IsNullVector()) return false;
+            normal = normal.Normalized;
+            into = normal ^ tangent; // the face lies to the left of its loop, seen from outside
+            return !into.IsNullVector();
         }
 
         /// <summary>
@@ -4561,13 +4761,11 @@ namespace CADability
                 {
                     if (edg1.PrimaryFace == face1 || edg1.SecondaryFace == face1) candidates.Add(edg1);
                 }
-                if (candidates.Count > 1)
-                {   // several edges of face1 connect these two vertices, e.g. both seams of a half sphere, which run from pole to pole in
-                    // opposite directions: only the one with the same geometry is the counterpart. Comparing the direction with both
-                    // never found two half spheres identical.
-                    List<Edge> same = candidates.FindAll(c => SameEdge(c, edg, precision));
-                    if (same.Count > 0) candidates = same;
-                }
+                // only an edge with the same geometry is the counterpart: several edges of face1 may connect these two vertices, e.g.
+                // both seams of a half sphere, which run from pole to pole in opposite directions (comparing the direction with both
+                // never found two half spheres identical), and a single one may still be another curve, e.g. the half circle of the
+                // mantle of a half cone and the diameter of the triangle through its axis
+                candidates = candidates.FindAll(c => SameEdge(c, edg, precision));
                 foreach (Edge edg1 in candidates)
                 {
                     edgeFound = true;

@@ -162,6 +162,15 @@ None left: all of them have been fixed.
 
 ## Found while fixing (not yet addressed)
 
+- [ ] Boolean operations of solids which share faces (found 2026-12-21 with #683). Two cases, both avoided in
+  `ShellExtensions.ThickenOpenAsUnion` by the order of the operations:
+  - The union of a solid with a part which lies inside it and shares faces with it returned no solid: the wall of the
+    pyramid thickened by 2 to the outside (from `ThickenOpen`) with the prism of one face between 0 and 2.
+  - The difference of the wall of the pyramid thickened by 1 to the inside and the wall thickened by 1 to the outside,
+    which share the faces of the sheet and overlap in four small pieces near the apex, returned the first wall
+    unchanged (578.581570); the intersection returned the four pieces (4 x 0.007172), and the difference of each
+    prism with the outer wall is right (156.204994 - 0.007172).
+
 - [x] `Make3D.Rotate` by more than half a turn (found 2026-12-21 with #683, fixed the same day). Every rotation by
   more than 180° and less than 360° was broken, for every profile tried: of 5 profiles (rectangle, trapezoid,
   triangle with its apex on the axis, circle, half circle on the axis), 9 angles (45° to 359°, -90°, -270°) and 3
@@ -2734,29 +2743,34 @@ two new limitations are a sphere touching the bottom of a box from inside within
     mantle of a cone and half a sphere. Found on the way and fixed: the spherical face of `GetOffsetParts` at a vertex
     of four or more faces (the apex of a pyramid) took the arcs of the fillets in the order they were found, not in
     the order of its outline, and was not connected to them. Left open:
-    - [ ] No result (empty, by design) where the side faces of two neighbouring faces do not meet in a common line
+    - [x] No result (empty, by design) where the side faces of two neighbouring faces do not meet in a common line
       on the concave side: a border which is not cut square to the edge that ends there (the mantle of a pyramid
-      whose apex is not above the centre, thickened to the inside), or a wall thicker than a face is wide. The true
-      wall is the union of the prisms over the faces there; it would need the side faces trimmed against each other
-      and against the offsets of the faces. The same holds where the offsets of faces which are not neighbours run
-      into each other at the border (see the next point): the side is trimmed, but the side faces along the border
-      would have to be united, e.g. into a ring with a hole where the two ends of a band close the gap between them.
-      Tried on 2026-12-21 and left as it is (decision of the maintainer): the wall as the union of simpler walls
-      which `ThickenOpen` can make, used only where it finds no wall: the wall of each face on its own (a prism over
-      the face), of the two faces of each edge which is rounded on one side, made on that side only, and of the faces
-      around each vertex where two or more rounded edges meet. It gave the walls which are empty today: the angle
-      thickened by 12 into the angle 3600, the box without top thickened by 6 to the inside 6000 (both exact: the
-      faces pass each other, the union of the prisms is the only sensible wall), the skew pyramid thickened by 2 to
-      the inside 1080.55. But the union of the prisms is not the wall which `ThickenOpen` makes where it works: at a
-      vertex of the border on the concave side of an edge, the prism of each face ends square to its own face, while
-      `ThickenOpen` trims the two sides at the line where their offsets meet. Forced on the regular pyramid thickened
-      by 2 to the inside, the union has 1071.73 instead of the 1067.47 of `ThickenOpen` (and of the test). Used only
-      as a fallback, the result jumps by 0.4% as soon as the apex moves off the centre. A wall which continues the
-      results of `ThickenOpen` would need each prism trimmed at the bisector with its concave neighbour: a plane
-      between two planar faces, but no surface of the kernel between curved faces. Where the faces pass each other
-      (the angle by 12, the box by 6) the trimmed definition does not exist and the union is the answer. The draft
-      also had no wall where wedges or vertex stars were needed (the box thickened by 2 and 1, the pyramid by 2 and 1,
-      when forced), which would have needed more work.
+      whose apex is not above the centre, thickened to the inside), or a wall thicker than a face is wide; and a
+      wall which ended at the line where the trimmed offsets meet instead of square to each face where such an edge
+      reaches the border (#683, 2026-12-21). A first attempt (the union of simpler walls, used only where
+      `ThickenOpen` finds none) was left on the same day, because the union is not the wall which `ThickenOpen`
+      makes where it works: at a vertex of the border on the concave side of an edge the prism of each face ends
+      square to its own face, while `ThickenOpen` trims the two sides at the line where their offsets meet, so the
+      results would have jumped as soon as the apex of the pyramid moves off the centre. Then the maintainer decided
+      for the union as the definition (`ShellExtensions.ThickenOpenAsUnion`): the wall is the space which the normals
+      sweep, the union of a prism over each face, square to it, and of the roundings on the side where the faces move
+      apart, without what passes through the sheet to its other side. Where no edge with trimmed offsets reaches the
+      border, the wall of `ThickenOpen` is exactly that and is kept. Otherwise each side of the sheet is the union of
+      its parts (`PartsOfSide`: the prism of each face, the wall of the two faces of each rounded edge and of the
+      faces around each vertex with two or more rounded edges, all made by `ThickenOpen`); from each part what lies
+      within the thickness on the other side of the sheet is removed first (the prism of a face of a vee below 90°
+      passes through the other face, near the apex of a pyramid the prisms reach through the opposite faces); a wall
+      with both distances on the same side is what the farther offset sweeps without what the nearer one sweeps.
+      Changed results: the regular pyramid thickened by 2 to the inside 1071.50 instead of 1067.47 (the prisms reach
+      beyond the bisector at the corners of the base and below the base), by 2 and 1 2003.22. New results where there
+      were none: the skew pyramid to the inside, the angle thickened by 12 into the angle 3600 and the box without top
+      by 6 to the inside 6000 (the faces pass each other), walls on top of them, and the band (a ring open on one side
+      without top and bottom) thickened to the outside where its ends meet (`OffsetSelfIntersectionTests`, exact). Unchanged: walls without such an
+      edge, and the angle, the step and the box where the faces are square to each other, so that the square ends of
+      the prisms coincide with the trimmed ones. Slower where the union is needed (up to half a second instead of a few milliseconds).
+      Tests: `ThickenOpenShellTests` with exact volumes for all of these, the pyramids by inclusion and exclusion of
+      convex polyhedra (`ConvexVolume`, independent of the kernel), and a vee of 45°. Found on the way, see "Boolean
+      operations of solids which share faces" under "Found while fixing".
     - [x] Offsets of faces which are not neighbours and run into each other were not detected, in `Thicken` as in
       `GetOffset` when all edges are connected (#683, 2026-12-21). Example: a ring open on one side (radius 8 to
       12, height 4, 330°, all edges convex), offset by 3 or 4: the two ends run into each other across the gap,
@@ -2770,8 +2784,8 @@ two new limitations are a sphere touching the bottom of a box from inside within
       intersect; all other faces must keep twice the precision apart. The second rule is needed because the
       offsets of the two faces of an almost flat edge are very close across the fillet; requiring a distance of
       them would trim every such offset. Only if the check finds something, the parts are trimmed. `ThickenSide`
-      uses the same check: the side of the wall is trimmed then, and the wall is empty (see the point above)
-      instead of a solid which intersects itself. Tests: `OffsetSelfIntersectionTests`, the ring for the offsets 1
+      uses the same check: the side of the wall is trimmed then, and the wall was empty instead of a solid which
+      intersects itself; since the point above it is the union of its parts. Tests: `OffsetSelfIntersectionTests`, the ring for the offsets 1
       to 4 (the volume by the formula without overlap, where the ends stay apart, and as the union of the offsets
       of two overlapping halves of the ring, where they meet) and the band thickened. Not found: faces which share a
       vertex and run into each other far from it, and an intersection of faces with a common neighbour which is

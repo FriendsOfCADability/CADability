@@ -5318,7 +5318,7 @@ VERTEX_POINT: C:\Zeichnungen\STEP\Ligna - Staab - Halle 1.stp (85207)
             // an other case were we need to modify the knots span is with periodic surfaces that do not start with 0 as the first knot.
             ModOp2D knotModification = ModOp2D.Identity;
             // u_closed and v_closed are for information only (ISO 10303-42), and they are of the type LOGICAL: there are files
-            // with .F. or .U. for a surface which is closed (those of CADability before 2.0.2 for a ruled surface between
+            // with .F. or .U. for a surface which is closed (those of CADability before 2.1.0 for a ruled surface between
             // two closed curves). The poles tell: a clamped surface with the same first and last row of poles is closed. A face
             // which goes all the way around such a surface has a seam; with a surface that is not periodic, its two bounds were
             // open lines in the parameter space and the face was not imported.

@@ -12,7 +12,7 @@ The kernel is the NuGet package [CADability](https://www.nuget.org/packages/CADa
 so it works in .NET Framework 4.8 as well as in .NET 10), with everything but the user interface:
 
 ```xml
-<PackageReference Include="CADability" Version="2.0.1" />
+<PackageReference Include="CADability" Version="2.1.0" />
 ```
 
 The user interface, CADability.Forms, is not on NuGet. Clone the repository with its submodules and

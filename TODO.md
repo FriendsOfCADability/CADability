@@ -2871,8 +2871,32 @@ two new limitations are a sphere touching the bottom of a box from inside within
     a patch release). Done in 2.0 (2026-12-18); `ChamferMethodTests` calls them directly now.
   - [ ] ShapeIt (develop 1853b8c) has the same `CornerCurvesAction` and `CornerGeometry` without these; port them
     there.
-  - [ ] Not taken over from the old tools: picking the second curve in a second step (the corner is found from the
-    curves near the cursor), and corners between a segment in the middle of a path and another curve.
+  - [ ] Not taken over from the old tools (#684; compared class by class on 2026-12-22). The maintainer decided that
+    every function of the old tools comes back before they are removed:
+    - [x] Trim, split and extend (`TrimObjectsAction`, `ExpandObjectsAction`; done 2026-12-22, tests:
+      `TrimAndExpandTests`): trimming and splitting at self intersections of the curve; a curve without any
+      intersection is removed by trimming; an intersection at the seam of a closed curve counts; the stop curve of
+      trim and extend is kept when the tool repeats (the copy constructor; `ExpandObjectsAction` has no parameterless
+      constructor any more, so that `ActionStack` takes it); extend has the distance from the target again
+      (`ToolsExpand.Distance`, perpendicular to the target, positive beyond it and negative before it as the string
+      tables describe it; the old code did the opposite of its own description), and with a distance it also shortens
+      a curve back to a chosen stop curve. Found on the way: an intersection with the stop curve on the extension of
+      the trimmed curve gave a trim parameter beyond its end and wrong geometry; such intersections no longer count.
+    - [x] Corners (`CornerCurvesAction`; done 2026-12-22, tests: `CornerCurvesActionTests`): the second curve can be
+      picked in a step of its own (`ToolsRound.Object2`, `ToolsCutOff.Object2`; asked for when the first pick finds no
+      corner, optional otherwise): each curve keeps the part on the side where it was picked, and the first one is the
+      curve the chamfer length and angle refer to; a path picked twice gets the corner between its first and its last
+      segment, which closes it. Corners between a segment in the middle of a path and another curve (`SidePart`).
+      Corners where a path crosses itself: the loop is cut off or kept alone, by the side of the pick (the tool before
+      1.10 inserted the crossing as vertices). A tangential arc of a path between two segments is an existing fillet:
+      picking it replaces it with the new radius. A fillet of radius 0 trims or extends both curves to their corner,
+      and removes an existing fillet. Circular arcs are extended along their circle where they meet the other curve
+      only when extended (`ExtendArc`); other curves than lines and arcs are still not extended, as before 1.10, where
+      only lines and arcs could be. "All corners" of a path or polyline also takes the curves attached to its ends.
+      Not tested in the running application: the order of the inputs when the first pick finds no corner.
+    - [ ] Left as designed, unless the maintainer decides otherwise: several curves under the cursor are all
+      trimmed, split or extended (the old tools offered a choice); every part of a corner gets the attributes of the
+      first curve; a vertex where a third curve ends gets no corner (picking both curves will cover it).
   - [ ] `ToolsCutOff`, `ToolsCutOffMultiple`, `ToolsRoundOff`, `ToolsRoundMultiple`, `ToolsTrim`, `ToolsTrimSplit` and
     `ToolsExpand` are internal and no longer started from the menu; remove them once nothing else is missing.
 

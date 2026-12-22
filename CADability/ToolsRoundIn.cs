@@ -10,7 +10,7 @@ namespace CADability.Actions
     /// whose center is the (possibly extrapolated) intersection point of the curves. The user picks the first curve (if it is a
     /// path or a polyline, the corner next to the pick position is used and no second object is needed), otherwise a second curve,
     /// and enters the radius; the arc runs between the intersections of the circle around the corner with the two curves, and the
-    /// curves are trimmed to the ends of the arc. The counterpart <see cref="ToolsRoundOff"/> rounds a corner with a tangential
+    /// curves are trimmed to the ends of the arc. The counterpart <see cref="CornerCurvesAction"/> rounds a corner with a tangential
     /// arc (fillet). Started with the menu id "ToolsRoundIn".
     /// </summary>
     internal class ToolsRoundIn : ConstructAction

@@ -2882,12 +2882,18 @@ two new limitations are a sphere touching the bottom of a box from inside within
       tables describe it; the old code did the opposite of its own description), and with a distance it also shortens
       a curve back to a chosen stop curve. Found on the way: an intersection with the stop curve on the extension of
       the trimmed curve gave a trim parameter beyond its end and wrong geometry; such intersections no longer count.
-    - [ ] Corners (`CornerCurvesAction`): picking the second curve in a second step (it also decides which curve the
-      length and angle of a chamfer refer to); corners between a segment in the middle of a path and another curve,
-      and between the first and the last segment of the same open path; corners at a self intersection of a path
-      (`ToolsRoundOff.pathTestIntersection`); replacing an existing fillet of a path with a new radius; radius 0 (both
-      curves trimmed or extended to their intersection, also removing a fillet); curves which meet only when extended
-      for arcs and other curves, not only lines; "all corners" of a path including the model curves attached to it.
+    - [x] Corners (`CornerCurvesAction`; done 2026-12-22, tests: `CornerCurvesActionTests`): the second curve can be
+      picked in a step of its own (`ToolsRound.Object2`, `ToolsCutOff.Object2`; asked for when the first pick finds no
+      corner, optional otherwise): each curve keeps the part on the side where it was picked, and the first one is the
+      curve the chamfer length and angle refer to; a path picked twice gets the corner between its first and its last
+      segment, which closes it. Corners between a segment in the middle of a path and another curve (`SidePart`).
+      Corners where a path crosses itself: the loop is cut off or kept alone, by the side of the pick (the tool before
+      1.10 inserted the crossing as vertices). A tangential arc of a path between two segments is an existing fillet:
+      picking it replaces it with the new radius. A fillet of radius 0 trims or extends both curves to their corner,
+      and removes an existing fillet. Circular arcs are extended along their circle where they meet the other curve
+      only when extended (`ExtendArc`); other curves than lines and arcs are still not extended, as before 1.10, where
+      only lines and arcs could be. "All corners" of a path or polyline also takes the curves attached to its ends.
+      Not tested in the running application: the order of the inputs when the first pick finds no corner.
     - [ ] Left as designed, unless the maintainer decides otherwise: several curves under the cursor are all
       trimmed, split or extended (the old tools offered a choice); every part of a corner gets the attributes of the
       first curve; a vertex where a third curve ends gets no corner (picking both curves will cover it).

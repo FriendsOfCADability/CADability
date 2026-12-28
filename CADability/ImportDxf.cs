@@ -1505,18 +1505,55 @@ namespace CADability.DXF
             // since 3.8.36 it keeps them. Skip them as before.
             if (insert.XScale == 0.0 || insert.YScale == 0.0 || insert.ZScale == 0.0) return null;
             GeoObject.Block block = FindBlock(insert.Block);
-            if (block != null && block.Count > 0)
+            if (block == null || block.Count == 0) return null;
+
+            ModOp place = ModOp.Translate(GeoVector(insert.InsertPoint)) *
+                ModOp.Rotate(CADability.GeoVector.ZAxis, new SweepAngle(insert.Rotation));
+            ModOp scale = ModOp.Scale(insert.XScale, insert.YScale, insert.ZScale) *
+                ModOp.Translate(CADability.GeoPoint.Origin - block.RefPoint);
+
+            // Without a spacing all rows (or columns) lie on top of each other: one of them shows the same.
+            int rows = insert.RowSpacing == 0.0 ? 1 : Math.Max(1, (int)insert.RowCount);
+            int columns = insert.ColumnSpacing == 0.0 ? 1 : Math.Max(1, (int)insert.ColumnCount);
+            GeoObject.Block res;
+            if (rows == 1 && columns == 1)
             {
-                IGeoObject res = CopyBlock(block);
-                ModOp transform = ModOp.Translate(GeoVector(insert.InsertPoint)) *
-                    ModOp.Rotate(CADability.GeoVector.ZAxis, new SweepAngle(insert.Rotation)) *
-                    ModOp.Scale(insert.XScale, insert.YScale, insert.ZScale) *
-                    ModOp.Translate(CADability.GeoPoint.Origin - block.RefPoint);
-                res.Modify(transform);
-                ResolveLayerZero((GeoObject.Block)res, insert);
-                return res;
+                res = CopyBlock(block);
+                res.Modify(place * scale);
             }
-            return null;
+            else
+            {
+                res = CreateInsertGrid(insert, block, rows, columns, place, scale);
+            }
+            ResolveLayerZero(res, insert);
+            return res;
+        }
+
+        /// <summary>
+        /// The block for an INSERT with several rows and columns (MINSERT): it contains one copy of <paramref name="block"/>
+        /// for each cell of the grid. The copies take color and layer from the grid, which gets those of the INSERT. The
+        /// spacings are turned with the INSERT, but not scaled.
+        /// </summary>
+        private GeoObject.Block CreateInsertGrid(ACadSharp.Entities.Insert insert, GeoObject.Block block, int rows, int columns,
+            ModOp place, ModOp scale)
+        {
+            // Row and column count come from the file, up to 65535 each: refuse too many copies before the first one is made.
+            if (expandedObjects + ObjectCount(block) * rows * columns > maxImportObjects) throw new DxfImportLimitException(maxImportObjects);
+            GeoObject.Block grid = GeoObject.Block.Construct();
+            grid.Name = block.Name;
+            grid.RefPoint = GeoPoint(insert.InsertPoint);
+            for (int row = 0; row < rows; row++)
+            {
+                for (int column = 0; column < columns; column++)
+                {
+                    GeoObject.Block cell = CopyBlock(block);
+                    cell.Modify(place * ModOp.Translate(column * insert.ColumnSpacing, row * insert.RowSpacing, 0.0) * scale);
+                    cell.ColorDef = ColorDef.CDfromParent;
+                    cell.Layer = Attribute.Layer.FromParent;
+                    grid.Add(cell);
+                }
+            }
+            return grid;
         }
 
         /// <summary>

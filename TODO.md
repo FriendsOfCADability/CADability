@@ -1478,6 +1478,18 @@ None left: all of them have been fixed.
   each of L1 to L6 (10^6 lines when expanded) took 5.7 GB to write a file
   of 21 KB. Not investigated yet; it probably evaluates the nested inserts
   recursively. The DXF export of CADability uses this writer.
+- [x] An INSERT with several rows and columns (MINSERT) was imported as its
+  first cell only. `Import.CreateInsertGrid` makes a block with one block for
+  each cell (`DxfMInsertTest`).
+- [ ] `Import.CreateInsert` ignores the normal of an INSERT. With the normal
+  (0, 0, -1), which AutoCAD writes for blocks mirrored in 3D, insertion point,
+  rotation and contents are in the mirrored OCS: an INSERT at (100, 0) with a
+  line from (0, 0) to (2, 1) belongs at (-100, 0) to (-102, 1), but is
+  imported at (100, 0) to (102, 1).
+- [ ] #489 after the update to ACadSharp 3.8.101: a stream that ends in the
+  compressed data and implausible sizes are refused now. Still open: a section
+  with a page size (`DecompressedSize`) of 0 and a page offset above 0 keeps
+  `DwgReader.readFileHeaderAC18` in the loop that fills the gap.
 - [x] DXF files imported at the same time lost entities or failed.
   `ProjectTest.import_dxf_Z273_succeeds` found 32 instead of 33 objects in
   one of a dozen runs of all tests. ACadSharp keeps the DXF maps of entities

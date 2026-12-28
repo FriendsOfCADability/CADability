@@ -487,7 +487,12 @@ namespace CADability.GeoObject
 
         public override ISurface GetModified(ModOp m)
         {
-            if (m.IsIsogonal) return new SweptCircleSurface(spine.CloneModified(m), m.Factor * radius) { preciseSpine = ModifiedPreciseSpine(m) };
+            if (m.IsIsogonal)
+            {   // Clone and Modify keep the normal, recalculated from the modified spine it may have the opposite direction
+                SweptCircleSurface res = (SweptCircleSurface)Clone();
+                res.Modify(m);
+                return res;
+            }
             else throw new NotImplementedException();
         }
 
@@ -1090,14 +1095,15 @@ namespace CADability.GeoObject
                 }
             }
             double ds = otherSurface.GetDistance(spine.StartPoint);
-            if (Abs(Abs(ds) - radius) < Precision.eps)
+            double absRadius = Abs(radius); // the radius is negative when the orientation is reversed, e.g. after a reflection
+            if (Abs(Abs(ds) - absRadius) < Precision.eps)
             {
                 double de = otherSurface.GetDistance(spine.EndPoint);
-                if (Abs(Abs(de) - radius) < Precision.eps)
+                if (Abs(Abs(de) - absRadius) < Precision.eps)
                 {
                     ISurface offsetSurface;
-                    if (ds < 0) offsetSurface = otherSurface.GetOffsetSurface(radius);
-                    else offsetSurface = otherSurface.GetOffsetSurface(-radius);
+                    if (ds < 0) offsetSurface = otherSurface.GetOffsetSurface(absRadius);
+                    else offsetSurface = otherSurface.GetOffsetSurface(-absRadius);
                     if (offsetSurface.IsCurveOnSurface(spine)) // Make sure, all surfaces support this as a quick check
                     {
                         ICurve2D spineOnOffset = offsetSurface.GetProjectedCurve(spine, 0.0);
@@ -1162,6 +1168,11 @@ namespace CADability.GeoObject
                 spine = spine.CloneModified(m);
                 radius = m.Factor * radius;
                 normal = m * normal;
+                // The circles are oriented by the frame y = normal ^ tangent, x = sign(radius) * tangent ^ y. A reflection
+                // reverses cross products, so with the modified normal and tangent y would become -m*y. With the sign of the
+                // radius reversed as well, x also becomes -m*x, and radius * (x, y) is modified by m: every uv position stays
+                // where it was. The surface normal is reversed, Solid.Modify reverses the orientation of the shell.
+                if (m.Determinant < 0) radius = -radius;
             }
             else
             {

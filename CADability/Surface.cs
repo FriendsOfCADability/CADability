@@ -3338,7 +3338,11 @@ namespace CADability.GeoObject
             if (!(umax > umin) || !(vmax > vmin)) return null;
             if (double.IsInfinity(umax - umin) || double.IsInfinity(vmax - vmin)) return null;
             const int initialIntervals = 8;
-            const int maxIntervals = 400; // per direction, avoids absurd surfaces, there the precision may not be reached
+            // The size of the grid is limited, which avoids absurd surfaces; there the precision may not be reached. Each direction
+            // may have maxIntervals intervals, and more when the other one needs only a few, as long as the grid doesn't get
+            // more points: the flank of a long thread needs many intervals along the helix, but only a few across.
+            const int maxIntervals = 400;
+            const int maxGridPoints = (maxIntervals + 1) * (maxIntervals + 1);
             const int maxSplit = 16; // the h^4 prediction is not reliable at kinks or with very large deviations
             Dictionary<(double, double), GeoPoint> samples = new Dictionary<(double, double), GeoPoint>();
             GeoPoint Sample(double u, double v)
@@ -3416,23 +3420,32 @@ namespace CADability.GeoObject
                         }
                     }
                 }
-                List<double> refinedU = Refine(us, uError), refinedV = Refine(vs, vError);
+                (List<double> refinedU, List<double> refinedV) = RefineBoth(uError, vError);
                 if (uError.Max() <= precision && vError.Max() <= precision)
                 {   // the grid lines are precise enough, check the inside of the cells
-                    refinedU = Refine(us, uCellError);
-                    refinedV = Refine(vs, vCellError);
+                    (refinedU, refinedV) = RefineBoth(uCellError, vCellError);
                 }
                 if (refinedU.Count == us.Count && refinedV.Count == vs.Count) return res; // precise enough, or the grid cannot be refined any more
                 us = refinedU;
                 vs = refinedV;
             }
 
-            // Splits the intervals, whose error exceeds the precision, into as many parts as the h^4 error order predicts.
-            // No more than maxIntervals intervals are made (the budget): the intervals with the largest error are served
-            // first, when they don't suffice for all.
-            List<double> Refine(List<double> parameters, double[] errors)
+            // Refines both directions. A direction gets more than maxIntervals intervals only from what the other one leaves of
+            // maxGridPoints.
+            (List<double>, List<double>) RefineBoth(double[] uErrors, double[] vErrors)
             {
-                int budget = maxIntervals + 1 - parameters.Count;
+                List<double> refinedV = Refine(vs, vErrors, maxIntervals);
+                List<double> refinedU = Refine(us, uErrors, Math.Max(maxIntervals, maxGridPoints / refinedV.Count - 1));
+                refinedV = Refine(vs, vErrors, Math.Max(maxIntervals, maxGridPoints / refinedU.Count - 1));
+                return (refinedU, refinedV);
+            }
+
+            // Splits the intervals, whose error exceeds the precision, into as many parts as the h^4 error order predicts.
+            // No more than limit intervals are made (the budget): the intervals with the largest error are served
+            // first, when they don't suffice for all.
+            List<double> Refine(List<double> parameters, double[] errors, int limit)
+            {
+                int budget = limit + 1 - parameters.Count;
                 List<int> failed = new List<int>();
                 for (int i = 0; i < errors.Length; i++) if (errors[i] > precision) failed.Add(i);
                 failed.Sort((a, b) => errors[b].CompareTo(errors[a]));

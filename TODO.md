@@ -3081,6 +3081,33 @@ the new BRep cases before they were converted and their baselines set).
   entry, a2449fc: master has no modelling page that extrudes a closed path), and the removal of UniteBug30 in ShapeIt
   (26425b6): master keeps it, it is green here since the `Arc2D.HitTest` fix.
 
+### Compared again on 2026-12-28 (ShapeIt develop ca56330, master d0c6d868)
+
+7 commits since a422e9b, the last one from 2026-12-21. No speed changes.
+
+- [x] Ported on 2026-12-28 with ShapeIt's tests, fixes only, no public API added:
+  - `SweptCircleSurface.GetModified` and `Modify` keep the uv parametrization (2ce166b). `GetModified` recalculated the
+    normal of the plane of the spine, which may come out reversed, and a reflection reversed the sense of rotation of the
+    circles, while the 2d curves of the edges stayed as they were. Two united cylinders with a fillet of radius 4 along the
+    intersection were inconsistent after a rotation or reflection, with a volume 1 to 5 % off. A reflection now makes the
+    radius negative; not in ShapeIt: `SweptCircleSurface.GetDualSurfaceCurves` and the test for a tangential intersection in
+    `Surfaces` compared the distance of the spine with the signed radius and now use the absolute one.
+    `SweptCircleSurfaceModifyTests`.
+  - `ISurfaceImpl.Approximate` limits the number of grid points instead of the 400 intervals per direction (8826579).
+    Adapted, because master refines up to a budget instead of giving up: a direction gets more than 400 intervals from what
+    the other one leaves of 401 x 401 points. The flank of a thread with 50 turns was 4.5e-3 off in the STEP export, now
+    within 1e-6. `ApproximateUsesTheAllowedIntervals` uses a surface that needs both directions now.
+- [ ] `release/1.x` has the same code in both places (read, not run). The fillet fix gives wrong results without it, so it
+  qualifies for a 1.11.x patch release.
+- [ ] `Settings.AddSetting` and `RemoveSetting` don't refresh the cached sub-entries, so a setting added after the property
+  page was built is not shown (36ce6c3, the kernel part is two calls of `RefreshSubentries`).
+- [ ] `Make3D.MakeRuledSolid` and `MakeRuledShell` modify the paths they are given; ShapeIt works on clones (ca56330).
+- Left as it is: the pairing of paths with different numbers of segments by the smallest area (ca56330). Master pairs them
+  by their relative length since #411; both give valid solids of a different shape, and a change would alter existing
+  results. The correction at the poles in `NurbsSurface.GetProjectedCurve` of the same commit: the STEP file of ShapeIt's
+  test solid, which has a cone with a pole, is imported correctly by master (6 faces, closed, consistent, exact volume).
+- Not needed: the automatic backup of the Avalonia application (356566a) and the RPC commands (1f3b7d8, c2f125c).
+
 ## CADability 1.11 (preparing 2.0)
 
 - [x] `[Obsolete]` markers (2026-12-14) on what 2.0 removes and what an

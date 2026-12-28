@@ -272,18 +272,34 @@ namespace CADability.Tests
         }
 
         /// <summary>
-        /// A surface which needs more than the 400 intervals a direction may get: the grid is refined as far as allowed
-        /// (it used to be returned as it was before the step which would have exceeded the limit).
+        /// A surface which needs more than 400 intervals in one direction and only a few in the other one gets them (it used to
+        /// stop at 400 per direction, with a deviation of 1.2e-6 here).
         /// </summary>
         [TestMethod]
-        public void ApproximateUsesTheAllowedIntervals()
+        public void ApproximateMayUseMoreIntervalsWhenTheOtherDirectionNeedsFew()
         {
             HeightField surface = new HeightField(Height("wavesU16"));
             NurbsSurface ns = surface.Approximate(0.0, 1.0, 0.0, 1.0, 1e-7);
             double deviation = MaxDeviation(surface, ns, 0.0, 1.0, 0.0, 1.0);
             TestContext?.WriteLine($"poles {ns.Poles.GetLength(0)} x {ns.Poles.GetLength(1)}, deviation {deviation:G3}");
-            Assert.AreEqual(401, ns.Poles.GetLength(0));
+            Assert.IsTrue(ns.Poles.GetLength(0) > 401, $"{ns.Poles.GetLength(0)} poles in u");
             Assert.AreEqual(9, ns.Poles.GetLength(1));
+            Assert.IsTrue(deviation <= 1e-7, $"{deviation:G3} away from the surface");
+        }
+
+        /// <summary>
+        /// A surface which needs more than the 400 intervals in both directions: the grid is refined as far as allowed
+        /// (it used to be returned as it was before the step which would have exceeded the limit).
+        /// </summary>
+        [TestMethod]
+        public void ApproximateUsesTheAllowedIntervals()
+        {
+            HeightField surface = new HeightField(Height("eggBox16"));
+            NurbsSurface ns = surface.Approximate(0.0, 1.0, 0.0, 1.0, 1e-8);
+            double deviation = MaxDeviation(surface, ns, 0.0, 1.0, 0.0, 1.0);
+            TestContext?.WriteLine($"poles {ns.Poles.GetLength(0)} x {ns.Poles.GetLength(1)}, deviation {deviation:G3}");
+            Assert.AreEqual(401, ns.Poles.GetLength(0));
+            Assert.AreEqual(401, ns.Poles.GetLength(1));
             Assert.IsTrue(deviation <= 1e-5, $"{deviation:G3} away from the surface");
         }
 

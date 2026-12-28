@@ -337,18 +337,18 @@ namespace CADability.GeoObject
             }
             if (isTangential)
             {
-                if (surface1 is SweptCircleSurface sc1 && (Math.Abs(Math.Abs(surface2.GetDistance(sc1.Spine.StartPoint)) - sc1.Radius) < Precision.eps)
-                    && (Math.Abs(Math.Abs(surface2.GetDistance(sc1.Spine.EndPoint)) - sc1.Radius) < Precision.eps)
-                    && (Math.Abs(Math.Abs(surface2.GetDistance(sc1.Spine.PointAt(0.5))) - sc1.Radius) < Precision.eps))
+                if (surface1 is SweptCircleSurface sc1 && (Math.Abs(Math.Abs(surface2.GetDistance(sc1.Spine.StartPoint)) - Math.Abs(sc1.Radius)) < Precision.eps)
+                    && (Math.Abs(Math.Abs(surface2.GetDistance(sc1.Spine.EndPoint)) - Math.Abs(sc1.Radius)) < Precision.eps)
+                    && (Math.Abs(Math.Abs(surface2.GetDistance(sc1.Spine.PointAt(0.5))) - Math.Abs(sc1.Radius)) < Precision.eps))
                 {   // the spine seems to be parallel to surface2, so we have a tangential intersection along the spine
                     ICurve2D crv2d1 = surface1.GetProjectedCurve(sc1.Spine, Precision.eps);
                     ICurve2D crv2d2 = surface2.GetProjectedCurve(sc1.Spine, Precision.eps);
                     ICurve crv = surface2.Make3dCurve(surface2.GetProjectedCurve(sc1.Spine, Precision.eps));
                     return new IDualSurfaceCurve[] { new DualSurfaceCurve(crv, surface1, crv2d1, surface2, crv2d2) };
                 }
-                if (surface2 is SweptCircleSurface sc2 && (Math.Abs(Math.Abs(surface1.GetDistance(sc2.Spine.StartPoint)) - sc2.Radius) < Precision.eps)
-                    && (Math.Abs(Math.Abs(surface1.GetDistance(sc2.Spine.EndPoint)) - sc2.Radius) < Precision.eps)
-                    && (Math.Abs(Math.Abs(surface1.GetDistance(sc2.Spine.PointAt(0.5))) - sc2.Radius) < Precision.eps))
+                if (surface2 is SweptCircleSurface sc2 && (Math.Abs(Math.Abs(surface1.GetDistance(sc2.Spine.StartPoint)) - Math.Abs(sc2.Radius)) < Precision.eps)
+                    && (Math.Abs(Math.Abs(surface1.GetDistance(sc2.Spine.EndPoint)) - Math.Abs(sc2.Radius)) < Precision.eps)
+                    && (Math.Abs(Math.Abs(surface1.GetDistance(sc2.Spine.PointAt(0.5))) - Math.Abs(sc2.Radius)) < Precision.eps))
                 {   // the spine seems to be parallel to surface2, so we have a tangential intersection along the spine
                     ICurve2D crv2d1 = surface2.GetProjectedCurve(sc2.Spine, Precision.eps);
                     ICurve2D crv2d2 = surface1.GetProjectedCurve(sc2.Spine, Precision.eps);
